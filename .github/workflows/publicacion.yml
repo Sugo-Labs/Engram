@@ -178,7 +178,10 @@ jobs:
           [ "$respuesta" = "engram $VERSION" ] || { echo "::error::la copia dice «$respuesta»"; exit 1; }
 
       - name: Firma de código de macOS
-        if: runner.os == 'macOS'
+        # Solo en Apple Silicon: el enlazador firma ad hoc únicamente los ejecutables arm64 (que sin
+        # firma no arrancan). En Intel no firma ni hace falta, y `codesign -v` fallaría con «not
+        # signed at all» sobre un ejecutable correcto.
+        if: matrix.tripleta == 'aarch64-apple-darwin'
         # Comprueba que `strip` y la copia dejaron válida la firma ad hoc del enlazador: sin ella,
         # Apple Silicon mata el proceso. Si falla, no hay publicación.
         run: codesign -v --verbose=2 "publicacion/$EJECUTABLE"
