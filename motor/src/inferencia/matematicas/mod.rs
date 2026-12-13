@@ -1,4 +1,4 @@
-//! Funciones matemáticas propias y deterministas de la red (decisión D-43 de `MIGRACION.md`).
+//! Funciones matemáticas propias y deterministas de la red (decisión D-43).
 //!
 //! Por qué existen: `exp`, `tanh`, `sin`, `cos` y `powf` de `f32` (y `exp` de `f64`) de `std`
 //! delegan en la biblioteca matemática del sistema (UCRT en Windows, glibc en Linux, libm de

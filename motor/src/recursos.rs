@@ -1,6 +1,6 @@
 //! Ficheros de datos comunes a Node y a Rust (`recursos/*.json`), incrustados al compilar.
 //!
-//! Qué se incrusta y qué se lee del disco (decisión D-23 de `MIGRACION.md`):
+//! Qué se incrusta y qué se lee del disco (decisión D-23):
 //! - El GENOMA (`recursos/adn.json`) se lee del disco en cada uso ([`crate::adn`]): la regla del
 //!   proyecto es que editarlo lo reemplaza sin recompilar.
 //! - El resto (marcadores del bloque semilla, agentes sin CLAUDE.md, esquema de los diales del

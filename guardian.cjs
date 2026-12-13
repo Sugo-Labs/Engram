@@ -1,4 +1,4 @@
-// Guardián de la 5.0 de SUGO Engram (decisión D-725 de MIGRACION.md). Es el ÚNICO JavaScript del
+// Guardián de la 5.0 de SUGO Engram (decisión D-725). Es el ÚNICO JavaScript del
 // motor y no forma parte del producto: la 5.0 es un ejecutable de Rust y no se instala con npm.
 //
 // Por qué existe: cualquier 4.x que lance su `npm run upgrade` de siempre salta al último tag

@@ -6,7 +6,7 @@
 //! tipos ajenos al esquema. Cada herramienta convierte sus argumentos UNA vez, al entrar, y luego
 //! trabaja con tipos; los mensajes de error los pone ella (son los de Node, distintos por campo).
 //!
-//! Tipos ajenos al esquema (divergencia DH-1 de `MIGRACION.md`): donde el esquema publicado dice
+//! Tipos ajenos al esquema (divergencia DH-1): donde el esquema publicado dice
 //! «texto» y llega un número, un booleano o un objeto, Node lo guardaba tal cual en una columna de
 //! texto (o reventaba en `better-sqlite3` con un booleano). Aquí se rechaza con
 //! ``<herramienta>: el parámetro `<campo>` debe ser texto.`` antes de tocar nada (el prefijo lo pone

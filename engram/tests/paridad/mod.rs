@@ -17,7 +17,7 @@
 //! Desde entonces el vector ES la especificación: un cambio de comportamiento a propósito se hace
 //! editando el JSON, no regenerándolo.
 //!
-//! DIVERGENCIAS ACEPTADAS con Node (decisiones D-5 y D-6 de MIGRACION.md): ya no se normalizan aquí; los
+//! DIVERGENCIAS ACEPTADAS con Node (decisiones D-5 y D-6): ya no se normalizan aquí; los
 //! vectores donde Node y Rust diferían solo por D-6 guardan la salida de Rust.
 //!
 //! DEMONIOS (sin Node desde el 2026-12-10, D-369): eran DECORADO, no oráculo. El falso es

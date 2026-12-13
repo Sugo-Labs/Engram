@@ -7,7 +7,7 @@
 //! canario registra `options` con sus `??`; la traducción a opciones del motor tiene UN dueño
 //! ([`OpcionesRecall::desde_js`]) y se aplica a cada objeto resultante.
 //!
-//! Tipos ajenos al esquema (DH-1 ampliada, ver `MIGRACION.md`): `top_k`, `threshold`,
+//! Tipos ajenos al esquema (DH-1 ampliada): `top_k`, `threshold`,
 //! `created_after` y `created_before` que no son número, o `sector` y `topic` que no son texto (un
 //! `null` cuenta como ausente) se rechazan antes de embeber. Node los coaccionaba (un `top_k` de
 //! texto, un filtro de fecha de texto que SQLite compara como texto, un número como filtro de

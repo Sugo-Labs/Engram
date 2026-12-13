@@ -17,7 +17,7 @@
 //!
 //! Si un cambio de resultados es INTENCIONADO (nueva función matemática, otro orden de sumas), se
 //! ejecuta con `-- --nocapture`: cada fallo imprime las huellas nuevas para pegarlas aquí, y el
-//! cambio se anota en `MIGRACION.md`.
+//! cambio se declara a propósito.
 
 mod embeddings_comun;
 

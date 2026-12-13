@@ -9,11 +9,11 @@
 //! `gen_version.mjs`) trae el texto y lo que Node saca de él.
 //!
 //! Donde Node rechaza, Rust rechaza. Donde Node acepta, Rust da los mismos números EXCEPTO en tres
-//! divergencias deliberadas (D-483 de `MIGRACION.md`), que aquí se clasifican y se cuentan en vez
+//! divergencias deliberadas (D-483), que aquí se clasifican y se cuentan en vez
 //! de esconderse: blancos alrededor (Node recorta), ceros a la izquierda y componentes mayores que
 //! `u32`. El orden se compara entero, sin excepciones, sobre las versiones comparables.
 //!
-//! Puente temporal (ver `MIGRACION.md`): al salir Node el JSON queda como vector congelado.
+//! Puente temporal: al salir Node el JSON queda como vector congelado.
 
 use engram_motor::actualizador::{ErrorVersion, Version};
 use engram_motor::compat_js::recortar_js;

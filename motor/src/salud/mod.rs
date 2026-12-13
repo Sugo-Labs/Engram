@@ -22,7 +22,7 @@
 //! (lee ficheros y puede interrogar al ejecutable con tope de 10 s: no debe retener el cerrojo).
 //!
 //! Divergencias con Node: D-112 (backend activo del dueño), D-113 (ruta del GGUF del dueño), D-114
-//! (genoma ilegible como fallo del informe) y D-366 (anclaje semilla en uso); ver `MIGRACION.md`.
+//! (genoma ilegible como fallo del informe) y D-366 (anclaje semilla en uso).
 //!
 //! Puerta pública: [`diagnosticar`], [`HechosCorpus`], [`Mundo`], [`LectorDeVersion`],
 //! [`Informe`], [`Comprobacion`], [`Estado`], [`Remedio`].

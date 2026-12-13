@@ -29,7 +29,7 @@
 //! testigo y el registro) se CREA si no existe. Node escribía el testigo antes de abrir la base y, sin carpeta, fallaba con
 //! un mensaje engañoso; la carpeta hace falta de todos modos y exigir que otro la cree no aporta nada.
 //!
-//! APAGADO ORDENADO (rarezas R-4 y R-5, decisiones D-50 y D-51 de `MIGRACION.md`). En Node el
+//! APAGADO ORDENADO (rarezas R-4 y R-5, decisiones D-50 y D-51). En Node el
 //! cierre no tenía tope de tiempo y no contestaba `shutting_down` a nadie. Aquí:
 //!
 //! 1. Se marca el apagado: desde ese instante toda petición recibe `shutting_down`.

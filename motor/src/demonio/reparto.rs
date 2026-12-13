@@ -5,7 +5,7 @@
 //! en [`METODOS`]; el bucle de la conexión no cambia. Es la sustitución del `switch` del
 //! `_router` de Node, y deja de un vistazo qué métodos existen y cuáles están todavía sin portar.
 //!
-//! Tabla de estado (la misma va en `MIGRACION.md`):
+//! Tabla de estado:
 //!
 //! | método | estado |
 //! |---|---|

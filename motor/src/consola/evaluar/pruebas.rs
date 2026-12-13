@@ -10,7 +10,7 @@
 //! dirá con su línea); el JSON (salida y línea base) se compara por estructura con tolerancia de
 //! un redondeo.
 //!
-//! Divergencias deliberadas (D-270 a D-279 de MIGRACION.md) que la prueba fija aparte: un golden
+//! Divergencias deliberadas (D-270 a D-279) que la prueba fija aparte: un golden
 //! con un caso sin `query` de texto o con ids no enteros es un error de uso (Node seguía con
 //! basura: embebía el texto `undefined` o puntuaba cero); y los fallos que en Node son una
 //! excepción con traza (JSON roto en el golden o en la línea base, `--db` inexistente) salen con

@@ -3,7 +3,7 @@
 //!
 //! Por qué un módulo aparte del almacén: nada de aquí toca la base de datos ni el modelo; son las
 //! partes PURAS de `src/validators.js` y `src/sanitize.js`. Quien reciba un tool-call las llama
-//! antes de escribir. (El inventario de `MIGRACION.md` las asignaba al almacén; se separan para
+//! antes de escribir. (El inventario inicial del traspaso las asignaba al almacén; se separan para
 //! que el almacén, pendiente de decisión, no las arrastre.)
 //!
 //! Puerta pública: [`afirmar_entero_positivo`], [`afirmar_texto_no_vacio`] (en [`validadores`]);

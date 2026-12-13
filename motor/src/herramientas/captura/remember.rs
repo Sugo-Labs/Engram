@@ -11,7 +11,7 @@
 //! 6. UNA transacción: alta, olfato de obsolescencia y supersesión o enlace de hermanas (vive,
 //!    con la respuesta final, en `alta.rs`).
 //!
-//! Divergencia DH-2 (`MIGRACION.md`): en Node el alta y la supersesión iban en transacciones
+//! Divergencia DH-2: en Node el alta y la supersesión iban en transacciones
 //! separadas; si la supersesión fallaba (por ejemplo, la vieja ya estaba supersedida) la memoria
 //! nueva QUEDABA guardada y la respuesta era un error. Aquí todo es una transacción: un error no
 //! deja nada escrito.

@@ -9,7 +9,7 @@
 //! comprobado»; lo demás se acepta (campos de más, tipos raros en los otros tres) porque ahí Node
 //! también lo hacía. Un valor que no es una versión se queda en `None`: no se puede avisar con él.
 //!
-//! Dos correcciones frente a Node, declaradas en `MIGRACION.md` (D-450 y D-451):
+//! Dos correcciones frente a Node, declaradas a propósito (D-450 y D-451):
 //! - un fallo de consulta NO borra la última versión conocida, solo anota `error` y `checked_at`
 //!   (Node escribía `latest: null` y un aviso ya visible desaparecía 24 h por un fallo de red);
 //! - la escritura es atómica ([`crate::escritura_atomica`]): un lector concurrente jamás ve el

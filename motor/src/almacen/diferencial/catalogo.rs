@@ -31,7 +31,7 @@ pub(super) enum Divergencia {
     /// vector de trigger; Node tomaba todas las activas y fallaba con las que no lo tienen
     /// (`Lifecycle.js:316-350`).
     Da12,
-    /// Aceptada por el dueño el 05/12/2026 (D-88 de `MIGRACION.md`): la z-sigmoide dual del recall
+    /// Aceptada por el dueño el 05/12/2026 (D-88): la z-sigmoide dual del recall
     /// usa la exponencial propia (`exp_f64`, D-43) y no la de V8, porque D-82 no adopta más
     /// funciones de JavaScript.
     Da13,

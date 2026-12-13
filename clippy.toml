@@ -5,7 +5,7 @@ allow-panic-in-tests = true
 
 # Funciones trascendentes de `f32`: PROHIBIDAS en el motor. Las de `std` salen de la `libm` del
 # sistema (UCRT, glibc, Apple) y difieren entre sí hasta 2 ulp, de modo que el mismo modelo
-# daba bits distintos en cada sistema (decisión D-43 de MIGRACION.md). Se usan las de
+# daba bits distintos en cada sistema (decisión D-43). Se usan las de
 # `motor::inferencia::matematicas` (`exp_f32`, `tanh_f32`, `seno_coseno_f32`, `potencia_f32`...),
 # que valen lo mismo en todas partes. `sqrt` no figura: la norma la exige correctamente
 # redondeada. Las de `f64` no se vigilan aquí porque `motor::recall::juez` (estadística, no la

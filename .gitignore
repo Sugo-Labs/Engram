@@ -41,7 +41,7 @@ AGENTS.md
 .mcp.json
 _local/
 # Exports de telemetría del bucle adaptativo: artefactos locales por máquina;
-# se federan vía el buzón Sugo-Labs/miura-telemetry (--push), no por este repo.
+# se federan por un buzón aparte (--push), no por este repo.
 data/telemetry/
 # Clon local del buzón en su ruta por defecto (resolveBuzonDir, 0.25.1): es OTRO
 # repo git — jamás trackearlo aquí.
@@ -85,7 +85,7 @@ tests/benchmarks/*.json
 # locales. Sin esto el tree queda "sucio" y bloquea `npm run upgrade`.
 tests/longmemeval/
 
-# Rust (migracion, ver MIGRACION.md)
+# Rust (migración)
 /target
 # Ejecutable de Rust que deja el instalador en bin/ (copia de target/release): binario por máquina,
 # jamás viaja en git. Los apartados son ejecutables viejos que Windows no deja borrar en uso.

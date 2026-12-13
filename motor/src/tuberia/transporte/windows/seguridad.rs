@@ -7,8 +7,7 @@
 //! de tuberías, un tercero podía conectar y recibir el saludo (nonce, versión). El saludo
 //! mutuo con HMAC impide que ese tercero hable, pero «no puede hablar» no es «no puede
 //! entrar»: con una lista de control de acceso explícita el sistema lo rechaza antes de
-//! que exista conexión (un DoS local menos y menos superficie). Decisión D-50 de
-//! `MIGRACION.md`.
+//! que exista conexión (un DoS local menos y menos superficie). Decisión D-50.
 //!
 //! Qué se construye: la cadena SDDL `D:P(A;;GA;;;<SID>)`: DACL protegido (no hereda
 //! entradas del contenedor) con UNA sola entrada que concede acceso total al SID del usuario

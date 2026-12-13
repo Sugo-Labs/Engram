@@ -6,7 +6,7 @@
 //! CADA `tools/list`, para que un demonio recargado propague herramientas nuevas sin
 //! empujes) y la ejecución de una (`tool.call`, cuya respuesta se reenvía verbatim).
 //!
-//! Decisiones del traspaso (ver `MIGRACION.md`):
+//! Decisiones del traspaso:
 //!
 //! - No hay modo directo (D-2/D-3). Sin demonio, o con `ENGRAM_DAEMON=0`, el servidor
 //!   sigue vivo y contesta con un error claro; la siguiente petición vuelve a intentar la

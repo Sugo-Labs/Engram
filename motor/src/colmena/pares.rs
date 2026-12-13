@@ -12,7 +12,7 @@
 //! juzgan emisor, audiencia y fechas, y por último el contenido que el relé necesita del par
 //! (tenant, nodo, dueño y clave pública `cnf.pem`).
 //!
-//! Dónde se separa de Node, a propósito (todas más estrictas; ver MIGRACION.md, D-315 a D-319):
+//! Dónde se separa de Node, a propósito (todas más estrictas; D-315 a D-319):
 //! `exp` obligatorio, `owner` obligatorio, `grupos` solo de enteros, PEM canónico y `kid`
 //! obligatorio (este último es de `cifra::jwt`).
 //!

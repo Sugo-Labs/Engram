@@ -12,7 +12,7 @@
 //! Como contraste, también cuenta cuántas entradas difieren con el `ln_f64` propio del motor (la
 //! razón de adoptar el de fdlibm); no es una condición, solo deja constancia en la salida.
 //!
-//! Puente temporal (ver `MIGRACION.md`): al salir Node el JSON queda como vector congelado.
+//! Puente temporal: al salir Node el JSON queda como vector congelado.
 
 use engram_motor::inferencia::matematicas::{ln_como_js, ln_f64};
 use engram_motor::json::{leer, Valor};

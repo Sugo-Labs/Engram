@@ -4,7 +4,7 @@
 //!
 //! Como `bin/service.js`, NO carga el `.env` de la raíz: la ruta de la base sale solo del entorno
 //! del proceso (`MCP_MEMORY_DB`), así que `status` mira el demonio de la base por defecto aunque el
-//! `.env` fije otra (rareza R-29 de la especificación, replicada; ver `MIGRACION.md`).
+//! `.env` fije otra (rareza R-29 de la especificación, replicada).
 //!
 //! Puerta pública: [`construir`], [`construir_para`], [`montaje_para`], [`orden_del_producto`].
 

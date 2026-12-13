@@ -9,7 +9,7 @@
 //!
 //! Rangos: el coseno es la posición en el pool; el léxico se RENUMERA dentro del pool (los aciertos
 //! de FTS fuera de él no cuentan), a diferencia del RRF del recall, que usa la posición absoluta en
-//! FTS (candidato a divergencia anotado en `MIGRACION.md`). Al disparar, Node reescribe `rrf_score`
+//! FTS (candidato a divergencia con Node). Al disparar, Node reescribe `rrf_score`
 //! y `lex_rank` de TODAS las filas del pool, también las que salen por la red de seguridad: por eso
 //! la etapa devuelve los canales de cada fila del pool.
 //!

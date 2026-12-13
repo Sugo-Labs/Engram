@@ -19,7 +19,7 @@
 //! `vscode-turno` se fijó a `{}` (lo que dice D-185 y esta prueba ya exigía) porque Node imprimía
 //! por stdout el indicador de progreso de `node-llama-cpp` según el estado de su instalación, que era
 //! la causa de que esta prueba fuera intermitente.
-//! Lo que diverge A PROPÓSITO está catalogado en `MIGRACION.md` (D-184 en adelante) y se declara
+//! Lo que diverge A PROPÓSITO está catalogado (D-184 en adelante) y se declara
 //! aquí como divergencia esperada del escenario: la prueba falla si aparece una distinta o si una
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).
 //!
@@ -376,7 +376,7 @@ fn vscode_arranque_y_eventos_ajenos() {
 /// embeddings (el banco no los tiene): Node no inyecta nada y no cuenta el turno; Rust inyecta el
 /// bloque base del turno (reloj y recordatorio de recall) y registra el turno en la sesión. La
 /// prueba fija las DOS diferencias exactas: si desaparece una (alguien porta el handler) o aparece
-/// otra, falla y el catálogo de `MIGRACION.md` se revisa.
+/// otra, falla y el catálogo de divergencias se revisa.
 #[test]
 fn vscode_turno_diverge_por_decision() {
     let d = comparar(

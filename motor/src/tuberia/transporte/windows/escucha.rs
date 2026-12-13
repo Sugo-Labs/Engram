@@ -1,6 +1,6 @@
 //! Lado servidor del transporte de Windows: la tubería con nombre del demonio.
 //!
-//! Decisiones de seguridad (D-50 de `MIGRACION.md`, detalle del descriptor en
+//! Decisiones de seguridad (D-50, detalle del descriptor en
 //! [`super::seguridad`]):
 //!
 //! - ACL explícita: solo el usuario del proceso. El demonio de Node dejaba el DACL por

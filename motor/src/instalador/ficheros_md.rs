@@ -72,7 +72,7 @@ pub fn ruta_reglas_propias_antigravity(entorno: &Entorno) -> String {
 /// `CLAUDE.md` del workspace: se reescribe ENTERO con su plantilla (sin marcadores), con copia
 /// previa. La plantilla depende de `puede_empujar` del cliente DETECTADO, no del cableado real:
 /// ejecutado desde una terminal normal con Claude Code instalado se escribe la versión PULL aunque
-/// los hooks se cableen (rareza de Node conservada, ver `MIGRACION.md`).
+/// los hooks se cableen (rareza de Node conservada a propósito).
 pub fn planificar_claude_md(
     entorno: &Entorno,
     workspace: &str,

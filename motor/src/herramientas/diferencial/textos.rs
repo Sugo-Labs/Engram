@@ -1,7 +1,7 @@
 //! Tabla ÚNICA de textos que Rust dice distinto de Node a propósito (órdenes de `npm`/`node` que
 //! Rust nombra con las de `engram`). Toda comparación diferencial con Node pasa los textos de Node
 //! por [`a_texto_de_rust`]: así una divergencia declarada tiene UN sitio donde vivir, con su
-//! número D de `MIGRACION.md`, y no una lista propia por prueba.
+//! número de decisión D, y no una lista propia por prueba.
 //!
 //! Solo usa `std`: las pruebas de integración (`tests/servicio_diferencial.rs`) la incluyen con
 //! `#[path]`, porque este módulo es `cfg(test)` del motor y desde `tests/` no se ve.

@@ -1,7 +1,7 @@
 //! Vista del genoma para los hooks: los reflejos con evento y tap.
 //!
 //! Por qué es una vista y no otro lector: el genoma es una única fuente de datos común a Node y
-//! a Rust (`MIGRACION.md` §3) y su carga vive en [`crate::adn`] (validación idéntica a
+//! a Rust y su carga vive en [`crate::adn`] (validación idéntica a
 //! `src/adn.js`). Aquí solo se proyecta la parte que consumen los hooks; duplicar el lector
 //! sería justo el drift que esa decisión evita.
 //!

@@ -4,7 +4,7 @@
 # otra. Ya dio una diferencia real entre dos compiladores: el mismo patrón casaba o no
 # según quién compilara. Con la versión fija, todas las máquinas y la integración continua
 # producen el mismo ejecutable. Subirla es una decisión explícita: se cambia aquí, se
-# repasan las pruebas diferenciales contra Node y se anota en MIGRACION.md.
+# repasan las pruebas diferenciales contra Node y se declara la diferencia.
 [toolchain]
 channel = "1.99.1"
 # `clippy` y `rustfmt` los exige la integración continua (`-D warnings` y `fmt --check`).

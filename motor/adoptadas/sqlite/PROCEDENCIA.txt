@@ -35,4 +35,4 @@ DESERIALIZE. JSON viene incluido por defecto (lo usa json_each).
 
 Subir de version es una decision explicita: se sustituyen sqlite3.c y sqlite3.h, se actualizan
 este fichero, `SQLITE_VERSION_NUMBER` en las pruebas y `ffi.rs` si cambian constantes, se repasan
-las pruebas diferenciales y se anota en MIGRACION.md.
+las pruebas diferenciales y se declara la diferencia.

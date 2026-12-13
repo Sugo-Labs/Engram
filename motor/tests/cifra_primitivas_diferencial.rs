@@ -240,7 +240,7 @@ fn chacha20poly1305_igual_que_node() {
 }
 
 /// Categorías donde OpenSSL acepta una forma NO canónica y Rust la rechaza a propósito (lector
-/// estricto de `cifra::claves`, divergencia anotada en MIGRACION.md): ahí solo se exige que Rust
+/// estricto de `cifra::claves`, divergencia aceptada): ahí solo se exige que Rust
 /// rechace.
 const CLAVES_MAS_ESTRICTO: [&str; 8] = [
     "sin_salto_final",
@@ -335,7 +335,7 @@ fn claves_der_y_pem_como_node() {
 }
 
 /// Categorías del JWT en las que Rust es más estricto que `jose` A PROPÓSITO (ver
-/// `motor::cifra::jwt` y MIGRACION.md): ahí `jose` acepta y Rust tiene que rechazar.
+/// `motor::cifra::jwt`): ahí `jose` acepta y Rust tiene que rechazar.
 const JWT_MAS_ESTRICTO: [&str; 13] = [
     "sin_kid_una_clave",
     "crit_b64_true",

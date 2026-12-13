@@ -18,7 +18,7 @@
 //! La normalización es parte del oráculo: si cambia, cambia lo congelado. Las rutas que eran del
 //! sistema (separadores) y la presencia del socket en Unix quedan fuera de lo comparado.
 //!
-//! QUÉ SE COMPARA (0 diferencias salvo las decisiones anotadas en `MIGRACION.md` §3, D-50 en
+//! QUÉ SE COMPARA (0 diferencias salvo las decisiones declaradas, D-50 en
 //! adelante): saludo correcto, HMAC incorrecto, auth repetido, líneas mal formadas (antes y
 //! después de autenticar), método desconocido y vacío, parámetros inválidos de cada método,
 //! peticiones sin esperar, cliente que se va a media respuesta, los métodos sin base de datos

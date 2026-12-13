@@ -1,6 +1,6 @@
 //! Acción del ejecutable: asegurar que `<raíz>/bin/engram[.exe]` es ESTE mismo binario.
 //!
-//! Cambio respecto a Node (decisiones D-7 a D-9 de `MIGRACION.md`): allí el instalador era un guion
+//! Cambio respecto a Node (decisiones D-7 a D-9): allí el instalador era un guion
 //! que copiaba el ejecutable compilado y lo comparaba con la versión de `package.json`. Ahora el
 //! instalador ES el ejecutable, así que la versión esperada es la propia y no hay nada que
 //! descargar ni compilar: si se lanzó desde otra ruta (`target/release/`, una carpeta de

@@ -1,6 +1,5 @@
 //! Demonio `engramd` en Rust: el lado SERVIDOR de la tubería local (con almacén y modelos). Porte de `bin/engramd.js` y `src/daemon/{servidor,registro-oidos,log}.js`; la
-//! especificación completa está en `docs/daemon-ipc.md` (contrato congelado) y en
-//! `MIGRACION.md`.
+//! especificación completa está en `docs/daemon-ipc.md` (contrato congelado).
 //!
 //! El almacén ([`base_datos`] y [`cierre`]) y los modelos ([`modelos`]) están enchufados; todos los
 //! métodos del contrato están implementados. `not_implemented`

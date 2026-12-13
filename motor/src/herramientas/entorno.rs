@@ -9,7 +9,7 @@
 //! Basura numérica: se replica Node, que hace `parseFloat` y sigue con `NaN`. Con
 //! `MCP_MEMORY_REMEMBER_ALERT_THRESHOLD` o `ENGRAM_TOPIC_SNAP_SIM` no numéricos la detección de
 //! casi duplicados queda muerta (ningún vecino supera un umbral `NaN`); es un fallo de Node que se
-//! anota y no se arregla en el porte (ver la decisión D-97 de `MIGRACION.md`).
+//! anota y no se arregla en el porte (ver la decisión D-97).
 //!
 //! Puerta pública: [`EntornoHerramientas`], [`ttl_handoff_ms`].
 

@@ -13,8 +13,7 @@
 //! mismos escenarios sobre `VerificadorDePares`, con el mismo reloj y un origen de JWKS equivalente.
 //!
 //! Se compara la CLASE del rechazo (caducado u otro) y no su texto: el de Node cita a `jose`. Los
-//! casos en los que Rust endurece a propósito llevan `diverge` en la referencia (id de
-//! MIGRACION.md): ahí Node acepta y Rust debe dar el resultado declarado, y la prueba falla si
+//! casos en los que Rust endurece a propósito llevan `diverge` en la referencia (id de la diferencia): ahí Node acepta y Rust debe dar el resultado declarado, y la prueba falla si
 //! Node dejara de aceptarlo (la divergencia ya no existiría y habría que retirar el id).
 
 use engram_motor::cifra::{hex_codificar, Jwks};

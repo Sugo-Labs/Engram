@@ -16,7 +16,7 @@
 //! retirar, errores de uso) con reloj y zona fijos y guarda código, salidas y si la identidad
 //! existe después. Aquí se repiten con la orden de Rust, el mismo reloj y la misma identidad.
 //!
-//! Cada caso es IGUAL byte a byte o lleva una DIFERENCIA numerada de `MIGRACION.md` con el texto
+//! Cada caso es IGUAL byte a byte o lleva una DIFERENCIA numerada (D-nnn) con el texto
 //! exacto que Rust da en su lugar; la prueba falla si Node dejara de dar lo registrado (la
 //! divergencia ya no existiría y habría que retirar el id). `compartir`/`ocultar` van contra un
 //! demonio real de Rust sobre una base temporal con dos Sparks (ids 1 y 2), como la de Node.
@@ -87,7 +87,7 @@ fn sembrar_identidad(ruta: &Path, id: &Valor, panel: &str, t0: i64) {
     .unwrap();
 }
 
-/// Lo que Rust da en lugar de Node: `(id de MIGRACION.md, código, stdout, stderr)`.
+/// Lo que Rust da en lugar de Node: `(id de la diferencia, código, stdout, stderr)`.
 type Diferencia = (&'static str, i32, &'static str, &'static str);
 
 /// Las diferencias deliberadas, por caso. El resto de casos son IGUALES.

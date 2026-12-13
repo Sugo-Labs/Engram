@@ -1,7 +1,6 @@
 # Piezas adoptadas del motor
 
-Lo que NO es código propio de Engram y se lleva a propósito (decisiones del dueño, anotadas en
-`MIGRACION.md` §3). Cada pieza dice qué es, de dónde sale, con qué licencia y dónde vive.
+Lo que NO es código propio de Engram y se lleva a propósito (decisiones del dueño). Cada pieza dice qué es, de dónde sale, con qué licencia y dónde vive.
 
 | Pieza | Tipo | Dónde vive | Procedencia detallada |
 | --- | --- | --- | --- |

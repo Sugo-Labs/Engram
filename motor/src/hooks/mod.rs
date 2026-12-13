@@ -14,7 +14,7 @@
 //! calla (o avisa por stderr) y sale con 0; el único código distinto de 0 es el de un
 //! nombre de hook desconocido, que es un error de quien invoca, no del cliente.
 //!
-//! Decisiones del traspaso (`MIGRACION.md` §3): D-2, sin demonio el hook calla y sale
+//! Decisiones del traspaso: D-2, sin demonio el hook calla y sale
 //! con 0 (no existe modo directo); D-3, `ENGRAM_DAEMON=0` significa «no contactar con
 //! el demonio»; D-5, no se reproducen los mensajes de error de V8; D-6, los cortes de
 //! texto cuentan en UTF-16 pero nunca parten una pareja de sustitutos. D-2 y D-3 los

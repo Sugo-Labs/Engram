@@ -186,7 +186,7 @@ fn doctor_con_cache(r: &Recibida, esperada: bool) -> bool {
         && v.campo("cached") == Some(&Valor::Booleano(esperada))
 }
 
-/// Catálogo de divergencias. Cada una se anota en MIGRACION.md (rango D-350..D-369).
+/// Catálogo de divergencias. Cada una lleva su decisión D (rango D-350..D-369).
 const DIVERGENCIAS: &[Divergencia] = &[
     Divergencia {
         nombre: "daemon",
@@ -394,7 +394,7 @@ fn el_rest_responde_como_el_de_node() {
 }
 
 /// Las seis rutas `POST /mcp/{recall,remember,mark_useful,forget,supersede,correct}` NO se portan
-/// (decisión pendiente del dueño, MIGRACION.md) y por eso no se mandan a Node en el diferencial:
+/// (decisión pendiente del dueño) y por eso no se mandan a Node en el diferencial:
 /// el fallo R-1 de Node las convierte en una caída del proceso con una petición vacía o inválida,
 /// y las válidas mutan el corpus por una vía que Rust no tiene. Aquí se fija lo que Rust hace en
 /// su lugar: 404 JSON para TODA petición (vacía, inválida, `null`, válida) y el servicio sigue en

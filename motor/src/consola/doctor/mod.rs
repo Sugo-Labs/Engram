@@ -7,7 +7,7 @@
 //! - `texto`: el informe humano.
 //! - este módulo: argumentos, apertura de la base en solo lectura, flujo y entrada del proceso.
 //!
-//! Qué cambia respecto a Node (la lista completa de campos, en D-165 de `MIGRACION.md`): lo que
+//! Qué cambia respecto a Node (la lista completa de campos, en D-165): lo que
 //! era de Node o de `npm` (versión de Node, `node-llama-cpp`, `nvidia-smi`, `nvcc`, la sonda de
 //! Vulkan) se sustituye por lo equivalente del ejecutable: su versión, su inferencia propia y el
 //! sondeo del controlador CUDA de `inferencia::gpu`, que es el mismo que usa el reranker.

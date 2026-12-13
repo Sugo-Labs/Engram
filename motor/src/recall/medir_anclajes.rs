@@ -53,7 +53,7 @@ pub const MUESTRA_POR_DEFECTO: usize = 400;
 /// memorias los percentiles (sobre todo p95 y p99) son ruido de muestreo: una medición con
 /// `--muestra 3` pisaba un calibrado de 400 en silencio y descalibraba todos los umbrales. 30 es
 /// el mínimo habitual para que un p95 no sea el máximo de la muestra. Dueño de la regla; la
-/// orden decide el modo de rechazo y el modo forzado. Ver `MIGRACION.md` (D-581).
+/// orden decide el modo de rechazo y el modo forzado. (D-581).
 pub const MUESTRA_MINIMA: usize = 30;
 
 /// Palabras del prefijo de la lección que hace de consulta corta: la longitud de una consulta

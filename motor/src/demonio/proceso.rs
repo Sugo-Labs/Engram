@@ -15,7 +15,7 @@
 //! pánicos de manejadores de petición se capturan antes y no llegan aquí (ver [`super::conexion`]);
 //! esto cubre el resto.
 //!
-//! # Política de pánico (dueño único; el registro de la decisión es D-710 de `MIGRACION.md`)
+//! # Política de pánico (dueño único; el registro de la decisión es D-710)
 //!
 //! Estado actual (rust.md B.6: programa de larga duración con varios hilos, así `unwind`):
 //! - `Cargo.toml` no declara `panic` en ningún perfil: `dev`, `test` y `release` quedan en el

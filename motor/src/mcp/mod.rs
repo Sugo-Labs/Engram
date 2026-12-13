@@ -14,7 +14,7 @@
 //! - [`salida`]: escritura serializada de los mensajes salientes.
 //! - [`servidor`]: el bucle que lo une todo.
 //!
-//! Sin demonio no hay modo directo (decisiones D-2 y D-3 de `MIGRACION.md`): el servidor
+//! Sin demonio no hay modo directo (decisiones D-2 y D-3): el servidor
 //! contesta con un error claro y reintenta en la petición siguiente.
 //!
 //! Puerta pública: [`servir_proceso`] (la orden `engram mcp`) y [`servir`] (cualquier

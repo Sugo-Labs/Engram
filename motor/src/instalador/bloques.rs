@@ -6,7 +6,7 @@
 //! [`crate::bloque_semilla`]) para poder regenerarlo sin tocar el contenido que el usuario escriba
 //! en el mismo fichero (`AGENTS.md`, `GEMINI.md`, `~/.claude/CLAUDE.md`).
 //!
-//! Diferencia deliberada con Node (anotada en `MIGRACION.md`): Node insertaba el bloque con
+//! Diferencia deliberada con Node: Node insertaba el bloque con
 //! `String.replace(regex, texto)`, donde `$&`, `` $` ``, `$'` o `$1` del texto se interpretan como
 //! patrones de sustitución. Hoy el cuerpo no contiene ningún `$`, pero un `$&` futuro en el genoma
 //! o en las reglas corrompería el fichero del usuario en silencio. Aquí el bloque se inserta

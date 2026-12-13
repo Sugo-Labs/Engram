@@ -11,7 +11,7 @@
 //! los ficheros que escribe tras un éxito y tras un fallo. Reloj fijo, carpeta temporal propia.
 //!
 //! Lo que difiere A PROPÓSITO no se esconde: se clasifica, se cuenta y se exige que cada categoría
-//! tenga casos (si no, la prueba no vale). Divergencias (`MIGRACION.md`, sección «Actualizador de
+//! tenga casos (si no, la prueba no vale). Divergencias (sección «Actualizador de
 //! la 5.0»):
 //! - D-450: un fallo conserva `latest` (Node lo borraba) y por eso un `error` no calla un `latest`
 //!   previo en el aviso;
@@ -25,7 +25,7 @@
 //! - D-483 (ya existente): el comparador es estricto, así que un `latest` o una instalada con
 //!   blancos o ceros a la izquierda, que Node acepta, aquí no se comparan.
 //!
-//! Puente temporal (ver `MIGRACION.md`): al salir Node el JSON queda como vector congelado.
+//! Puente temporal: al salir Node el JSON queda como vector congelado.
 
 mod comun;
 

@@ -11,7 +11,7 @@
 //! - La escritura va EN SITIO y no por renombrado: si el fichero es un enlace simbólico (gestores
 //!   de dotfiles) la escritura sigue al enlace, un renombrado lo sustituiría por un fichero suelto.
 //!
-//! Diferencia deliberada con Node (anotada en `MIGRACION.md`): un JSON que no se puede interpretar
+//! Diferencia deliberada con Node: un JSON que no se puede interpretar
 //! NUNCA se regenera desde vacío. Node avisaba «se respaldará antes de regenerar» y partía de `{}`,
 //! perdiendo todos los ajustes ajenos del fichero (solo sobrevivían en una copia que la retención
 //! acaba borrando). Aquí la acción se detiene con un error y el fichero queda intacto.

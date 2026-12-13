@@ -6,7 +6,7 @@
 //! No las juzga (emisor, audiencia, caducidad, inquilino): eso es regla de su dueño, el que sabe
 //! qué carnet espera (`PeerAuth` en Node), y aquí no se duplica.
 //!
-//! Más estricto que `jose`, a propósito (ver MIGRACION.md):
+//! Más estricto que `jose`, a propósito:
 //! - `alg` es EXACTAMENTE `EdDSA`. Ni `none`, ni HMAC (la confusión de algoritmos clásica: usar
 //!   la pública como secreto de HMAC), ni el alias `Ed25519`.
 //! - `kid` obligatorio: el emisor de la colmena siempre lo pone, y sin él habría que probar

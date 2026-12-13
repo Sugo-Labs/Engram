@@ -10,7 +10,7 @@
 //! La forma JSON conserva los nombres de campo de `bin/doctor.js --json` que siguen teniendo
 //! sentido (`platform`, `embedding_backend`, `gguf_path`, `gpu`, `corpus_status`,
 //! `recommendations`, `accelerators`); los que eran de Node o de `npm` se sustituyen por su
-//! equivalente del ejecutable (ver D-165 de `MIGRACION.md`).
+//! equivalente del ejecutable (ver D-165).
 
 use std::path::PathBuf;
 

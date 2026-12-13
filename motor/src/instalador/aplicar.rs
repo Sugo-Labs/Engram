@@ -1,6 +1,6 @@
 //! Aplicación del plan: ejecuta cada acción en orden y cuenta lo que falla.
 //!
-//! Política de errores (distinta de Node, anotada en `MIGRACION.md`): Node abortaba todo el
+//! Política de errores (distinta de Node, a propósito): Node abortaba todo el
 //! instalador en la primera excepción de E/S y, al revés, regeneraba desde vacío un JSON ilegible.
 //! Aquí una acción que falla se informa con el fichero y la causa, NO toca su fichero, y el resto
 //! del plan sigue; el código de salida final lo refleja. Única excepción: si falla la acción del

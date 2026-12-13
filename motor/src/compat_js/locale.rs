@@ -6,7 +6,7 @@
 //! letras, y las letras se comparan sin distinguir caja salvo en desempate (minúscula primero).
 //! Un `sort()` por bytes daría clústeres en otro orden que el de Node.
 //!
-//! Alcance (divergencia aceptada, ver MIGRACION.md): se reproduce ICU para ASCII, que cubre los
+//! Alcance (divergencia aceptada): se reproduce ICU para ASCII, que cubre los
 //! topics (minúsculas con guiones), las entidades normalizadas y los nombres de carpeta de los
 //! ámbitos. Si cualquiera de los dos textos contiene algo que no es ASCII, el orden cae a puntos
 //! de código: ICU ordenaría con sus tablas de intercalación completas, que no se reproducen sin

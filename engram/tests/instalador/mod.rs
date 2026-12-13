@@ -1,6 +1,6 @@
 //! Arnés de pruebas del instalador de Rust frente a vectores guardados.
 //!
-//! Oráculo único (D-369, `MIGRACION.md`): los vectores guardados (`engram/tests/vectores-instalador/`:
+//! Oráculo único (D-369): los vectores guardados (`engram/tests/vectores-instalador/`:
 //! estado inicial, plan impreso y árbol final), cuyo dueño es `vectores.rs`. La parte diferencial
 //! (`node bin/init-engram.js` en vivo) se retiró al sacar Node del repositorio.
 // Cada binario de pruebas usa un subconjunto del arnés compartido.

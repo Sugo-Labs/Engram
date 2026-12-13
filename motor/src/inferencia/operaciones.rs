@@ -30,7 +30,7 @@ pub fn rms_norm(x: &mut [f32], peso: &[f32], eps: f32) {
 ///
 /// Usa `exp_f32` propia, no la de `std`: la `libm` de cada sistema redondea distinto en el
 /// último bit y esa diferencia se amplificaba capa a capa hasta dar vectores distintos en
-/// Windows y Linux (decisión D-43 de `MIGRACION.md`).
+/// Windows y Linux (decisión D-43).
 #[inline]
 pub fn silu_por(g: f32, u: f32) -> f32 {
     g / (1.0 + exp_f32(-g)) * u

@@ -1,4 +1,4 @@
-//! Marco común de las herramientas MCP del motor (decisión D-97 de `MIGRACION.md`).
+//! Marco común de las herramientas MCP del motor (decisión D-97).
 //!
 //! Una herramienta es UNA función dueña de su orquestación: valida sus argumentos con los
 //! mensajes de Node, pide al almacén, a la captura, al recall y al formato lo que necesita (no
