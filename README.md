@@ -18,6 +18,7 @@ La versión 5.0 traspasa el motor entero de Node.js a **Rust**. Para ti, que usa
 - **Tu memoria sigue siendo tu memoria.** Mismo corpus SQLite, mismas 19 herramientas MCP, mismos hooks y mismo panel local.
 - **Las órdenes `npm run X` pasan a ser `engram X`**: `npm run doctor` es `engram doctor`, `npm run service` es `engram servicio`, `npm run upgrade` es `engram actualizar`.
 - **Actualizaciones firmadas.** `engram actualizar` comprueba la firma y la huella de cada versión, conserva la anterior para volver con `--volver` y vuelve sola a ella si algo falla a mitad.
+- **Colmena:** si tu equipo usa la Colmena, la 5.0 necesita el bróker 0.8.0 o superior.
 - **Hay rupturas** para quien llama al REST local desde sus propios scripts o venía de una 4.x: están al principio de la entrada 5.0.0 del [CHANGELOG](CHANGELOG.md).
 
 ---
@@ -160,7 +161,7 @@ Cada paso queda anotado en un diario, de modo que un corte a mitad se recupera s
 - **Grafo de memoria** que emerge del uso: lo que se recuerda junto queda enlazado, y puede traer memorias vecinas por entidad compartida o por cercanía semántica.
 - **Cero LLM en el camino caliente.** Recordar es embedding, ranking y reordenado locales; no se llama a ningún modelo de lenguaje.
 - **Seguridad del canal local**: el demonio y sus clientes se reconocen con un saludo mutuo en el que el token nunca viaja.
-- **Colmena federada (experimental)**: un nodo puede preguntar a los corpus de tu equipo sin compartir el corpus; por el bróker viaja el vector de la duda, nunca el texto. Solo los Sparks que marcas como compartibles pueden recibirse; las preferencias y los Sparks sustituidos nunca se federan. Requiere `ENGRAM_HIVE=1` y se gestiona con `engram colmena`.
+- **Colmena federada (experimental)**: un nodo puede preguntar a los corpus de tu equipo sin compartir el corpus; por el bróker viaja el vector de la duda, nunca el texto. Solo los Sparks que marcas como compartibles pueden recibirse; las preferencias y los Sparks sustituidos nunca se federan. Requiere `ENGRAM_HIVE=1` y se gestiona con `engram colmena`. La 5.0 necesita el bróker 0.8.0 o superior.
 
 Más a fondo: [Whitepaper](docs/SUGO-ENGRAM-WHITEPAPER.md), [protocolo de hooks](docs/HOOK-CONFIG-PROTOCOL.md) y [resolución de problemas MCP](docs/MCP-TROUBLESHOOTING.md).
 
