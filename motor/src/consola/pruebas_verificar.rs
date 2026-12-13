@@ -1,0 +1,138 @@
+//! Prueba DIFERENCIAL de `engram verificar` contra `bin/verify.js` de Node (casos de
+//! `tests/datos/gen_consola.mjs`): el diagnóstico completo sobre bases con datos y vacía, con un
+//! hogar, una raíz y una carpeta de trabajo VACÍOS y temporales (nada del `~/.claude` real).
+//!
+//! La orden comparte el diagnóstico con la herramienta `health`, cuyo diferencial ya compara cada
+//! comprobación con Node (`herramientas::diferencial::salud`); lo que prueba ESTA prueba es la
+//! cáscara: la forma de la salida, el veredicto y el código. Se comparan los bloques (rótulo y
+//! detalle) que Node y Rust tienen con el MISMO rótulo, con la raíz del caso de Node sustituida por
+//! la de Rust; los que difieren son los catalogados (D-112: backend activo, D-113: modelo) y deben
+//! ser DOS como mucho (backend y modelo).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use super::verificar;
+use crate::almacen::consola::banco::{con_entorno_de_prueba, Banco};
+use crate::almacen::consola::marcadores::Marcadores;
+use crate::config::Config;
+use crate::herramientas::SinEmbebedor;
+use crate::salud::Mundo;
+
+/// Los bloques `(rótulo con icono, detalle)` de la salida de `verify`.
+fn bloques(salida: &str) -> Vec<(String, String)> {
+    let lineas: Vec<&str> = salida.lines().collect();
+    let mut v = Vec::new();
+    let mut i = 0;
+    while i + 1 < lineas.len() {
+        if lineas[i].starts_with("  ") && lineas[i + 1].starts_with("     ") {
+            v.push((lineas[i].trim().to_owned(), lineas[i + 1].trim().to_owned()));
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    v
+}
+
+/// El mundo del caso: raíz, hogar y carpeta de trabajo vacíos dentro de una carpeta temporal.
+fn mundo_de(base: &Path, raiz: &Path, genoma: &str) -> Mundo {
+    std::fs::create_dir_all(raiz.join("recursos")).unwrap();
+    std::fs::write(raiz.join("recursos/adn.json"), genoma).unwrap();
+    let hogar = base.join("hogar");
+    let cwd = base.join("trabajo");
+    std::fs::create_dir_all(&hogar).unwrap();
+    std::fs::create_dir_all(&cwd).unwrap();
+    Mundo {
+        config: Config::desde_pares::<[(&str, &str); 0], &str, &str>([]),
+        raiz: raiz.to_path_buf(),
+        hogar: Some(hogar),
+        cwd,
+        corpus: None,
+        ejecutable: raiz
+            .join("bin")
+            .join(crate::instalador::entorno::nombre_ejecutable(
+                crate::tuberia::Plataforma::actual(),
+            )),
+        version_esperada: None,
+        version_de: Arc::new(|_| None),
+    }
+}
+
+fn correr(args: &[String], base: &Path, genoma: &str, reloj: i64) -> (i32, String, String) {
+    let raiz = base.join("raiz");
+    con_entorno_de_prueba(reloj, &SinEmbebedor, &SinEmbebedor, |entorno, out, err| {
+        let mundo = mundo_de(base, &raiz, genoma);
+        verificar::ejecutar(args, entorno, &|_| mundo.clone(), out, err)
+    })
+}
+
+#[test]
+fn verificar_da_lo_mismo_que_verify_js() {
+    let banco = Banco::cargar();
+    let casos = banco.casos("verificar");
+    assert!(casos.len() >= 3);
+    for c in casos {
+        let (carpeta, ruta) = banco.montar_base(c.base.as_deref().unwrap());
+        let base = carpeta.fichero("mundo");
+        let raiz = base.join("raiz");
+        let args = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
+        let (codigo, out, err) = correr(&args, &base, &banco.genoma(&c.genoma), c.reloj);
+        assert_eq!(err, "", "{}: stderr", c.nombre);
+        // Las rutas de las dos salidas pasan a marcadores (el oráculo ya las trae marcadas).
+        let marcadores = Marcadores::nuevos()
+            .con_ruta("@@raiz", &raiz)
+            .con_ruta("@@dir", &base)
+            .con_ruta("@@tmp", carpeta.ruta());
+        let out = marcadores.marcar(&out);
+        // D-112: Node daba por activo un backend `e5` que ya no existe. D-585: y nombraba órdenes de
+        // `npm` y `src/adn.js` que Rust dice con las de `engram`.
+        let node = crate::herramientas::diferencial::textos::a_texto_de_rust(
+            &c.stdout.replace("activo=e5", "activo=qwen-gguf"),
+        );
+        // Cabecera, forma del veredicto y rótulos de Node que Rust también tiene.
+        assert!(
+            out.starts_with("\n  SUGO Engram — verify (coherencia de instalación)\n\n"),
+            "{out}"
+        );
+        assert!(out.ends_with("\n\n"), "{out}");
+        let (de_node, de_rust) = (bloques(&node), bloques(&out));
+        let mut coincidentes = 0;
+        for (rotulo, detalle) in &de_node {
+            if let Some((_, d)) = de_rust.iter().find(|(r, _)| r == rotulo) {
+                assert_eq!(d, detalle, "{}: detalle de «{rotulo}»", c.nombre);
+                coincidentes += 1;
+            }
+        }
+        assert!(
+            coincidentes + 2 >= de_node.len() && de_rust.len() >= 20,
+            "{}: demasiadas diferencias ({coincidentes} de {})\n--- rust:\n{out}\n--- node:\n{node}",
+            c.nombre,
+            de_node.len()
+        );
+        // El veredicto es de fallo duro en Node (hooks sin cablear) y en Rust igual: mismo código.
+        assert_eq!(codigo, c.codigo, "{}: código\n{out}", c.nombre);
+    }
+}
+
+#[test]
+fn verificar_ayuda_argumento_desconocido_y_base_ausente() {
+    let ejecutar = |args: &[&str]| {
+        let a: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
+        let carpeta = crate::almacen::pruebas_comunes::Carpeta::nueva();
+        let base = carpeta.fichero("mundo");
+        correr(&a, &base, "{}", 0)
+    };
+    let (c, out, _) = ejecutar(&["--ayuda"]);
+    assert_eq!(c, 0);
+    assert!(out.contains("engram verificar"), "{out}");
+    let (c, out, err) = ejecutar(&["--nada"]);
+    assert_eq!(c, 2);
+    assert!(
+        out.is_empty() && err.contains("--nada") && err.contains("--help"),
+        "{out}{err}"
+    );
+    let (c, _, _) = ejecutar(&["--db", "no/existe.db"]);
+    assert_eq!(c, 3);
+    assert!(!Path::new("no/existe.db").exists());
+}

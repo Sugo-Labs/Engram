@@ -1,0 +1,92 @@
+# Verificación compartida de Engram: DUEÑO ÚNICO de los pasos que dicen «este commit está sano».
+# La usan `integracion.yml` (cada push) y `publicacion.yml` (cada máquina de compilación de una
+# release). Es una acción compuesta local y no un flujo reutilizable porque la publicación debe
+# ejecutarla DENTRO de cada máquina de la matriz (y, en Linux, dentro del contenedor de glibc
+# antigua): un flujo reutilizable es un trabajo aparte, en otra máquina, y no probaría lo que se
+# va a compilar allí. Cambiar un paso aquí cambia la integración y la publicación a la vez.
+#
+# Requisito previo del llamador: el repositorio ya está bajado (`actions/checkout`) y `rustup`
+# está en el PATH (los ejecutores lo traen; la publicación lo instala en su contenedor).
+#
+# Los modelos GGUF y las referencias personales (vectores guardados, oráculos de llama.cpp, datos de
+# Unicode) no están en el repositorio ni se descargan aquí. Las suites de `motor/tests` que los
+# necesitan (`embeddings_modelo`, `reranker_modelo`, `reranker_recall_modelo`, `unicode_fuente`) FALLAN
+# a propósito sin ellos: saltarse en silencio dejaría la paridad sin verificar. Esta máquina RENUNCIA a
+# propósito con `ENGRAM_PRUEBAS_SIN_MODELOS: 1` (paso «Pruebas de Rust»): cada prueba sin su fichero se
+# omite con un aviso `OMITIDA` en el registro, y lo que NO se verifica aquí es la paridad numérica y de
+# tokenización con los modelos reales, que se comprueba en la máquina de desarrollo con las
+# referencias. Lo mismo hace `vectores_con_demonio_real`, que necesita el modelo del embebedor.
+# Aparte, `colmena_rele_e2e::cruce_node` cruza nodos de Rust con el bróker REAL de Node, cuyo repositorio
+# no está aquí: se renuncia con `ENGRAM_PRUEBAS_SIN_BROKER_NODE: 1` (variable propia, mismo patrón) y se
+# verifica en la máquina de desarrollo con `ENGRAM_PRUEBAS_BROKER_NODE` (carpeta del bróker).
+# Las pruebas de Rust corren con `--no-fail-fast`: se ven todos los fallos de una pasada.
+name: Verificación de Engram
+description: Formato, clippy, compilación en release y pruebas de Rust y de la extensión de VS Code.
+
+runs:
+  using: composite
+  steps:
+    # Solo para las pruebas de la extensión (JavaScript). El motor de Rust no lanza `node`: los
+    # oráculos de Node están congelados (D-721). Sin caché de npm: la raíz no tiene
+    # `package-lock.json` (su `package.json` es el guardián de la 5.0, D-725).
+    - name: Node para las pruebas de la extensión
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+
+    - name: Instalar el compilador fijado en rust-toolchain.toml
+      # Sin argumentos, rustup lee el fichero e instala esa versión y sus componentes. La versión
+      # exacta importa: las tablas Unicode del motor de expresiones regulares dependen de ella.
+      shell: bash
+      run: rustup toolchain install
+
+    - name: Formato
+      shell: bash
+      run: cargo fmt --all --check
+
+    - name: Clippy
+      shell: bash
+      run: cargo clippy --all-targets -- -D warnings
+
+    - name: Compilar en release
+      shell: bash
+      run: cargo build --release
+
+    - name: Pruebas del núcleo de la extensión
+      # Usan el ejecutable real de release (ENGRAM_EXE) en una raíz y una base temporales con el
+      # marcador propio de Rust; no hace falta `npm ci` (la extensión no tiene dependencias de
+      # ejecución). `bash` en los tres sistemas: el glob lo expande el shell igual en todos.
+      shell: bash
+      env:
+        ENGRAM_EXE: ${{ github.workspace }}/target/release/engram${{ runner.os == 'Windows' && '.exe' || '' }}
+      run: node --test extension/core/test/*.test.js
+
+    - name: Pruebas del núcleo de la extensión contra un ejecutable con canal-de-pruebas
+      # Las pruebas de `engram actualizar` contra el ejecutable real exigen el llavero vacío de
+      # pruebas (sin él irían a la red real): el de release no lo tiene y las salta, así que se
+      # pasan aquí con un ejecutable aparte. `--bins --examples` activa `canal-de-pruebas` por la
+      # dev-dependency de `engram`; carpeta propia para no pisar el binario de release.
+      shell: bash
+      env:
+        CARGO_TARGET_DIR: ${{ github.workspace }}/target/canal-pruebas
+        ENGRAM_EXE_CANAL_PRUEBAS: '1'
+      run: |
+        cargo build -p engram --bins --examples
+        export ENGRAM_EXE="$CARGO_TARGET_DIR/debug/engram${{ runner.os == 'Windows' && '.exe' || '' }}"
+        node --test extension/core/test/*.test.js
+
+    - name: Smoke de la extensión de VS Code
+      # Sin interfaz: `vscode` va simulado; no toca ningún demonio.
+      shell: bash
+      run: node extension/vscode/test/smoke.js
+
+    - name: Pruebas de Rust
+      shell: bash
+      # Renuncia explícita a las pruebas que necesitan modelos y referencias ausentes (ver arriba).
+      env:
+        ENGRAM_PRUEBAS_SIN_MODELOS: '1'
+        # El bróker de Node (repositorio aparte) tampoco está en el ejecutor: `cruce_node` se omite con aviso.
+        ENGRAM_PRUEBAS_SIN_BROKER_NODE: '1'
+      # `--no-fail-fast`: sin él cargo se detiene en el primer ejecutable de pruebas que falla y
+      # esconde el resto; en un ensayo de la publicación hace falta ver todos los fallos a la vez.
+      run: cargo test --release --no-fail-fast

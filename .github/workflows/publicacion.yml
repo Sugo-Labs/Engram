@@ -1,0 +1,372 @@
+# Publicación de Engram: compila los cinco objetivos en máquinas NATIVAS, empaqueta, emite el
+# manifiesto y deja la release como BORRADOR. Lo que sigue (firmar y publicar) es del dueño y
+# manual: ver `docs/PUBLICAR.md`.
+#
+# Dos modos, decididos por la referencia que dispara (variable MODO, único dueño de la regla):
+#  - real: push de una etiqueta `vX.Y.Z`. Compila, emite y crea el BORRADOR de la release.
+#  - ensayo: push a la rama `ensayo-publicacion` o `workflow_dispatch`. Hace lo mismo hasta el
+#    manifiesto, deja todo como artefactos de la ejecución y NO crea ninguna release.
+#    La rama existe porque GitHub solo deja lanzar `workflow_dispatch` con el fichero en la rama
+#    por defecto; desde cualquier otra rama basta subir a `ensayo-publicacion`.
+#
+# Decisiones de fondo (el porqué de cada una):
+#  - BORRADOR y no release publicada: el cliente solo acepta un manifiesto con su `.sig`, y la
+#    firma la pone el dueño en su máquina con una clave que nunca toca la CI. Una release pública
+#    sin firma sería, para el cliente, una release rota; un borrador no lo ve nadie. Esta CI jamás
+#    publica ni marca «latest».
+#  - Sin cachés de compilación: una publicación se compila limpia, para que ningún artefacto
+#    viejo entre en un ejecutable que se va a firmar.
+#  - Ejecutable intocable: se COPIA al nombre canónico tal como lo deja `cargo build`. Ni `strip`
+#    ni firma posteriores: en macOS (Apple Silicon) modificar el binario invalida su firma ad hoc
+#    y el sistema lo mata, y el hash del manifiesto debe ser el de lo que se compiló y probó.
+#  - Sin `RUSTFLAGS` en el entorno: reemplazaría las opciones de `.cargo/config.toml` (en
+#    Windows, el CRT estático; sin él el .exe depende de VCRUNTIME140.dll).
+#  - Compilación NATIVA, sin cruzada: cada objetivo se compila y se prueba en la arquitectura que
+#    va a ejecutarlo. Si un objetivo falla, falla el flujo entero: no hay publicación a medias.
+#  - Acciones: solo las oficiales `actions/*`, fijadas por SHA de commit completo (la etiqueta de
+#    versión va en el comentario). Una etiqueta se puede mover; un SHA, no.
+#  - Los nombres de ficheros y la tabla de objetivos son de Rust (`actualizador::objetivo`): este
+#    flujo se los PIDE a `emitir_manifiesto --nombres` y no los escribe. Lo único que declara es
+#    qué máquina corresponde a cada tripleta, y la ejecución comprueba que lo declarado es cierto.
+#    Una prueba de Rust (`objetivo::pruebas`) exige que la matriz de abajo tenga exactamente las
+#    tripletas de `Objetivo::TODOS`.
+name: Publicación
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+    branches:
+      - 'ensayo-publicacion'
+  workflow_dispatch:
+
+# Dos publicaciones a la vez se pisarían los nombres de artefactos; y nunca se cancela una a medias.
+concurrency:
+  group: publicacion-${{ github.ref }}
+  cancel-in-progress: false
+
+# Mínimo por defecto: solo `borrador` necesita escribir (crear la release).
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Único sitio que decide si esta ejecución es real o un ensayo. Un `push` también llega desde la
+  # rama de ensayo, así que el evento no basta: la referencia ha de ser una etiqueta de versión.
+  # El trabajo `borrador` lo lee por la salida de `manifiesto` (el contexto `env` no existe en el
+  # `if` de un trabajo), sin repetir la regla.
+  MODO: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'real' || 'ensayo' }}
+
+jobs:
+  compilar:
+    name: Compilar ${{ matrix.tripleta }}
+    runs-on: ${{ matrix.maquina }}
+    # Contenedor solo en Linux (la clave falta en el resto, que no usa ninguno: queda nulo y el
+    # trabajo corre directo en la máquina). Es un objeto con imagen y opciones, ver la matriz.
+    container: ${{ matrix.contenedor }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        # `bash` en los tres sistemas (Git Bash en Windows): un solo dialecto para todos los pasos.
+        shell: bash
+    env:
+      # Tope de la glibc que puede exigir el ejecutable de Linux. 2.28 es la de RHEL 8; con ella
+      # funciona en Debian 10+ y Ubuntu 20.04+. UN solo sitio: el contenedor de la matriz
+      # (`almalinux:8`, glibc 2.28) es lo que lo hace alcanzable y el paso «Medir la glibc»
+      # lo comprueba sobre el artefacto real.
+      TOPE_GLIBC: '2.28'
+      # Versión mínima de macOS que acepta el ejecutable. UN solo sitio; 11.0 es la primera con
+      # Apple Silicon y la compilación nativa de Intel se pone el mismo suelo.
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    strategy:
+      # `fail-fast: false`: un fallo en un objetivo sigue impidiendo la publicación (el trabajo
+      # `manifiesto` necesita los cinco), pero cancelar los demás al primer fallo tapa su
+      # resultado; al ensayar hace falta ver todos los fallos en una sola pasada, y no gastar un
+      # ensayo por objetivo roto.
+      fail-fast: false
+      matrix:
+        # Etiquetas de máquina comprobadas el 2026-12-11 en la documentación de GitHub sobre los
+        # ejecutores alojados (sección de ejecutores estándar, gratuitos en repositorios públicos):
+        # https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+        # Fijadas a versión concreta y no a `-latest`, para que una publicación no cambie de
+        # sistema operativo por debajo. `ubuntu-24.04-arm` es el Linux ARM64 y `macos-15-intel`
+        # el único macOS Intel vigente (`macos-15` es Apple Silicon).
+        # La clave `tripleta:` es inequívoca a propósito: la lee la prueba de Rust.
+        include:
+          - tripleta: x86_64-pc-windows-msvc
+            maquina: windows-2025
+          # `options: --init` arranca el contenedor con un proceso 1 que recoge zombis. Sin él el
+          # proceso 1 de la imagen (`tail -f /dev/null`) no hace `wait`: un demonio desacoplado que
+          # termina queda zombi para siempre y las pruebas que esperan su fin agotaban el tope.
+          - tripleta: x86_64-unknown-linux-gnu
+            maquina: ubuntu-24.04
+            contenedor:
+              image: almalinux:8
+              options: --init
+          - tripleta: aarch64-unknown-linux-gnu
+            maquina: ubuntu-24.04-arm
+            contenedor:
+              image: almalinux:8
+              options: --init
+          - tripleta: aarch64-apple-darwin
+            maquina: macos-15
+          - tripleta: x86_64-apple-darwin
+            maquina: macos-15-intel
+    steps:
+      # Linux se compila dentro de `almalinux:8` (glibc 2.28, existe para x64 y ARM64): el
+      # ejecutable enlaza glibc dinámica y exige como mínimo la del sistema donde se compiló, así
+      # que compilar en el ejecutor (glibc mucho más nueva) lo haría fallar en RHEL 8. Va ANTES del
+      # checkout porque este necesita `git` para bajar el repositorio completo.
+      # Lo mínimo: compilador de C (lo exige `build.rs` para la SQLite), git, binutils (`objdump`,
+      # para medir la glibc) y `openssl` (HTTPS carga `libssl` en ejecución y las pruebas la usan).
+      - name: Preparar el contenedor de Linux
+        if: matrix.contenedor
+        run: |
+          dnf install -y gcc make git binutils openssl
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Los mismos pasos que la integración continua (dueño único), en ESTA máquina.
+      - uses: ./.github/actions/verificar
+
+      # Sin `RUSTFLAGS`: ver la cabecera. El perfil `release` (LTO, strip, overflow-checks) lo
+      # fija el `Cargo.toml`; este es el ejecutable que se publica.
+      - name: Compilar el ejecutable de la release
+        run: cargo build --release
+
+      - name: Versión del ejecutable y coherencia con la etiqueta
+        run: |
+          exe="target/release/engram${{ runner.os == 'Windows' && '.exe' || '' }}"
+          salida="$("$exe" --version | tr -d '\r')"
+          version="${salida#engram }"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::--version no es «engram X.Y.Z»: «$salida»"; exit 1
+          fi
+          # La etiqueta y el ejecutable deben decir lo mismo: una release `v5.0.1` con un motor
+          # que se declara 5.0.0 haría que el actualizador no viera la versión nueva.
+          if [ "$MODO" = real ] && [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::la etiqueta es $GITHUB_REF_NAME pero el ejecutable es la $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "EXE_COMPILADO=$exe" >> "$GITHUB_ENV"
+
+      - name: Nombres canónicos (los dicta Rust)
+        env:
+          TRIPLETA_ESPERADA: ${{ matrix.tripleta }}
+        run: |
+          # Sin `--objetivo`: Rust contesta por la máquina real. Si esta no es el objetivo que la
+          # matriz declara, el nombre del artefacto sería de otra plataforma.
+          nombres="$(cargo run -q -p engram-motor --example emitir_manifiesto -- --nombres --version "$VERSION" | tr -d '\r')"
+          echo "$nombres"
+          dato() { printf '%s\n' "$nombres" | sed -n "s/^$1=//p"; }
+          if [ "$(dato objetivo)" != "$TRIPLETA_ESPERADA" ]; then
+            echo "::error::la matriz espera $TRIPLETA_ESPERADA pero esta máquina es $(dato objetivo)"; exit 1
+          fi
+          echo "EJECUTABLE=$(dato ejecutable)" >> "$GITHUB_ENV"
+          echo "VSIX=$(dato vsix)" >> "$GITHUB_ENV"
+
+      - name: Copiar el ejecutable al nombre canónico y probarlo
+        run: |
+          mkdir publicacion
+          cp "$EXE_COMPILADO" "publicacion/$EJECUTABLE"
+          # Humo sobre la COPIA: es lo que se subirá.
+          respuesta="$("./publicacion/$EJECUTABLE" --version | tr -d '\r')"
+          [ "$respuesta" = "engram $VERSION" ] || { echo "::error::la copia dice «$respuesta»"; exit 1; }
+
+      - name: Firma de código de macOS
+        if: runner.os == 'macOS'
+        # Comprueba que `strip` y la copia dejaron válida la firma ad hoc del enlazador: sin ella,
+        # Apple Silicon mata el proceso. Si falla, no hay publicación.
+        run: codesign -v --verbose=2 "publicacion/$EJECUTABLE"
+
+      - name: Medir la glibc exigida
+        if: runner.os == 'Linux'
+        run: |
+          medida="$(objdump -T "publicacion/$EJECUTABLE" | grep -o 'GLIBC_[0-9][0-9.]*' | sed 's/^GLIBC_//' | sort -uV | tail -n 1 || true)"
+          echo "glibc exigida por el ejecutable: ${medida:-ninguna} (tope: $TOPE_GLIBC)"
+          # Sin símbolos GLIBC un binario dinámico es imposible: algo va mal con la medida.
+          [ -n "$medida" ] || { echo "::error::no se pudo medir la glibc"; exit 1; }
+          mayor="$(printf '%s\n%s\n' "$medida" "$TOPE_GLIBC" | sort -V | tail -n 1)"
+          [ "$mayor" = "$TOPE_GLIBC" ] || { echo "::error::exige glibc $medida y el tope es $TOPE_GLIBC"; exit 1; }
+
+      - name: Construir la extensión de VS Code
+        run: |
+          # `npm ci` instala EXACTAMENTE lo que declara `extension/vscode/package.json` (la versión
+          # de `@vscode/vsce` sale de ese fichero y de su `package-lock.json`, no se repite aquí) y
+          # falla si no coinciden. Sin guiones de instalación: ninguno de terceros se ejecuta.
+          npm ci --prefix extension/vscode --ignore-scripts
+          node extension/vscode/scripts/construir-vsix.js --exe "publicacion/$EJECUTABLE" --salida publicacion
+          [ -f "publicacion/$VSIX" ] || { echo "::error::falta publicacion/$VSIX"; exit 1; }
+          ls -l publicacion
+          printf '%s\n' "$VERSION" > version.txt
+
+      - name: Subir ejecutable y VSIX
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compilado-${{ matrix.tripleta }}
+          path: publicacion/*
+          if-no-files-found: error
+          retention-days: 14
+
+      # La versión viaja aparte para que `manifiesto` compruebe que las cinco máquinas coinciden
+      # sin ejecutar binarios ajenos.
+      - name: Subir la versión
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: version-${{ matrix.tripleta }}
+          path: version.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  manifiesto:
+    name: Manifiesto
+    needs: compilar
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      modo: ${{ env.MODO }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Desde el MISMO commit que se compiló: el esquema y el protocolo que lleva el manifiesto
+      # salen del propio código de `emitir_manifiesto`.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bajar los artefactos de las cinco máquinas
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: compilado-*
+          merge-multiple: true
+          path: activos
+
+      - name: Bajar las versiones declaradas
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: version-*
+          path: versiones
+
+      - name: Versión única
+        run: |
+          # Una sola versión entre todas las máquinas, y la de la etiqueta en modo real.
+          version="$(cat versiones/*/version.txt | sort -u)"
+          if [ "$(printf '%s\n' "$version" | wc -l)" != 1 ]; then
+            echo "::error::las máquinas compilaron versiones distintas: $version"; exit 1
+          fi
+          if [ "$MODO" = real ] && [ "$version" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error::la etiqueta es $GITHUB_REF_NAME pero se compiló la $version"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Instalar el compilador fijado
+        run: rustup toolchain install
+
+      - name: Emitir el manifiesto
+        # `emitir_manifiesto` exige ejecutable y VSIX de cada objetivo presente y rechaza ficheros ajenos.
+        # Ojo: acepta un subconjunto de objetivos (ensayado con uno solo). Que estén los cinco lo
+        # garantiza `needs: compilar` (la matriz entera en verde, un artefacto por tripleta) y la
+        # prueba de Rust que ata la matriz a `Objetivo::TODOS`; no se repite aquí el número.
+        # Lo que sí exige es que no sobre ni falte ningún fichero de los objetivos presentes.
+        run: cargo run -q -p engram-motor --example emitir_manifiesto -- activos --version "$VERSION"
+
+      - name: Resumen para firmar
+        run: |
+          huella="$(sha256sum activos/manifiesto.json | cut -d' ' -f1)"
+          {
+            echo "## Engram $VERSION ($MODO)"
+            echo
+            echo "SHA-256 de \`manifiesto.json\` (compáralo con el que descargues antes de firmar):"
+            echo
+            echo "\`$huella\`"
+            echo
+            echo "Activos:"
+            echo
+            echo '```'
+            (cd activos && sha256sum -- * | grep -v ' manifiesto.json$' | sort -k2)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Subir el manifiesto
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: manifiesto
+          path: activos/manifiesto.json
+          if-no-files-found: error
+          retention-days: 14
+
+  borrador:
+    name: Borrador de la release
+    # Solo en modo real: el ensayo no crea nada en GitHub.
+    if: needs.manifiesto.outputs.modo == 'real'
+    needs: manifiesto
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # El único trabajo que escribe: crea el borrador.
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Para leer `CHANGELOG.md` de la etiqueta.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bajar activos y manifiesto
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '{compilado-*,manifiesto}'
+          merge-multiple: true
+          path: activos
+
+      - name: Notas de la versión (sección del CHANGELOG)
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          # Desde `## [<versión>]` hasta el siguiente `## [` o hasta los enlaces de comparación del
+          # pie (`[x]: url`). Sin sección, no hay borrador: el CHANGELOG es obligatorio por release.
+          awk -v cabecera="## [$version]" '
+            index($0, cabecera) == 1 { dentro = 1; next }
+            /^## \[/ || /^\[[^]]+\]: / { dentro = 0 }
+            dentro
+          ' CHANGELOG.md > notas.md
+          if ! grep -q '[^[:space:]]' notas.md; then
+            echo "::error::CHANGELOG.md no tiene sección «## [$version]»"; exit 1
+          fi
+
+      - name: Crear el borrador
+        run: |
+          # `--draft`: invisible para los clientes hasta que el dueño firme y lo publique.
+          # `--verify-tag`: falla si la etiqueta no existe ya en el remoto (no crea ninguna).
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Engram ${GITHUB_REF_NAME#v}" --notes-file notas.md activos/*
+
+      - name: Comprobar lo subido contra el manifiesto
+        run: |
+          # `gh release download` no encuentra borradores por etiqueta: se leen por la API.
+          id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.draft and .tag_name == \"$GITHUB_REF_NAME\") | .id")"
+          [ "$(printf '%s\n' "$id" | wc -l)" = 1 ] && [ -n "$id" ] || { echo "::error::no hay un único borrador de $GITHUB_REF_NAME"; exit 1; }
+          mkdir descargado
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets" --paginate --jq '.[] | "\(.id) \(.name)"' |
+            while read -r activo nombre; do
+              gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$activo" > "descargado/$nombre"
+            done
+          # Mismos ficheros que se subieron, ni uno más ni uno menos.
+          diff <(cd activos && ls | sort) <(cd descargado && ls | sort)
+          # Cada activo descargado, contra la huella que declara el manifiesto; y el propio
+          # manifiesto, idéntico al emitido.
+          jq -r '.activos[] | "\(.sha256)  \(.nombre)"' activos/manifiesto.json > sumas.txt
+          (cd descargado && sha256sum -c ../sumas.txt)
+          cmp activos/manifiesto.json descargado/manifiesto.json
+          {
+            echo "Borrador de $GITHUB_REF_NAME creado y verificado. Sigue \`docs/PUBLICAR.md\`: firmar y publicar son del dueño."
+          } >> "$GITHUB_STEP_SUMMARY"

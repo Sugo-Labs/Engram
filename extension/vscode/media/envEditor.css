@@ -1,0 +1,187 @@
+/*
+ * Estilos del editor «Ajustes del motor» (webview).
+ *
+ * Vive en un fichero propio y NO incrustado en el JS del host por la misma razón que el script:
+ * son 200 líneas de presentación que no tienen por qué viajar dentro de una cadena de JavaScript,
+ * donde no hay resaltado ni comprobación de nada. `envEditor.js` lo inyecta tal cual en el <style>.
+ *
+ * TODO el color sale de las variables --vscode-*: el panel debe seguir el tema del usuario (claro,
+ * oscuro o alto contraste) sin que aquí se fije un solo color a mano.
+ */
+
+body {
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size, 13px);
+    color: var(--vscode-foreground);
+    background: var(--vscode-editor-background);
+    padding: 1rem 1.2rem 3rem;
+    line-height: 1.5;
+}
+
+h1 { font-size: 1.15rem; margin: 0 0 .3rem; font-weight: 600; }
+
+.sub { color: var(--vscode-descriptionForeground); font-size: .82rem; margin: 0 0 .9rem; }
+.sub code {
+    background: var(--vscode-textCodeBlock-background);
+    padding: 0 .25rem;
+    border-radius: 3px;
+}
+
+/* ── Avisos ─────────────────────────────────────────────────────────────── */
+
+#err, #reinicio {
+    margin: 0 0 .9rem;
+    padding: .6rem .8rem;
+    border-radius: 6px;
+    font-size: .84rem;
+}
+#err {
+    background: var(--vscode-inputValidation-errorBackground, #5a1d1d);
+    border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100);
+}
+#reinicio {
+    background: var(--vscode-inputValidation-warningBackground, #352a05);
+    border: 1px solid var(--vscode-inputValidation-warningBorder, #b89500);
+}
+#reinicio button { margin-left: .6rem; }
+
+/* ── Barra superior: búsqueda + interruptor de avanzadas ────────────────── */
+
+.barra {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    padding-bottom: .7rem;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+.barra input[type=search] { flex: 1 1 14rem; min-width: 10rem; }
+.barra label { display: flex; align-items: center; gap: .35rem; font-size: .82rem; cursor: pointer; }
+#contador { color: var(--vscode-descriptionForeground); font-size: .78rem; }
+
+/* ── Grupos y filas ─────────────────────────────────────────────────────── */
+
+.cfg-grupo { margin-bottom: 1.4rem; }
+.cfg-grupo > h2 {
+    font-size: .74rem;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--vscode-descriptionForeground);
+    margin: 0 0 .5rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--vscode-panel-border);
+    padding-bottom: .25rem;
+}
+
+.cfg-aviso-avanzada {
+    margin: 0 0 .6rem;
+    padding: .45rem .6rem;
+    border-radius: 5px;
+    font-size: .78rem;
+    color: var(--vscode-foreground);
+    background: var(--vscode-inputValidation-warningBackground, #352a05);
+    border: 1px solid var(--vscode-inputValidation-warningBorder, #b89500);
+}
+
+.cfg-fila {
+    display: flex;
+    align-items: flex-start;
+    gap: .8rem;
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 6px;
+    padding: .55rem .65rem;
+    margin-bottom: .45rem;
+    background: var(--vscode-editorWidget-background, transparent);
+}
+/* La fila del motor se pinta apagada y sin control: se ve, se lee, no se toca. */
+.cfg-fila-motor { opacity: .78; }
+.cfg-fila-ocupada { opacity: .55; }
+
+.cfg-izq { flex: 1 1 20rem; min-width: 0; }
+.cfg-der { flex: 0 0 auto; display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+
+.cfg-clave {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: .82rem;
+    color: var(--vscode-textPreformat-foreground, var(--vscode-foreground));
+}
+.cfg-label { margin-left: .5rem; font-size: .82rem; color: var(--vscode-descriptionForeground); }
+
+/* ── Insignias ──────────────────────────────────────────────────────────── */
+
+.cfg-badges { display: inline-flex; gap: .3rem; flex-wrap: wrap; margin-left: .4rem; vertical-align: middle; }
+.cfg-badge {
+    font-size: .66rem;
+    padding: .05rem .4rem;
+    border-radius: 10px;
+    border: 1px solid var(--vscode-panel-border);
+    white-space: nowrap;
+}
+.cfg-badge-override { background: var(--vscode-textLink-foreground); color: var(--vscode-editor-background); border-color: transparent; }
+.cfg-badge-proceso { background: var(--vscode-input-background); color: var(--vscode-foreground); }
+.cfg-badge-default { background: var(--vscode-input-background); color: var(--vscode-descriptionForeground); }
+.cfg-badge-pendiente { background: var(--vscode-inputValidation-warningBorder, #b89500); color: var(--vscode-editor-background); border-color: transparent; }
+.cfg-badge-secreto { background: var(--vscode-inputValidation-errorBorder, #be1100); color: #fff; border-color: transparent; }
+.cfg-badge-avanzada { background: transparent; color: var(--vscode-descriptionForeground); }
+.cfg-badge-motor { background: transparent; color: var(--vscode-descriptionForeground); }
+
+/* ── Desplegable de ayuda ───────────────────────────────────────────────── */
+
+.cfg-detalles { margin-top: .35rem; font-size: .8rem; }
+.cfg-detalles > summary { cursor: pointer; color: var(--vscode-textLink-foreground); font-size: .76rem; }
+.cfg-detalles p { margin: .4rem 0 0; }
+.cfg-meta { color: var(--vscode-descriptionForeground); }
+.cfg-nota-motor { font-style: italic; }
+.cfg-enum { margin: .4rem 0 0; padding: .4rem .6rem; background: var(--vscode-textCodeBlock-background); border-radius: 5px; }
+.cfg-enum dt { font-family: var(--vscode-editor-font-family, monospace); font-size: .78rem; margin-top: .25rem; }
+.cfg-enum dd { margin: 0 0 .2rem .8rem; color: var(--vscode-descriptionForeground); font-size: .78rem; }
+
+/* ── Controles ──────────────────────────────────────────────────────────── */
+
+input.cfg-input, select.cfg-select, input[type=search] {
+    font-family: inherit;
+    font-size: var(--vscode-font-size, 13px);
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+    border-radius: 5px;
+    padding: .28rem .45rem;
+}
+input.cfg-input { min-width: 12rem; }
+input.cfg-input:focus, select.cfg-select:focus, input[type=search]:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+    border-color: var(--vscode-focusBorder);
+}
+.cfg-campo { display: flex; gap: .3rem; align-items: center; }
+
+.cfg-motor-valor, .cfg-secreto {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: .8rem;
+    color: var(--vscode-descriptionForeground);
+}
+
+button {
+    font-family: inherit;
+    font-size: .82rem;
+    cursor: pointer;
+    padding: .28rem .8rem;
+    border-radius: 5px;
+    border: 1px solid var(--vscode-button-border, transparent);
+    background: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+button:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+button:disabled { opacity: .5; cursor: default; }
+button.sutil {
+    background: var(--vscode-button-secondaryBackground, transparent);
+    color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+    border: 1px solid var(--vscode-panel-border);
+    padding: .22rem .55rem;
+    font-size: .78rem;
+}
+button.sutil:hover:not(:disabled) {
+    background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.vacio { color: var(--vscode-descriptionForeground); }

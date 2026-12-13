@@ -1,0 +1,5 @@
+{
+  "prefijo_apertura": "<!-- SUGO-ENGRAM:START",
+  "sufijo_apertura": " · generado por init-engram, no edites dentro de este bloque -->",
+  "cierre": "<!-- SUGO-ENGRAM:END -->"
+}

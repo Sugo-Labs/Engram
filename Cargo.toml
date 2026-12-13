@@ -1,0 +1,53 @@
+# Workspace de Cargo de Engram (migración a Rust, etapa 1). Ver MIGRACION.md.
+# La versión se hereda de aquí y un test de la suite JS (tests/cargo-version.test.js)
+# la ata a la de package.json: mientras convivan Node y Rust, un solo número de versión.
+[workspace]
+members = ["motor", "engram"]
+resolver = "2"
+
+[workspace.package]
+version = "4.22.1"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+# unwrap/expect fuera de pruebas son un pánico latente en un proceso que vive meses
+# (demonio): todo lo que puede fallar se propaga con `?` y error tipado. Los tests
+# quedan exentos vía clippy.toml. Igual de latentes son `panic!`, `todo!`,
+# `unimplemented!` y `unreachable!`: todo fallo es un `Result` que trata su dueño.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+# Toda excepción a un lint es `#[expect(lint, reason = "...")]`, nunca `#[allow]` (rust.md B.2):
+# el `expect` avisa cuando la excepción deja de cumplirse y así no sobreviven atributos muertos.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# Cada bloque `unsafe` lleva su `// SAFETY:` (rust.md B.10).
+undocumented_unsafe_blocks = "deny"
+# Toda función pública que devuelve `Result` dice CUÁNDO falla en su sección `# Errors` (rust.md D.1).
+missing_errors_doc = "warn"
+
+# `engram_sin_simd` es un interruptor de COMPILACION (RUSTFLAGS="--cfg engram_sin_simd")
+# que apaga los nucleos vectoriales de x86-64: permite compilar y probar en una maquina
+# x86 exactamente el codigo que se compila en ARM, donde no existen.
+[workspace.lints.rust]
+# Todo elemento público lleva `///` (rust.md D.1): la API de la puerta de cada módulo es su contrato.
+missing_docs = "warn"
+# El `unsafe` es la excepción (rust.md B.10): vetado en todo el workspace y solo lo declaran, con
+# `#![expect(unsafe_code, reason = "...")]`, los módulos frontera (FFI, sistema operativo, núcleos
+# vectoriales). El ejecutable, que no lo necesita, lo prohíbe además con `forbid` (no admite excepciones).
+unsafe_code = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(engram_sin_simd)'] }
+
+[profile.release]
+# Un desbordamiento entero silencioso en un contador, una longitud o un desplazamiento corrompe
+# datos sin dejar rastro; un pánico es capturado en la cima de cada hilo (rust.md B.5/B.6, política
+# en `motor/src/demonio/proceso.rs`). Coste medido: indistinguible del ruido (D-710, MIGRACION.md).
+# Es el único perfil de producto: no hay otro que derive de él.
+overflow-checks = true
+lto = "fat"
+codegen-units = 1
+strip = true

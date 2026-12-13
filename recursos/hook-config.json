@@ -1,0 +1,247 @@
+{
+  "protocol_version": "1.0",
+  "parametros": [
+    {
+      "name": "top_k",
+      "envKey": "MCP_MEMORY_HOOK_TOP_K",
+      "type": "int",
+      "default": 10,
+      "min": 1,
+      "max": 50,
+      "description": "Número máximo de Sparks a recuperar de la BD y inyectar.",
+      "reason": "Balance: 10 memorias caben cómodamente en el contexto; >20 causa sobrecarga."
+    },
+    {
+      "name": "threshold",
+      "envKey": "MCP_MEMORY_HOOK_THRESHOLD",
+      "type": "float",
+      "default": 0.78,
+      "min": 0,
+      "max": 1,
+      "description": "Umbral mínimo de similitud coseno para devolver un spark.",
+      "reason": "Calibrado en mayo 2026 vs e5-large: 0.78 separa ruido (<0.75) de relevancia (>0.82).",
+      "issue": "#132"
+    },
+    {
+      "name": "order_by",
+      "envKey": "MCP_MEMORY_HOOK_ORDER_BY",
+      "type": "string",
+      "default": "similarity",
+      "allowed": [
+        "similarity",
+        "created_at_desc",
+        "created_at_asc",
+        "updated_at_desc"
+      ],
+      "description": "Cómo ordenar los Sparks devueltos (tras KNN + threshold).",
+      "reason": "similarity=histórico; created_at_desc=frescura; created_at_asc=línea temporal de pensamiento."
+    },
+    {
+      "name": "use_weights",
+      "envKey": "MCP_MEMORY_HOOK_USE_WEIGHTS",
+      "type": "boolean",
+      "default": true,
+      "description": "Activar score combinado α·Recencia + β·Importancia + γ·Similitud.",
+      "reason": "Mejora ranking; fórmula lee ENGRAM_ALPHA/BETA/GAMMA de recall().",
+      "issue": "#287"
+    },
+    {
+      "name": "use_dynamic_threshold",
+      "envKey": "MCP_MEMORY_HOOK_DYNAMIC_THRESHOLD",
+      "type": "boolean",
+      "default": true,
+      "description": "Si >=N_STRONG resultados superan STRONG_THR, filtrar < NOISE_THR.",
+      "reason": "Asimetría validada: contextos fuertes→filtro agresivo; contextos débiles→serendipia.",
+      "issue": "#287"
+    },
+    {
+      "name": "strong_n",
+      "envKey": "MCP_MEMORY_HOOK_STRONG_N",
+      "type": "int",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "description": "Cuántos Sparks \"fuertes\" (>STRONG_THR) requeridos para activar el filtro dinámico.",
+      "reason": "Heurística: 3 memorias muy próximas = contexto claro → filtro agresivo."
+    },
+    {
+      "name": "strong_thr",
+      "envKey": "MCP_MEMORY_HOOK_STRONG_THR",
+      "type": "float",
+      "default": 0.85,
+      "min": 0,
+      "max": 1,
+      "description": "Umbral superior: un spark es \"fuerte\" si score >= strong_thr.",
+      "reason": "Calibrado: top-tier (0.85+) es semánticamente muy cercano; marca densidad."
+    },
+    {
+      "name": "noise_thr",
+      "envKey": "MCP_MEMORY_HOOK_NOISE_THR",
+      "type": "float",
+      "default": 0.8,
+      "min": 0,
+      "max": 1,
+      "description": "Umbral inferior: si se activa filtro dinámico, descartar < noise_thr.",
+      "reason": "Rechaza Sparks débiles en contextos claros; mantiene serendipia en contextos débiles."
+    },
+    {
+      "name": "fresh_days",
+      "envKey": "MCP_MEMORY_HOOK_FRESH_DAYS",
+      "type": "int",
+      "default": 30,
+      "min": 1,
+      "max": 365,
+      "description": "Edad máxima para marcar un spark como \"🔥 fresco\" (último uso ≤ fresh_days).",
+      "reason": "Indicador visual para el agente; uso reciente sugiere relevancia actual.",
+      "issue": "#154"
+    },
+    {
+      "name": "stale_days",
+      "envKey": "MCP_MEMORY_HOOK_STALE_DAYS",
+      "type": "int",
+      "default": 180,
+      "min": 1,
+      "max": 3650,
+      "description": "Edad mínima para marcar un spark como \"⏱ envejecido\" (último uso > stale_days).",
+      "reason": "Indica memorias que no se han usado en meses; necesitan mark_useful o supersede."
+    },
+    {
+      "name": "refine_sim_delta",
+      "envKey": "MCP_MEMORY_HOOK_REFINE_SIM_DELTA",
+      "type": "float",
+      "default": 0.05,
+      "min": 0,
+      "max": 0.5,
+      "description": "Δ_similarity máximo para señalar posible refinamiento entre dos Sparks.",
+      "reason": "Heurística barata: misma edad pero similar → probablemente refinamiento sin supersede."
+    },
+    {
+      "name": "refine_days_min",
+      "envKey": "MCP_MEMORY_HOOK_REFINE_DAYS_MIN",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 30,
+      "description": "Diferencia mínima de días entre dos Sparks para considerarlos refinamiento.",
+      "reason": "Evita falsos positivos entre Sparks del mismo turno."
+    },
+    {
+      "name": "tiebreak_score_delta",
+      "envKey": "MCP_MEMORY_HOOK_TIEBREAK_SCORE_DELTA",
+      "type": "float",
+      "default": 0.01,
+      "min": 0,
+      "max": 0.1,
+      "description": "Si dos Sparks tienen score muy igualado (Δ < tiebreak_score_delta), desempata por created_at_desc.",
+      "reason": "Alinea ranking con línea temporal; la memoria reciente gana en empates."
+    },
+    {
+      "name": "topic_boost",
+      "envKey": "MCP_MEMORY_HOOK_TOPIC_BOOST",
+      "type": "boolean",
+      "default": true,
+      "description": "Detectar topics activos en el prompt y sumarle boost al score de memorias con ese topic.",
+      "reason": "Sube el ranking sin cambiar QUÉ se busca; aditivo, nunca descarta memorias.",
+      "issue": "#198"
+    },
+    {
+      "name": "topic_boost_delta",
+      "envKey": "MCP_MEMORY_HOOK_TOPIC_BOOST_DELTA",
+      "type": "float",
+      "default": 0.04,
+      "min": 0,
+      "max": 0.2,
+      "description": "Cuántos puntos de score suma cada memoria cuyo topic está activo en el prompt.",
+      "reason": "Calibrado con bin/_calibrate-topic-boost.js: 0.04 es conservador y reproducible.",
+      "issue": "#128"
+    },
+    {
+      "name": "topic_boost_min_len",
+      "envKey": "MCP_MEMORY_HOOK_TOPIC_BOOST_MIN_LEN",
+      "type": "int",
+      "default": 4,
+      "min": 1,
+      "max": 10,
+      "description": "Longitud mínima de un token para considerarlo distintivo (evita palabras vacías).",
+      "reason": "Filtra \"el\", \"para\", etc.; mantiene señal en \"bootstrap\", \"pipeline\", etc."
+    },
+    {
+      "name": "topic_boost_max_df_ratio",
+      "envKey": "MCP_MEMORY_HOOK_TOPIC_BOOST_MAX_DF_RATIO",
+      "type": "float",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "description": "Máximo document frequency (% de memorias con ese topic) para contar como distintivo.",
+      "reason": "Descarta topics ubicuos (ej: \"bug\", \"feature\") que aparecen en 80% de memorias."
+    },
+    {
+      "name": "topic_boost_min_matches",
+      "envKey": "MCP_MEMORY_HOOK_TOPIC_BOOST_MIN_MATCHES",
+      "type": "int",
+      "default": 1,
+      "min": 1,
+      "max": 5,
+      "description": "Cuántos tokens distintivos del prompt deben coincidir con el topic para activar boost.",
+      "reason": "Evita falsos positivos: si solo una palabra coincide, puede ser ruido."
+    },
+    {
+      "name": "use_dual",
+      "envKey": "MCP_MEMORY_HOOK_DUAL",
+      "type": "boolean",
+      "default": false,
+      "description": "Fusión de dos espacios de embedding: trigger (corto) + lesson (contexto largo).",
+      "reason": "Mejora retrieval (+found_rate/MRR medido en golden-31) pero gatea tras flag; default OFF por precaución.",
+      "issue": "#M11"
+    },
+    {
+      "name": "dual_lesson_weight",
+      "envKey": "MCP_MEMORY_HOOK_DUAL_LESSON_WEIGHT",
+      "type": "float",
+      "default": 0.4,
+      "min": 0,
+      "max": 1,
+      "description": "Peso del espacio lesson (0.0=solo trigger, 1.0=solo lesson, 0.4=40% lesson, 60% trigger).",
+      "reason": "Calibrado en M11: lesson_weight=0.4 es robusta a negativas; no overshoots en cross-topic.",
+      "issue": "#M11"
+    },
+    {
+      "name": "use_rrf",
+      "envKey": "MCP_MEMORY_HOOK_RRF",
+      "type": "boolean",
+      "default": false,
+      "description": "Canal léxico ortogonal (BM25 nativo de FTS5) + fusión Reciprocal Rank Fusion.",
+      "reason": "Ganó bajo e5 (MRR 0.66→0.81) PERO penaliza a qwen-único sin reranker (rrf 0.62 < dense 0.671, #626); default OFF en V2. Queda OPT-IN + modo de eval; su signo se invierte con reranker (#626).",
+      "issue": "#288"
+    },
+    {
+      "name": "expand_entities",
+      "envKey": "MCP_MEMORY_HOOK_EXPAND_ENTITIES",
+      "type": "boolean",
+      "default": false,
+      "description": "Incluir vecinos de entidades (↳ vía X) como sección separada en el bloque inyectado.",
+      "reason": "Grafo de co-ocurrencia (PMI) aumenta serendipia. Gate: canary en marcha (EXPAND_ENTITIES=1).",
+      "issue": "#295"
+    },
+    {
+      "name": "surface_superseded",
+      "envKey": "MCP_MEMORY_HOOK_SURFACE_SUPERSEDED",
+      "type": "boolean",
+      "default": false,
+      "description": "Mostrar cadenas de supersesión (A→B→C) en el bloque en lugar de solo la cabeza.",
+      "reason": "Auditoria: el agente ve la evolución del pensamiento. Gate: opcional, por defecto hidden.",
+      "issue": "#316"
+    },
+    {
+      "name": "hook_target_bytes",
+      "envKey": "MCP_MEMORY_HOOK_TARGET_BYTES",
+      "type": "int",
+      "default": 9000,
+      "min": 1000,
+      "max": 50000,
+      "description": "Límite de bytes para el bloque con lessons enteras. Si excede, devolver índice navegable.",
+      "reason": "Claude Code persiste a .txt si output >10-11 KB, inyecta solo 2 KB. Default 9000 = margen seguro.",
+      "issue": "#135"
+    }
+  ]
+}

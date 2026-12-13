@@ -1,0 +1,510 @@
+//! Comprobaciones de la integración con los CLIENTES: hooks de Claude Code, toque en el hombro,
+//! hooks de Antigravity, órdenes aún en forma vieja y el ejecutable al que apuntan las nuevas.
+//!
+//! El orden de las comprobaciones y de los recuentos es el de Node: decide el del informe y el de
+//! la lista de órdenes pendientes de migrar.
+//!
+//! Puerta pública (del módulo padre): `clientes`.
+
+use super::cableado::{
+    bloque_antigravity, entrada_mcp, linea_de_estado, HooksClaude, Propias, EVENTOS_CLAUDE,
+};
+use super::informe::{Estado, Informe, Remedio};
+use super::mundo::Mundo;
+use crate::compat_js::a_minusculas;
+use crate::config::interpretar_bool;
+use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
+use crate::instalador::hooks_antigravity::{estado_de, EstadoHook, HOOKS_ANTIGRAVITY};
+use crate::instalador::ordenes_propias::{
+    es_orden_pendiente, reconocer_hook_propio, reconocer_servidor_mcp, Forma, GUION_LINEA_ESTADO,
+};
+use crate::instalador::version_claude::version_claude_en_disco;
+use std::cmp::Ordering;
+use std::path::Path;
+
+/// Cómo se informa un hook de Claude Code.
+struct HookClaude {
+    id: &'static str,
+    etiqueta: &'static str,
+    evento: &'static str,
+    /// Gravedad si falta: los del núcleo (recall y cierre) son fallo; el resto, mejoras.
+    si_falta: Estado,
+    cableado: &'static str,
+    sin_cablear: &'static str,
+    /// ¿Lleva el remedio del instalador si falta? (Node no se lo puso a los de telemetría.)
+    remedio: bool,
+}
+
+/// Los hooks de Claude Code, en el orden del informe.
+const HOOKS_CLAUDE: [HookClaude; 11] = [
+    HookClaude {
+        id: "hook_recall",
+        etiqueta: "Hook recall (UserPromptSubmit)",
+        evento: "UserPromptSubmit",
+        si_falta: Estado::Fallo,
+        cableado: "cableado → inyecta ADN + preferencias en el arranque (PUSH); el corpus es PULL on-demand vía recall()",
+        sin_cablear: "NO cableado → el ADN/preferencias no se inyectan en el arranque (el corpus sigue accesible PULL vía recall())",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_stop",
+        etiqueta: "Hook de cierre / termómetro (Stop)",
+        evento: "Stop",
+        si_falta: Estado::Fallo,
+        cableado: "cableado → al cerrar turno te recuerda marcar útiles (mark_useful) y capturar (remember)",
+        sin_cablear: "NO cableado → mark_useful/remember al cerrar NO se disparan: el feedback (importance) se estanca",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_subagent",
+        etiqueta: "Hook subagente (SubagentStart)",
+        evento: "SubagentStart",
+        si_falta: Estado::Aviso,
+        cableado: "cableado",
+        sin_cablear: "no cableado (opcional)",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_subagent_stop",
+        etiqueta: "Hook cosecha de subagente (SubagentStop)",
+        evento: "SubagentStop",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → al cerrar un subagente le pide volcar sus aprendizajes candidatos en el informe (la cabeza decide el remember)",
+        sin_cablear: "no cableado → lo que aprende un subagente muere con su contexto (el Stop del turno principal no lo cubre)",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_session_start",
+        etiqueta: "Hook de arranque (SessionStart)",
+        evento: "SessionStart",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → inyecta el ADN (referencia + reflejos + preferencias) al abrir la sesión (BOOT)",
+        sin_cablear: "no cableado → el ADN entra en el 1er mensaje (colapsa con FIRST_MSG): funcional, pero sin arranque real",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_pretooluse",
+        etiqueta: "Hook recall pre-investigación · M7 (PreToolUse)",
+        evento: "PreToolUse",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → re-dispara el recall antes de investigar (adn-022: Read/Grep/Glob/Web) y el triage ¿vivió? antes de corregir/retirar memorias (adn-035); advisory, 1×/sesión",
+        sin_cablear: "no cableado → el recall pre-investigación no se mecaniza (queda al hábito del agente)",
+        remedio: true,
+    },
+    HookClaude {
+        id: "hook_posttooluse",
+        etiqueta: "Hook captura en caliente (PostToolUse)",
+        evento: "PostToolUse",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → tras Read/WebFetch/Grep/Glob recuerda capturar lo hallado en caliente (adn-030/032)",
+        sin_cablear: "no cableado → la captura en caliente no se recuerda automáticamente",
+        remedio: false,
+    },
+    HookClaude {
+        id: "hook_posttoolusefailure",
+        etiqueta: "Hook recall del error (PostToolUseFailure)",
+        evento: "PostToolUseFailure",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → ante un fallo de tool sugiere recall del error antes de reintentar (#449)",
+        sin_cablear: "no cableado → no se recuerda consultar fallos previos antes de reintentar a ciegas",
+        remedio: false,
+    },
+    HookClaude {
+        id: "hook_session_end",
+        etiqueta: "Hook de cierre de sesión / telemetría (SessionEnd)",
+        evento: "SessionEnd",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → registra el fin de sesión en el canary (telemetría observacional, cero-LLM, best-effort)",
+        sin_cablear: "no cableado → sin telemetría de cierre (best-effort; la purga por inactividad sigue siendo la red, #783)",
+        remedio: false,
+    },
+    HookClaude {
+        id: "hook_precompact",
+        etiqueta: "Hook de pre-compactación / higiene de sesión (PreCompact)",
+        evento: "PreCompact",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → registra cada compactación en el canary (trigger + tokens estimados) e instruye al resumidor (best-effort)",
+        sin_cablear: "no cableado → sin telemetría de compactaciones (la higiene de sesión del turno sigue funcionando por UserPromptSubmit)",
+        remedio: false,
+    },
+    HookClaude {
+        id: "hook_model_switch",
+        etiqueta: "Hook de cambio de modelo (PostModelSwitch)",
+        evento: "PostModelSwitch",
+        si_falta: Estado::Aviso,
+        cableado: "cableado → anota el modelo real de cada sesión (lo que permite ajustar los avisos de contexto a su ventana y separar la telemetría por modelo)",
+        sin_cablear: "no cableado → el modelo de la sesión queda sin registrar: los umbrales de higiene caen al valor por defecto y la telemetría no distingue modelos",
+        remedio: false,
+    },
+];
+
+/// Textos de un hook de Antigravity: `(id, etiqueta, cableado, sin cablear)`. La LISTA de eventos
+/// es la del instalador (`HOOKS_ANTIGRAVITY`); aquí solo vive el texto, y un evento nuevo sin
+/// texto se audita igual con una etiqueta genérica en vez de quedarse fuera (como `SessionStart`
+/// y `PostToolUse` en Node hasta 4.19).
+fn textos_antigravity(evento: &str) -> (String, String, String, String) {
+    // La orden del remedio sale de su dueño (`Remedio::hooks`), el mismo que el botón del panel.
+    let reejecuta = format!("reejecuta: {}", Remedio::hooks().orden_manual());
+    let t = |id: &str, etiqueta: &str, ok: &str, ko: &str| {
+        (
+            id.to_string(),
+            etiqueta.to_string(),
+            ok.to_string(),
+            format!("{ko}; {reejecuta}"),
+        )
+    };
+    match evento {
+        "SessionStart" => t(
+            "hook_antigravity_session",
+            "Hook Antigravity SessionStart (arranque persistente)",
+            "cableado → preferencias, avisos, pendientes y handoff como mensaje de sistema que persiste en la conversación, una sola vez por conversación",
+            "no cableado → el arranque entra por el plan B del PreInvocation (si está cableado) o por el carril PULL",
+        ),
+        "PreInvocation" => t(
+            "hook_antigravity_pre",
+            "Hook Antigravity PreInvocation (bloque de turno + plan B del arranque)",
+            "cableado → bloque de turno en la primera llamada de cada turno, toques pendientes tras una tool y arranque de respaldo si SessionStart no disparó",
+            "no cableado → sin bloque de turno, sin entrega de toques y sin arranque de respaldo",
+        ),
+        "PostToolUse" => t(
+            "hook_antigravity_tool",
+            "Hook Antigravity PostToolUse (toques tras una tool)",
+            "cableado → tras un fallo o una lectura deja el toque en el buzón de la conversación y lo entrega el PreInvocation siguiente",
+            "no cableado → los toques de recall tras un error o una lectura no se mecanizan",
+        ),
+        "Stop" => t(
+            "hook_antigravity_stop",
+            "Hook Antigravity Stop (cierre de turno)",
+            "cableado → recordatorio de termómetro (mark_useful) y captura al cerrar un turno normal",
+            "no cableado → el cierre de turno no se mecaniza",
+        ),
+        otro => (
+            format!("hook_antigravity_{}", a_minusculas(otro)),
+            format!("Hook Antigravity {otro}"),
+            "cableado".to_string(),
+            format!("no cableado; {reejecuta}"),
+        ),
+    }
+}
+
+/// Estado del toque en el hombro (`estadoToque`): cableado, o no y POR QUÉ. `reparable` = ejecutar
+/// el instalador lo arregla (lleva su remedio).
+fn estado_toque(cableado: bool, despertar: bool, version: Option<&str>) -> (Estado, String, bool) {
+    if cableado {
+        return (
+            Estado::Ok,
+            "cableado → el oído despierta la sesión a la hora de una pendiente que lo pidió y al reponerse el límite de uso".to_string(),
+            false,
+        );
+    }
+    if !despertar {
+        return (
+            Estado::Aviso,
+            "no cableado: apagado por configuración (ENGRAM_WAKE=0); las pendientes vencidas afloran solo en el siguiente mensaje".to_string(),
+            false,
+        );
+    }
+    match version {
+        None => (
+            Estado::Aviso,
+            "no cableado: no se ha podido detectar la versión de Claude Code (el instalador la comprueba también con `claude --version`); ejecuta el instalador".to_string(),
+            true,
+        ),
+        Some(v) if compara_version(v, CLAUDE_CODE_MIN_TOQUE) == Ordering::Less => (
+            Estado::Aviso,
+            format!("no cableado: Claude Code {v} es anterior a {CLAUDE_CODE_MIN_TOQUE}, la mínima con la que el toque está verificado; actualiza Claude Code y ejecuta el instalador"),
+            false,
+        ),
+        Some(_) => (
+            Estado::Aviso,
+            format!(
+                "no cableado: falta ejecutar el instalador ({}) para activarlo",
+                Remedio::hooks().orden_manual()
+            ),
+            true,
+        ),
+    }
+}
+
+/// Órdenes propias aún en forma vieja (por dónde están) y cuántas hay ya en forma nueva.
+#[derive(Default)]
+struct Recuento {
+    pendientes: Vec<String>,
+    nuevas: usize,
+}
+
+impl Recuento {
+    /// Cuenta `orden` si es de esta instalación (`contarOrden`).
+    fn contar(&mut self, propias: &Propias, donde: &str, orden: &str) {
+        if !propias.es(orden) {
+            return;
+        }
+        if es_orden_pendiente(orden) {
+            self.pendientes.push(donde.to_string());
+        } else if reconocer_hook_propio(orden).is_some_and(|h| h.forma == Forma::Ejecutable) {
+            self.nuevas += 1;
+        }
+    }
+}
+
+/// Las comprobaciones de los clientes, en el orden de Node.
+pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
+    let propias = Propias::de(&mundo.raiz);
+    let en_hogar = |partes: &[&str]| {
+        mundo
+            .hogar
+            .as_ref()
+            .map(|h| partes.iter().fold(h.clone(), |r, p| r.join(p)))
+    };
+    let ajustes_globales = en_hogar(&[".claude", "settings.json"]);
+    let ajustes_proyecto = mundo.cwd.join(".claude").join("settings.json");
+    let global = ajustes_globales.as_deref().and_then(HooksClaude::leer);
+    let proyecto = HooksClaude::leer(&ajustes_proyecto);
+    let comandos = |ev: &str| -> Vec<&String> {
+        [&global, &proyecto]
+            .into_iter()
+            .flatten()
+            .flat_map(|h| h.de(ev))
+            .collect()
+    };
+
+    let mut recuento = Recuento::default();
+    for ev in EVENTOS_CLAUDE {
+        for c in comandos(ev) {
+            recuento.contar(&propias, ev, c);
+        }
+    }
+    for ruta in [
+        ajustes_globales.as_deref(),
+        Some(ajustes_proyecto.as_path()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if let Some(linea) = linea_de_estado(ruta) {
+            let es_la_nuestra = reconocer_hook_propio(&linea)
+                .and_then(|h| h.guion)
+                .as_deref()
+                == Some(GUION_LINEA_ESTADO);
+            if es_la_nuestra {
+                recuento.contar(&propias, "statusLine", &linea);
+            }
+        }
+    }
+    // El servidor MCP registrado cuenta como una orden más: forma vieja (`node …/src/server.js`)
+    // = pendiente; nueva (`…/bin/engram mcp`) = orden al día que exige el ejecutable.
+    let mcp_global = en_hogar(&[".claude.json"]);
+    for ruta in [Some(mundo.cwd.join(".mcp.json")), mcp_global]
+        .into_iter()
+        .flatten()
+    {
+        match entrada_mcp(&ruta).as_ref().and_then(reconocer_servidor_mcp) {
+            Some(Forma::Node) => recuento.pendientes.push(format!(
+                "servidor MCP ({})",
+                ruta.file_name()
+                    .map(|n| n.to_string_lossy())
+                    .unwrap_or_default()
+            )),
+            Some(Forma::Ejecutable) => recuento.nuevas += 1,
+            None => {}
+        }
+    }
+
+    for h in &HOOKS_CLAUDE {
+        let cableado = propias.alguna(comandos(h.evento));
+        informe.anadir(
+            h.id,
+            h.etiqueta,
+            if cableado { Estado::Ok } else { h.si_falta },
+            if cableado { h.cableado } else { h.sin_cablear }.to_string(),
+            (!cableado && h.remedio).then(Remedio::hooks),
+        );
+    }
+
+    // Toque en el hombro (oído en `Stop` + aviso de límite en `StopFailure`): una mejora. Por
+    // GUION y no por texto, porque ya los atiende el ejecutable. La versión de Claude Code se lee
+    // solo de disco: desde el demonio no se lanzan procesos.
+    let con_guion = |ev: &str, guion: &str| {
+        comandos(ev).into_iter().any(|c| {
+            reconocer_hook_propio(c).and_then(|h| h.guion).as_deref() == Some(guion)
+                && propias.es(c)
+        })
+    };
+    let toque =
+        con_guion("Stop", "hook-oido.js") && con_guion("StopFailure", "hook-stopfailure.js");
+    let despertar = interpretar_bool(mundo.config.texto("ENGRAM_WAKE"), true);
+    let version = (!toque && despertar)
+        .then(|| {
+            mundo
+                .hogar
+                .as_ref()
+                .and_then(|h| version_claude_en_disco(&h.to_string_lossy()))
+        })
+        .flatten();
+    let (estado, detalle, reparable) = estado_toque(toque, despertar, version.as_deref());
+    informe.anadir(
+        "hook_toque",
+        "Toque en el hombro (Stop + StopFailure)",
+        estado,
+        detalle,
+        reparable.then(Remedio::hooks),
+    );
+
+    antigravity(mundo, &propias, &mut recuento, informe);
+    migracion(mundo, &recuento, informe);
+}
+
+/// Hooks de Antigravity (`~/.gemini/config/hooks.json`, comunes a sus tres superficies). Solo si
+/// existe `~/.gemini`. Se recorre la MISMA lista con la que escribe el instalador y la forma de
+/// cada evento la resuelve su lector (`estado_de`): un auditor con su propia copia de la
+/// lista se queda atrás en cuanto el escritor crece (paridad de arranque, 31-10-2026).
+fn antigravity(mundo: &Mundo, propias: &Propias, recuento: &mut Recuento, informe: &mut Informe) {
+    let Some(gemini) = mundo.hogar.as_ref().map(|h| h.join(".gemini")) else {
+        return;
+    };
+    if !gemini.exists() {
+        return;
+    }
+    let bloque = bloque_antigravity(&gemini.join("config").join("hooks.json"));
+    for hook in &HOOKS_ANTIGRAVITY {
+        let (id, etiqueta, ok, ko) = textos_antigravity(hook.evento);
+        let estado = estado_de(bloque.as_ref(), hook);
+        let cableado = estado == EstadoHook::Cableado;
+        informe.anadir(
+            &id,
+            &etiqueta,
+            if cableado { Estado::Ok } else { Estado::Aviso },
+            match estado {
+                EstadoHook::Cableado => ok,
+                EstadoHook::Ausente => ko,
+                // Escrito pero inejecutable: se dice la causa en lugar del «reejecuta», que no
+                // lo arreglaría (la ruta sigue teniendo espacios).
+                EstadoHook::RutaConEspacios => "no cableado → la orden está escrita pero el ejecutable está en una ruta con espacios y Antigravity no admite comillas en el comando: mueve la instalación a una ruta sin espacios".to_string(),
+            },
+            None,
+        );
+    }
+    // Para el recuento cuenta TODO handler con orden, tenga la forma que tenga.
+    for hook in &HOOKS_ANTIGRAVITY {
+        let entradas = bloque
+            .as_ref()
+            .and_then(|b| b.campo(hook.evento))
+            .and_then(|v| v.como_lista())
+            .unwrap_or_default();
+        for g in entradas {
+            let handlers = match g.campo("hooks").and_then(|v| v.como_lista()) {
+                Some(l) => l.iter().collect::<Vec<_>>(),
+                None => vec![g],
+            };
+            for h in handlers {
+                if let Some(orden) = h.campo("command").and_then(|v| v.como_texto()) {
+                    recuento.contar(propias, &format!("Antigravity {}", hook.evento), orden);
+                }
+            }
+        }
+    }
+}
+
+/// Migración al ejecutable: órdenes viejas pendientes (aviso: siguen funcionando mientras el guion
+/// exista) y el ejecutable instalado. Un ejecutable AUSENTE con órdenes nuevas cableadas es fallo:
+/// cada uno de esos hooks fallaría en cada evento.
+fn migracion(mundo: &Mundo, recuento: &Recuento, informe: &mut Informe) {
+    let pendientes = &recuento.pendientes;
+    let mut distintas: Vec<&str> = Vec::new();
+    for p in pendientes {
+        if !distintas.contains(&p.as_str()) {
+            distintas.push(p);
+        }
+    }
+    informe.anadir(
+        "hooks_migrar",
+        "Órdenes en forma vieja: hooks y servidor MCP (migración al ejecutable)",
+        if pendientes.is_empty() {
+            Estado::Ok
+        } else {
+            Estado::Aviso
+        },
+        if pendientes.is_empty() {
+            "ninguna orden propia lanza ya un guion de Node de un hook ni del servidor MCP".to_string()
+        } else {
+            format!(
+                "{} orden(es) siguen lanzando Node (hooks o servidor MCP: {}): reinstala para migrarlas al ejecutable ({})",
+                pendientes.len(),
+                distintas.join(", "),
+                Remedio::hooks().orden_manual()
+            )
+        },
+        (!pendientes.is_empty()).then(Remedio::hooks),
+    );
+    ejecutable(mundo, recuento.nuevas, informe);
+}
+
+fn ejecutable(mundo: &Mundo, nuevas: usize, informe: &mut Informe) {
+    let ruta: &Path = &mundo.ejecutable;
+    let esperada = mundo.version_esperada.as_deref();
+    let existe = ruta.exists();
+    let real = if existe {
+        (mundo.version_de)(ruta)
+    } else {
+        None
+    };
+    let ok = real.is_some() && real.as_deref() == esperada;
+    let estado = if ok {
+        Estado::Ok
+    } else if !existe && nuevas > 0 {
+        Estado::Fallo
+    } else {
+        Estado::Aviso
+    };
+    let instalada = ruta.display();
+    let detalle = match &real {
+        Some(r) if ok => format!("instalado y de la versión del repositorio ({r})"),
+        _ if !existe => format!(
+            "no hay ejecutable en {instalada}{}: compílalo con `cargo build --release` y reinstala ({})",
+            if nuevas > 0 {
+                " pero hay hooks cableados hacia él"
+            } else {
+                ""
+            },
+            Remedio::hooks().orden_manual()
+        ),
+        None => format!("{instalada} no responde a `--version` (¿corrupto o de otra plataforma?): recompílalo y reinstala ({})", Remedio::hooks().orden_manual()),
+        Some(r) => format!(
+            "el ejecutable es de la versión {r} y el repositorio es la {}: recompila y reinstala ({})",
+            esperada.unwrap_or("null"),
+            Remedio::hooks().orden_manual()
+        ),
+    };
+    informe.anadir(
+        "ejecutable",
+        "Ejecutable de Engram (bin/engram)",
+        estado,
+        detalle,
+        (!ok).then(Remedio::hooks),
+    );
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn toque_los_tres_motivos_y_el_cableado() {
+        assert_eq!(estado_toque(true, false, None).0, Estado::Ok);
+        let (e, d, r) = estado_toque(false, false, Some("9.9.9"));
+        assert!(e == Estado::Aviso && !r && d.contains("ENGRAM_WAKE=0"));
+        let (_, d, r) = estado_toque(false, true, None);
+        assert!(r && d.contains("no se ha podido detectar"));
+        let (_, d, r) = estado_toque(false, true, Some("2.1.331"));
+        assert!(!r && d.contains("Claude Code 2.1.331 es anterior a 2.1.332"));
+        let (_, d, r) = estado_toque(false, true, Some("2.1.332"));
+        assert!(r && d.contains("falta ejecutar el instalador"));
+    }
+
+    #[test]
+    fn todo_evento_de_antigravity_tiene_texto_propio() {
+        for h in &HOOKS_ANTIGRAVITY {
+            assert_ne!(textos_antigravity(h.evento).2, "cableado", "{}", h.evento);
+        }
+    }
+}

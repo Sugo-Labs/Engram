@@ -1,0 +1,3 @@
+[
+{"nombre":"real","stderr":"exacto","sin_tmp":false,"previos":[],"llamadas":[{"stdin":"{\"session_id\":\"sr3\",\"transcript_path\":\"x\",\"cwd\":\"c\",\"hook_event_name\":\"SubagentStart\",\"agent_type\":\"general\",\"agent_id\":\"a1\"}","env":{},"stdout":"","codigo":0,"stderr":""}],"ficheros":{},"demonio":{"tipo":"real"},"tope_s":60}
+]

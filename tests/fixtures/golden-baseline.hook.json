@@ -1,0 +1,204 @@
+{
+  "mode": "hook",
+  "golden": "v1",
+  "generated_at_iso": "2026-12-13T08:15:24Z",
+  "hook_threshold": 0.5654,
+  "fetch_k": 10,
+  "aggregate": {
+    "mode": "hook",
+    "k": 5,
+    "n_cases": 19,
+    "n_positive": 16,
+    "n_negative": 3,
+    "precision_at_k": 0.15,
+    "recall_at_k": 0.75,
+    "mrr": 0.719,
+    "ndcg_at_k": 0.727,
+    "found_rate": 0.75,
+    "found_rate_injected": 0.75,
+    "negatives_clean": 3,
+    "negatives_total": 3,
+    "separability_median": -0.046,
+    "n_serendipity": 2,
+    "serendipity_found_rate": 0.5,
+    "by_category": {
+      "single": {
+        "n": 13,
+        "found_rate": 0.769,
+        "mrr": 0.769,
+        "recall_at_k": 0.769
+      },
+      "adversarial": {
+        "n": 1,
+        "found_rate": 1,
+        "mrr": 0.5,
+        "recall_at_k": 1
+      },
+      "serendipia": {
+        "n": 2,
+        "found_rate": 0.5,
+        "mrr": 0.5,
+        "recall_at_k": 0.5
+      }
+    },
+    "noise_ceiling": {
+      "n": 1,
+      "median_top_sim": null,
+      "max_top_sim": 0
+    }
+  },
+  "per_query": [
+    {
+      "id": "c1",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c2",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c3",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c4",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c5",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c6",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c7",
+      "mode": "canonical",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c8",
+      "mode": "cross-topic",
+      "found": false,
+      "first_hit_rank": null,
+      "negative_clean": null,
+      "ndcg": 0
+    },
+    {
+      "id": "c9",
+      "mode": "multilingual",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c10",
+      "mode": "multilingual",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c11",
+      "mode": "colloquial",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c12",
+      "mode": "colloquial",
+      "found": false,
+      "first_hit_rank": null,
+      "negative_clean": null,
+      "ndcg": 0
+    },
+    {
+      "id": "c13",
+      "mode": "lesson-only",
+      "found": false,
+      "first_hit_rank": null,
+      "negative_clean": null,
+      "ndcg": 0
+    },
+    {
+      "id": "c14",
+      "mode": "adversarial",
+      "found": true,
+      "first_hit_rank": 2,
+      "negative_clean": null,
+      "ndcg": 0.6309297535714575
+    },
+    {
+      "id": "c15",
+      "mode": "serendipia",
+      "found": true,
+      "first_hit_rank": 1,
+      "negative_clean": null,
+      "ndcg": 1
+    },
+    {
+      "id": "c16",
+      "mode": "serendipia",
+      "found": false,
+      "first_hit_rank": null,
+      "negative_clean": null,
+      "ndcg": 0
+    },
+    {
+      "id": "c17",
+      "mode": "trap-negative",
+      "found": null,
+      "first_hit_rank": null,
+      "negative_clean": true,
+      "ndcg": null
+    },
+    {
+      "id": "c18",
+      "mode": "negative",
+      "found": null,
+      "first_hit_rank": null,
+      "negative_clean": true,
+      "ndcg": null
+    },
+    {
+      "id": "c19",
+      "mode": "noise-floor",
+      "found": null,
+      "first_hit_rank": null,
+      "negative_clean": true,
+      "ndcg": null
+    }
+  ]
+}

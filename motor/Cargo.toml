@@ -1,0 +1,35 @@
+[package]
+name = "engram-motor"
+description = "Pieza comun del motor de Engram: JSON, cifra, rutas y configuracion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# CERO dependencias de terceros (decisión del dueño): solo la biblioteca estándar, salvo la
+# SQLite ADOPTADA (`adoptadas/sqlite/`, C ajeno sin tocar que compila `build.rs`; ver su
+# `PROCEDENCIA.txt`). No es una crate: no hay nada aquí que declarar.
+[dependencies]
+
+# Característica SOLO de pruebas: permite que `Canal::del_proceso` obedezca `ENGRAM_CANAL_PRUEBAS`
+# (un servidor del bucle local) para probar `engram actualizar --comprobar` como proceso real. El
+# producto no la activa jamás: la activa únicamente la dev-dependency del ejecutable `engram`, que
+# con el resolvedor 2 solo cuenta al compilar pruebas. La firma sigue siendo obligatoria.
+[features]
+canal-de-pruebas = []
+# Solo pruebas: expone lo que reconstruye desde lo congelado de Node, `almacen::volcado` (una base desde
+# su volcado) y `catalogo::retiradas` (su catálogo de variables, D-732), a las pruebas de integración de
+# `motor/tests` y `engram/tests`, que lo activan con su dev-dependencia.
+volcados-de-pruebas = []
+# Solo pruebas: expone el lado SERVIDOR de `red::websocket` (`WebSocket::aceptar`) al bróker de prueba de
+# la Colmena (`tests/colmena_e2e/broker`), que lo activa con la dev-dependencia de abajo. El producto es solo
+# cliente: sin ella, el lado servidor no se compila.
+servidor-ws-de-pruebas = []
+
+# El crate se depende a sí mismo solo para pruebas: así las de integración ven `volcados-de-pruebas` y
+# `servidor-ws-de-pruebas` sin que `cargo build` del producto las active jamás.
+[dev-dependencies]
+engram-motor = { path = ".", features = ["volcados-de-pruebas", "servidor-ws-de-pruebas"] }

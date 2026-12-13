@@ -1,0 +1,327 @@
+{
+  "publisher": "sugo-labs",
+  "name": "sugo-engram",
+  "displayName": "SUGO Engram",
+  "description": "Gestiona SUGO Engram (memoria asociativa MCP con embeddings locales) desde VS Code / VS Codium.",
+  "version": "0.9.1",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sugo-Labs/Engram.git",
+    "directory": "extension/vscode"
+  },
+  "icon": "media/engram.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "engram",
+    "memory",
+    "mcp",
+    "sugo"
+  ],
+  "main": "./src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "sugo-engram",
+          "title": "SUGO Engram",
+          "icon": "media/engram.svg"
+        }
+      ]
+    },
+    "views": {
+      "sugo-engram": [
+        {
+          "id": "engramBuscar",
+          "name": "Buscar",
+          "type": "webview"
+        },
+        {
+          "id": "engramStatus",
+          "name": "Estado"
+        },
+        {
+          "id": "engramPrefs",
+          "name": "Preferencias"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "sugoEngram.ubicarInstalacion",
+        "title": "Ubicar instalación existente…",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.instalar",
+        "title": "Instalar SUGO Engram…",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.refrescar",
+        "title": "Refrescar",
+        "category": "Engram",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sugoEngram.doctor",
+        "title": "Doctor (checks de salud)",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.daemonStart",
+        "title": "Arrancar daemon",
+        "category": "Engram",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "sugoEngram.daemonStop",
+        "title": "Parar daemon",
+        "category": "Engram",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "sugoEngram.abrirPanel",
+        "title": "Abrir panel Engram (dentro del IDE)",
+        "category": "Engram",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "sugoEngram.recall",
+        "title": "Recall (buscar en la memoria)",
+        "category": "Engram",
+        "icon": "$(search)"
+      },
+      {
+        "command": "sugoEngram.sparkDetalle",
+        "title": "Ver detalle del Spark",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.prefNueva",
+        "title": "Nueva preferencia",
+        "category": "Engram",
+        "icon": "$(add)"
+      },
+      {
+        "command": "sugoEngram.prefEditar",
+        "title": "Editar preferencia",
+        "category": "Engram",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sugoEngram.prefBorrar",
+        "title": "Borrar preferencia",
+        "category": "Engram",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sugoEngram.serviceStatus",
+        "title": "Estado del servicio del SO",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.reiniciarDaemon",
+        "title": "Reiniciar daemon (cargar código nuevo)",
+        "category": "Engram",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "sugoEngram.filtrarEstado",
+        "title": "Filtrar…",
+        "category": "Engram",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "sugoEngram.filtrarPrefs",
+        "title": "Filtrar…",
+        "category": "Engram",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "sugoEngram.limpiarFiltroEstado",
+        "title": "Quitar filtro",
+        "category": "Engram",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "sugoEngram.limpiarFiltroPrefs",
+        "title": "Quitar filtro",
+        "category": "Engram",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "sugoEngram.repararCheck",
+        "title": "Reparar",
+        "category": "Engram",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "sugoEngram.prefsEditor",
+        "title": "Editar preferencias…",
+        "category": "Engram",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "sugoEngram.servicioInstalar",
+        "title": "Instalar servicio del SO (arranque al login)",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.servicioReiniciar",
+        "title": "Reiniciar servicio del SO",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.servicioDesinstalar",
+        "title": "Desinstalar servicio del SO",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.actualizarMotor",
+        "title": "Actualizar Engram (motor y extensión)…",
+        "category": "Engram",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "sugoEngram.recuperarActualizacion",
+        "title": "Recuperar la actualización interrumpida…",
+        "category": "Engram",
+        "icon": "$(history)"
+      },
+      {
+        "command": "sugoEngram.buscarActualizacionMotor",
+        "title": "Buscar actualizaciones",
+        "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.ajustesMotor",
+        "title": "Ajustes del motor…",
+        "category": "Engram",
+        "icon": "$(gear)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "sugoEngram.refrescar",
+          "when": "view == engramStatus",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.ajustesMotor",
+          "when": "view == engramStatus",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.filtrarEstado",
+          "when": "view == engramStatus",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.limpiarFiltroEstado",
+          "when": "view == engramStatus && sugoEngram.filtroEstado",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.prefsEditor",
+          "when": "view == engramPrefs",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.prefNueva",
+          "when": "view == engramPrefs",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.filtrarPrefs",
+          "when": "view == engramPrefs",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.limpiarFiltroPrefs",
+          "when": "view == engramPrefs && sugoEngram.filtroPrefs",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "sugoEngram.recuperarActualizacion",
+          "when": "view == engramStatus && viewItem == engramDiario.recuperable",
+          "group": "inline"
+        },
+        {
+          "command": "sugoEngram.actualizarMotor",
+          "when": "view == engramStatus && viewItem == engramInstalacion.actualizable",
+          "group": "inline"
+        },
+        {
+          "command": "sugoEngram.repararCheck",
+          "when": "view == engramStatus && viewItem == engramCheck.fixable",
+          "group": "inline"
+        },
+        {
+          "command": "sugoEngram.repararCheck",
+          "when": "view == engramStatus && viewItem == engramCheck.fixable",
+          "group": "reparar"
+        },
+        {
+          "command": "sugoEngram.prefEditar",
+          "when": "view == engramPrefs && viewItem == engramPref",
+          "group": "inline"
+        },
+        {
+          "command": "sugoEngram.prefBorrar",
+          "when": "view == engramPrefs && viewItem == engramPref",
+          "group": "inline"
+        },
+        {
+          "command": "sugoEngram.servicioInstalar",
+          "when": "view == engramStatus && viewItem == engramServicio",
+          "group": "servicio@1"
+        },
+        {
+          "command": "sugoEngram.servicioReiniciar",
+          "when": "view == engramStatus && viewItem == engramServicio",
+          "group": "servicio@2"
+        },
+        {
+          "command": "sugoEngram.servicioDesinstalar",
+          "when": "view == engramStatus && viewItem == engramServicio",
+          "group": "servicio@3"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SUGO Engram",
+      "properties": {
+        "sugoEngram.projectRoot": {
+          "type": "string",
+          "default": "",
+          "description": "Ruta raíz del proyecto SUGO Engram. Vacío = autodetección desde el workspace."
+        },
+        "sugoEngram.pollIntervalMs": {
+          "type": "number",
+          "default": 15000,
+          "description": "Intervalo (ms) del polling de estado del daemon."
+        },
+        "sugoEngram.dbPath": {
+          "type": "string",
+          "default": "",
+          "description": "Ruta explícita a la base de datos SQLite (opcional; vacío = por defecto del proyecto)."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  }
+}

@@ -1,0 +1,387 @@
+//! Servicio por usuario en Windows: clave `Run` de HKCU y lanzador VBS oculto (porte de
+//! `ServicioWindows.js`).
+//!
+//! POR QUÉ NO `schtasks` (decisión firmada de Node, 2026-07-09): el requisito es arrancar SIN
+//! administrador, y `schtasks /sc onlogon` no lo cumple: crear un desencadenador de inicio de
+//! sesión es una operación privilegiada («Acceso denegado» en una cuenta estándar). El mecanismo
+//! por usuario que arranca al iniciar sesión sin elevación es la clave de registro
+//! `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+//!
+//! Ventana de consola OCULTA: el valor de `Run` apunta a `wscript.exe "<data>\daemon-launcher.vbs"`
+//! y el VBS hace `WScript.Shell.Run(..., 0, False)` (ventana 0 = oculta, sin esperar). El VBS fija
+//! `ENGRAM_WARMUP=1` en su entorno de PROCESO antes de lanzar la orden (un demonio 24/7 debe
+//! precargar el modelo); el hijo lo hereda.
+//!
+//! LIMITACIÓN: `Run` NO relanza el proceso si el demonio muere a mitad de sesión. La red de
+//! seguridad es el auto-arranque del cliente de la tubería, que lo relanza en la siguiente llamada.
+//!
+//! El registro se manipula con `reg add/query/delete` y el lanzador con `wscript.exe`, los MISMOS
+//! programas que usaba Node, y no con FFI de `advapi32`: son argumentos fijos, sin shell, y el
+//! valor que queda escrito es idéntico al de Node (importa, porque el servicio instalado por una
+//! versión lo desinstala la otra); una pasarela FFI propia sumaría `unsafe` sin ninguna ventaja.
+//! Nunca PowerShell.
+//!
+//! Puerta pública: [`ServicioWindows`], [`artefactos`], [`Artefactos`].
+
+use super::contrato::{Registro, Servicio};
+use super::definicion::{unir, Definicion};
+use super::mensaje::{Emisor, Mensaje};
+use super::sistema::Sistema;
+use crate::demonio::modelos::{VALOR_PRECALENTAMIENTO, VARIABLE_PRECALENTAMIENTO};
+use crate::error::ErrorServicio;
+use std::path::Path;
+
+/// Clave `Run` por usuario (arranque al iniciar sesión SIN administrador).
+pub const CLAVE_RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+/// Nombre del valor dentro de `Run` (identifica nuestra entrada).
+pub const NOMBRE_VALOR: &str = "SUGO Engram Daemon";
+/// Nombre del lanzador oculto que se genera en `data/`.
+pub const NOMBRE_VBS: &str = "daemon-launcher.vbs";
+
+/// Lo que `install` deja en el sistema, calculado sin tocar nada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Artefactos {
+    /// Ruta del lanzador (`<raíz>\data\daemon-launcher.vbs`, junto a la base).
+    pub ruta_vbs: String,
+    /// Contenido del lanzador: líneas unidas por `\r\n`, con `\r\n` final.
+    pub contenido_vbs: String,
+    /// Dato del valor de `Run`: `wscript.exe "<vbs>"`.
+    pub valor_run: String,
+    /// Argumentos de `reg add`, para pasarlos como lista (sin shell).
+    pub args_reg_add: Vec<String>,
+}
+
+/// Calcula los artefactos de Windows para `def`. Pura.
+///
+/// El comentario del VBS cita la orden de `engram` que lo genera (`engram servicio install`), no
+/// la de Node: es la única divergencia con los artefactos de Node (la absorbe la comparación).
+pub fn artefactos(def: &Definicion) -> Artefactos {
+    let ruta_vbs = unir(&def.raiz, &["data", NOMBRE_VBS]);
+    // Literal VBS que representa en ejecución `"<programa>" "<arg>"...`: en VBS una comilla doble
+    // dentro de un literal se DUPLICA, así cada elemento queda entrecomillado (rutas con espacios).
+    let comando = format!(
+        "\"\"\"{}\"\"\"",
+        def.orden.elementos().collect::<Vec<_>>().join("\"\" \"\"")
+    );
+    let contenido_vbs = [
+        "' Lanzador oculto de SUGO Engram (generado por: engram servicio install)",
+        // Byte a byte como el de Node: el comentario nombra la variable y su valor.
+        &format!(
+            "' Ventana 0 = oculta; False = no espera. {VARIABLE_PRECALENTAMIENTO}={VALOR_PRECALENTAMIENTO}: precarga del modelo."
+        ),
+        "Set WshShell = CreateObject(\"WScript.Shell\")",
+        &format!(
+            "WshShell.Environment(\"PROCESS\")(\"{VARIABLE_PRECALENTAMIENTO}\") = \"{VALOR_PRECALENTAMIENTO}\""
+        ),
+        &format!("WshShell.Run {comando}, 0, False"),
+        "",
+    ]
+    .join("\r\n");
+    // wscript.exe (no cscript) no abre consola; la ruta va entre comillas por si la raíz tiene espacios.
+    let valor_run = format!("wscript.exe \"{ruta_vbs}\"");
+    let args_reg_add = [
+        "add",
+        CLAVE_RUN,
+        "/v",
+        NOMBRE_VALOR,
+        "/t",
+        "REG_SZ",
+        "/d",
+        &valor_run,
+        "/f",
+    ]
+    .map(String::from)
+    .to_vec();
+    Artefactos {
+        ruta_vbs,
+        contenido_vbs,
+        valor_run,
+        args_reg_add,
+    }
+}
+
+/// El dato (`REG_SZ`) del valor propio en la salida de `reg query`, que la imprime como
+/// `    <nombre>    REG_SZ    <dato>`. `None` si no hay tal línea (el nombre del tipo no se
+/// traduce, a diferencia de los mensajes de error).
+fn dato_registrado(stdout: &str) -> Option<&str> {
+    stdout.lines().find_map(|l| {
+        let (_, dato) = l.trim().strip_prefix(NOMBRE_VALOR)?.split_once("REG_SZ")?;
+        let dato = dato.trim();
+        (!dato.is_empty()).then_some(dato)
+    })
+}
+
+/// Rutas de Windows comparables: sin distinguir mayúsculas ni el sentido de la barra.
+fn clave_de_ruta(ruta: &str) -> String {
+    ruta.trim().replace('/', "\\").to_lowercase()
+}
+
+/// La raíz de la OTRA instalación si `dato` (lo registrado) no es `esperado` (lo que registraría
+/// esta); `None` si coinciden. La raíz sale del lanzador citado (`<raíz>\data\daemon-launcher.vbs`);
+/// si el dato no tiene esa forma se da el lanzador tal cual, que es lo que hay.
+fn instalacion_ajena(dato: &str, esperado: &str) -> Option<String> {
+    if clave_de_ruta(dato) == clave_de_ruta(esperado) {
+        return None;
+    }
+    let lanzador = dato.split('"').nth(1).unwrap_or(dato).replace('/', "\\");
+    let sufijo = format!("\\data\\{NOMBRE_VBS}");
+    let corte = lanzador.len().checked_sub(sufijo.len());
+    let raiz = corte
+        .filter(|&c| lanzador.is_char_boundary(c) && lanzador[c..].eq_ignore_ascii_case(&sufijo))
+        .map_or(lanzador.as_str(), |c| &lanzador[..c]);
+    Some(raiz.to_string())
+}
+
+/// Rechaza una definición cuyas rutas llevan `%` (M7-08).
+///
+/// Causa raíz: `WScript.Shell.Run` expande `%nombre%` como variable de entorno al ejecutar, y el
+/// valor de `Run` también lo hace al iniciar sesión, así que una raíz con `%` lanzaría otra ruta o
+/// ninguna. No se intenta escapar: `Run` no ofrece un escape fiable (`%%` no lo es), y rechazarla al
+/// instalar con un error accionable es mejor que un servicio que falla sin causa legible.
+fn rechazar_porcentajes(def: &Definicion) -> Result<(), ErrorServicio> {
+    match std::iter::once(def.raiz.as_str())
+        .chain(def.orden.elementos())
+        .find(|t| t.contains('%'))
+    {
+        Some(ruta) => Err(ErrorServicio::RutaConPorcentaje {
+            ruta: ruta.to_string(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// Servicio de Windows.
+#[derive(Debug, Clone)]
+pub struct ServicioWindows {
+    def: Definicion,
+}
+
+impl ServicioWindows {
+    /// Servicio sobre una definición ya resuelta.
+    pub fn nuevo(def: Definicion) -> Self {
+        Self { def }
+    }
+}
+
+impl Servicio for ServicioWindows {
+    fn definicion(&self) -> &Definicion {
+        &self.def
+    }
+
+    fn plataforma(&self) -> &'static str {
+        "windows"
+    }
+
+    fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        rechazar_porcentajes(&self.def)?;
+        let a = artefactos(&self.def);
+        // 1) El lanzador oculto en `data/` (existe por estar versionado: no se crea la carpeta).
+        sistema.escribir_fichero(Path::new(&a.ruta_vbs), &a.contenido_vbs)?;
+        // 2) El valor en HKCU\...\Run (por usuario, sin elevación).
+        let r = sistema.ejecutar("reg", &a.args_reg_add);
+        if !r.ok() {
+            return Err(ErrorServicio::Comando {
+                orden: "reg add".to_string(),
+                codigo: r.status,
+                detalle: r.detalle(),
+            });
+        }
+        emitir(Mensaje::exito(format!(
+            "registrado en el arranque de sesión (HKCU\\…\\Run «{NOMBRE_VALOR}», sin admin)."
+        )));
+        emitir(Mensaje::detalle(format!("Lanzador oculto: {}", a.ruta_vbs)));
+        emitir(Mensaje::detalle(
+            "Arráncalo ahora sin reiniciar sesión: engram servicio start",
+        ));
+        emitir(Mensaje::detalle(
+            "Nota: la clave Run NO relanza el daemon si muere; en Windows lo revive",
+        ));
+        emitir(Mensaje::detalle(
+            "el auto-arranque del cliente en la siguiente llamada (memoria/hook/tool).",
+        ));
+        Ok(())
+    }
+
+    fn desinstalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        // Paramos el demonio vivo (limpio) para no dejar el proceso huérfano.
+        self.parar(sistema, emitir)?;
+        self.quitar_entrada(sistema, emitir)
+    }
+
+    fn quitar_entrada(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        // La ausencia se detecta con `reg query` ANTES de borrar: parsear el mensaje de error de
+        // `reg delete` dependería del IDIOMA de Windows («no se encontró», «unable to find»...) y
+        // un doble desinstalar en otro idioma daría un error falso.
+        if self.esta_registrado(sistema).registrado {
+            let r = sistema.ejecutar(
+                "reg",
+                &[
+                    "delete".to_string(),
+                    CLAVE_RUN.to_string(),
+                    "/v".to_string(),
+                    NOMBRE_VALOR.to_string(),
+                    "/f".to_string(),
+                ],
+            );
+            if !r.ok() {
+                return Err(ErrorServicio::Comando {
+                    orden: "reg delete".to_string(),
+                    codigo: r.status,
+                    detalle: r.detalle(),
+                });
+            }
+        }
+        // Borrar el lanzador es de cortesía: si no se puede, la entrada de arranque ya no existe.
+        let _ = sistema.borrar_fichero(Path::new(&artefactos(&self.def).ruta_vbs));
+        emitir(Mensaje::exito(format!(
+            "entrada de arranque «{NOMBRE_VALOR}» eliminada (registro + lanzador)."
+        )));
+        Ok(())
+    }
+
+    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        // Se lanza el MISMO `.vbs` que el inicio de sesión: si estuviera mal se descubre AQUÍ y no
+        // en el próximo login. El VBS hace Run(..., 0, False), así que `wscript` vuelve en cuanto
+        // lanza la orden (no se comprueba que el demonio arrancó: R-10).
+        let vbs = artefactos(&self.def).ruta_vbs;
+        if !sistema.existe(Path::new(&vbs)) {
+            return Err(ErrorServicio::SinLanzador { ruta: vbs });
+        }
+        let r = sistema.ejecutar("wscript.exe", std::slice::from_ref(&vbs));
+        if !r.ok() {
+            return Err(ErrorServicio::LanzadorFallido {
+                codigo: r.status,
+                detalle: r.detalle(),
+            });
+        }
+        emitir(Mensaje::exito(format!(
+            "daemon lanzado (oculto) vía {NOMBRE_VBS}."
+        )));
+        Ok(())
+    }
+
+    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        // Apagado LIMPIO por la tubería. No hay supervisor que relance en Windows, así que basta
+        // y es lo preferible a matar el proceso.
+        if sistema.apagar_demonio("service stop") {
+            emitir(Mensaje::exito(
+                "daemon apagado limpiamente (admin.shutdown).",
+            ));
+            return Ok(());
+        }
+        // Si no respondió al apagado pero `admin.status` da su PID, se mata por PID. (Node lo
+        // dejaba como defensivo porque creía que `admin.status` no traía pid: R-10, hoy lo trae.)
+        let pid = sistema
+            .consultar_demonio()
+            .and_then(|s| s.campo("pid").and_then(|p| p.como_numero()))
+            .filter(|p| crate::compat_js::es_entero_js(*p));
+        if let Some(pid) = pid {
+            let pid = crate::json::numero_a_texto(pid);
+            let r = sistema.ejecutar(
+                "taskkill",
+                &["/pid".to_string(), pid.clone(), "/f".to_string()],
+            );
+            if r.ok() {
+                emitir(Mensaje::aviso(format!(
+                    "daemon terminado por PID {pid} (taskkill; no respondió al apagado limpio)."
+                )));
+                return Ok(());
+            }
+        }
+        emitir(Mensaje::aviso(
+            "no había daemon en marcha que detener (o no respondió por IPC).",
+        ));
+        Ok(())
+    }
+
+    fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {
+        let r = sistema.ejecutar(
+            "reg",
+            &[
+                "query".to_string(),
+                CLAVE_RUN.to_string(),
+                "/v".to_string(),
+                NOMBRE_VALOR.to_string(),
+            ],
+        );
+        if r.ok() {
+            // Causa raíz: la clave `Run` es global por usuario y su nombre no lleva la raíz, así
+            // que con dos instalaciones la entrada puede ser de la otra; `reg query` ya trae el
+            // dato y basta compararlo con el que escribiría ESTA instalación.
+            let esperado = artefactos(&self.def).valor_run;
+            match dato_registrado(&r.stdout).and_then(|d| instalacion_ajena(d, &esperado)) {
+                Some(ruta) => Registro::de_otra_instalacion(ruta),
+                None => Registro {
+                    registrado: true,
+                    detalle: format!("arranque al logon (HKCU\\…\\Run «{NOMBRE_VALOR}»)"),
+                    ajeno: None,
+                },
+            }
+        } else {
+            Registro {
+                registrado: false,
+                detalle: format!(
+                    "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: engram servicio install)"
+                ),
+                ajeno: None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::servicio::definicion::OrdenLanzada;
+
+    fn def(orden: OrdenLanzada) -> Definicion {
+        Definicion {
+            raiz: r"C:\Engram Raíz".to_string(),
+            orden,
+            home: None,
+            xdg_config: None,
+            log_demonio: r"C:\Engram Raíz\data\daemon.log".to_string(),
+        }
+    }
+
+    #[test]
+    fn una_ruta_con_porcentaje_se_rechaza_al_instalar_con_error_accionable() {
+        let mut d = def(OrdenLanzada::demonio_de_rust(r"C:\Engram\bin\engram.exe"));
+        assert_eq!(rechazar_porcentajes(&d), Ok(()));
+        d.raiz = r"C:\50%\Engram".to_string();
+        let e = rechazar_porcentajes(&d).unwrap_err();
+        assert_eq!(
+            e,
+            ErrorServicio::RutaConPorcentaje {
+                ruta: r"C:\50%\Engram".to_string()
+            }
+        );
+        assert!(e.to_string().contains("carpeta sin «%»"));
+        let d = def(OrdenLanzada::demonio_de_rust(r"C:\%HOME%\engram.exe"));
+        assert!(rechazar_porcentajes(&d).is_err());
+    }
+
+    #[test]
+    fn el_vbs_de_la_forma_de_rust_entrecomilla_cada_elemento() {
+        if !cfg!(windows) {
+            return; // `unir` usa las reglas del sistema anfitrión; el diferencial cubre el resto.
+        }
+        let a = artefactos(&def(OrdenLanzada::demonio_de_rust(
+            r"C:\Engram Raíz\bin\engram.exe",
+        )));
+        assert!(a.contenido_vbs.contains(
+            "WshShell.Run \"\"\"C:\\Engram Raíz\\bin\\engram.exe\"\" \"\"demonio\"\"\", 0, False\r\n"
+        ));
+        assert!(a.contenido_vbs.ends_with("False\r\n"));
+        assert_eq!(
+            a.valor_run,
+            "wscript.exe \"C:\\Engram Raíz\\data\\daemon-launcher.vbs\""
+        );
+        assert_eq!(a.args_reg_add[0], "add");
+        assert_eq!(a.args_reg_add[7], a.valor_run);
+    }
+}

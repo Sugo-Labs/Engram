@@ -1,0 +1,38 @@
+{
+  "_meta": {
+    "description": "Banco de evaluación SINTÉTICO del recall. Las consultas apuntan a los ids de las memorias de banco-sintetico.json, que entran en una base nueva en el orden del fichero (id = posición, desde 1). No contiene datos de ninguna persona ni instalación.",
+    "modes": {
+      "canonical": "la consulta se parece al trigger de una memoria concreta",
+      "cross-topic": "varias memorias de temas distintos son relevantes a la vez",
+      "multilingual": "consulta en inglés contra triggers en español",
+      "colloquial": "consulta en registro coloquial contra un trigger formal",
+      "lesson-only": "el concepto vive en la lesson, no en el trigger",
+      "negative": "control: ningún id prohibido debe aparecer en el top-k",
+      "trap-negative": "la consulta comparte vocabulario con una memoria pero su situación es ajena",
+      "adversarial": "un distractor de otro tema se parece casi tanto como el relevante",
+      "serendipia": "la consulta no comparte vocabulario con el relevante (asociación remota)",
+      "noise-floor": "consulta sin respuesta correcta: documenta el techo del ruido"
+    }
+  },
+  "cases": [
+    {"id": "c1", "mode": "canonical", "query": "rebase forzado sobre una rama ya publicada", "relevant": [1]},
+    {"id": "c2", "mode": "canonical", "query": "database is locked al escribir desde varios procesos", "relevant": [5]},
+    {"id": "c3", "mode": "canonical", "query": "cobro duplicado cuando el cliente reintenta la petición", "relevant": [13]},
+    {"id": "c4", "mode": "canonical", "query": "consultas N+1 al cargar una lista con sus relaciones", "relevant": [21]},
+    {"id": "c5", "mode": "canonical", "query": "certificado caducado entre dos servicios", "relevant": [45]},
+    {"id": "c6", "mode": "canonical", "query": "copia de seguridad que nunca se ha restaurado", "relevant": [39]},
+    {"id": "c7", "mode": "canonical", "query": "buscador que no encuentra por tildes o mayúsculas", "relevant": [48]},
+    {"id": "c8", "mode": "cross-topic", "query": "algo falla en silencio y nadie se entera", "relevant": [43, 28]},
+    {"id": "c9", "mode": "multilingual", "query": "a retried payment request charges the customer twice", "relevant": [13]},
+    {"id": "c10", "mode": "multilingual", "query": "access token leaked into application logs", "relevant": [16]},
+    {"id": "c11", "mode": "colloquial", "query": "se me ha colgado la pantalla con una lista enorme", "relevant": [19]},
+    {"id": "c12", "mode": "colloquial", "query": "la web me enseña el día anterior en las fechas", "relevant": [24]},
+    {"id": "c13", "mode": "lesson-only", "query": "invalidar la caché por evento y no solo por tiempo", "relevant": [20]},
+    {"id": "c14", "mode": "adversarial", "category": "adversarial", "query": "cambio de esquema que no bloquee las tablas al desplegar", "relevant": [27]},
+    {"id": "c15", "mode": "serendipia", "category": "serendipia", "query": "el aviso suena de madrugada todos los días y la guardia ya ni lo mira", "relevant": [28]},
+    {"id": "c16", "mode": "serendipia", "category": "serendipia", "query": "quien se incorpora no logra poner en marcha el proyecto con las instrucciones", "relevant": [34]},
+    {"id": "c17", "mode": "trap-negative", "query": "reescribir la historia de una novela por capítulos", "relevant": [], "forbidden": [1]},
+    {"id": "c18", "mode": "negative", "query": "receta de arroz con verduras para cuatro personas", "relevant": [], "forbidden": [31]},
+    {"id": "c19", "mode": "noise-floor", "category": "noise-floor", "query": "xqzv plmk wrtn", "relevant": []}
+  ]
+}

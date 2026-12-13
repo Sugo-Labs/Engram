@@ -1,0 +1,78 @@
+//! Vectores del instalador de Rust: estado inicial, plan impreso y árbol de ficheros final.
+//! Son el ORÁCULO ÚNICO del instalador (D-369, ver `tests/instalador/vectores.rs`).
+//!
+//! No lanza Node ni lo busca en el PATH. Cada vector se ejecuta en un banco aislado (directorio
+//! personal, workspace y raíz temporales; entorno construido desde vacío).
+//!
+//! Los vectores llevan la plataforma en su ruta (`vectores-instalador/windows` o `unix`): las
+//! órdenes de los hooks se escriben distinto en cada una. Para generar los de otra plataforma se
+//! ejecuta en ella `ENGRAM_REGENERAR_VECTORES="<motivo>" cargo test -p engram --test
+//! instalador_vectores regenerar_vectores -- --ignored`; mientras no existan, `vectores_del_instalador` lo
+//! avisa a gritos y no comprueba nada en esa plataforma.
+
+#[path = "../../motor/tests/comun/mod.rs"]
+mod comun;
+mod instalador;
+
+use instalador::banco::{Banco, Quien, NOMBRES_SIMPLES};
+use instalador::casos;
+use instalador::vectores::{cargar, carpeta, motivo_de_regeneracion, regenerar, Esperado};
+use std::path::Path;
+
+fn exe() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_engram"))
+}
+
+#[test]
+fn vectores_del_instalador() {
+    if !carpeta().is_dir() {
+        eprintln!(
+            "\n!!! SIN VECTORES DEL INSTALADOR PARA ESTA PLATAFORMA ({}) !!!\n    Genéralos en ella con ENGRAM_REGENERAR_VECTORES=\"<motivo>\" (ver la cabecera de este fichero).\n",
+            carpeta().display()
+        );
+        return;
+    }
+    let banco = Banco::solo_rust("vectores", &NOMBRES_SIMPLES, exe());
+    let (mut casos, mut fallos) = (0usize, Vec::new());
+    for grupo in casos::nombres_de_grupos() {
+        let vectores = cargar(grupo);
+        assert!(
+            !vectores.is_empty(),
+            "el grupo de vectores {grupo} está vacío o no existe"
+        );
+        for v in vectores {
+            casos += 1;
+            let ahora = Esperado::de(&instalador::observar(&banco, Quien::Rust, &v.estado), exe());
+            let dif = v.esperado.diferencias(&ahora);
+            if !dif.is_empty() {
+                fallos.push(format!(
+                    "[{grupo}] {}:\n  {}",
+                    v.estado.nombre,
+                    dif.join("\n  ")
+                ));
+            }
+        }
+    }
+    println!(
+        "vectores del instalador: {casos} casos, {} fallos",
+        fallos.len()
+    );
+    assert!(fallos.is_empty(), "{}", fallos.join("\n\n"));
+}
+
+/// Reescribe los vectores con lo que hace Rust ahora. No es una prueba: sin motivo escrito en
+/// `ENGRAM_REGENERAR_VECTORES` no hace nada (salvaguarda contra regenerar «para que pase»).
+/// Es una herramienta, no una comprobación: va con `#[ignore]` para no contar como aprobada en la
+/// batería normal (sin la variable no comprobaría nada); se lanza con `-- --ignored`.
+#[test]
+#[ignore = "herramienta de regeneración: exige ENGRAM_REGENERAR_VECTORES y se lanza con --ignored"]
+fn regenerar_vectores() {
+    let Some(motivo) = motivo_de_regeneracion() else {
+        return;
+    };
+    println!("REGENERANDO VECTORES DEL INSTALADOR. Motivo: {motivo}");
+    regenerar(
+        &Banco::solo_rust("vectores-regen", &NOMBRES_SIMPLES, exe()),
+        exe(),
+    );
+}

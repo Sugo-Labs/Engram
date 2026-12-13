@@ -1,0 +1,61 @@
+{
+  "backend": "qwen-gguf",
+  "n": 400,
+  "note": "SEED CANÓNICO committeado (corpus #642): escala del MODELO Qwen3-Embedding-0.6B GGUF Q8_0, no del corpus. Da umbrales orgánicos (read A1/A2 + write A3, #622) válidos a un clon limpio (corpus vacío, sin medir aún). El anclaje MEDIDO por la máquina (data/anchors-qwen-gguf.json, gitignored) lo PISA en cuanto exista. Regenerar el seed: node bin/measure-anchors.js sobre un corpus de referencia y copiar aquí. ANCLAJES CORTOS (A1c/A2c, D-580): medidos con el motor Rust (engram medir-anclajes) sobre el corpus congelado del banco dorado (tests/fixtures/eval-corpus.db reindexado con Qwen, n=269); los A1/A2/A3 largos NO se tocan (de ellos cuelgan el hook, el canario y el grafo). Regenerar: medir-anclajes sobre ese corpus y copiar solo A1c_ruido_corto, A2c_relevante_corto y separabilidad_corta.",
+  "A1_ruido": {
+    "mean": 0.3871,
+    "p10": 0.2682,
+    "p50": 0.3774,
+    "p90": 0.5169,
+    "p95": 0.5654,
+    "p99": 0.6621
+  },
+  "A2_relevante": {
+    "mean": 0.6273,
+    "p10": 0.4915,
+    "p50": 0.6379,
+    "p90": 0.7608,
+    "p95": 0.7774,
+    "p99": 0.8108
+  },
+  "A3_relacionado": {
+    "mean": 0.6854,
+    "p10": 0.5771,
+    "p50": 0.6807,
+    "p90": 0.7967,
+    "p95": 0.8184,
+    "p99": 0.8886
+  },
+  "A1c_ruido_corto": {
+    "mean": 0.2924,
+    "p10": 0.2034,
+    "p50": 0.2849,
+    "p90": 0.3906,
+    "p95": 0.4331,
+    "p99": 0.5119
+  },
+  "A2c_relevante_corto": {
+    "mean": 0.5226,
+    "p10": 0.3439,
+    "p50": 0.5292,
+    "p90": 0.6994,
+    "p95": 0.738,
+    "p99": 0.8115
+  },
+  "frontera_natural": {
+    "entre_A1p95": 0.5654,
+    "y_A2p50": 0.6379
+  },
+  "separabilidad": {
+    "separable": true,
+    "margin": 0.0725
+  },
+  "separabilidad_write": {
+    "separable": true,
+    "margin": 0.1153
+  },
+  "separabilidad_corta": {
+    "separable": true,
+    "margin": 0.0961
+  }
+}

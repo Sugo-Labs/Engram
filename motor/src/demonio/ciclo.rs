@@ -1,0 +1,373 @@
+//! Ciclo de vida del demonio: arranque, espera del cierre y apagado ordenado con tope de tiempo.
+//!
+//! ORDEN DE ARRANQUE (el del contrato; los clientes lo asumen y reintentan con retroceso):
+//!
+//! 1. Registro (con su banner) y carpeta de la base.
+//! 2. Enlace del punto de conexión: ES el cerrojo de instancia única ([`super::instancia`]).
+//!    Justo después, el cerrojo de posesión de la base ([`super::cerrojo_base`]), ANTES del
+//!    testigo y del almacén (el caso habitual, mismo extremo, sigue saliendo como `YaCorriendo`).
+//!    Cubre la misma base por otra ruta o con otro usuario, que dan otro extremo.
+//! 3. Testigo de autenticación ([`super::testigo`]). Va DESPUÉS del enlace: un segundo demonio no
+//!    llega a escribir nada y deja intacto el testigo del primero.
+//! 4. Almacén ([`super::base_datos`]): se abre y migra AQUÍ, con el enlace ya ganado, así que un
+//!    segundo demonio no llega a tocar el fichero. Un fallo de apertura es un fallo de arranque. Los
+//!    modelos NO se cargan aquí: son perezosos ([`super::modelos`]).
+//! 5. Estado, hilo de aceptación y primera cuenta atrás de la descarga: el arranque cuenta como
+//!    cero clientes, así que un demonio levantado y al que nadie se conecta nunca no deja sus
+//!    modelos residentes para siempre.
+//! 6. Ya «listo», la Colmena ([`super::colmena`]) si `ENGRAM_HIVE=1` y el nodo tiene alta, y el
+//!    precalentamiento de los modelos en segundo plano si se pidió (como Node, tras el enlace: no
+//!    retrasa ni el saludo ni la primera conexión).
+//!
+//! Divergencia con Node (decisión D-54): el hilo de aceptación arranca AL FINAL, con todo listo. En
+//! Node el enlace aceptaba conexiones ya en el paso 2 y las destruía sin saludo hasta estar
+//! `listo`; aquí esas conexiones esperan en la cola del sistema unos milisegundos y reciben su
+//! saludo normal. Para el cliente es indistinguible (o mejor: no tiene que reintentar).
+//!
+//! Rarezas R-2 y R-3 (decisión D-55): el registro se crea antes de calcular el extremo, así que
+//! cualquier fallo de arranque deja su línea en `daemon.log`; y la carpeta de la base (donde viven el
+//! testigo y el registro) se CREA si no existe. Node escribía el testigo antes de abrir la base y, sin carpeta, fallaba con
+//! un mensaje engañoso; la carpeta hace falta de todos modos y exigir que otro la cree no aporta nada.
+//!
+//! APAGADO ORDENADO (rarezas R-4 y R-5, decisiones D-50 y D-51 de `MIGRACION.md`). En Node el
+//! cierre no tenía tope de tiempo y no contestaba `shutting_down` a nadie. Aquí:
+//!
+//! 1. Se marca el apagado: desde ese instante toda petición recibe `shutting_down`.
+//! 2. Se deja de aceptar (se despierta y se une el hilo de aceptación).
+//! 3. Se espera, con tope, a que terminen las peticiones en curso.
+//! 4. Ventana de gracia corta durante la que las conexiones siguen contestando `shutting_down` a
+//!    lo que llegue (el cliente de Rust reintenta contra un demonio nuevo lo que lo recibe).
+//! 5. Se cierran las conexiones y se espera, con tope, a que terminen sus hilos; con el mismo
+//!    tope, al precalentamiento de los modelos (una carga no se interrumpe: si sigue, se abandona).
+//!    Después se para el enlace de la Colmena, que usa el almacén: sale antes del mantenimiento y del
+//!    cierre. Su plazo es el de los hilos de conexión; si vence, se registra y se sigue.
+//! 6. Mantenimiento del almacén ([`super::cierre`]), con los clientes ya fuera: nadie escribe
+//!    mientras se poda y se reteje el grafo.
+//! 7. Se borra el testigo SOLO si sigue siendo el nuestro (y el socket, en el paso 2, también SOLO
+//!    si sigue siendo el nuestro: en un reinicio solapado el demonio nuevo ya escribió los suyos).
+//! 8. Se cierra el almacén, DESPUÉS de retirar testigo y socket (como Node): un cliente nuevo ya no
+//!    nos encuentra cuando la conexión se cierra.
+//!
+//! No todos los pasos tienen tope: la unión de los hilos de aceptación, del temporizador y del reloj
+//! de toques y el mantenimiento del paso 6 esperan sin plazo, así que el cierre no está acotado de
+//! extremo a extremo. Las esperas de los pasos 3 y 5 y la parada de la Colmena sí lo tienen. Un
+//! cliente que no lee no retiene el cierre indefinidamente (sus escrituras tienen tope y el cierre
+//! cancela las que estén en curso), pero los topes de varios clientes bloqueados se suman.
+//!
+//! Puerta pública: [`Demonio`].
+
+use super::aceptador;
+use super::base_datos::BaseDelDemonio;
+use super::cerrojo_base::CerrojoDeBase;
+use super::cierre;
+use super::estado::Estado;
+use super::instancia::enlazar;
+use super::opciones::Opciones;
+use super::registro::Registro;
+use super::rest;
+use super::testigo::Testigo;
+use crate::actualizador::diario::Apertura;
+use crate::error::ErrorDemonio;
+use crate::json::Valor;
+use crate::plazos::limite_tras;
+use crate::red::http::servidor::ServidorHttp;
+use crate::rutas::Rutas;
+use crate::tuberia::extremo::{carpeta_de_la_base, resolver_instancia, ruta_registro};
+use crate::tuberia::transporte::Escucha;
+use crate::tuberia::usuario::nombre_usuario;
+use crate::tuberia::ContextoRutas;
+use std::path::PathBuf;
+use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// Un demonio en marcha.
+pub struct Demonio {
+    estado: Arc<Estado>,
+    escucha: Option<Arc<Escucha>>,
+    aceptador: Option<JoinHandle<()>>,
+    cierre: Receiver<String>,
+    extremo: String,
+    ruta_testigo: PathBuf,
+    /// Panel REST local si `ENGRAM_HTTP` lo pidió y pudo arrancar (ver [`super::rest`]).
+    rest: Option<ServidorHttp>,
+    /// Posesión de la base: se suelta al caer el demonio, DESPUÉS de cerrar el almacén en
+    /// `apagar` (que consume `self`).
+    _cerrojo: Option<CerrojoDeBase>,
+}
+
+impl Demonio {
+    /// Arranca el demonio: enlaza el extremo, escribe el testigo y empieza a aceptar.
+    ///
+    /// Los fallos de arranque se escriben también en el registro antes de devolverse (el servicio
+    /// de arranque no tiene consola: el registro es lo único que verá quien diagnostique).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorDemonio::YaCorriendo`] si ya hay un demonio propio vivo (no es una avería);
+    /// [`ErrorDemonio::EndpointAjeno`] si el extremo lo ocupa otro proceso;
+    /// [`ErrorDemonio::TestigoInseguro`] si no se puede crear el testigo en exclusiva;
+    /// [`ErrorDemonio::Arranque`] si falla otra pieza del arranque, incluido un diario del
+    /// actualizador que dice que una sustitución quedó a medias (entonces no se enlaza ni se abre
+    /// nada).
+    pub fn arrancar(opciones: Opciones) -> Result<Self, ErrorDemonio> {
+        let contexto = ContextoRutas::del_proceso();
+        let ruta_bd = opciones.ruta_bd.to_string_lossy().into_owned();
+        // La carpeta de la base es donde viven el testigo y el registro. Se deriva de la ruta, sin
+        // depender del cálculo del extremo: así el registro existe ANTES de que pueda fallar nada
+        // más (R-2 de la especificación: en Node un fallo al calcular el extremo ocurría antes de
+        // que hubiera registro y no dejaba ni una línea en `daemon.log`).
+        let carpeta = PathBuf::from(carpeta_de_la_base(&contexto, &ruta_bd));
+        // R-3: la carpeta se CREA si falta, y antes del registro (que, si no la encuentra, se
+        // desactiva para siempre) y del testigo.
+        std::fs::create_dir_all(&carpeta).map_err(|e| {
+            ErrorDemonio::Arranque(format!(
+                "no se pudo crear la carpeta de la base {}: {e}",
+                carpeta.display()
+            ))
+        })?;
+        let ruta_log = ruta_registro(&contexto, &ruta_bd);
+        let registro = Registro::nuevo(ruta_log.clone(), opciones.registro_a_stderr);
+        registro.escribir(&format!(
+            "[engramd] SUGO Engram daemon — arrancando (pid {}) · log {}",
+            std::process::id(),
+            ruta_log.display()
+        ));
+        // Guarda del diario del actualizador, ANTES de enlazar y de abrir el almacén: con una
+        // sustitución a medias `bin/` y la base pueden estar mezcladas, y un demonio que
+        // escribiera ahora estorbaría a `engram actualizar --recuperar`. La regla es del diario
+        // (`Apertura`); aquí solo se acata, y antes del enlace no hay nada que deshacer.
+        if let Some(aviso) = Apertura::en(&Rutas::desde_raiz(&opciones.raiz).datos()).aviso() {
+            let fallo = ErrorDemonio::Arranque(format!("el almacén no se abre: {aviso}"));
+            registrar_fallo_de_arranque(&registro, &fallo);
+            return Err(fallo);
+        }
+        let instancia = match nombre_usuario()
+            .and_then(|u| resolver_instancia(&contexto, &u, &ruta_bd, &opciones.config))
+        {
+            Ok(i) => i,
+            Err(e) => {
+                let fallo = ErrorDemonio::Arranque(e.to_string());
+                registrar_fallo_de_arranque(&registro, &fallo);
+                return Err(fallo);
+            }
+        };
+
+        // 2. El enlace ES el cerrojo.
+        let escucha = match enlazar(&instancia.extremo, &instancia.ruta_token, &registro) {
+            Ok(e) => Arc::new(e),
+            Err(e) => {
+                registrar_fallo_de_arranque(&registro, &e);
+                return Err(e);
+            }
+        };
+        // 2b. Posesión de la base: el extremo no ve la misma base por otra ruta o con otro usuario.
+        let cerrojo = match CerrojoDeBase::tomar(&opciones.ruta_bd, &registro) {
+            Ok(c) => c,
+            Err(e) => {
+                registrar_fallo_de_arranque(&registro, &e);
+                escucha.retirar_socket();
+                return Err(e);
+            }
+        };
+        // 3. Testigo.
+        let testigo = match Testigo::crear(&instancia.ruta_token) {
+            Ok(t) => t,
+            Err(e) => {
+                registrar_fallo_de_arranque(&registro, &e);
+                escucha.retirar_socket();
+                return Err(e);
+            }
+        };
+        // 4. Almacén. Con el enlace y el testigo ya nuestros: si no abre, se deshace lo creado.
+        let base = match BaseDelDemonio::abrir(&opciones, &registro) {
+            Ok(b) => b,
+            Err(e) => {
+                registrar_fallo_de_arranque(&registro, &e);
+                testigo.retirar();
+                escucha.retirar_socket();
+                return Err(e);
+            }
+        };
+        // 5. Estado y aceptación.
+        // Una petición de apagado basta: las siguientes sobran (ver `Estado::solicitar_cierre`).
+        let (tx, cierre) = sync_channel(1);
+        let ruta_bd = opciones.ruta_bd.clone();
+        let version = opciones.version.clone();
+        let estado = match Estado::nuevo(opciones, registro, testigo, base, tx) {
+            Ok(e) => e,
+            Err(e) => {
+                // El registro ya se movió: solo queda deshacer lo creado.
+                escucha.retirar_socket();
+                return Err(e);
+            }
+        };
+        let aceptador = match aceptador::lanzar(Arc::clone(&estado), Arc::clone(&escucha)) {
+            Ok(h) => h,
+            Err(e) => {
+                let fallo =
+                    ErrorDemonio::Arranque(format!("no se pudo crear el hilo de aceptación: {e}"));
+                registrar_fallo_de_arranque(&estado.registro, &fallo);
+                estado.testigo().retirar();
+                escucha.retirar_socket();
+                return Err(fallo);
+            }
+        };
+        estado.armar_descarga(None);
+        // Lo que venció con el demonio parado se intenta ya; después, a la próxima hora.
+        estado.despertar_toques();
+        estado.log(&format!(
+            "[engramd] listo · endpoint {} · v{version} · BD {}",
+            instancia.extremo,
+            ruta_bd.display()
+        ));
+        // El panel REST es opcional y NO crítico: si no arranca (puerto ocupado...) el demonio
+        // sigue sirviendo la tubería y `admin.status.http` queda apagado.
+        let rest = rest::lanzar(&estado);
+        // La Colmena es opcional y NO crítica: sin alta, sin URL o con la identidad ilegible el
+        // demonio sigue sirviendo y `admin.status.hive` dice por qué (regla de oro: lo local jamás
+        // depende de la Colmena). Va ya «listo» y con el almacén abierto: el enlace empareja contra
+        // él y lee el sello del corpus para anunciar su espacio de embeddings.
+        estado.colmena.arrancar(&estado);
+        if let Some(m) = estado.opciones.modelos.clone() {
+            m.al_arrancar(&estado);
+        }
+        Ok(Self {
+            estado,
+            escucha: Some(escucha),
+            aceptador: Some(aceptador),
+            cierre,
+            extremo: instancia.extremo,
+            ruta_testigo: instancia.ruta_token,
+            rest,
+            _cerrojo: cerrojo,
+        })
+    }
+
+    /// Estado compartido (las pruebas leen contadores y las cáscaras lo registran).
+    pub fn estado(&self) -> &Arc<Estado> {
+        &self.estado
+    }
+
+    /// Punto de conexión en el que escucha.
+    pub fn extremo(&self) -> &str {
+        &self.extremo
+    }
+
+    /// Fichero del testigo de autenticación.
+    pub fn ruta_testigo(&self) -> &std::path::Path {
+        &self.ruta_testigo
+    }
+
+    /// Espera hasta `tope` a que alguien pida el apagado (`admin.shutdown`). Devuelve el motivo.
+    /// `None` si venció el tiempo sin petición: el llamador aprovecha para mirar las señales.
+    pub fn esperar_cierre(&self, tope: Duration) -> Option<String> {
+        match self.cierre.recv_timeout(tope) {
+            Ok(motivo) => Some(motivo),
+            Err(RecvTimeoutError::Timeout) => None,
+            // Imposible mientras el estado viva (guarda el emisor); si ocurriera, cerrar es lo seguro.
+            Err(RecvTimeoutError::Disconnected) => Some("canal de cierre perdido".to_string()),
+        }
+    }
+
+    /// Empuja un toque al oído que corresponda (sesión exacta o, si no, el proyecto), por el mismo
+    /// camino que el reloj de toques (`buscar` + `entregar` con el tope de escritura). Devuelve si
+    /// pudo escribir. Es el punto de entrada de las pruebas de la tubería de oídos, que simulan un
+    /// toque sin pasar por la base.
+    pub fn empujar_toque(
+        &self,
+        session_id: Option<&str>,
+        scope: Option<&str>,
+        texto: &str,
+        pending_id: Valor,
+    ) -> bool {
+        let e = &self.estado;
+        match e.oidos.buscar(session_id, scope) {
+            Some(oido) => e.oidos.entregar(
+                &oido,
+                texto,
+                pending_id,
+                e.opciones.limites.tiempo_escritura,
+            ),
+            None => false,
+        }
+    }
+
+    /// Apagado ordenado y con tope (ver la cabecera del módulo). Consume el demonio.
+    pub fn apagar(mut self, motivo: &str) {
+        let e = Arc::clone(&self.estado);
+        if !e.empezar_apagado() {
+            return;
+        }
+        e.log(&format!("[engramd] cierre limpio ({motivo})"));
+        let limites = e.opciones.limites.clone();
+        // La descarga de modelos no tiene nada que hacer en un demonio que muere.
+        e.cancelar_descarga();
+        e.temporizador.detener();
+        e.detener_toques();
+        // 2. Dejar de aceptar: despertar y unir el hilo de aceptación y soltar el extremo YA (en
+        // Windows cierra la instancia en espera; en Unix borra el socket y cierra la escucha), así
+        // los clientes nuevos dejan de encontrarlo mientras se despide a los que ya están. El
+        // socket solo se borra si sigue siendo el nuestro.
+        if let Some(esc) = self.escucha.take() {
+            esc.detener();
+            if let Some(h) = self.aceptador.take() {
+                let _ = h.join();
+            }
+            esc.retirar_socket();
+        }
+        // El panel REST se cierra con la tubería: sus peticiones usan el almacén y no cuentan como
+        // peticiones en curso, así que han de estar fuera antes del mantenimiento y del cierre del
+        // almacén. Un REST que nunca arrancó no tiene nada que cerrar.
+        if let Some(r) = self.rest.take() {
+            e.anotar_rest(None);
+            if !r.cerrar() {
+                e.log("[engramd] aviso: el panel REST no cerró todas sus conexiones a tiempo; se cierra igualmente");
+            }
+        }
+        // 3. Peticiones en curso, con tope.
+        let limite = limite_tras(Instant::now(), limites.espera_en_vuelo);
+        while e.peticiones_en_curso() > 0 && Instant::now() < limite {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if e.peticiones_en_curso() > 0 {
+            e.log(
+                "[engramd] aviso: se cierra con peticiones aún en curso (tope de espera agotado)",
+            );
+        }
+        // 4. Ventana de gracia: lo que llegue ahora recibe `shutting_down`.
+        if e.conexiones.total() > 0 {
+            std::thread::sleep(limites.gracia_clientes);
+        }
+        // 5. Cerrar las conexiones y esperar a sus hilos.
+        e.conexiones.cerrar_todas();
+        if !e.conexiones.esperar_hilos(limites.espera_hilos) {
+            e.log(&format!(
+                "[engramd] aviso: {} hilos no terminaron a tiempo; se cierra igualmente",
+                e.conexiones.hilos()
+            ));
+        }
+        if let Some(m) = &e.opciones.modelos {
+            m.al_apagar(&e, limites.espera_hilos);
+        }
+        // 5b. La Colmena, con los clientes ya fuera y ANTES de tocar el almacén (su hilo empareja
+        // contra él). El plazo es el de los hilos de conexión; si vence se registra y se sigue.
+        e.colmena.parar(&e, limites.espera_hilos);
+        // 6. Mantenimiento del almacén, con todos los clientes ya fuera.
+        cierre::ejecutar(&e.base, &e.opciones, &e.registro);
+        // 7. Testigo: solo si sigue siendo el nuestro.
+        e.testigo().retirar();
+        // 8. Almacén: lo último, tras retirar testigo y socket.
+        e.base.cerrar(&e.registro);
+    }
+}
+
+fn registrar_fallo_de_arranque(registro: &Registro, e: &ErrorDemonio) {
+    match e {
+        ErrorDemonio::YaCorriendo(_) => registro.escribir(
+            "[engramd] ya hay un daemon corriendo en este endpoint — saliendo (código 0)",
+        ),
+        otro => registro.escribir(&format!("[engramd] fallo en el arranque: {otro}")),
+    }
+}

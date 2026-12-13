@@ -1,0 +1,87 @@
+//! Lo que `health` mira FUERA del almacén, inyectable: configuración, raíz de la instalación,
+//! directorio personal y de trabajo, identidad del corpus y el ejecutable instalado.
+//!
+//! Por qué un objeto: `src/health.js` leía `process.env`, `homedir()`, `process.cwd()`,
+//! `PROJECT_ROOT` y lanzaba `engram --version` desde dentro de cada comprobación. Aquí todo entra
+//! por un campo, así que la prueba diferencial (y la orden `engram verificar`) arma un
+//! mundo con hogares y carpetas temporales sin tocar el `~/.claude` real ni lanzar procesos.
+//!
+//! Puerta pública (del módulo padre): [`Mundo`], [`LectorDeVersion`].
+
+use crate::actualizador::intercambio::version_del_ejecutable;
+use crate::actualizador::version::Version;
+use crate::config::Config;
+use crate::espejo_preferencias::corpus_del_proceso;
+use crate::instalador::entorno::nombre_ejecutable;
+use crate::rutas::{directorio_personal, Rutas};
+use crate::tuberia::Plataforma;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Versión que declara un ejecutable (`versionDelEjecutable`), o `None` si no responde bien.
+pub type LectorDeVersion = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
+/// El mundo de `health`.
+#[derive(Clone)]
+pub struct Mundo {
+    /// Variables de entorno ya leídas (`env` de `runHealthCheck`).
+    pub config: Config,
+    /// Raíz de la instalación (`PROJECT_ROOT`): genoma, anclajes, modelos, canario por defecto.
+    pub raiz: PathBuf,
+    /// Directorio personal (`homedir()`); sin él no hay configuración global de clientes.
+    pub hogar: Option<PathBuf>,
+    /// Directorio de trabajo (`process.cwd()`): la configuración de cliente del proyecto.
+    pub cwd: PathBuf,
+    /// Identidad del corpus abierto (`idCorpus(db.name)`): dueño esperado del espejo.
+    pub corpus: Option<String>,
+    /// Ejecutable instalado (`rutaInstalada()`), exista o no.
+    pub ejecutable: PathBuf,
+    /// Versión que debe tener el ejecutable instalado: la del ejecutable que corre (D-723). `None`
+    /// solo en pruebas que no la fijan.
+    pub version_esperada: Option<String>,
+    /// Quien interroga al ejecutable.
+    pub version_de: LectorDeVersion,
+}
+
+impl fmt::Debug for Mundo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Mundo")
+            .field("raiz", &self.raiz)
+            .field("hogar", &self.hogar)
+            .field("cwd", &self.cwd)
+            .field("corpus", &self.corpus)
+            .field("ejecutable", &self.ejecutable)
+            .field("version_esperada", &self.version_esperada)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Mundo {
+    /// El mundo del proceso en marcha sobre la base de `ruta_bd`.
+    ///
+    /// Sin usuario legible no hay identidad de corpus (`corpus` vacío: cualquier espejo con dueño
+    /// cuenta como ajeno); sin carpeta de trabajo legible se usa `.`. Ninguna de las dos impide
+    /// el diagnóstico: `health` no falla, informa.
+    pub fn del_proceso(config: Config, raiz: PathBuf, ruta_bd: &Path) -> Mundo {
+        Mundo {
+            hogar: directorio_personal(&config).map(PathBuf::from),
+            cwd: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            corpus: corpus_del_proceso(ruta_bd).ok().flatten(),
+            ejecutable: raiz
+                .join("bin")
+                .join(nombre_ejecutable(Plataforma::actual())),
+            // La versión del producto es la del ejecutable que corre (D-723): `health` compara
+            // con ella la del `bin/engram` instalado.
+            version_esperada: Some(Version::texto_del_ejecutable().to_string()),
+            version_de: Arc::new(version_del_ejecutable),
+            config,
+            raiz,
+        }
+    }
+
+    /// Las rutas de la instalación (dueño del canario y del modelo por defecto).
+    pub(super) fn rutas(&self) -> Rutas {
+        Rutas::desde_raiz(&self.raiz)
+    }
+}

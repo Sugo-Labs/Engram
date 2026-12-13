@@ -1,0 +1,71 @@
+{
+  "_nota": "Capacidad de cada cliente MCP en cada pulso de su ciclo de vida. Estados: PUSH (hook que INYECTA: el compositor emite un tap), PULL (sin hook: el reflejo ya va en el arranque y el agente se autodispara), N/A (el pulso no existe ni se puede emular) y OBS (ejecuta codigo pero no inyecta). Dato comun a Node (src/ClientProfiles.js) y Rust (motor::hooks::perfiles). La finalidad y el porque de cada evento estan documentados una sola vez en la cabecera de src/ClientProfiles.js.",
+  "perfiles": {
+    "claude-code": {
+      "SessionStart": "PUSH",
+      "SessionStartCompact": "PUSH",
+      "UserPromptSubmit": "PUSH",
+      "PreToolUse": "PUSH",
+      "PostToolUse": "PUSH",
+      "PostToolUseFailure": "PUSH",
+      "Stop": "PUSH",
+      "PreCompact": "OBS",
+      "SessionEnd": "OBS",
+      "SubagentStart": "OBS"
+    },
+    "antigravity": {
+      "SessionStart": "PUSH",
+      "SessionStartCompact": "PUSH",
+      "UserPromptSubmit": "PUSH",
+      "PreToolUse": "PULL",
+      "PostToolUse": "PUSH",
+      "PostToolUseFailure": "PUSH",
+      "Stop": "PUSH",
+      "PreCompact": "N/A",
+      "SessionEnd": "OBS",
+      "SubagentStart": "OBS"
+    },
+    "vscode": {
+      "SessionStart": "PUSH",
+      "SessionStartCompact": "N/A",
+      "UserPromptSubmit": "PUSH",
+      "PreToolUse": "PULL",
+      "PostToolUse": "PULL",
+      "PostToolUseFailure": "N/A",
+      "Stop": "PULL",
+      "PreCompact": "N/A",
+      "SessionEnd": "OBS",
+      "SubagentStart": "N/A"
+    },
+    "cursor": {
+      "SessionStart": "PULL",
+      "SessionStartCompact": "N/A",
+      "UserPromptSubmit": "PULL",
+      "PreToolUse": "PULL",
+      "PostToolUse": "PULL",
+      "PostToolUseFailure": "N/A",
+      "Stop": "PULL",
+      "PreCompact": "N/A",
+      "SessionEnd": "N/A",
+      "SubagentStart": "N/A"
+    }
+  },
+  "notas_de_perfil": {
+    "claude-code": "Referencia y techo: los pulsos que inyectan lo hacen y los de observacion solo observan. SessionStartCompact PUSH re-siembra tras compactar para mantener vivos los taps-puntero. PreCompact OBS: no inyecta contexto (doc de Claude), solo side-effect, asi que la cosecha seria codigo y no un tap. PostToolUseFailure: evento sin verificar contra la doc.",
+    "antigravity": "Paridad de arranque (mesa del 31-10-2026): SessionStart propio (plan B por PreInvocation); UserPromptSubmit = 1.a llamada de cada turno en PreInvocation (mismo runner que Claude Code); SessionStartCompact EMULADO (re-siembra si baja initialNumSteps); Stop propio. PostToolUse y PostToolUseFailure pasan de PULL/N-A a PUSH: el PostToolUse del host recibe toolCall y error aunque solo devuelva {}, asi que el tap se DEPOSITA en un buzon y lo entrega el PreInvocation siguiente (engram hook antigravity-tool). Hasta aqui era cliente PULL porque no habia canal; dejarlo en PULL apagaria estos taps. PreToolUse sigue PULL: su contrato decide permisos, no inyecta contexto.",
+    "vscode": "SessionStart y UserPromptSubmit (additionalContext); sin pre/post-tool ni Stop.",
+    "cursor": "beforeSubmitPrompt solo devuelve {continue}: no inyecta, todo es PULL o N/A. El ADN llega por get_adn."
+  },
+  "puro": {
+    "SessionStart": "PULL",
+    "SessionStartCompact": "PULL",
+    "UserPromptSubmit": "PULL",
+    "PreToolUse": "PULL",
+    "PostToolUse": "PULL",
+    "PostToolUseFailure": "PULL",
+    "Stop": "PULL",
+    "PreCompact": "PULL",
+    "SessionEnd": "PULL",
+    "SubagentStart": "PULL"
+  }
+}

@@ -1,0 +1,272 @@
+{
+ "cabecera": {
+  "version": 1,
+  "node": "v24.11.0",
+  "zona": "Etc/GMT-2",
+  "reloj": 1780000001000,
+  "panel": "https://panel.ejemplo.test",
+  "t0": 1780000000000
+ },
+ "casos": [
+  {
+   "nombre": "gate-apagado",
+   "args": [
+    "whoami"
+   ],
+   "env": {},
+   "identidad": null,
+   "base": false,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] la colmena está desactivada. Actívala con ENGRAM_HIVE=1 en el .env del proyecto.\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "quien-sin-alta",
+   "args": [
+    "whoami"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] este nodo no está dado de alta. Ejecuta node bin/hive.js join <clave> (o node bin/hive.js login para el flujo Google de legado).\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "quien-vigente",
+   "args": [
+    "whoami"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": {
+    "node_id": "nodo-a",
+    "exp_s": 1780001800
+   },
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] nodo nodo-a — carnet caduca 2026-05-28 22:56:40 (alta 2026-05-28 22:26:40).\n[hive] panel: https://panel.ejemplo.test\n[hive] carnet VIGENTE (le quedan 1799 s; se renueva solo mientras el nodo esté en marcha).\n",
+   "stderr": "",
+   "identidad_tras": true
+  },
+  {
+   "nombre": "quien-caducado",
+   "args": [
+    "whoami"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": {
+    "node_id": "nodo-a",
+    "exp_s": 1779999995
+   },
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] nodo nodo-a — carnet caduca 2026-05-28 22:26:35 (alta 2026-05-28 22:26:40).\n[hive] panel: https://panel.ejemplo.test\n[hive] carnet CADUCADO: se renueva solo al arrancar el nodo (node bin/hive.js listen, o el daemon). Si no se renueva, revisa que este equipo llegue al panel y que la hora del sistema sea correcta.\n",
+   "stderr": "",
+   "identidad_tras": true
+  },
+  {
+   "nombre": "quien-con-token-manual",
+   "args": [
+    "whoami"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1",
+    "ENGRAM_HIVE_ID_TOKEN": "no-es-un-jwt"
+   },
+   "identidad": {
+    "node_id": "nodo-a",
+    "exp_s": 1780001800
+   },
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] usando ENGRAM_HIVE_ID_TOKEN (override manual): no se pudo decodificar (¿token/carnet válido?).\n",
+   "stderr": "",
+   "identidad_tras": true
+  },
+  {
+   "nombre": "salir-con-alta",
+   "args": [
+    "leave"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": {
+    "node_id": "nodo-a",
+    "exp_s": 1780001800
+   },
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] identidad del nodo borrada (dado de baja localmente). Para revocarlo de verdad, hazlo también en el panel.\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "salir-sin-alta",
+   "args": [
+    "leave"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 0,
+   "stdout": "[hive] este nodo no estaba dado de alta.\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "compartir-dos",
+   "args": [
+    "share",
+    "1",
+    "2"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": true,
+   "codigo": 0,
+   "stdout": "2 Spark(s) marcados compartibles con el círculo (visibility='team').\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "compartir-con-inexistente",
+   "args": [
+    "share",
+    "1",
+    "999"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": true,
+   "codigo": 0,
+   "stdout": "1 Spark(s) marcados compartibles con el círculo (visibility='team').\n",
+   "stderr": "[hive] aviso: 1 id(s) no se tocaron (no existen o no son Sparks tipo 'memory').\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "compartir-con-basura",
+   "args": [
+    "share",
+    "abc",
+    "2"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": true,
+   "codigo": 0,
+   "stdout": "1 Spark(s) marcados compartibles con el círculo (visibility='team').\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "ocultar-dos",
+   "args": [
+    "unshare",
+    "1",
+    "2"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": true,
+   "codigo": 0,
+   "stdout": "2 Spark(s) devueltos a privado (visibility='private').\n",
+   "stderr": "",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "compartir-sin-ids",
+   "args": [
+    "share"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": true,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] uso: node bin/hive.js share <id> [<id>…]\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "orden-desconocida",
+   "args": [
+    "bailar"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] comando desconocido. Usa: join <clave> [--panel <url>] | leave | login | logout | whoami | listen | ask \"texto\" [--endorse] | share <id>… | unshare <id>…\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "preguntar-sin-texto",
+   "args": [
+    "ask"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] uso: node bin/hive.js ask \"texto de la duda\" [--endorse]\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "unir-sin-clave",
+   "args": [
+    "join"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] uso: node bin/hive.js join <clave> [--panel <url>]\n",
+   "identidad_tras": false
+  },
+  {
+   "nombre": "unir-sin-panel",
+   "args": [
+    "join",
+    "ana|t"
+   ],
+   "env": {
+    "ENGRAM_HIVE": "1"
+   },
+   "identidad": null,
+   "base": false,
+   "codigo": 1,
+   "stdout": "",
+   "stderr": "[hive] falta la URL del panel: define ENGRAM_HIVE_PANEL_URL o pásala con --panel <url>.\n",
+   "identidad_tras": false
+  }
+ ]
+}

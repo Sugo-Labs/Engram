@@ -1,0 +1,98 @@
+node_modules/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+.env
+.env.local
+*.log
+
+# Estado de runtime / local (Fase 1 higiene, 2026-06-07)
+.mcp-server.pid
+# Sesión OAuth de la colmena (3.14.0): id_token + refresh_token cacheados por
+# device-flow. Secreto personal de cada máquina — JAMÁS viaja en git.
+data/hive-token.json
+# Identidad del nodo (alta por clave): par de claves Ed25519 + carnet. Contiene la
+# CLAVE PRIVADA del nodo — JAMÁS viaja en git (su filtración = suplantar el nodo).
+data/hive-identity.json
+# Token de handshake del IPC local del daemon (regenerado en cada arranque; secreto
+# del canal daemon↔clientes de ESTA máquina). No debe commitearse por accidente.
+data/daemon.token
+# Lanzador oculto del servicio en Windows (generado por `service install`, rutas locales).
+data/daemon-launcher.vbs
+data/daemon.log
+data/daemon-service.log
+.agents/*.lock
+.claude/settings.local.json
+tmp/
+data/*.bak-*
+*.bak-*
+# Backups locales del corpus antes de operaciones de bulto (recortes, migraciones):
+# datos personales de cada máquina, jamás viajan en git.
+data/backup-*/
+# Artefactos que el instalador genera en el workspace; en el propio repo reaparecen al
+# ejecutarlo desde aquí. Instrucciones locales de trabajo: no viajan con el repositorio.
+# .mcp.json lleva la ruta ABSOLUTA del server de CADA máquina: trackearlo rompía
+# la instalación de los compañeros (apuntaba a la ruta del committer).
+AGENTS.md
+.claude/CLAUDE.md
+/CLAUDE.md
+/Sugo Labs - Engram.code-workspace
+.mcp.json
+_local/
+# Exports de telemetría del bucle adaptativo: artefactos locales por máquina;
+# se federan vía el buzón Sugo-Labs/miura-telemetry (--push), no por este repo.
+data/telemetry/
+# Clon local del buzón en su ruta por defecto (resolveBuzonDir, 0.25.1): es OTRO
+# repo git — jamás trackearlo aquí.
+data/telemetry-buzon/
+# Cache del check de versión nueva (autoupdate): estado por máquina, la escribe
+# `npm run upgrade -- --check` y la lee el aviso del hook SessionStart.
+data/update-check.json
+# Journal del pulse diario (A0): KPIs por maquina, lo escribe npm run pulse.
+data/pulse-journal.jsonl
+# Anclajes orgánicos: se MIDEN del corpus de cada máquina (`engram medir-anclajes`), escala
+# propia de su embebedor. Cada máquina genera los suyos; no se confirman.
+data/anchors-*.json
+# EXCEPCIÓN (corpus #642): el SEED canónico `.default.json` SÍ se commitea. Da la
+# escala del MODELO a un clon limpio (corpus vacío → no puede medir aún); el medido
+# de arriba lo pisa en cuanto exista. Evita el fail-safe "a la escala VIEJA" tras swap.
+!data/anchors-*.default.json
+# Modelos de embeddings descargados (GGUF/ONNX): pesados (~600 MB) y se bajan
+# aparte (node bin/use-embedder.js / setup). No entran al repo.
+data/models/
+# Snapshot de evaluación v2 (opcional): copia congelada del corpus vivo de cada máquina.
+# Puede contener datos personales: no se confirma. Cada máquina genera el suyo con
+# `engram evaluar --golden v2 --snapshot-corpus`. El banco v1 versionado es sintético.
+tests/fixtures/eval-corpus-v2.db
+tests/fixtures/eval-corpus-v2.db-shm
+tests/fixtures/eval-corpus-v2.db-wal
+# El banco v2 (opcional) referencia ids del corpus propio de cada máquina y solo tiene sentido
+# contra el snapshot local de arriba: misma regla, no se confirma.
+# Sus baselines igual: congeladas contra ESE snapshot, no comparables entre máquinas.
+tests/fixtures/golden-set-v2.json
+tests/fixtures/golden-baseline.*.v2.json
+tests/fixtures/golden-baseline.v2.json
+# Permisos locales de Claude Code acumulados por maquina: NO se comparten
+# (pre-autorizarian comandos en las maquinas de los companeros).
+.claude/settings.json
+# Benchmark LoCoMo (A9): el dataset es de Snap Research (no se redistribuye;
+# se baja con `node bin/locomo.js download`) y los runs son artefactos locales.
+tests/locomo/locomo10.json
+tests/locomo/runs/
+tests/benchmarks/*.json
+# Benchmark LongMemEval: dataset externo (~277 MB, no se redistribuye) + runs
+# locales. Sin esto el tree queda "sucio" y bloquea `npm run upgrade`.
+tests/longmemeval/
+
+# Rust (migracion, ver MIGRACION.md)
+/target
+# Ejecutable de Rust que deja el instalador en bin/ (copia de target/release): binario por máquina,
+# jamás viaja en git. Los apartados son ejecutables viejos que Windows no deja borrar en uso.
+/bin/engram
+/bin/engram.exe
+/bin/engram-viejo-*
+/bin/.engram-nuevo-*
+
+# Diario interno del traspaso: se queda en el equipo, no viaja en git.
+/MIGRACION.md

@@ -1,0 +1,13 @@
+# Versión EXACTA del compilador. Por qué está fijada: las tablas Unicode del motor de
+# expresiones regulares (`motor::regex`: plegado de mayúsculas y minúsculas, clases de
+# caracteres) salen de la biblioteca estándar del compilador, y cambian de una versión a
+# otra. Ya dio una diferencia real entre dos compiladores: el mismo patrón casaba o no
+# según quién compilara. Con la versión fija, todas las máquinas y la integración continua
+# producen el mismo ejecutable. Subirla es una decisión explícita: se cambia aquí, se
+# repasan las pruebas diferenciales contra Node y se anota en MIGRACION.md.
+[toolchain]
+channel = "1.99.1"
+# `clippy` y `rustfmt` los exige la integración continua (`-D warnings` y `fmt --check`).
+components = ["clippy", "rustfmt"]
+# Sin documentación ni fuentes: instalación más rápida en los ejecutores.
+profile = "minimal"

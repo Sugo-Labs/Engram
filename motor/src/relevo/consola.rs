@@ -1,0 +1,335 @@
+//! `engram relevo`: la línea de órdenes del relevo desde Node. Solo analiza argumentos y cablea el
+//! mundo real; la secuencia es de [`super::flujo`].
+//!
+//! Uso: `engram relevo [--desde <carpeta de Node>] [--en <carpeta nueva>] [--apply]
+//! [--sin-modelo] [--sin-arranque]`. Sin `--apply` es una simulación que enseña el plan.
+//! `engram relevo --hallar [--desde <carpeta>]` solo busca e imprime un JSON (ver [`json_del_hallazgo`]):
+//! es lo que consulta la extensión de VS Code antes de instalar, y no modifica nada.
+//!
+//! Puerta pública: [`ejecutar_proceso`], [`ejecutar_real`], [`hallar_del_proceso`], [`GRAMATICA`],
+//! [`opciones_de`].
+
+use super::flujo::{self, Demonio, Mundo, Opciones, Tiempos};
+use super::hallazgo::{buscar, Hallazgo, Pistas};
+use crate::argumentos::{Gramatica, Leidos, Opcion};
+use crate::compat_js::ahora_ms;
+use crate::config::Config;
+use crate::instalador::consola::{Consola, Nivel};
+use crate::instalador::entorno::Entorno;
+use crate::instalador::rastro_node::raices_candidatas;
+use crate::json::{escribir, objeto, Valor};
+use crate::proceso::sigue_vivo;
+use crate::rutas::instalacion;
+use crate::servicio::{Sistema, SistemaReal};
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+
+/// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. Sin `--apply` solo
+/// enseña el plan.
+pub static GRAMATICA: Gramatica = Gramatica::nueva(
+    "relevo",
+    "pasa una instalación de Node 4.x a la de Rust sin tocar la de Node",
+)
+.con_detalle(
+    "La carpeta de Node no se modifica: el corpus y los modelos se copian y se verifican. Con --apply,
+si el demonio de Node está en marcha se le pide un cierre limpio antes de copiar (nunca se mata);
+si vuelve a responder durante la copia, se descarta y se sale con 3. Sale con 4 si todo quedó hecho
+pero falta bajar el modelo (engram preparar).",
+)
+.con_opciones(&[
+    Opcion::valor(
+        "desde",
+        "carpeta de Node",
+        "Carpeta de la instalación de Node (si no, se busca).",
+    ),
+    Opcion::valor(
+        "en",
+        "carpeta nueva",
+        "Carpeta de la instalación nueva (por defecto, la estándar del sistema).",
+    ),
+    Opcion::APPLY,
+    Opcion::bandera("sin-modelo", "No preparar el modelo al terminar."),
+    Opcion::bandera(
+        "sin-arranque",
+        "No mirar ni tocar el arranque automático.",
+    ),
+    Opcion::bandera(
+        "hallar",
+        "Solo busca instalaciones de Node e imprime un JSON {encontradas, descartadas}; no modifica nada.",
+    ),
+])
+.con_excluyentes(&[&["hallar", "apply"]]);
+
+/// Lo que se pidió, ya leído.
+pub fn opciones_de(l: &Leidos) -> Opciones {
+    let carpeta = |o: &str| l.valor(o).map(std::path::PathBuf::from);
+    Opciones {
+        desde: carpeta("desde"),
+        en: carpeta("en"),
+        aplicar: l.hay("apply"),
+        sin_modelo: l.hay("sin-modelo"),
+        sin_arranque: l.hay("sin-arranque"),
+    }
+}
+
+/// Un demonio real (el de Node o el de la 5.0 del destino): habla con él por su tubería con el
+/// mismo cliente de consola de `engram servicio` (sin arrancarlo: preguntar o pararlo no debe
+/// resucitarlo). Una instancia por demonio, porque recuerda su PID.
+struct DemonioReal {
+    /// PID que declaró en su último `admin.status`: tras dejar de contestar, el proceso aún cierra
+    /// la base, y copiarla (o apartarla) antes de que termine sería tocarla en caliente.
+    pid: Cell<Option<u32>>,
+}
+
+impl DemonioReal {
+    fn nuevo() -> Self {
+        Self {
+            pid: Cell::new(None),
+        }
+    }
+
+    fn sistema(raiz: &Path, base: &Path) -> SistemaReal {
+        SistemaReal::nuevo(
+            raiz.to_path_buf(),
+            base.to_path_buf(),
+            Config::desde_proceso(),
+        )
+    }
+}
+
+impl Demonio for DemonioReal {
+    fn sigue_vivo(&self, raiz: &Path, base: &Path) -> bool {
+        if let Some(estado) = Self::sistema(raiz, base).consultar_demonio() {
+            if let Some(pid) = estado.campo("pid").and_then(Valor::como_numero) {
+                if pid.fract() == 0.0 && pid > 0.0 && pid <= f64::from(u32::MAX) {
+                    self.pid.set(Some(pid as u32));
+                }
+            }
+            return true;
+        }
+        // Sin respuesta, un PID que no se puede consultar cuenta como terminado.
+        self.pid.get().is_some_and(|p| sigue_vivo(p) == Some(true))
+    }
+
+    fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool {
+        Self::sistema(raiz, base).apagar_demonio("relevo a Engram 5")
+    }
+}
+
+/// Raíces de Node a las que apuntan las entradas de los clientes de ESTE usuario. Sin directorio
+/// personal no hay configuración de cliente que mirar: sin rastro, no es un fallo.
+fn entradas_de_cliente_del_proceso() -> Vec<PathBuf> {
+    // La raíz del entorno no se usa (solo se leen rutas de cliente) y el ejecutor de `claude` no
+    // se invoca nunca: el rastro es de solo lectura.
+    Entorno::del_proceso(String::new(), Box::new(|_| None))
+        .map(|e| raices_candidatas(&e))
+        .unwrap_or_default()
+}
+
+/// Busca instalaciones de Node con las señales del proceso (`desde`, si se da, manda: ver
+/// [`super::hallazgo`]). No escribe nada. Es la búsqueda de `engram relevo --hallar` y la de la
+/// propuesta de `engram instalar`: una sola, para que las dos digan lo mismo.
+///
+/// # Errors
+/// El motivo si no se puede leer el directorio de trabajo.
+pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
+    let cwd = std::env::current_dir()
+        .map_err(|e| format!("No se puede leer el directorio de trabajo: {e}"))?;
+    Ok(buscar(&Pistas {
+        indicada: desde,
+        directorios: vec![cwd],
+        entrada_de_arranque: None,
+        entradas_de_cliente: entradas_de_cliente_del_proceso(),
+    }))
+}
+
+/// El hallazgo como JSON: `{"encontradas":[{"raiz","version"}],"descartadas":[{"raiz","motivo"}]}`.
+/// Toda 4.x encontrada es trasladable (el relevo no pone suelo de versión), así que no se anuncia
+/// un veredicto por instalación; el `motivo` de lo descartado lo redacta [`super::hallazgo`].
+pub fn json_del_hallazgo(h: &Hallazgo) -> Valor {
+    let ruta = |p: &Path| Valor::Texto(p.to_string_lossy().into_owned());
+    let encontradas = h
+        .encontradas
+        .iter()
+        .map(|n| {
+            objeto([
+                ("raiz", ruta(n.raiz())),
+                ("version", Valor::Texto(n.version().to_string())),
+            ])
+        })
+        .collect();
+    let descartadas = h
+        .descartadas
+        .iter()
+        .map(|(raiz, motivo)| {
+            objeto([
+                ("raiz", ruta(raiz)),
+                ("motivo", Valor::Texto(motivo.clone())),
+            ])
+        })
+        .collect();
+    objeto([
+        ("encontradas", Valor::Lista(encontradas)),
+        ("descartadas", Valor::Lista(descartadas)),
+    ])
+}
+
+/// `--hallar`: imprime el hallazgo como una línea de JSON. Sale con 0 si la búsqueda se pudo hacer.
+fn hallar(desde: Option<PathBuf>, consola: &mut Consola) -> i32 {
+    let impreso = hallar_del_proceso(desde)
+        .and_then(|h| escribir(&json_del_hallazgo(&h)).map_err(|e| e.to_string()));
+    match impreso {
+        Ok(json) => {
+            consola.linea(&json);
+            0
+        }
+        Err(motivo) => {
+            consola.log(Nivel::Error, &motivo);
+            1
+        }
+    }
+}
+
+/// Ejecuta el relevo con el mundo real (demonio de Node por su tubería, arranque del sistema,
+/// primera instalación de verdad). Lo usan `engram relevo` y la propuesta de `engram instalar`.
+pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
+    let Ok(directorio_de_trabajo) = std::env::current_dir() else {
+        consola.log(Nivel::Error, "No se puede leer el directorio de trabajo.");
+        return 2;
+    };
+    let mundo = Mundo {
+        directorio_de_trabajo,
+        carpeta_por_defecto: instalacion::carpeta_por_defecto(),
+        entradas_de_cliente: entradas_de_cliente_del_proceso(),
+        ahora_ms: ahora_ms(),
+        demonio_node: &DemonioReal::nuevo(),
+        demonio_destino: &DemonioReal::nuevo(),
+        tiempos: Tiempos::REALES,
+        arranque: &crate::servicio::entorno::montaje_para,
+        instalar_raiz: &flujo::instalar_raiz_real,
+    };
+    flujo::ejecutar(opciones, &mundo, consola)
+}
+
+/// Ejecuta `engram relevo` sobre el proceso en marcha.
+pub fn ejecutar_proceso(args: &[String]) -> i32 {
+    let mut consola = Consola::estandar();
+    let leidos = match GRAMATICA.leer_en_proceso(args) {
+        Ok(l) => l,
+        Err(codigo) => return codigo,
+    };
+    if leidos.hay("hallar") {
+        return hallar(leidos.valor("desde").map(PathBuf::from), &mut consola);
+    }
+    ejecutar_real(&opciones_de(&leidos), &mut consola)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::argumentos::Lectura;
+    use std::path::PathBuf;
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    fn leer(v: &[&str]) -> Lectura {
+        GRAMATICA.analizar(&a(v))
+    }
+
+    #[test]
+    fn se_analizan_las_opciones_en_sus_dos_formas() {
+        match leer(&["--desde", "/n", "--en=/x", "--apply", "--sin-arranque"]) {
+            Lectura::Leidos(l) => assert_eq!(
+                opciones_de(&l),
+                Opciones {
+                    desde: Some(PathBuf::from("/n")),
+                    en: Some(PathBuf::from("/x")),
+                    aplicar: true,
+                    sin_modelo: false,
+                    sin_arranque: true,
+                }
+            ),
+            otra => panic!("{otra:?}"),
+        }
+        assert!(matches!(leer(&["-h"]), Lectura::Ayuda(_)));
+        match leer(&[]) {
+            Lectura::Leidos(l) => assert_eq!(opciones_de(&l), Opciones::default()),
+            otra => panic!("{otra:?}"),
+        }
+    }
+
+    #[test]
+    fn lo_desconocido_o_sin_valor_es_un_error_de_uso() {
+        for malo in [
+            &["--borrar-todo"][..],
+            &["--desde"],
+            &["--desde", "--apply"],
+            &["--en"],
+        ] {
+            assert!(matches!(leer(malo), Lectura::Uso { .. }), "{malo:?}");
+        }
+        match leer(&["--borrar-todo"]) {
+            Lectura::Uso { motivo, .. } => assert!(motivo.contains("--borrar-todo")),
+            otra => panic!("{otra:?}"),
+        }
+    }
+
+    #[test]
+    fn hallar_es_una_bandera_que_no_se_combina_con_apply() {
+        match leer(&["--hallar", "--desde", "/n"]) {
+            Lectura::Leidos(l) => {
+                assert!(l.hay("hallar"));
+                assert_eq!(l.valor("desde"), Some("/n"));
+            }
+            otra => panic!("{otra:?}"),
+        }
+        assert!(matches!(
+            leer(&["--hallar", "--apply"]),
+            Lectura::Uso { .. }
+        ));
+        assert!(GRAMATICA.ayuda().contains("--hallar"));
+    }
+
+    #[test]
+    fn el_json_del_hallazgo_lleva_raiz_y_version_de_toda_4x_y_los_descartes() {
+        use crate::almacen::pruebas_comunes::Carpeta;
+        use crate::relevo::hallazgo::pruebas::fabricar;
+        let c = Carpeta::nueva();
+        let (buena, vieja, nueva) = (c.fichero("buena"), c.fichero("vieja"), c.fichero("nueva"));
+        fabricar(&buena, "4.23.1");
+        fabricar(&vieja, "4.22.0");
+        fabricar(&nueva, "5.0.0");
+        let h = buscar(&Pistas {
+            entradas_de_cliente: vec![buena, vieja, nueva],
+            ..Pistas::default()
+        });
+        let j = json_del_hallazgo(&h);
+        let enc = j.campo("encontradas").and_then(Valor::como_lista).unwrap();
+        assert_eq!(enc.len(), 2);
+        assert_eq!(
+            enc[0].campo("version").and_then(Valor::como_texto),
+            Some("4.23.1")
+        );
+        // Una 4.22 se ofrece igual que una 4.23: no hay veredicto por versión en el JSON.
+        assert_eq!(
+            enc[1].campo("version").and_then(Valor::como_texto),
+            Some("4.22.0")
+        );
+        for e in enc {
+            assert!(e.campo("trasladable").is_none() && e.campo("motivo").is_none());
+        }
+        let des = j.campo("descartadas").and_then(Valor::como_lista).unwrap();
+        assert_eq!(des.len(), 1);
+        assert!(des[0]
+            .campo("motivo")
+            .and_then(Valor::como_texto)
+            .unwrap()
+            .contains("5.0.0"));
+        // Es JSON de una sola línea que vuelve a leerse igual.
+        let texto = escribir(&j).unwrap();
+        assert!(!texto.contains('\n'));
+        assert_eq!(crate::json::leer(&texto).unwrap(), j);
+    }
+}

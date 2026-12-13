@@ -1,0 +1,3 @@
+[
+{"nombre":"d3_daemon_0_no_habla","stderr":"exacto","sin_tmp":false,"previos":[{"nombre":"t.jsonl","contenido":"{\"timestamp\":\"{ISO-1000}\",\"type\":\"assistant\",\"apiErrorParams\":{\"rate_limit_info\":{\"resetsAt\":1900000000}}}\n","en_cajon":true}],"llamadas":[{"stdin":"{\"error\":\"rate_limit\",\"session_id\":\"s1\",\"transcript_path\":\"{CAJON}/t.jsonl\",\"hook_event_name\":\"StopFailure\"}","env":{"ENGRAM_DAEMON":"0"},"stdout":"","codigo":0,"stderr":""}],"ficheros":{},"demonio":{"tipo":"falso","config":"{}"}}
+]

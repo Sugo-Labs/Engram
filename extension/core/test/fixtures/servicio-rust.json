@@ -1,0 +1,13 @@
+{
+  "installed": true,
+  "running": false,
+  "detail": "arranque al logon (HKCU\\…\\Run «SUGO Engram Daemon»)",
+  "daemon_status": null,
+  "log": {
+    "ruta": "C:\\instalacion-temporal\\data\\daemon.log",
+    "existe": false,
+    "bytes": 0,
+    "ultima": null,
+    "rotado": false
+  }
+}

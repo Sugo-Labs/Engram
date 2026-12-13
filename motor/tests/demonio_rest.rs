@@ -1,0 +1,767 @@
+//! El REST local del demonio sobre TCP real: el orden del enrutado, la guarda de perímetro de
+//! punta a punta, el panel incrustado y las rutas que traducen a lo que el demonio ya hace. El
+//! demonio de pruebas vive en una carpeta temporal propia; el puerto es siempre el 0.
+
+mod comun;
+
+use comun::armado::Armado;
+use comun::cruda::json;
+use comun::herramientas::{con_variables, herramienta, UnCubo};
+use comun::rest::{con_rest, enviar, http_del_estado, pedir, pedir_sin_llave, servir};
+use engram_motor::demonio::Documentos;
+use engram_motor::json::Valor;
+use std::sync::Arc;
+
+fn demonio(nombre: &str) -> Armado {
+    let mut a = Armado::nuevo(nombre);
+    a.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
+    a
+}
+
+#[test]
+fn sirve_el_panel_incrustado_sin_llave() {
+    let a = demonio("rest-panel");
+    let s = servir(&a);
+    // El panel tiene que cargar para poder leer la llave de su URL: lo estático va sin ella.
+    let raiz = pedir_sin_llave(&s, "GET", "/", "", None);
+    assert_eq!(raiz.estado, 200);
+    assert_eq!(
+        raiz.cabecera("content-type"),
+        Some("text/html; charset=utf-8")
+    );
+    assert!(!raiz.cuerpo.is_empty());
+    let css = pedir_sin_llave(&s, "GET", "/panel/panel.css", "", None);
+    assert_eq!(css.estado, 200);
+    for fichero in [
+        "/panel/panel.js",
+        "/panel/paginacion.js",
+        "/panel/index.html",
+    ] {
+        assert_eq!(
+            pedir_sin_llave(&s, "GET", fichero, "", None).estado,
+            200,
+            "{fichero}"
+        );
+    }
+    assert_eq!(
+        css.cabecera("content-type"),
+        Some("text/css; charset=utf-8")
+    );
+    assert_eq!(pedir(&s, "GET", "/panel/", "", None).estado, 404);
+}
+
+#[test]
+fn la_api_exige_la_llave_del_demonio() {
+    let a = demonio("rest-llave");
+    let s = servir(&a);
+    let mala = format!("Authorization: Bearer {}\r\n", "0".repeat(64));
+    let otro_esquema = format!("Authorization: Basic {}\r\n", s.llave);
+    let rutas: [(&str, &str, Option<&str>); 6] = [
+        ("GET", "/mcp/health", None),
+        ("GET", "/mcp/list_memories", None),
+        ("GET", "/api/env", None),
+        (
+            "PUT",
+            "/api/env",
+            Some(r#"{"key":"ENGRAM_RERANKER","value":false}"#),
+        ),
+        ("POST", "/mcp/share", Some(r#"{"ids":[1]}"#)),
+        ("GET", "/nada", None),
+    ];
+    for (metodo, ruta, cuerpo) in rutas {
+        for extra in ["", mala.as_str(), otro_esquema.as_str()] {
+            let r = pedir_sin_llave(&s, metodo, ruta, extra, cuerpo);
+            assert_eq!(r.estado, 401, "{metodo} {ruta} con {extra:?}");
+            assert_eq!(r.cabecera("content-type"), Some("application/json"));
+            assert_eq!(r.cabecera("www-authenticate"), Some("Bearer"));
+            assert!(r.texto().contains("engram panel"), "{}", r.texto());
+            assert!(r.texto().contains("\"isError\":true"), "{}", r.texto());
+            // Ni la llave buena ni la mandada vuelven en la respuesta.
+            assert!(!r.texto().contains(&s.llave) && !r.texto().contains("0000000000"));
+        }
+    }
+    // Una 401 no deja rastro: el `.env` sigue sin la variable que el PUT quería escribir.
+    let env = std::fs::read_to_string(a.dir.join(".env")).unwrap_or_default();
+    assert!(!env.contains("ENGRAM_RERANKER"), "{env}");
+    // Con la llave buena, la API responde.
+    assert_eq!(pedir(&s, "GET", "/mcp/health", "", None).estado, 200);
+    assert_eq!(pedir(&s, "GET", "/mcp/list_memories", "", None).estado, 200);
+    assert_eq!(pedir(&s, "GET", "/nada", "", None).estado, 404);
+    // La llave del registro del demonio tampoco aparece.
+    assert!(!a.log().contains(&s.llave));
+}
+
+#[test]
+fn el_recorrido_de_directorios_no_escapa() {
+    let a = demonio("rest-traversal");
+    let s = servir(&a);
+    for ruta in [
+        "/panel/../Cargo.toml",
+        "/panel/%2e%2e/Cargo.toml",
+        "/panel/..%2f..%2fCargo.toml",
+        "/panel/%2e%2e%2f%2e%2e%2f.env",
+        r"/panel/..\..\.env",
+        "//panel/../../.env",
+    ] {
+        let r = pedir(&s, "GET", ruta, "", None);
+        assert_eq!(r.estado, 404, "{ruta}");
+        assert!(!r.texto().contains("[package]"), "{ruta}");
+    }
+}
+
+#[test]
+fn la_guarda_rechaza_host_y_origen_ajenos_sin_cabeceras_cors() {
+    let a = demonio("rest-guarda");
+    let s = servir(&a);
+    let puerto = s.puerto();
+    let rebinding = enviar(
+        &s,
+        format!("GET / HTTP/1.1\r\nHost: evil.example:{puerto}\r\nConnection: close\r\n\r\n")
+            .as_bytes(),
+    );
+    assert_eq!(rebinding.estado, 403);
+    assert!(rebinding.cabecera("access-control-allow-origin").is_none());
+    assert!(rebinding.texto().contains("\"isError\":true"));
+
+    let csrf = pedir(
+        &s,
+        "POST",
+        "/mcp/share",
+        "Origin: https://evil.example\r\n",
+        Some(r#"{"ids":[1]}"#),
+    );
+    assert_eq!(csrf.estado, 403);
+    // El preflight de una web ajena tampoco pasa: el navegador no lanza la petición real.
+    let preflight = pedir(
+        &s,
+        "OPTIONS",
+        "/mcp/share",
+        "Origin: https://evil.example\r\n",
+        None,
+    );
+    assert_eq!(preflight.estado, 403);
+    // Sin Host, nunca 200.
+    let sin_host = enviar(&s, b"GET / HTTP/1.1\r\nConnection: close\r\n\r\n");
+    assert_ne!(sin_host.estado, 200);
+}
+
+#[test]
+fn el_preflight_propio_responde_204_con_cors_reflejado() {
+    let a = demonio("rest-preflight");
+    let s = servir(&a);
+    let origen = format!("http://localhost:{}", s.puerto());
+    let r = pedir(
+        &s,
+        "OPTIONS",
+        "/api/env",
+        &format!("Origin: {origen}\r\n"),
+        None,
+    );
+    assert_eq!(r.estado, 204);
+    assert_eq!(
+        r.cabecera("access-control-allow-origin"),
+        Some(origen.as_str())
+    );
+    assert_eq!(r.cabecera("vary"), Some("Origin"));
+    assert_eq!(
+        r.cabecera("access-control-allow-methods"),
+        Some("GET, POST, PUT, OPTIONS")
+    );
+    assert_eq!(
+        r.cabecera("access-control-allow-headers"),
+        Some("Content-Type")
+    );
+    assert!(r.cuerpo.is_empty());
+}
+
+#[test]
+fn lo_desconocido_es_404_json_y_el_estatico_solo_va_por_get() {
+    let a = demonio("rest-404");
+    let s = servir(&a);
+    let r = pedir(&s, "GET", "/nada", "", None);
+    assert_eq!(r.estado, 404);
+    assert_eq!(r.cabecera("content-type"), Some("application/json"));
+    assert_eq!(
+        r.texto(),
+        r#"{"error":"No encontrado: GET /nada","isError":true}"#
+    );
+    assert_eq!(pedir(&s, "POST", "/", "", Some("{}")).estado, 404);
+    assert_eq!(pedir(&s, "DELETE", "/", "", None).estado, 404);
+    // `HEAD` no está soportado (como en Node): 404 y sin cuerpo.
+    let head = pedir(&s, "HEAD", "/", "", None);
+    assert_eq!(head.estado, 404);
+    assert!(head.cuerpo.is_empty());
+}
+
+#[test]
+fn compartir_y_retirar_sparks() {
+    let a = demonio("rest-share");
+    let mut c = a.cruda_autenticada();
+    for (i, t) in ["riego por goteo", "poda de invierno"]
+        .into_iter()
+        .enumerate()
+    {
+        let args = format!(r#"{{"trigger":"{t}","lesson":"l","evidence":"e","force":true}}"#);
+        let (texto, error) = herramienta(&mut c, i as f64 + 1.0, "S1", "remember", &args);
+        assert!(!error, "{texto}");
+    }
+    let s = servir(&a);
+    // 99 no existe: se pidieron 3 y solo se tocan 2.
+    let r = pedir(&s, "POST", "/mcp/unshare", "", Some(r#"{"ids":[1,2,99]}"#));
+    assert_eq!(r.estado, 200);
+    assert_eq!(
+        r.texto(),
+        r#"{"success":true,"changes":2,"requested":3,"visibility":"private"}"#
+    );
+    let r = pedir(&s, "POST", "/mcp/share", "", Some(r#"{"ids":[1]}"#));
+    assert_eq!(
+        r.texto(),
+        r#"{"success":true,"changes":1,"requested":1,"visibility":"team"}"#
+    );
+    // Lo que ve la tubería concuerda: el 1 es `team` y el 2 `private`.
+    let l = c.llamar(
+        10.0,
+        "admin.share",
+        json(r#"{"ids":[2],"visibility":"team"}"#),
+    );
+    assert_eq!(
+        l.campo("result").and_then(|r| r.campo("changed")),
+        Some(&Valor::Numero(1.0))
+    );
+    // Validación fail-closed compartida con la tubería.
+    for (cuerpo, mensaje) in [
+        (
+            "{}",
+            "ids debe ser un array no vacío de identificadores de Spark",
+        ),
+        (
+            "",
+            "ids debe ser un array no vacío de identificadores de Spark",
+        ),
+        (
+            "no es json",
+            "ids debe ser un array no vacío de identificadores de Spark",
+        ),
+        (
+            r#"{"ids":["5"]}"#,
+            "ids contiene un identificador inválido (5): deben ser enteros positivos",
+        ),
+    ] {
+        let r = pedir(&s, "POST", "/mcp/share", "", Some(cuerpo));
+        assert_eq!(r.estado, 400, "{cuerpo}");
+        assert_eq!(
+            r.texto(),
+            format!(r#"{{"error":"{mensaje}","isError":true}}"#),
+            "{cuerpo}"
+        );
+    }
+}
+
+#[test]
+fn estado_del_demonio_y_salud() {
+    let a = demonio("rest-estado");
+    let s = servir(&a);
+    let r = pedir(&s, "GET", "/api/daemon/status", "", None);
+    assert_eq!(r.estado, 200);
+    let v = json(&r.texto());
+    let d = v.campo("daemon").unwrap();
+    assert_eq!(d.campo("proto").and_then(Valor::como_numero), Some(1.0));
+    assert!(d.campo("embedder").is_some());
+
+    let r = pedir(&s, "GET", "/mcp/health", "", None);
+    assert_eq!(r.estado, 200);
+    let v = json(&r.texto());
+    assert_eq!(v.campo("status").and_then(Valor::como_texto), Some("ok"));
+    assert!(v.campo("timestamp").and_then(Valor::como_texto).is_some());
+    assert!(v.campo("checks").is_none(), "el pulso no diagnostica");
+
+    let r = pedir(&s, "GET", "/mcp/health?verbose=true", "", None);
+    let v = json(&r.texto());
+    assert_eq!(v.campo("status").and_then(Valor::como_texto), Some("ok"));
+    assert!(v.campo("checks").and_then(Valor::como_lista).is_some());
+    assert!(v.campo("summary").is_some());
+    // Solo el literal `true` activa el diagnóstico.
+    let r = pedir(&s, "GET", "/mcp/health?verbose=1", "", None);
+    assert!(json(&r.texto()).campo("checks").is_none());
+}
+
+#[test]
+fn configuracion_del_entorno() {
+    let a = demonio("rest-env");
+    let s = servir(&a);
+    let r = pedir(&s, "GET", "/api/env", "", None);
+    assert_eq!(r.estado, 200);
+    let v = json(&r.texto());
+    assert!(!v
+        .campo("vars")
+        .and_then(Valor::como_lista)
+        .unwrap()
+        .is_empty());
+    assert!(v.campo("grupos").is_some());
+
+    // Clave desconocida: política (400) con el estado también en el cuerpo.
+    let r = pedir(
+        &s,
+        "PUT",
+        "/api/env",
+        "",
+        Some(r#"{"key":"ENGRAM_NO_EXISTE","value":"1"}"#),
+    );
+    assert_eq!(r.estado, 400);
+    let v = json(&r.texto());
+    assert_eq!(v.campo("isError"), Some(&Valor::Booleano(true)));
+    assert_eq!(v.campo("status").and_then(Valor::como_numero), Some(400.0));
+    // Sin cuerpo: el mismo rechazo de política, no un 500.
+    let r = pedir(&s, "PUT", "/api/env", "", Some(""));
+    assert_eq!(r.estado, 400);
+}
+
+/// Cuerpo de una respuesta como JSON.
+fn cuerpo(r: &comun::rest::Recibida) -> Valor {
+    json(&r.texto())
+}
+
+fn guardar_sparks(a: &Armado, textos: &[(&str, &str)]) {
+    let mut c = a.cruda_autenticada();
+    for (i, (trigger, topic)) in textos.iter().enumerate() {
+        let args = format!(
+            r#"{{"trigger":"{trigger}","lesson":"l","evidence":"e","topic":"{topic}","sector":"s","force":true}}"#
+        );
+        let (texto, error) = herramienta(&mut c, i as f64 + 1.0, "S1", "remember", &args);
+        assert!(!error, "{texto}");
+    }
+}
+
+#[test]
+fn estadisticas_y_listado_con_filtros_y_total() {
+    let a = demonio("rest-listado");
+    guardar_sparks(
+        &a,
+        &[
+            ("riego por goteo", "huerto"),
+            ("poda de invierno", "huerto"),
+            ("abono", "suelo"),
+        ],
+    );
+    let s = servir(&a);
+
+    let r = pedir(&s, "GET", "/mcp/stats", "", None);
+    assert_eq!(r.estado, 200);
+    let st = cuerpo(&r);
+    let stats = st.campo("stats").unwrap();
+    assert_eq!(
+        stats.campo("total_active").and_then(Valor::como_numero),
+        Some(3.0)
+    );
+    assert!(stats.campo("topics").is_some());
+
+    // Compacto por defecto: ni lesson ni evidence; `total` cuenta toda la tabla.
+    let l = cuerpo(&pedir(&s, "GET", "/mcp/list_memories", "", None));
+    assert_eq!(l.campo("count").and_then(Valor::como_numero), Some(3.0));
+    assert_eq!(l.campo("total").and_then(Valor::como_numero), Some(3.0));
+    assert_eq!(l.campo("verbose"), Some(&Valor::Booleano(false)));
+    let primera = &l.campo("memories").and_then(Valor::como_lista).unwrap()[0];
+    assert!(primera.campo("lesson").is_none());
+
+    // Filtros y paginación: `total` NO se ve afectado por ellos.
+    let l = cuerpo(&pedir(
+        &s,
+        "GET",
+        "/mcp/list_memories?topic=huerto&limit=1&verbose=true&type=memory&visibility=team",
+        "",
+        None,
+    ));
+    assert_eq!(l.campo("count").and_then(Valor::como_numero), Some(1.0));
+    assert_eq!(l.campo("total").and_then(Valor::como_numero), Some(3.0));
+    assert_eq!(l.campo("verbose"), Some(&Valor::Booleano(true)));
+    assert!(l.campo("memories").and_then(Valor::como_lista).unwrap()[0]
+        .campo("lesson")
+        .is_some());
+
+    // `limit` no numérico se ignora (límite por defecto) y un booleano solo vale con `true`.
+    let l = cuerpo(&pedir(
+        &s,
+        "GET",
+        "/mcp/list_memories?limit=abc&verbose=1",
+        "",
+        None,
+    ));
+    assert_eq!(l.campo("count").and_then(Valor::como_numero), Some(3.0));
+    assert_eq!(l.campo("verbose"), Some(&Valor::Booleano(false)));
+}
+
+#[test]
+fn preferencias_crud_con_espejo() {
+    let mut a = Armado::nuevo("rest-prefs");
+    let hogar = a.dir.join("hogar");
+    std::fs::create_dir_all(hogar.join(".claude")).unwrap();
+    let h = hogar.to_string_lossy().into_owned();
+    a.config = con_variables(
+        &a.config,
+        &[
+            ("ENGRAM_PREFS_MIRROR", "1"),
+            ("ENGRAM_PREFS_MIRROR_HOME", &h),
+        ],
+    );
+    a.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
+    let espejo = hogar.join(".claude").join("engram-preferences.md");
+    let s = servir(&a);
+
+    // Crear, y repetir idéntica: upsert idempotente.
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/set_preference",
+        "",
+        Some(r#"{"trigger":"al escribir","lesson":"en español"}"#),
+    );
+    assert_eq!(r.texto(), r#"{"success":true,"id":1,"created":true}"#);
+    assert!(std::fs::read_to_string(&espejo)
+        .unwrap()
+        .contains("en español"));
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/set_preference",
+        "",
+        Some(r#"{"trigger":"al escribir","lesson":"en español"}"#),
+    );
+    assert_eq!(r.texto(), r#"{"success":true,"id":1,"created":false}"#);
+
+    // Lectura estructurada con fechas ISO.
+    let g = cuerpo(&pedir(&s, "GET", "/mcp/get_preferences", "", None));
+    let p = &g.campo("preferences").and_then(Valor::como_lista).unwrap()[0];
+    assert_eq!(
+        p.campo("trigger").and_then(Valor::como_texto),
+        Some("al escribir")
+    );
+    assert!(p
+        .campo("created_at_iso")
+        .and_then(Valor::como_texto)
+        .unwrap()
+        .ends_with('Z'));
+
+    // Editar: cambio efectivo, sin cambios y rechazos.
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/edit_preference",
+        "",
+        Some(r#"{"id":1,"lesson":"siempre en español"}"#),
+    );
+    assert_eq!(
+        r.texto(),
+        r#"{"success":true,"id":1,"edited":true,"changed_fields":["lesson"],"reembedded_trigger":false}"#
+    );
+    assert!(std::fs::read_to_string(&espejo)
+        .unwrap()
+        .contains("siempre en español"));
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/edit_preference",
+        "",
+        Some(r#"{"id":1,"lesson":"siempre en español"}"#),
+    );
+    assert_eq!(
+        r.texto(),
+        r#"{"success":true,"id":1,"edited":false,"changed_fields":[],"reembedded_trigger":false,"reason":"sin cambios efectivos"}"#
+    );
+    for (cuerpo_peticion, mensaje) in [
+        (r#"{"id":1}"#, "edit: se requiere al menos trigger o lesson"),
+        (
+            r#"{"id":"1","lesson":"x"}"#,
+            "id debe ser un entero positivo",
+        ),
+        (
+            r#"{"id":1,"trigger":"   "}"#,
+            "edit: el trigger no puede quedar vacío",
+        ),
+        (
+            r#"{"id":99,"lesson":"x"}"#,
+            "Solo se pueden editar preferencias (type=\"preference\")",
+        ),
+    ] {
+        let r = pedir(
+            &s,
+            "POST",
+            "/mcp/edit_preference",
+            "",
+            Some(cuerpo_peticion),
+        );
+        assert_eq!(r.estado, 400, "{cuerpo_peticion}");
+        assert_eq!(
+            cuerpo(&r).campo("error").and_then(Valor::como_texto),
+            Some(mensaje),
+            "{cuerpo_peticion}"
+        );
+    }
+
+    // Validación de set_preference.
+    for cuerpo_peticion in [
+        r#"{"lesson":"x"}"#,
+        r#"{"trigger":"  ","lesson":"x"}"#,
+        "{}",
+    ] {
+        let r = pedir(&s, "POST", "/mcp/set_preference", "", Some(cuerpo_peticion));
+        assert_eq!(r.estado, 400);
+    }
+    assert_eq!(
+        cuerpo(&pedir(
+            &s,
+            "POST",
+            "/mcp/set_preference",
+            "",
+            Some(r#"{"trigger":"a"}"#)
+        ))
+        .campo("error")
+        .and_then(Valor::como_texto),
+        Some("lesson es obligatorio (string)")
+    );
+
+    // Borrar, y lo que no es preferencia o no existe.
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/delete_preference",
+        "",
+        Some(r#"{"id":1}"#),
+    );
+    assert_eq!(r.texto(), r#"{"success":true,"deleted":true}"#);
+    assert!(!std::fs::read_to_string(&espejo)
+        .unwrap()
+        .contains("siempre en español"));
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/delete_preference",
+        "",
+        Some(r#"{"id":1}"#),
+    );
+    assert_eq!(r.estado, 400);
+    assert_eq!(
+        cuerpo(&r).campo("error").and_then(Valor::como_texto),
+        Some("Solo se pueden eliminar preferencias (type=\"preference\")")
+    );
+}
+
+#[test]
+fn el_gate_de_preferencias_protege_a_los_sparks_por_rest() {
+    let a = demonio("rest-prefs-gate");
+    guardar_sparks(&a, &[("riego", "huerto")]);
+    let s = servir(&a);
+    // El id 1 es un Spark normal: el gate «solo preferencias» lo protege por REST igual que por la tubería.
+    let r = pedir(
+        &s,
+        "POST",
+        "/mcp/delete_preference",
+        "",
+        Some(r#"{"id":1}"#),
+    );
+    assert_eq!(r.estado, 400);
+    assert_eq!(
+        cuerpo(&pedir(&s, "GET", "/mcp/list_memories", "", None))
+            .campo("total")
+            .and_then(Valor::como_numero),
+        Some(1.0)
+    );
+}
+
+#[test]
+fn estado_de_la_colmena_sin_inventar_la_identidad() {
+    let a = demonio("rest-colmena-off");
+    guardar_sparks(&a, &[("riego", "huerto")]);
+    let s = servir(&a);
+    let v = cuerpo(&pedir(&s, "GET", "/api/hive/status", "", None));
+    assert_eq!(
+        v.campo("estado").and_then(Valor::como_texto),
+        Some("desactivada")
+    );
+    assert_eq!(v.campo("hive_enabled"), Some(&Valor::Booleano(false)));
+    let c = v.campo("counts").unwrap();
+    assert_eq!(c.campo("total").and_then(Valor::como_numero), Some(1.0));
+    assert_eq!(c.campo("team").and_then(Valor::como_numero), Some(1.0));
+
+    let mut a = Armado::nuevo("rest-colmena-on");
+    a.config = con_variables(
+        &a.config,
+        &[
+            ("ENGRAM_HIVE", "1"),
+            ("ENGRAM_HIVE_PANEL_URL", "https://panel.example"),
+        ],
+    );
+    // Raíz temporal: la identidad se busca en `<raíz>/data`, jamás en la del repositorio.
+    let raiz = a.dir.clone();
+    a.arrancar_con(|o| {
+        o.raiz = raiz;
+        o.documentos = Documentos(Arc::new(UnCubo));
+    });
+    let s = servir(&a);
+    let v = cuerpo(&pedir(&s, "GET", "/api/hive/status", "", None));
+    assert_eq!(v.campo("hive_enabled"), Some(&Valor::Booleano(true)));
+    assert_eq!(
+        v.campo("panel_url").and_then(Valor::como_texto),
+        Some("https://panel.example")
+    );
+    // Sin alta (no hay fichero de identidad): se dice, con la identidad nula y sin motivo de error.
+    assert_eq!(
+        v.campo("estado").and_then(Valor::como_texto),
+        Some("sin_alta")
+    );
+    assert_eq!(v.campo("identity"), Some(&Valor::Nulo));
+    assert!(v.campo("identity_pending").is_none());
+    assert!(v.campo("identity_error").is_none());
+}
+
+#[test]
+fn diagnostico_de_entorno_con_cache() {
+    let a = demonio("rest-doctor");
+    guardar_sparks(&a, &[("riego", "huerto")]);
+    let s = servir(&a);
+    let r = pedir(&s, "GET", "/api/doctor", "", None);
+    assert_eq!(r.estado, 200, "{}", r.texto());
+    let v = cuerpo(&r);
+    assert_eq!(v.campo("cached"), Some(&Valor::Booleano(false)));
+    let d = v.campo("doctor").unwrap();
+    assert!(d.campo("embedding_backend").is_some());
+    assert!(d.campo("gpu").is_some());
+    // La cobertura sale del almacén del propio demonio: ve el Spark recién guardado.
+    assert_eq!(
+        d.campo("corpus_status")
+            .and_then(|c| c.campo("total_memories"))
+            .and_then(Valor::como_numero),
+        Some(1.0)
+    );
+    // Segunda petición: de la caché, sin recalcular.
+    let v = cuerpo(&pedir(&s, "GET", "/api/doctor", "", None));
+    assert_eq!(v.campo("cached"), Some(&Valor::Booleano(true)));
+}
+
+#[test]
+fn el_demonio_arranca_el_rest_y_lo_cierra_al_apagar() {
+    let mut a = con_rest("rest-activo", &[]);
+    let http = http_del_estado(&a);
+    assert_eq!(http.campo("enabled"), Some(&Valor::Booleano(true)));
+    let puerto = http.campo("port").and_then(Valor::como_numero).unwrap() as u16;
+    assert!(puerto > 0);
+    assert!(a.log().contains(&format!(
+        "panel REST en http://127.0.0.1:{puerto}/ (ENGRAM_HTTP)"
+    )));
+
+    // Responde de verdad por ese puerto, y lo que enseña el estado concuerda con lo que sirve.
+    let texto = format!(
+        "GET /api/daemon/status HTTP/1.1
+Host: 127.0.0.1:{puerto}
+Authorization: Bearer {}
+Connection: close
+
+",
+        a.testigo()
+    );
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", puerto)).unwrap();
+    std::io::Write::write_all(&mut s, texto.as_bytes()).unwrap();
+    let mut todo = String::new();
+    std::io::Read::read_to_string(&mut s, &mut todo).unwrap();
+    assert!(todo.starts_with("HTTP/1.1 200"), "{todo}");
+    assert!(todo.contains(&format!("\"port\":{puerto}")), "{todo}");
+
+    a.apagar();
+    assert!(
+        std::net::TcpStream::connect(("127.0.0.1", puerto)).is_err(),
+        "el puerto del REST sigue abierto tras apagar"
+    );
+}
+
+#[test]
+fn sin_la_variable_no_hay_rest() {
+    let a = demonio("rest-apagado");
+    assert_eq!(
+        http_del_estado(&a).campo("enabled"),
+        Some(&Valor::Booleano(false))
+    );
+    assert!(!a.log().contains("panel REST"));
+}
+
+#[test]
+fn un_rest_que_no_arranca_no_tumba_el_demonio() {
+    // Puerto ocupado por otro proceso: el demonio sigue y lo dice.
+    let ocupado = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let puerto = ocupado.local_addr().unwrap().port().to_string();
+    let a = con_rest("rest-ocupado", &[("ENGRAM_HTTP_PORT", &puerto)]);
+    assert_eq!(
+        http_del_estado(&a).campo("enabled"),
+        Some(&Valor::Booleano(false))
+    );
+    assert!(a
+        .log()
+        .contains("no pude arrancar el panel REST (no crítico)"));
+}
+
+#[test]
+fn engram_panel_sondea_y_lanza_sobre_un_demonio_de_verdad() {
+    use engram_motor::consola::panel::{ejecutar, sondear_demonio, Mundo, Sondeo};
+    use std::cell::RefCell;
+    use std::time::Duration;
+
+    // Sin demonio, el sondeo de producción lo dice (y no arranca nada).
+    let armado = RefCell::new(Armado::nuevo("rest-panel-orden"));
+    let (bd, config) = {
+        let a = armado.borrow();
+        (a.bd.clone(), a.config.clone())
+    };
+    assert_eq!(sondear_demonio(&bd, &config), Sondeo::SinDemonio);
+
+    // «Lanzar» arranca un demonio de pruebas con el panel activo en un puerto efímero: el mismo
+    // efecto que `engram demonio` con `ENGRAM_HTTP=1`, sin procesos desligados.
+    let sondear = || sondear_demonio(&bd, &config);
+    let lanzar = || {
+        let mut a = armado.borrow_mut();
+        a.config = con_variables(
+            &a.config,
+            &[("ENGRAM_HTTP", "1"), ("ENGRAM_HTTP_PORT", "0")],
+        );
+        a.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
+        Ok(())
+    };
+    let abiertos = RefCell::new(Vec::<String>::new());
+    let abrir = |u: &str| abiertos.borrow_mut().push(u.to_string());
+    let mundo = Mundo {
+        sondear: &sondear,
+        lanzar: &lanzar,
+        abrir: &abrir,
+        espera_arranque: Duration::from_secs(10),
+        pausa: Duration::from_millis(50),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let codigo = ejecutar(&[], &mundo, &mut out, &mut err);
+    assert_eq!(codigo, 0, "{}", String::from_utf8_lossy(&err));
+
+    // La URL impresa es la del panel del demonio, con su llave en el fragmento, y responde.
+    let (puerto, llave) = match sondear_demonio(&bd, &config) {
+        Sondeo::ConPanel { puerto, llave } => (puerto, llave),
+        otro => panic!("{otro:?}"),
+    };
+    assert_eq!(llave.texto(), armado.borrow().testigo());
+    let esperada = format!("http://127.0.0.1:{puerto}/#llave={}", llave.texto());
+    let salida = String::from_utf8(out).unwrap();
+    assert!(salida.contains(&esperada), "{salida}");
+    assert_eq!(*abiertos.borrow(), vec![esperada]);
+    let texto = format!(
+        "GET / HTTP/1.1
+Host: 127.0.0.1:{puerto}
+Connection: close
+
+"
+    );
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", puerto)).unwrap();
+    std::io::Write::write_all(&mut s, texto.as_bytes()).unwrap();
+    let mut respuesta = String::new();
+    std::io::Read::read_to_string(&mut s, &mut respuesta).unwrap();
+    assert!(respuesta.starts_with("HTTP/1.1 200"));
+
+    // Un demonio vivo sin panel se distingue de uno con panel.
+    armado.borrow_mut().apagar();
+    let mut sin = Armado::nuevo("rest-panel-sin");
+    sin.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
+    assert_eq!(sondear_demonio(&sin.bd, &sin.config), Sondeo::SinPanel);
+}

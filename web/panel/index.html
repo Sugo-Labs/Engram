@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<!--
+  SUGO Engram — Panel local (UI estática servida por src/http-server.js en loopback).
+  Vanilla JS estricto (sin frameworks, sin CDN, sin fuentes externas): 100% autocontenido.
+  El pintado del contenido del corpus usa DOM API (textContent), NUNCA innerHTML con datos:
+  triggers/lessons pueden contener HTML y no deben interpretarse (anti-XSS + fidelidad).
+
+  UI de PESTAÑAS (Sparks · Preferencias · Config · Estado): cada pestaña es una <section> que
+  el JS muestra/oculta. El enrutado va por hash (#sparks/#preferencias/#config/#estado) para
+  que F5 y los enlaces conserven la pestaña; default #sparks. El panel se ve en navegador y
+  embebido en un iframe del IDE, así que la maqueta es responsive simple (no depende del ancho
+  completo).
+-->
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SUGO Engram — Panel local</title>
+    <link rel="stylesheet" href="/panel/panel.css">
+</head>
+<body>
+    <header class="cabecera">
+        <h1 class="titulo">🧠 SUGO Engram — Panel local</h1>
+        <span id="chip-colmena" class="chip chip-neutro" title="Estado de la colmena">…</span>
+    </header>
+
+    <!-- Barra de pestañas: <a href="#..."> para que el hash gobierne el enrutado (F5 / back
+         conservan la pestaña). La clase .activa la fija el JS al cambiar el hash. -->
+    <nav class="pestanas" aria-label="Secciones del panel">
+        <a href="#sparks" class="pestana" id="pestana-sparks">Sparks</a>
+        <a href="#preferencias" class="pestana" id="pestana-preferencias">Preferencias</a>
+        <a href="#config" class="pestana" id="pestana-config">Config</a>
+        <a href="#estado" class="pestana" id="pestana-estado">Estado</a>
+    </nav>
+
+    <!-- Banners GLOBALES (compartidos por todas las pestañas), reutilizados en cada acción. -->
+    <div id="banner-error" class="banner-error" hidden></div>
+    <div id="banner-ok" class="banner-ok" hidden></div>
+
+    <!-- ══════════════════════════ Pestaña SPARKS ══════════════════════════ -->
+    <section id="tab-sparks" class="tab" aria-label="Sparks del corpus">
+        <div class="metricas" aria-label="Métricas del corpus">
+            <div class="metrica">
+                <span class="metrica-valor" id="m-total">–</span>
+                <span class="metrica-etiqueta">Sparks totales</span>
+            </div>
+            <div class="metrica">
+                <span class="metrica-valor metrica-team" id="m-team">–</span>
+                <span class="metrica-etiqueta">🐝 Compartidos</span>
+            </div>
+            <div class="metrica">
+                <span class="metrica-valor" id="m-private">–</span>
+                <span class="metrica-etiqueta">🔒 Privados</span>
+            </div>
+        </div>
+
+        <div class="herramientas" aria-label="Herramientas de filtrado y compartición">
+            <input type="search" id="busqueda" class="control" placeholder="Buscar por trigger, topic o id…" autocomplete="off">
+            <select id="filtro-proyecto" class="control" aria-label="Filtrar por proyecto"></select>
+            <select id="filtro-topic" class="control" aria-label="Filtrar por topic"></select>
+            <select id="filtro-tipo" class="control" aria-label="Filtrar por tipo"></select>
+            <select id="filtro-visibilidad" class="control" aria-label="Filtrar por visibilidad">
+                <option value="">Todos</option>
+                <option value="private">🔒 Privados</option>
+                <option value="team">🐝 Compartidos</option>
+            </select>
+            <div class="botonera">
+                <button type="button" id="btn-compartir" class="boton boton-team">🐝 Compartir selección</button>
+                <button type="button" id="btn-retirar" class="boton">🔒 Retirar selección</button>
+                <button type="button" id="btn-compartir-topic" class="boton boton-sutil">Compartir topic visible</button>
+            </div>
+        </div>
+
+        <!-- Barra de paginación SUPERIOR: gemela de la inferior (petición del 22-07: navegar sin
+             bajar al pie con páginas de 50). Sin id: panel.js las gobierna a la vez por CLASE
+             (.paginacion y los hijos .pag-*), así el estado nunca puede divergir entre ambas. -->
+        <nav class="paginacion" aria-label="Paginación de Sparks (superior)" hidden>
+            <button type="button" class="boton pag-anterior">◀ Anteriores</button>
+            <span class="pag-info" aria-live="polite">pág 1/1</span>
+            <button type="button" class="boton pag-siguiente">Siguientes ▶</button>
+        </nav>
+
+        <section class="listado" aria-label="Listado de Sparks">
+            <div class="fila fila-cabecera">
+                <span class="col-check"><input type="checkbox" id="check-maestro" title="Seleccionar visibles"></span>
+                <span class="col-id">id</span>
+                <span class="col-vis">vis</span>
+                <span class="col-trigger">trigger</span>
+                <span class="col-topic">topic</span>
+                <span class="col-proyecto">proyecto</span>
+                <span class="col-fecha">fecha</span>
+            </div>
+            <div id="cuerpo-listado"></div>
+            <p id="vacio" class="vacio" hidden>No hay Sparks que casen con el filtro.</p>
+        </section>
+
+        <!-- Paginación REAL client-side (la página SUSTITUYE, no acumula). Oculta con ≤1 página;
+             los botones se deshabilitan en los extremos. La lógica de recorte vive en paginacion.js. -->
+        <nav class="paginacion" aria-label="Paginación de Sparks (inferior)" hidden>
+            <button type="button" class="boton pag-anterior">◀ Anteriores</button>
+            <span class="pag-info" aria-live="polite">pág 1/1</span>
+            <button type="button" class="boton pag-siguiente">Siguientes ▶</button>
+        </nav>
+
+        <p class="pie-conteo"><span id="pie-conteo">–</span></p>
+    </section>
+
+    <!-- ══════════════════════════ Pestaña PREFERENCIAS ══════════════════════════ -->
+    <section id="tab-preferencias" class="tab" aria-label="Preferencias del usuario" hidden>
+        <div class="pref-cabecera">
+            <span id="pref-contador" class="pref-contador">–</span>
+            <span class="pref-nota">Reglas que el asistente recibe en CADA sesión.</span>
+        </div>
+
+        <form id="pref-form" class="pref-form" aria-label="Nueva preferencia">
+            <h2 class="pref-form-titulo">Nueva preferencia</h2>
+            <textarea id="pref-nuevo-trigger" class="control pref-textarea" rows="2"
+                placeholder="Disparador (¿cuándo aplica?) — ej.: cómo dirigirse al usuario"></textarea>
+            <textarea id="pref-nuevo-lesson" class="control pref-textarea" rows="3"
+                placeholder="Regla / preferencia — ej.: llámame Ana, tono profesional y breve"></textarea>
+            <div class="pref-form-acciones">
+                <button type="submit" id="pref-crear" class="boton boton-team">Crear preferencia</button>
+            </div>
+        </form>
+
+        <div id="pref-listado" class="pref-listado"></div>
+        <p id="pref-vacio" class="vacio" hidden>Aún no hay preferencias. Crea la primera arriba.</p>
+    </section>
+
+    <!-- ══════════════════════════ Pestaña CONFIG ══════════════════════════ -->
+    <!-- Todas las variables del `.env` con su estado REAL (override / default / pendiente de
+         reinicio), su utilidad y su recomendación. Existe porque el código es fail-safe OFF
+         cuando una clave falta y eso no se veía en ninguna parte: dos features medidas
+         estuvieron semanas apagadas en silencio. Las filas las pinta panel.js desde
+         GET /api/env (el catálogo manda el orden, los grupos y el NIVEL de edición). -->
+    <section id="tab-config" class="tab" aria-label="Configuración del motor" hidden>
+        <div class="cfg-cabecera">
+            <span id="cfg-contador" class="pref-contador">–</span>
+            <span class="pref-nota">Se guardan en el <code>.env</code> de tu máquina.</span>
+            <!-- TRES NIVELES DE EDICIÓN (campo `edicion` del catálogo): al abrir se ven solo las
+                 'libre', que son las que nadie puede usar para romper el recall. Este interruptor
+                 despliega además las 'avanzada' (editables, con aviso ámbar en su sección) y las
+                 'motor' (solo lectura: las calibra el canary). Se recuerda en localStorage. La
+                 BÚSQUEDA busca en TODAS aunque esté apagado: preguntar «¿qué valor tiene X ahora?»
+                 es diagnóstico y esconder el resultado sería mentir por omisión. -->
+            <label class="cfg-avanzadas">
+                <input type="checkbox" id="cfg-avanzadas">
+                <span>Mostrar avanzadas</span>
+            </label>
+            <input type="search" id="cfg-busqueda" class="control" placeholder="Buscar variable, grupo o descripción…" autocomplete="off">
+        </div>
+
+        <!-- Aviso agregado: hay ajustes escritos que el proceso vivo aún no ha leído. -->
+        <p id="cfg-aviso-reinicio" class="estado-aviso" hidden></p>
+
+        <div id="cfg-listado" class="cfg-listado"></div>
+        <p id="cfg-vacio" class="vacio" hidden>Ninguna variable casa con la búsqueda.</p>
+    </section>
+
+    <!-- ══════════════════════════ Pestaña ESTADO ══════════════════════════ -->
+    <!-- Sub-pestañas (Salud · Daemon · Colmena · Entorno): el hash es COMPUESTO
+         (#estado/salud|daemon|colmena|entorno); #estado a secas cae a salud. Cada sub-pestaña
+         carga su endpoint AL ENTRAR (perezosa) y el botón Refrescar recarga la activa. La
+         sub-nav es más discreta que las pestañas principales (píldoras, no carpetas). -->
+    <section id="tab-estado" class="tab" aria-label="Estado del motor" hidden>
+        <div class="estado-acciones">
+            <nav class="subpestanas" aria-label="Secciones del estado">
+                <a href="#estado/salud" class="subpestana" id="subpestana-salud">🩺 Salud</a>
+                <a href="#estado/daemon" class="subpestana" id="subpestana-daemon">⚙️ Daemon</a>
+                <a href="#estado/colmena" class="subpestana" id="subpestana-colmena">🐝 Colmena</a>
+                <a href="#estado/entorno" class="subpestana" id="subpestana-entorno">🔬 Entorno</a>
+            </nav>
+            <button type="button" id="btn-refrescar-estado" class="boton">↻ Refrescar</button>
+        </div>
+
+        <!-- ── Sub-pestaña SALUD (health?verbose=true: resumen + checklist con semáforo) ── -->
+        <div id="subtab-salud" class="subtab">
+            <article class="tarjeta-estado" aria-label="Salud de la integración">
+                <h2 class="tarjeta-titulo">🩺 Salud de la integración</h2>
+                <p id="salud-resumen" class="estado-resumen">Cargando…</p>
+                <ul id="salud-checks" class="checklist"></ul>
+            </article>
+        </div>
+
+        <!-- ── Sub-pestaña DAEMON (/api/daemon/status: versión/pid/uptime/embebedor/http/sesiones) ── -->
+        <div id="subtab-daemon" class="subtab" hidden>
+            <article class="tarjeta-estado" aria-label="Daemon del motor">
+                <h2 class="tarjeta-titulo">⚙️ Daemon</h2>
+                <div id="daemon-cuerpo" class="estado-cuerpo">Cargando…</div>
+            </article>
+        </div>
+
+        <!-- ── Sub-pestaña COLMENA (/api/hive/status: estado + identidad + contadores) ── -->
+        <div id="subtab-colmena" class="subtab" hidden>
+            <article class="tarjeta-estado" aria-label="Colmena">
+                <h2 class="tarjeta-titulo">🐝 Colmena</h2>
+                <div id="colmena-cuerpo" class="estado-cuerpo">Cargando…</div>
+            </article>
+        </div>
+
+        <!-- ── Sub-pestaña ENTORNO (/api/doctor curado + /mcp/stats del corpus) ── -->
+        <div id="subtab-entorno" class="subtab" hidden>
+            <article class="tarjeta-estado" aria-label="Entorno técnico">
+                <h2 class="tarjeta-titulo">🔬 Entorno técnico</h2>
+                <div id="entorno-cuerpo" class="estado-cuerpo">Cargando…</div>
+            </article>
+            <article class="tarjeta-estado" aria-label="Corpus">
+                <h2 class="tarjeta-titulo">📚 Corpus</h2>
+                <div id="corpus-cuerpo" class="estado-cuerpo">Cargando…</div>
+            </article>
+        </div>
+    </section>
+
+    <footer class="pie">
+        Panel local de SUGO Engram (solo tu máquina) · <span class="pie-version">UI de pestañas</span>
+    </footer>
+
+    <!-- paginacion.js define el global EngramPaginacion (lógica pura de paginado); DEBE cargar
+         ANTES que panel.js, que lo consume en render(). -->
+    <script src="/panel/paginacion.js"></script>
+    <script src="/panel/panel.js"></script>
+</body>
+</html>

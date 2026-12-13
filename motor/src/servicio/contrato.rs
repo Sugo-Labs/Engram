@@ -1,0 +1,312 @@
+//! El contrato común del servicio por usuario y su despacho por sistema operativo (porte de
+//! `ServicioBase` y de `fabrica.js`).
+//!
+//! Cada sistema implementa [`Servicio`] en su módulo (`windows`, `linux`, `macos`); lo que es
+//! idéntico en los tres (`reiniciar` es parar y arrancar; `estado` es ¿registrado?, ¿demonio vivo? y
+//! la ficha del registro) vive aquí UNA vez como método por defecto. [`crear`] es el único sitio
+//! donde se reparte por plataforma.
+//!
+//! Servicio SIEMPRE por usuario (sin root, `LocalSystem` ni administrador): la base y el corpus
+//! son datos del usuario.
+//!
+//! Puerta pública: [`Servicio`], [`PlataformaServicio`], [`Registro`], [`Estado`], [`crear`].
+
+use super::definicion::Definicion;
+use super::linux::ServicioLinux;
+use super::macos::ServicioMac;
+use super::mensaje::Emisor;
+use super::sistema::Sistema;
+use super::windows::ServicioWindows;
+use crate::demonio::resumen_log::{resumir, FichaLog};
+use crate::error::ErrorServicio;
+use crate::json::Valor;
+use std::path::Path;
+
+/// ¿Está el servicio registrado en el supervisor del sistema? (independiente de que el demonio
+/// esté corriendo ahora mismo).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Registro {
+    /// Registrado o no.
+    pub registrado: bool,
+    /// Frase para el usuario (también sale en `status --json`, campo `detail`).
+    pub detalle: String,
+    /// Si la entrada existe pero la dejó OTRA instalación (el supervisor es global por usuario y
+    /// su nombre no incluye la raíz): la ruta de esa otra instalación. `None` si es de esta o si
+    /// no se pudo saber (ante la duda se trata como propia: no se acusa a nadie sin dato).
+    pub ajeno: Option<String>,
+}
+
+impl Registro {
+    /// El registro de una entrada que dejó OTRA instalación en `ruta`. Único dueño de la frase y
+    /// de la forma `registrado + ajeno` (la usan los tres sistemas): si el texto cambiara en uno
+    /// solo, `status` diría cosas distintas según el sistema.
+    pub fn de_otra_instalacion(ruta: String) -> Self {
+        Self {
+            registrado: true,
+            detalle: format!(
+                "hay un servicio registrado por otra instalación (ruta {ruta}); esta instalación no ha registrado el suyo"
+            ),
+            ajeno: Some(ruta),
+        }
+    }
+
+    /// ¿Hay un servicio registrado y es de ESTA instalación? Único dueño de esa regla: `status`
+    /// (texto y JSON) la usa para no llamar «instalado» a la entrada de otra instalación.
+    /// Instalar y desinstalar siguen mirando [`Registro::registrado`] (hay entrada): qué hacer con
+    /// una entrada ajena es decisión del dueño del producto, no de esta consulta.
+    pub fn es_propio(&self) -> bool {
+        self.registrado && self.ajeno.is_none()
+    }
+}
+
+/// Lo que `status` averigua.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Estado {
+    /// Registro en el supervisor.
+    pub registro: Registro,
+    /// `admin.status` del demonio si responde; `None` si no.
+    pub demonio: Option<Valor>,
+    /// Ficha del registro del demonio, que se lee SIEMPRE: con el demonio caído es la única
+    /// pista de por qué (arranca oculto, sin consola).
+    pub log: FichaLog,
+}
+
+/// Servicio de arranque del demonio en un sistema concreto.
+///
+/// Las operaciones solo hablan con el sistema a través de [`Sistema`] y cuentan lo que hacen por
+/// el [`Emisor`]; los artefactos que generan se calculan aparte y sin tocar nada.
+pub trait Servicio {
+    /// Lo que se calculó para este servicio.
+    fn definicion(&self) -> &Definicion;
+
+    /// Nombre legible del sistema (`windows`, `linux`, `macos`), para el informe.
+    fn plataforma(&self) -> &'static str;
+
+    /// Registra el servicio en el supervisor.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si el supervisor rechaza el registro o no se puede escribir su artefacto
+    /// (unidad, agente o lanzador).
+    fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+
+    /// Lo elimina del supervisor y detiene el demonio vivo; en Windows, si no responde al apagado
+    /// limpio, lo mata por PID (es la orden explícita `servicio uninstall`).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si el supervisor rechaza la baja o no se puede borrar su artefacto.
+    fn desinstalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+
+    /// Quita SOLO la entrada de arranque: no para el demonio ni lo mata jamás (ni por PID ni por
+    /// nombre). Es lo que usa el desinstalador del producto, que ya lo paró por su cauce limpio y
+    /// comprueba después si sigue vivo: [`Servicio::desinstalar`] puede matarlo, y un cliente que
+    /// lo relanzó entre la parada y la retirada habría muerto a `taskkill` sin aviso.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si no se puede borrar la entrada de arranque.
+    fn quitar_entrada(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio>;
+
+    /// Arranca el demonio por el mecanismo del sistema.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
+    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+
+    /// Detiene el demonio (limpio si se puede).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
+    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+
+    /// ¿Registrado? Cada sistema lo averigua con su consulta nativa.
+    fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro;
+
+    /// Línea que `status` añade al final del informe humano (nunca al JSON). Solo Linux la usa.
+    fn recordatorio_estado(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Registra el servicio SOLO si no hay entrada ajena. Es lo que ejecuta `engram servicio
+    /// install`.
+    ///
+    /// Causa raíz: el supervisor es global por usuario y el nombre de la entrada no lleva la raíz,
+    /// así que `instalar` sobrescribía en silencio la de otra instalación (la de Node, por
+    /// ejemplo). Sustituirla es una decisión del usuario que solo toma el relevo, que lo anuncia, y
+    /// por eso llama a [`Servicio::instalar`] directamente.
+    ///
+    /// # Errors
+    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
+    /// de [`Servicio::instalar`].
+    fn registrar_propio(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        self.negarse_si_es_ajena(sistema)?;
+        self.instalar(sistema, emitir)
+    }
+
+    /// Retira el servicio SOLO si la entrada es de esta instalación (ver
+    /// [`Servicio::registrar_propio`]): desinstalar borraba la entrada de arranque de otra
+    /// instalación y paraba su demonio.
+    ///
+    /// # Errors
+    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
+    /// de [`Servicio::desinstalar`].
+    fn retirar_propio(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        self.negarse_si_es_ajena(sistema)?;
+        self.desinstalar(sistema, emitir)
+    }
+
+    /// Como [`Servicio::retirar_propio`] pero con [`Servicio::quitar_entrada`]: sin tocar el demonio.
+    ///
+    /// # Errors
+    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
+    /// de [`Servicio::quitar_entrada`].
+    fn retirar_entrada_propia(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        self.negarse_si_es_ajena(sistema)?;
+        self.quitar_entrada(sistema, emitir)
+    }
+
+    /// Única comprobación de «¿la entrada registrada es mía?» de las órdenes que mutan.
+    ///
+    /// # Errors
+    /// [`ErrorServicio::EntradaAjena`] con la raíz de la otra instalación.
+    fn negarse_si_es_ajena(&self, sistema: &dyn Sistema) -> Result<(), ErrorServicio> {
+        match self.esta_registrado(sistema).ajeno {
+            Some(ruta) => Err(ErrorServicio::EntradaAjena { ruta }),
+            None => Ok(()),
+        }
+    }
+
+    /// `restart` = `stop` y luego `start`. Común a los tres sistemas: reiniciar es pararlo limpio
+    /// y volverlo a arrancar por el mismo mecanismo.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`parar`](Servicio::parar) y [`arrancar`](Servicio::arrancar).
+    fn reiniciar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        self.parar(sistema, emitir)?;
+        self.arrancar(sistema, emitir)
+    }
+
+    /// Estado: primero el registro, luego el demonio, por último la ficha del registro (el orden
+    /// de `ServicioBase.status`).
+    fn estado(&self, sistema: &dyn Sistema) -> Estado {
+        let registro = self.esta_registrado(sistema);
+        let demonio = sistema.consultar_demonio();
+        let log = resumir(Path::new(&self.definicion().log_demonio));
+        Estado {
+            registro,
+            demonio,
+            log,
+        }
+    }
+}
+
+/// Sistemas con servicio de arranque por usuario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlataformaServicio {
+    /// Clave `Run` de HKCU y lanzador VBS oculto.
+    Windows,
+    /// Unidad de usuario de systemd.
+    Linux,
+    /// LaunchAgent.
+    Mac,
+}
+
+impl PlataformaServicio {
+    /// El sistema en el que corre el ejecutable.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::PlataformaNoSoportada`] en cualquier sistema que no sea Windows, Linux o
+    /// macOS (los servicios de usuario solo existen en esos tres).
+    pub fn del_sistema() -> Result<Self, ErrorServicio> {
+        Self::desde_nombre(std::env::consts::OS)
+    }
+
+    /// Resuelve un nombre de sistema (`windows`, `linux`, `macos`; la forma de
+    /// `std::env::consts::OS`).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::PlataformaNoSoportada`] si el nombre no es `windows`, `linux` ni `macos`.
+    pub fn desde_nombre(nombre: &str) -> Result<Self, ErrorServicio> {
+        match nombre {
+            "windows" => Ok(Self::Windows),
+            "linux" => Ok(Self::Linux),
+            "macos" => Ok(Self::Mac),
+            otro => Err(ErrorServicio::PlataformaNoSoportada {
+                plataforma: otro.to_string(),
+            }),
+        }
+    }
+}
+
+/// Crea el servicio de `plataforma`. Es el ÚNICO despacho por sistema.
+///
+/// # Errors
+///
+/// [`ErrorServicio::SinDirectorioPersonal`] si Linux o macOS no tienen `home` en la definición (de
+/// él cuelga la unidad o el agente; Windows no lo usa).
+pub fn crear(
+    plataforma: PlataformaServicio,
+    definicion: Definicion,
+) -> Result<Box<dyn Servicio>, ErrorServicio> {
+    Ok(match plataforma {
+        PlataformaServicio::Windows => Box::new(ServicioWindows::nuevo(definicion)),
+        PlataformaServicio::Linux => Box::new(ServicioLinux::nuevo(definicion)?),
+        PlataformaServicio::Mac => Box::new(ServicioMac::nuevo(definicion)?),
+    })
+}
+
+/// Escribe `contenido` en `ruta` creando antes su carpeta (Linux y macOS: ni `~/.config/systemd/user`
+/// ni `~/Library/LaunchAgents` tienen por qué existir).
+pub(super) fn escribir_con_carpetas(
+    sistema: &dyn Sistema,
+    ruta: &Path,
+    contenido: &str,
+) -> Result<(), ErrorServicio> {
+    if let Some(carpeta) = ruta.parent() {
+        sistema.crear_carpetas(carpeta)?;
+    }
+    sistema.escribir_fichero(ruta, contenido)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn los_nombres_de_sistema_se_resuelven_y_el_resto_se_rechaza() {
+        assert_eq!(
+            PlataformaServicio::desde_nombre("windows"),
+            Ok(PlataformaServicio::Windows)
+        );
+        assert_eq!(
+            PlataformaServicio::desde_nombre("macos"),
+            Ok(PlataformaServicio::Mac)
+        );
+        assert!(matches!(
+            PlataformaServicio::desde_nombre("freebsd"),
+            Err(ErrorServicio::PlataformaNoSoportada { .. })
+        ));
+    }
+}

@@ -1,0 +1,54 @@
+# Integración continua de Engram: compila y prueba en Windows, Linux y macOS.
+#
+# Orden de los pasos y por qué:
+#  1. Los pasos de verificación (Node, compilador fijado, fmt, clippy, compilación y pruebas) no
+#     están aquí: viven en `.github/actions/verificar`, que comparte esta integración con
+#     `publicacion.yml`. Allí se explica el porqué de cada uno.
+#  2. Aquí queda solo lo propio de la integración: la caché de compilación (la publicación
+#     compila siempre limpia) y la matriz de sistemas. Sin acciones de terceros: solo las
+#     oficiales de GitHub (checkout, cache y las que usa la acción compartida).
+name: Integración
+
+on:
+  push:
+    # La rama de ensayo ya ejecuta la misma verificación dentro de `publicacion.yml` (en cada
+    # máquina de su matriz): dispararla también aquí pagaría dos veces los mismos minutos.
+    branches-ignore: ['ensayo-publicacion']
+  pull_request:
+
+# Un push nuevo a la misma rama cancela la ejecución anterior: ahorra minutos de ejecutor.
+concurrency:
+  group: integracion-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  construir-y-probar:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      # Un sistema que falla no debe ocultar si los otros dos pasan.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Caché de compilación
+        uses: actions/cache@v4
+        with:
+          path: target
+          # La clave incluye el compilador: un cambio de versión no reutiliza artefactos viejos.
+          key: target-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: |
+            target-${{ runner.os }}-
+
+      # Formato, clippy, compilación, pruebas de la extensión y de Rust: los pasos viven en una
+      # acción compuesta compartida con la publicación (un solo dueño de «qué es estar sano»).
+      - uses: ./.github/actions/verificar

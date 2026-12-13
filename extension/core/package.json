@@ -1,0 +1,14 @@
+{
+  "name": "@sugo/engram-client-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Paquete de conexión de la extensión VS Code/Codium con el motor SUGO Engram (habla con el demonio por el ejecutable `engram puente` del install; cero duplicación del contrato).",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

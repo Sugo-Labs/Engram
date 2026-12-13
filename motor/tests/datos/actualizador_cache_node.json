@@ -1,0 +1,2841 @@
+{
+ "ahora": 1800000000000,
+ "ttl_ms": 86400000,
+ "lecturas": [
+  {
+   "nombre": "bien formada",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest sin v",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a2022342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "al dia",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32322e31222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.22.1",
+    "latest_semver": [
+     4,
+     22,
+     1
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "sin latest",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a206e756c6c2c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "rancia por un ms",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393931333539393939392c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799913599999",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "justo en el TTL",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393931333630303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799913600000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "a un ms de rancia",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393931333630303030312c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799913600001",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "del futuro",
+   "hex": "7b0a202022636865636b65645f6174223a20313830313030303030303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1801000000000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "con error y sin latest",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a206e756c6c2c0a2020226572726f72223a2022676974206c732d72656d6f74652066616c6cc3b3220a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": "git ls-remote falló"
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "con error y con latest",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a202273696e20726564220a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": "sin red"
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error 1",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a20310a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error true",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a20747275650a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error objeto",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a207b7d0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error lista vacia",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a205b5d0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error texto",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a202278220a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": "x"
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error cero",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a20300a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error false",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a2066616c73650a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error vacio",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a2022220a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": ""
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error null",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "error de 300 caracteres",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a206e756c6c2c0a2020226572726f72223a2022c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9220a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": true,
+    "error_texto": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest numero",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a20352c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest true",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a20747275652c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest lista",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a205b5d2c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest objeto",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a207b7d2c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": null,
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest vacio",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a2022222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "",
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest blanco delante",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a20222076312e322e33222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": " v1.2.3",
+    "latest_semver": [
+     1,
+     2,
+     3
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest blanco detras",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276312e322e3320222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v1.2.3 ",
+    "latest_semver": [
+     1,
+     2,
+     3
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest cero a la izquierda",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276312e30322e33222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v1.02.3",
+    "latest_semver": [
+     1,
+     2,
+     3
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest dos componentes",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a2022312e32222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "1.2",
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest pre-release",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276312e322e332d726331222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v1.2.3-rc1",
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest V mayuscula",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202256312e322e33222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "V1.2.3",
+    "latest_semver": null,
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest mayor que u32",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276343239343936373239362e302e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4294967296.0.0",
+    "latest_semver": [
+     4294967296,
+     0,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "latest sin v 10",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202231302e302e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "10.0.0",
+    "latest_semver": [
+     10,
+     0,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "current numero",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a20352c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "current nulo",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a206e756c6c2c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "current con v",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a202276342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "v4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "current basura",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a202278222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "x",
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "campos de mas",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c2c0a202022666f6f223a20312c0a202022616e696461646f223a207b0a202020202261223a205b0a202020202020312c0a202020202020322c0a2020202020207b0a20202020202020202262223a206e756c6c0a2020202020207d0a202020205d0a20207d0a7d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "solo checked_at",
+   "hex": "7b0a202022636865636b65645f6174223a20313830303030303030303030300a7d0a",
+   "nodo": {
+    "checked_at": "1800000000000",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "checked_at cero",
+   "hex": "7b0a202022636865636b65645f6174223a20300a7d0a",
+   "nodo": {
+    "checked_at": "0",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at negativo",
+   "hex": "7b0a202022636865636b65645f6174223a202d350a7d0a",
+   "nodo": {
+    "checked_at": "-5",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at fraccion",
+   "hex": "7b0a202022636865636b65645f6174223a20313739393939393939393939392e350a7d0a",
+   "nodo": {
+    "checked_at": "1799999999999.5",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "checked_at enorme",
+   "hex": "7b0a202022636865636b65645f6174223a2031652b3330300a7d0a",
+   "nodo": {
+    "checked_at": "1e+300",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "checked_at texto",
+   "hex": "7b0a202022636865636b65645f6174223a20223132222c0a2020226c6174657374223a202276392e302e30220a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at nulo",
+   "hex": "7b0a202022636865636b65645f6174223a206e756c6c2c0a2020226c6174657374223a202276392e302e30220a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at true",
+   "hex": "7b0a202022636865636b65645f6174223a20747275652c0a2020226c6174657374223a202276392e302e30220a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at lista",
+   "hex": "7b0a202022636865636b65645f6174223a205b5d2c0a2020226c6174657374223a202276392e302e30220a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at objeto",
+   "hex": "7b0a202022636865636b65645f6174223a207b7d2c0a2020226c6174657374223a202276392e302e30220a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "checked_at infinito",
+   "hex": "7b22636865636b65645f6174223a31653939392c226c6174657374223a2276392e302e30227d",
+   "nodo": {
+    "checked_at": "Infinity",
+    "latest": "v9.0.0",
+    "latest_semver": [
+     9,
+     0,
+     0
+    ],
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "claves duplicadas",
+   "hex": "7b22636865636b65645f6174223a312c22636865636b65645f6174223a322c226c6174657374223a2276312e302e30222c226c6174657374223a2276322e302e30227d",
+   "nodo": {
+    "checked_at": "2",
+    "latest": "v2.0.0",
+    "latest_semver": [
+     2,
+     0,
+     0
+    ],
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "compacta sin salto final",
+   "hex": "7b22636865636b65645f6174223a313739393939363430303030302c2263757272656e74223a22342e32322e31222c226c6174657374223a2276342e32332e30222c226572726f72223a6e756c6c7d",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "CRLF",
+   "hex": "7b0d0a202022636865636b65645f6174223a20313739393939363430303030302c0d0a20202263757272656e74223a2022342e32322e31222c0d0a2020226c6174657374223a202276342e32332e30222c0d0a2020226572726f72223a206e756c6c0d0a7d0d0a",
+   "nodo": {
+    "checked_at": "1799996400000",
+    "latest": "v4.23.0",
+    "latest_semver": [
+     4,
+     23,
+     0
+    ],
+    "current": "4.22.1",
+    "current_semver": [
+     4,
+     22,
+     1
+    ],
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": false
+  },
+  {
+   "nombre": "corrupta vacia",
+   "hex": "",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta un blanco",
+   "hex": "20",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta llave abierta",
+   "hex": "7b",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta truncada",
+   "hex": "7b22636865636b65645f6174223a31",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta llave de mas",
+   "hex": "7b22636865636b65645f6174223a317d7d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta null",
+   "hex": "6e756c6c",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta lista",
+   "hex": "5b5d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta numero",
+   "hex": "35",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta texto",
+   "hex": "227322",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta true",
+   "hex": "74727565",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta coma final",
+   "hex": "7b22636865636b65645f6174223a312c7d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta comillas simples",
+   "hex": "7b27636865636b65645f6174273a317d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta NaN",
+   "hex": "7b22636865636b65645f6174223a4e614e7d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta comentario",
+   "hex": "7b22636865636b65645f6174223a317d2f2f78",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta cero a la izquierda",
+   "hex": "7b22636865636b65645f6174223a30317d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta texto basura",
+   "hex": "6573746f206e6f206573206a736f6e",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "corrupta objeto vacio",
+   "hex": "7b7d",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "con BOM",
+   "hex": "efbbbf7b0a202022636865636b65645f6174223a20313739393939363430303030302c0a20202263757272656e74223a2022342e32322e31222c0a2020226c6174657374223a202276342e32332e30222c0a2020226572726f72223a206e756c6c0a7d0a",
+   "nodo": null,
+   "rancia": true
+  },
+  {
+   "nombre": "byte invalido en un texto",
+   "hex": "7b22636865636b65645f6174223a352c226c6174657374223a6e756c6c2c226572726f72223a22ff41227d",
+   "nodo": {
+    "checked_at": "5",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": true,
+    "error_texto": "�A"
+   },
+   "rancia": true
+  },
+  {
+   "nombre": "anidado a 50",
+   "hex": "7b22636865636b65645f6174223a372c2278223a5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d7d",
+   "nodo": {
+    "checked_at": "7",
+    "latest": null,
+    "latest_semver": null,
+    "current": null,
+    "current_semver": null,
+    "error_veraz": false,
+    "error_texto": null
+   },
+   "rancia": true
+  }
+ ],
+ "avisos": [
+  {
+   "actual": "0.0.1",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **4.23.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.1** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v1.10.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v1.02.3** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0 ** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v0.0.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "0.0.1",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **4.23.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.1** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v1.10.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0 ** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v1.9.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.9.0",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **4.23.0** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0 ** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.22.1",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v4.23.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v4.23.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v4.23.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "4.23.0",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v5.0.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v5.0.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "5.0.0",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v10.0.0).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "10.0.0",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **4.23.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.1** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.22.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v1.10.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0 ** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v1.02.3).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": "1.02.3",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "4.23.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **4.23.0** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v10.0.0** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4.23.0 ** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v4294967296.0.0** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": "## 🧠📦 SUGO Engram — actualización disponible\n\nHay una versión nueva: **v5.0.0** (instalada: v 4.22.1).\nAVISA al usuario al comienzo de tu primera respuesta: puede actualizar con\n`npm run upgrade` (descarga → instala → test de integridad → rollback automático si falla)\ny debe reiniciar el cliente MCP al terminar. No actualices tú sin que lo pida."
+  },
+  {
+   "actual": " 4.22.1",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": null,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": null,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "4.23.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "4.23.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.22.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.22.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.22.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.22.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v1.10.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v1.10.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v10.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v10.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v1.02.3",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v1.02.3",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.23.0 ",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4.23.0 ",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": 5,
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": 5,
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "basura",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "basura",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4294967296.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v4294967296.0.0",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v0.0.1",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v0.0.1",
+   "error": "sin red",
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v5.0.0",
+   "error": null,
+   "node": ""
+  },
+  {
+   "actual": "4.22",
+   "latest": "v5.0.0",
+   "error": "sin red",
+   "node": ""
+  }
+ ],
+ "sin_cache": "",
+ "escrituras": [
+  {
+   "tipo": "exito",
+   "ahora": 1800000000000,
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "{\n  \"checked_at\": 1800000000000,\n  \"current\": \"4.22.1\",\n  \"latest\": \"v4.23.0\",\n  \"error\": null\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": "4.22.1",
+   "latest": null,
+   "error": "fatal: unable to access \"https://x.example/r.git/\": Could not resolve host",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": null,\n  \"error\": \"fatal: unable to access \\\"https://x.example/r.git/\\\": Could not resolve host\"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": "4.22.1",
+   "latest": null,
+   "error": "comillas \" y barra \\ y salto\nde línea\ty tabulador",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": null,\n  \"error\": \"comillas \\\" y barra \\\\ y salto\\nde línea\\ty tabulador\"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": "4.22.1",
+   "latest": null,
+   "error": "control \u0001 y \u001f, acentos áéíñü, emoji 🧠, separador  ",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": null,\n  \"error\": \"control \\u0001 y \\u001f, acentos áéíñü, emoji 🧠, separador  \"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": "4.22.1",
+   "latest": null,
+   "error": "cortado",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": null,\n  \"error\": \"cortado\"\n}\n"
+  },
+  {
+   "tipo": "exito",
+   "ahora": 1800000000000,
+   "actual": null,
+   "latest": "v4.23.0",
+   "error": null,
+   "node": "{\n  \"checked_at\": 1800000000000,\n  \"current\": null,\n  \"latest\": \"v4.23.0\",\n  \"error\": null\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": null,
+   "latest": null,
+   "error": "fatal: unable to access \"https://x.example/r.git/\": Could not resolve host",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": null,\n  \"latest\": null,\n  \"error\": \"fatal: unable to access \\\"https://x.example/r.git/\\\": Could not resolve host\"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": null,
+   "latest": null,
+   "error": "comillas \" y barra \\ y salto\nde línea\ty tabulador",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": null,\n  \"latest\": null,\n  \"error\": \"comillas \\\" y barra \\\\ y salto\\nde línea\\ty tabulador\"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": null,
+   "latest": null,
+   "error": "control \u0001 y \u001f, acentos áéíñü, emoji 🧠, separador  ",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": null,\n  \"latest\": null,\n  \"error\": \"control \\u0001 y \\u001f, acentos áéíñü, emoji 🧠, separador  \"\n}\n"
+  },
+  {
+   "tipo": "fallo",
+   "ahora": 1800000000001,
+   "actual": null,
+   "latest": null,
+   "error": "cortado",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": null,\n  \"latest\": null,\n  \"error\": \"cortado\"\n}\n"
+  }
+ ],
+ "conservadas": [
+  {
+   "ahora_exito": 1800000000000,
+   "ahora_fallo": 1800000000001,
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": "fatal: unable to access \"https://x.example/r.git/\": Could not resolve host",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": \"v4.23.0\",\n  \"error\": \"fatal: unable to access \\\"https://x.example/r.git/\\\": Could not resolve host\"\n}\n"
+  },
+  {
+   "ahora_exito": 1800000000000,
+   "ahora_fallo": 1800000000001,
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": "comillas \" y barra \\ y salto\nde línea\ty tabulador",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": \"v4.23.0\",\n  \"error\": \"comillas \\\" y barra \\\\ y salto\\nde línea\\ty tabulador\"\n}\n"
+  },
+  {
+   "ahora_exito": 1800000000000,
+   "ahora_fallo": 1800000000001,
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": "control \u0001 y \u001f, acentos áéíñü, emoji 🧠, separador  ",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": \"v4.23.0\",\n  \"error\": \"control \\u0001 y \\u001f, acentos áéíñü, emoji 🧠, separador  \"\n}\n"
+  },
+  {
+   "ahora_exito": 1800000000000,
+   "ahora_fallo": 1800000000001,
+   "actual": "4.22.1",
+   "latest": "v4.23.0",
+   "error": "cortado",
+   "node": "{\n  \"checked_at\": 1800000000001,\n  \"current\": \"4.22.1\",\n  \"latest\": \"v4.23.0\",\n  \"error\": \"cortado\"\n}\n"
+  }
+ ]
+}

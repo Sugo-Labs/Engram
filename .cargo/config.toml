@@ -1,0 +1,10 @@
+# CRT de C estático en Windows/MSVC. Por qué: por defecto rustc enlaza el CRT dinámico, y el
+# ejecutable importa VCRUNTIME140.dll, que NO viene con Windows (lo trae el redistribuible de
+# Visual C++): en un Windows recién instalado el cargador lo rechaza antes de ejecutar nada.
+# Con `crt-static` el runtime va dentro del .exe. `motor/build.rs` lee esa misma característica
+# (CARGO_CFG_TARGET_FEATURE) y compila la SQLite con /MT, así que Rust y C no mezclan /MD y /MT.
+# Solo afecta a MSVC: en Linux y macOS esta tabla no casa. Ojo: la variable RUSTFLAGS del entorno
+# REEMPLAZA a estas opciones (p. ej. `--cfg engram_sin_simd`); quien la use debe repetir
+# `-C target-feature=+crt-static` o su exe volverá a depender de VCRUNTIME140.dll.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -1,0 +1,3 @@
+[
+{"nombre":"agota_20s","stderr":"exacto","sin_tmp":false,"previos":[],"llamadas":[{"stdin":"{\"session_id\":\"s1\",\"transcript_path\":\"x\",\"cwd\":\"c\",\"hook_event_name\":\"SubagentStart\",\"agent_type\":\"general\",\"agent_id\":\"a1\"}","env":{},"stdout":"","codigo":0,"stderr":""}],"ficheros":{"peticiones.jsonl":"{\"metodo\":\"hook.event\",\"params\":{\"hook\":\"subagent-start\",\"payload\":{\"session_id\":\"s1\",\"transcript_path\":\"x\",\"cwd\":\"c\",\"hook_event_name\":\"SubagentStart\",\"agent_type\":\"general\",\"agent_id\":\"a1\"},\"session_id\":\"s1\",\"client_id\":\"claude-code\"}}\n"},"demonio":{"tipo":"falso","config":"{\"hook_event\":{\"modo\":\"mudo\"}}"},"tope_s":45}
+]

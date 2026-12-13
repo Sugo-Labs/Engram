@@ -1,0 +1,45 @@
+{
+  "engram_version": "4.22.1",
+  "platform": "windows x86_64",
+  "embedding_backend": "qwen-gguf",
+  "gguf_path": "C:\\instalacion-temporal\\data\\models\\Qwen3-Embedding-0.6B-Q8_0.gguf",
+  "gguf_exists": false,
+  "runtime": "inferencia propia del ejecutable (sin llama.cpp ni Node)",
+  "gpu": {
+    "available": true,
+    "vendor": "nvidia",
+    "model": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "vram_mb": 16375,
+    "gpu_count": 1
+  },
+  "cuda_driver_version": "13.3",
+  "corpus_status": {
+    "error": "no existe la base C:\\instalacion-temporal\\data\\memories.db"
+  },
+  "recommendations": [
+    "GPU detectada (NVIDIA GeForce RTX 4070 Ti SUPER, 16375 MB VRAM). El embebedor corre siempre en el procesador; el reranker usa la GPU solo si se pide con `ENGRAM_DEVICE=gpu` (o `ENGRAM_GPU=cuda`) y la gráfica es utilizable (ver «Aceleradores» de este informe)."
+  ],
+  "accelerators": {
+    "hardware": {
+      "gpus": [
+        {
+          "index": 0,
+          "name": "NVIDIA GeForce RTX 4070 Ti SUPER",
+          "kind": "discrete",
+          "vram_mb": 16375,
+          "compute_capability": "8.9"
+        }
+      ],
+      "npus": [],
+      "errors": []
+    },
+    "plan": {
+      "effective": "cpu",
+      "deviceName": null,
+      "requested": "cpu",
+      "source": "default",
+      "failure": null,
+      "warnings": []
+    }
+  }
+}

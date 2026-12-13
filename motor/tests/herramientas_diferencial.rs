@@ -1,0 +1,53 @@
+//! Prueba DIFERENCIAL de la lista de herramientas MCP del demonio contra Node: lo que Rust sirve por
+//! `admin.tools` (`demonio::herramientas::lista`, del fichero incrustado) y lo que carga
+//! `src/tools-catalog.js` (`definirHerramientas`, el mismo `recursos/herramientas.json`) tienen que ser
+//! el mismo documento, con el mismo orden de claves.
+//!
+//! Importa porque el fichero es la ÚNICA fuente de los dos demonios (decisión D-23): esta prueba fija
+//! que los dos lectores lo interpretan igual y que nadie lo edita a medias (JSON roto, herramienta
+//! sin esquema).
+//!
+//! Oráculo CONGELADO: `tests/datos/herramientas_diferencial_node.json`, grabado el 2026-12-10 con
+//! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! se edita a propósito revisando el diff. Plataforma: independiente.
+
+mod comun;
+
+/// Tabla única de textos que Rust dice distinto de Node (la misma que usan las pruebas del motor).
+#[expect(
+    dead_code,
+    reason = "cada sitio que incluye la tabla usa solo una de sus dos funciones"
+)]
+#[path = "../src/herramientas/diferencial/textos.rs"]
+mod textos;
+
+const ORACULO: &str = "herramientas_diferencial_node.json";
+
+use comun::congelado::evaluar_modulo;
+use comun::primera_diferencia;
+use engram_motor::demonio::herramientas;
+use engram_motor::json::{escribir, Valor};
+
+#[test]
+fn la_lista_de_rust_y_la_de_node_son_el_mismo_documento() {
+    let node = evaluar_modulo(
+        ORACULO,
+        "src/tools-catalog.js",
+        "return m.definirHerramientas();",
+        &Valor::Lista(vec![Valor::Nulo]),
+    );
+    let mut node = node.como_lista().unwrap()[0].clone();
+    // D-732: la descripción de `stats` ya no manda a `npm run stats` (fila de la tabla única).
+    engram_motor::catalogo::retiradas::a_forma_de_rust(&mut node, &|t| {
+        textos::a_texto_de_rust_de("D-733", &textos::a_texto_de_rust_de("D-732", t))
+    });
+    let rust = Valor::Lista(herramientas::lista().unwrap().to_vec());
+    if let Some(d) = primera_diferencia(&rust, &node) {
+        panic!("las listas difieren en {d}");
+    }
+    assert_eq!(rust, node);
+    // Y con el mismo texto serializado (el orden de claves es observable en `admin.tools`).
+    assert_eq!(escribir(&rust).unwrap(), escribir(&node).unwrap());
+    assert_eq!(rust.como_lista().unwrap().len(), 19);
+}

@@ -1,0 +1,3 @@
+[
+{"nombre":"agota_8s","stderr":"exacto","sin_tmp":false,"previos":[{"nombre":"t.jsonl","contenido":"{\"timestamp\":\"{ISO-1000}\",\"type\":\"assistant\",\"apiErrorParams\":{\"rate_limit_info\":{\"resetsAt\":1900000000}}}\n","en_cajon":true}],"llamadas":[{"stdin":"{\"error\":\"rate_limit\",\"session_id\":\"s1\",\"transcript_path\":\"{CAJON}/t.jsonl\",\"hook_event_name\":\"StopFailure\"}","env":{},"stdout":"","codigo":0,"stderr":""}],"ficheros":{"peticiones.jsonl":"{\"metodo\":\"hook.event\",\"params\":{\"hook\":\"toque-limite\",\"payload\":{\"resetsAtMs\":1900000000000},\"session_id\":\"s1\",\"client_id\":\"claude-code\",\"client_scope\":\"proyecto-prueba\"}}\n"},"demonio":{"tipo":"falso","config":"{\"hook_event\":{\"modo\":\"mudo\"}}"},"tope_s":25}
+]

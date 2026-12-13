@@ -1,0 +1,637 @@
+//! Memoria prospectiva, despertares y preferencias (`SparkStore.js:396-825`); el handoff vive en
+//! el submódulo [`handoff`], con el mismo reparto que tiene en Node (capa efímera aparte).
+//!
+//! - Preferencia (`type = 'preference'`): carril PUSH, nace y vive SIN vector (fix 4.2.0 de Node:
+//!   embeberla contaminaba recall, dedup, aristas y colmena sin aportar nada).
+//! - Pendiente (`type = 'prospective'`): intención diferida; SÍ lleva el vector del trigger, que
+//!   es su cue por similitud. Muere por `done`/`cancel`, nunca por tiempo.
+//! - Despertar: pendiente con hora y `wake_origin` no nulo; el reloj del demonio se arma contra la
+//!   menor `due_at`.
+//!
+//! Divergencias frente a Node (§9.2): DA-5 (el vector del trigger se valida al escribir) y DA-4
+//! en [`actualizar_pendiente`] (F-4: Node escribía la fila, esperaba al embebedor y recién luego
+//! cambiaba el vector, dejando fila nueva con vector viejo si el embebido fallaba; aquí el vector
+//! llega ya calculado y fila y vector van en un solo punto de guardado). Los mensajes de error y
+//! el orden de las comprobaciones son los de Node.
+//!
+//! Puerta pública: [`guardar_preferencia`], [`insertar_pendiente`], [`actualizar_pendiente`],
+//! [`listar_pendientes`], [`pendientes_vencidas`], [`proximo_despertar`], [`despertares_vencidos`],
+//! [`limite_de_sesion`], [`fijar_limite`], [`limpiar_despertar`], [`ResultadoCreacion`] y los
+//! tipos de entrada.
+
+pub mod handoff;
+
+use super::id::IdMemoria;
+use super::memorias::{hash_de_contenido, id_por_hash};
+use super::modelo::{Despertar, LimiteDespertar, Pendiente, PendienteVencida};
+use super::sqlite::NumeroJs;
+use super::transaccion::{Lectura, Transaccion};
+use super::Espacio;
+use crate::compat_js::{instante_js_valido, iso_desde_ms, longitud_utf16, recortar_js};
+use crate::error::ErrorAlmacen;
+use crate::vocabulario::clave_de_ambito;
+
+/// Tope del trigger de una pendiente (`SparkStore.js:509`), en unidades UTF-16 como `.length`.
+pub(crate) const TRIGGER_MAX: usize = 150;
+/// Tope del detalle de una pendiente (`SparkStore.js:516`).
+pub(crate) const LESSON_MAX: usize = 500;
+
+/// SparkStore.upsertPreference (`SparkStore.js:426-436`).
+const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
+const INSERTAR_PREFERENCIA: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, importance, volatility, recall_count) VALUES (?1, ?2, 'preference', ?3, ?4, ?5, ?6, 0.7, 0.1, 0)";
+/// SparkStore.insertPendingSync (`SparkStore.js:543-548`).
+const INSERTAR_PENDIENTE: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, cue_kind, due_at, project_scope, sector, topic, wake_origin, wake_session, generated_by_model, generated_by_client, generated_by_version, generated_by_provider) VALUES (?1, ?2, 'prospective', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)";
+/// Desempates por `id` (ver `memorias.rs`): el orden en empate de fecha no lo fija ningún motor.
+/// SparkStore.listPending (`SparkStore.js:579`): tres tramos (vencida, con plazo, por evento).
+const LISTAR_PENDIENTES: &str = "SELECT id, trigger, lesson, cue_kind, due_at, project_scope, created_at, updated_at, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL ORDER BY CASE WHEN due_at IS NOT NULL AND due_at <= ?1 THEN 0 WHEN due_at IS NOT NULL THEN 1 ELSE 2 END ASC, due_at ASC, updated_at DESC, id ASC";
+/// SparkStore.duePending (`SparkStore.js:611`).
+const VENCIDAS: &str = "SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC";
+/// SparkStore.updatePending, lectura previa (`SparkStore.js:633`).
+const PENDIENTE_ACTUAL: &str = "SELECT trigger, lesson, cue_kind, due_at, wake_origin, wake_session FROM memories WHERE id = ?1 AND type = 'prospective'";
+/// SparkStore.updatePending, el UPDATE (`SparkStore.js:682`).
+const ACTUALIZAR_PENDIENTE: &str = "UPDATE memories SET trigger = ?1, lesson = ?2, cue_kind = ?3, due_at = ?4, wake_origin = ?5, content_hash = ?6, updated_at = ?7 WHERE id = ?8";
+/// SparkStore.nextWake (`SparkStore.js:747`). Node liga el mismo valor dos veces; `?1` lo reutiliza.
+const PROXIMO_DESPERTAR: &str = "SELECT id, due_at FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND (?1 IS NULL OR due_at > ?1) ORDER BY due_at ASC, id ASC LIMIT 1";
+/// SparkStore.dueWakes (`SparkStore.js:762`).
+const DESPERTARES_VENCIDOS: &str = "SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC";
+/// SparkStore.wakeLimiteDe (`SparkStore.js:779`).
+const LIMITE_DE_SESION: &str = "SELECT id, trigger FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin = 'limite' AND wake_session = ?1";
+/// SparkStore.upsertWakeLimite, fila ya viva (`SparkStore.js:805`).
+const MOVER_LIMITE: &str =
+    "UPDATE memories SET due_at = ?1, lesson = ?2, content_hash = ?3, updated_at = ?4 WHERE id = ?5";
+/// SparkStore.clearWake (`SparkStore.js:824`).
+const LIMPIAR_DESPERTAR: &str =
+    "UPDATE memories SET wake_origin = NULL, wake_session = NULL WHERE id = ?1";
+
+/// Lo que devuelven `upsertPreference`, `insertPendingSync` y `upsertHandoff`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResultadoCreacion {
+    /// Identificador de la fila.
+    pub id: IdMemoria,
+    /// `false` si ya existía y solo se tocó o se pisó.
+    pub creada: bool,
+}
+
+/// Datos de una pendiente nueva (`insertPendingSync`). Todos los textos son opcionales salvo
+/// `trigger` y `cue_kind`; `vector` es el del trigger, ya embebido.
+#[derive(Debug, Clone, Default)]
+pub struct NuevaPendiente<'a> {
+    /// Texto corto que identifica la acción.
+    pub trigger: &'a str,
+    /// Detalle; sin él (o en blanco) se reutiliza el trigger.
+    pub lesson: Option<&'a str>,
+    /// `event` o `time`.
+    pub cue_kind: &'a str,
+    /// Instante de vencimiento (ms epoch); solo con cue `time`.
+    pub due_at: Option<i64>,
+    /// Ámbito de proyecto.
+    pub project_scope: Option<&'a str>,
+    /// Sector.
+    pub sector: Option<&'a str>,
+    /// Topic.
+    pub topic: Option<&'a str>,
+    /// `usuario` o `limite`; solo con cue `time`.
+    pub wake_origin: Option<&'a str>,
+    /// Sesión de cliente a despertar al vencer.
+    pub wake_session: Option<&'a str>,
+    /// Modelo que la propuso.
+    pub generated_by_model: Option<&'a str>,
+    /// Cliente MCP de origen.
+    pub generated_by_client: Option<&'a str>,
+    /// Versión del cliente de origen.
+    pub generated_by_version: Option<&'a str>,
+    /// Proveedor del modelo.
+    pub generated_by_provider: Option<&'a str>,
+    /// Vector del trigger, ya embebido.
+    pub vector: &'a [f32],
+}
+
+fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
+    NumeroJs::from(t.lectura().ahora())
+}
+
+/// Crea o toca una PREFERENCIA por `content_hash` (`upsertPreference`). Sin vector.
+///
+/// El hash es el canónico (`hash_de_contenido`). Antes de 2026-07-02 la preferencia usaba
+/// `trigger + lesson` sin separador, y una preferencia editada in situ (que reescribe el hash
+/// canónico) dejaba de casar: un `set` idéntico INSERTABA un duplicado. Un solo esquema de
+/// identidad evita esa doble vida.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] de regla si el trigger o la lección no son válidos; también si falla la
+/// escritura en SQLite.
+pub fn guardar_preferencia(
+    t: &mut Transaccion<'_>,
+    trigger: &str,
+    lesson: &str,
+) -> Result<ResultadoCreacion, ErrorAlmacen> {
+    if trigger.is_empty() || lesson.is_empty() {
+        return Err(ErrorAlmacen::regla(
+            "upsertPreference: trigger y lesson son obligatorios",
+        ));
+    }
+    let hash = hash_de_contenido(trigger, lesson);
+    let c = t.conexion();
+    if let Some(id) = id_por_hash(c, &hash)? {
+        c.preparar(TOCAR)?
+            .ejecutar(&[&ahora_de(t), &NumeroJs::from(id)])?;
+        return Ok(ResultadoCreacion { id, creada: false });
+    }
+    let ahora = t.lectura().ahora();
+    let evidencia = format!("Preferencia guardada {}", iso_desde_ms(ahora));
+    c.preparar(INSERTAR_PREFERENCIA)?.ejecutar(&[
+        &trigger,
+        &lesson,
+        &evidencia,
+        &hash,
+        &NumeroJs::from(ahora),
+        &NumeroJs::from(ahora),
+    ])?;
+    Ok(ResultadoCreacion {
+        id: IdMemoria::ultimo_insertado(c)?,
+        creada: true,
+    })
+}
+
+/// Invariante del despertar: solo una pendiente con hora (cue `time`) puede despertar, porque el
+/// reloj del demonio se arma contra `due_at`; sobre una `event` sería una promesa que nadie puede
+/// cumplir (`SparkStore.#validarWake`).
+fn validar_despertar(
+    quien: &str,
+    wake_origin: Option<&str>,
+    cue_kind: &str,
+) -> Result<(), ErrorAlmacen> {
+    let Some(origen) = wake_origin else {
+        return Ok(());
+    };
+    if origen != "usuario" && origen != "limite" {
+        return Err(ErrorAlmacen::regla(format!(
+            "{quien}: wake_origin debe ser 'usuario' o 'limite'"
+        )));
+    }
+    if cue_kind != "time" {
+        return Err(ErrorAlmacen::regla(format!(
+            "{quien}: el despertar (wake) exige cue \"time\" con due_at"
+        )));
+    }
+    Ok(())
+}
+
+/// `content_hash` de una pendiente. Las de origen `limite` incorporan su sesión: dos sesiones
+/// cortadas por el mismo límite generan EXACTAMENTE el mismo texto y, como el hash es UNIQUE y la
+/// clave del dedup, las fundiría en una fila (la segunda sesión no despertaría nunca). Con la
+/// sesión dentro cada una tiene la suya y el dedup sigue valiendo dentro de la misma sesión.
+fn hash_de_pendiente(
+    trigger: &str,
+    lesson: &str,
+    wake_origin: Option<&str>,
+    wake_session: Option<&str>,
+) -> String {
+    match (wake_origin, wake_session) {
+        (Some("limite"), Some(sesion)) if !sesion.is_empty() => {
+            hash_de_contenido(trigger, &format!("{lesson}\u{0}{sesion}"))
+        }
+        _ => hash_de_contenido(trigger, lesson),
+    }
+}
+
+/// Inserta una acción pendiente con el vector de su trigger (`insertPendingSync`), idempotente por
+/// `content_hash`. Invariante de dominio: cue `time` EXIGE `due_at` entero positivo; cue `event`
+/// no admite `due_at` (así el barrido temporal nunca ve una pendiente por evento).
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] de regla si el cue `time` no trae `due_at` entero positivo, si el cue `event`
+/// lo trae, o si el vector no es válido; también si falla la escritura en SQLite.
+pub fn insertar_pendiente(
+    t: &mut Transaccion<'_>,
+    p: &NuevaPendiente<'_>,
+) -> Result<ResultadoCreacion, ErrorAlmacen> {
+    if recortar_js(p.trigger).is_empty() {
+        return Err(ErrorAlmacen::regla(
+            "insertPending: trigger es obligatorio (string no vacío)",
+        ));
+    }
+    let largo = longitud_utf16(p.trigger);
+    if largo > TRIGGER_MAX {
+        return Err(ErrorAlmacen::regla(format!(
+            "insertPending: trigger de {largo} chars supera el máximo de {TRIGGER_MAX}"
+        )));
+    }
+    // Sin detalle propio se reutiliza el trigger: `lesson` es NOT NULL y un Spark exige lesson no
+    // vacía; el render deduplica la segunda línea cuando coincide con el trigger.
+    let leccion = match p.lesson {
+        Some(l) if !recortar_js(l).is_empty() => l,
+        _ => p.trigger,
+    };
+    let largo = longitud_utf16(leccion);
+    if largo > LESSON_MAX {
+        return Err(ErrorAlmacen::regla(format!(
+            "insertPending: lesson de {largo} chars supera el máximo de {LESSON_MAX}"
+        )));
+    }
+    if p.cue_kind != "event" && p.cue_kind != "time" {
+        return Err(ErrorAlmacen::regla(
+            "insertPending: cueKind debe ser 'event' o 'time'",
+        ));
+    }
+    if p.cue_kind == "time" {
+        if !p.due_at.is_some_and(|d| d > 0) {
+            return Err(ErrorAlmacen::regla(
+                "insertPending: cue \"time\" exige due_at (ms epoch entero > 0)",
+            ));
+        }
+        // Causa raíz: un `due_at` entre 8,64e15 y 2^53-1 se guardaba y DESPUÉS la herramienta no
+        // podía fechar el aviso («Invalid time value»): el alta quedaba escrita y el cliente veía
+        // un error. Se rechaza antes de escribir, con el mismo texto que ya veía el cliente.
+        if !p.due_at.is_some_and(instante_js_valido) {
+            return Err(ErrorAlmacen::regla("Invalid time value"));
+        }
+    } else if p.due_at.is_some() {
+        return Err(ErrorAlmacen::regla(
+            "insertPending: cue \"event\" no admite due_at (lo dispara el contexto, no el reloj)",
+        ));
+    }
+    validar_despertar("insertPending", p.wake_origin, p.cue_kind)?;
+    t.validar_vector(Espacio::Trigger, None, p.vector)?;
+
+    let hash = hash_de_pendiente(p.trigger, leccion, p.wake_origin, p.wake_session);
+    let ahora = t.lectura().ahora();
+    t.anidada(|t| {
+        let c = t.conexion();
+        if let Some(id) = id_por_hash(c, &hash)? {
+            // Misma acción y detalle ya pendientes: no se duplica (criterio de `insertMemory`).
+            c.preparar(TOCAR)?
+                .ejecutar(&[&NumeroJs::from(ahora), &NumeroJs::from(id)])?;
+            return Ok(ResultadoCreacion { id, creada: false });
+        }
+        let evidencia = format!("Acción pendiente registrada {}", iso_desde_ms(ahora));
+        let due = (p.cue_kind == "time")
+            .then_some(p.due_at)
+            .flatten()
+            .map(NumeroJs::from);
+        c.preparar(INSERTAR_PENDIENTE)?.ejecutar(&[
+            &p.trigger,
+            &leccion,
+            &evidencia,
+            &hash,
+            &NumeroJs::from(ahora),
+            &NumeroJs::from(ahora),
+            &p.cue_kind,
+            &due,
+            &p.project_scope,
+            &p.sector,
+            &p.topic,
+            &p.wake_origin,
+            &p.wake_session,
+            &p.generated_by_model,
+            &p.generated_by_client,
+            &p.generated_by_version,
+            &p.generated_by_provider,
+        ])?;
+        let id = IdMemoria::ultimo_insertado(c)?;
+        // Se embebe SOLO el trigger (cue event): sin vector no afloraría por similitud. Node pasaba por
+        // `insertMissingVector`, que comprobaba antes si había vector; una fila recién insertada no
+        // puede tenerlo (los ids AUTOINCREMENT no se reutilizan y la cascada limpia al borrar).
+        t.poner_vector(Espacio::Trigger, id, p.vector)?;
+        Ok(ResultadoCreacion { id, creada: true })
+    })
+}
+
+/// Cambios pedidos a una pendiente (`updatePending`). `None` = no tocar; en `due_at` y
+/// `wake_origin`, `Some(None)` = poner NULL (quitar el plazo o el despertar).
+#[derive(Debug, Clone, Default)]
+pub struct CambiosPendiente<'a> {
+    /// Nuevo trigger.
+    pub trigger: Option<&'a str>,
+    /// Nueva lesson.
+    pub lesson: Option<&'a str>,
+    /// Nuevo vencimiento (ms epoch); `Some(None)` lo quita.
+    pub due_at: Option<Option<i64>>,
+    /// Nuevo tipo de cue: `event` o `time`.
+    pub cue_kind: Option<&'a str>,
+    /// Nuevo origen del despertar; `Some(None)` lo quita.
+    pub wake_origin: Option<Option<&'a str>>,
+}
+
+/// Lo que devolvía `updatePending`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultadoActualizacion {
+    /// `true` si la pendiente existía y era una acción pendiente.
+    pub actualizada: bool,
+    /// Se cambió el vector del trigger.
+    pub vector_cambiado: bool,
+    /// Columnas que cambiaron (`trigger`, `lesson`, `cue_kind`, `due_at`, `wake_origin`).
+    pub campos_cambiados: Vec<&'static str>,
+}
+
+/// Actualiza una pendiente en su sitio (`updatePending`). Si cambia el trigger exige el vector
+/// nuevo en `vector_nuevo` (el llamador lo embebe ANTES y fuera del cerrojo, F-4).
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] de regla si la pendiente no existe, los cambios violan el invariante del cue, o
+/// cambia el trigger sin `vector_nuevo`; también si falla la escritura en SQLite.
+pub fn actualizar_pendiente(
+    t: &mut Transaccion<'_>,
+    id: IdMemoria,
+    cambios: &CambiosPendiente<'_>,
+    vector_nuevo: Option<&[f32]>,
+) -> Result<ResultadoActualizacion, ErrorAlmacen> {
+    type Fila = (
+        String,
+        String,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+    );
+    t.anidada(|t| {
+        let c = t.conexion();
+        let fila: Fila = c
+            .preparar(PENDIENTE_ACTUAL)?
+            .una(&[&NumeroJs::from(id)], |f| {
+                Ok((
+                    f.texto(0)?.to_owned(),
+                    f.texto(1)?.to_owned(),
+                    f.opcional(2, |f, i| f.texto(i).map(str::to_owned))?,
+                    f.opcional(3, |f, i| f.entero(i))?,
+                    f.opcional(4, |f, i| f.texto(i).map(str::to_owned))?,
+                    f.opcional(5, |f, i| f.texto(i).map(str::to_owned))?,
+                ))
+            })?
+            .ok_or_else(|| {
+                ErrorAlmacen::regla(format!(
+                    "updatePending: id {id} no existe o no es una acción pendiente"
+                ))
+            })?;
+        let (trigger, leccion, cue, due, wake_origen, wake_sesion) = fila;
+
+        let n_trigger = cambios.trigger.unwrap_or(&trigger);
+        let n_leccion = cambios.lesson.unwrap_or(&leccion);
+        let n_cue = cambios.cue_kind.or(cue.as_deref());
+        let mut n_due = cambios.due_at.unwrap_or(due);
+        let n_wake = cambios.wake_origin.unwrap_or(wake_origen.as_deref());
+        let n_cue = n_cue.unwrap_or("");
+        if n_cue != "event" && n_cue != "time" {
+            return Err(ErrorAlmacen::regla(
+                "updatePending: cueKind debe ser 'event' o 'time'",
+            ));
+        }
+        if n_cue == "time" {
+            if !n_due.is_some_and(|d| d > 0) {
+                return Err(ErrorAlmacen::regla(
+                    "updatePending: cue \"time\" exige due_at (ms epoch entero > 0)",
+                ));
+            }
+            // Mismo dueño y misma causa que en el alta: un `due_at` por encima del rango de `Date`
+            // dejaba la fila escrita y `pending list` fallaba después con «Invalid time value».
+            if !n_due.is_some_and(instante_js_valido) {
+                return Err(ErrorAlmacen::regla("Invalid time value"));
+            }
+        } else {
+            n_due = None; // el cue `event` nunca lleva reloj
+        }
+        // Se valida con el cue RESULTANTE: pasar una despertadora a `event` sin quitarle el
+        // despertar dejaría una fila sin hora que el reloj nunca vería.
+        validar_despertar("updatePending", n_wake, n_cue)?;
+        let largo = longitud_utf16(n_trigger);
+        if !n_trigger.is_empty() && largo > TRIGGER_MAX {
+            return Err(ErrorAlmacen::regla(format!(
+                "updatePending: trigger de {largo} chars supera el máximo de {TRIGGER_MAX}"
+            )));
+        }
+        let largo = longitud_utf16(n_leccion);
+        if !n_leccion.is_empty() && largo > LESSON_MAX {
+            return Err(ErrorAlmacen::regla(format!(
+                "updatePending: lesson de {largo} chars supera el máximo de {LESSON_MAX}"
+            )));
+        }
+
+        let trigger_cambia = cambios.trigger.is_some_and(|x| x != trigger);
+        let mut cambiados: Vec<&'static str> = Vec::new();
+        if n_trigger != trigger {
+            cambiados.push("trigger");
+        }
+        if n_leccion != leccion {
+            cambiados.push("lesson");
+        }
+        if Some(n_cue) != cue.as_deref() {
+            cambiados.push("cue_kind");
+        }
+        if n_due != due {
+            cambiados.push("due_at");
+        }
+        if n_wake != wake_origen.as_deref() {
+            cambiados.push("wake_origin");
+        }
+        if cambiados.is_empty() {
+            return Ok(ResultadoActualizacion {
+                actualizada: false,
+                vector_cambiado: false,
+                campos_cambiados: cambiados,
+            });
+        }
+        if trigger_cambia {
+            let Some(v) = vector_nuevo else {
+                return Err(ErrorAlmacen::regla(
+                    "updatePending: falta el vector del trigger nuevo",
+                ));
+            };
+            t.validar_vector(Espacio::Trigger, Some(id), v)?;
+        }
+        let hash = hash_de_pendiente(n_trigger, n_leccion, n_wake, wake_sesion.as_deref());
+        c.preparar(ACTUALIZAR_PENDIENTE)?.ejecutar(&[
+            &n_trigger,
+            &n_leccion,
+            &n_cue,
+            &n_due.map(NumeroJs::from),
+            &n_wake,
+            &hash,
+            &ahora_de(t),
+            &NumeroJs::from(id),
+        ])?;
+        if let (true, Some(v)) = (trigger_cambia, vector_nuevo) {
+            t.poner_vector(Espacio::Trigger, id, v)?;
+        }
+        Ok(ResultadoActualizacion {
+            actualizada: true,
+            vector_cambiado: trigger_cambia,
+            campos_cambiados: cambiados,
+        })
+    })
+}
+
+/// Acciones pendientes ACTIVAS por prioridad: vencidas (la más atrasada arriba), con plazo futuro
+/// (la más próxima arriba) y por evento (recientes primero). Con `ambito`, las de ESE proyecto y
+/// las globales (sin proyecto): las globales «que no se olviden» afloran en cualquier proyecto.
+///
+/// El filtro de proyecto va FUERA del SQL y por clave de casado (fix 2026-07-27 de Node): casar
+/// `project_scope = ?` literal escondía una pendiente guardada como «SUGO-IA» al listar «sugo-ia».
+/// Mantiene el orden que ya dio SQL y reutiliza la fuente única de la clave.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn listar_pendientes(
+    l: &Lectura<'_>,
+    ambito: Option<&str>,
+    ahora: i64,
+) -> Result<Vec<Pendiente>, ErrorAlmacen> {
+    let filas = l
+        .conexion()
+        .preparar(LISTAR_PENDIENTES)?
+        .filas(&[&NumeroJs::from(ahora)], Pendiente::de_fila)?;
+    // `if (!projectScope) return rows`: sin ámbito o con cadena vacía, todas.
+    let Some(ambito) = ambito.filter(|a| !a.is_empty()) else {
+        return Ok(filas);
+    };
+    let clave = clave_de_ambito(Some(ambito));
+    Ok(filas
+        .into_iter()
+        .filter(|f| {
+            f.project_scope.is_none() || clave_de_ambito(f.project_scope.as_deref()) == clave
+        })
+        .collect())
+}
+
+/// Pendientes con hora ya vencidas (`duePending`), la más atrasada primero.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn pendientes_vencidas(
+    l: &Lectura<'_>,
+    ahora: i64,
+) -> Result<Vec<PendienteVencida>, ErrorAlmacen> {
+    Ok(l.conexion()
+        .preparar(VENCIDAS)?
+        .filas(&[&NumeroJs::from(ahora)], PendienteVencida::de_fila)?)
+}
+
+/// Próxima pendiente que despierta (`nextWake`); con `despues_de`, solo las de `due_at`
+/// ESTRICTAMENTE posterior (para que el reloj no se rearme en bucle contra una fila ya vencida
+/// que no pudo entregar).
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn proximo_despertar(
+    l: &Lectura<'_>,
+    despues_de: Option<i64>,
+) -> Result<Option<Despertar>, ErrorAlmacen> {
+    Ok(l.conexion()
+        .preparar(PROXIMO_DESPERTAR)?
+        .una(&[&despues_de.map(NumeroJs::from)], Despertar::de_fila)?)
+}
+
+/// Despertares ya vencidos (`dueWakes`), el más atrasado primero.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn despertares_vencidos(
+    l: &Lectura<'_>,
+    ahora: i64,
+) -> Result<Vec<PendienteVencida>, ErrorAlmacen> {
+    Ok(l.conexion()
+        .preparar(DESPERTARES_VENCIDOS)?
+        .filas(&[&NumeroJs::from(ahora)], PendienteVencida::de_fila)?)
+}
+
+/// La fila viva de origen `limite` de una sesión (`wakeLimiteDe`).
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn limite_de_sesion(
+    l: &Lectura<'_>,
+    sesion: &str,
+) -> Result<Option<LimiteDespertar>, ErrorAlmacen> {
+    Ok(l.conexion()
+        .preparar(LIMITE_DE_SESION)?
+        .una(&[&sesion], LimiteDespertar::de_fila)?)
+}
+
+/// Datos de [`fijar_limite`].
+#[derive(Debug, Clone)]
+pub struct FijarLimite<'a> {
+    /// Sesión que se despertará.
+    pub sesion: &'a str,
+    /// Instante del límite (ms epoch).
+    pub due_at: i64,
+    /// Ámbito de proyecto.
+    pub project_scope: Option<&'a str>,
+    /// Texto corto (trigger, hasta 150).
+    pub accion: &'a str,
+    /// Detalle (lesson, hasta 500).
+    pub detalle: Option<&'a str>,
+}
+
+/// Garantiza COMO MUCHO UNA fila viva de origen `limite` por sesión (`upsertWakeLimite`): si ya hay
+/// una solo se mueve su hora y su detalle (el trigger es el mismo y no se reembebe); si no, se
+/// inserta como pendiente `time` con despertar `limite`, para lo que hace falta `vector` (el
+/// embebido de `accion`, calculado por el llamador antes de entrar al cerrojo).
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] de regla si hay que insertar y falta `vector` o no es válido; también si falla
+/// la lectura o la escritura en SQLite.
+pub fn fijar_limite(
+    t: &mut Transaccion<'_>,
+    d: &FijarLimite<'_>,
+    vector: Option<&[f32]>,
+) -> Result<ResultadoCreacion, ErrorAlmacen> {
+    let viva = limite_de_sesion(&t.lectura(), d.sesion)?;
+    if let Some(viva) = viva {
+        let leccion = match d.detalle {
+            Some(x) if !recortar_js(x).is_empty() => x,
+            _ => viva.trigger.as_str(),
+        };
+        let hash = hash_de_pendiente(&viva.trigger, leccion, Some("limite"), Some(d.sesion));
+        t.conexion().preparar(MOVER_LIMITE)?.ejecutar(&[
+            &NumeroJs::from(d.due_at),
+            &leccion,
+            &hash,
+            &ahora_de(t),
+            &NumeroJs::from(viva.id),
+        ])?;
+        return Ok(ResultadoCreacion {
+            id: viva.id,
+            creada: false,
+        });
+    }
+    let Some(vector) = vector else {
+        return Err(ErrorAlmacen::regla(
+            "upsertWakeLimite: falta el vector del trigger de la fila nueva",
+        ));
+    };
+    insertar_pendiente(
+        t,
+        &NuevaPendiente {
+            trigger: d.accion,
+            lesson: d.detalle,
+            cue_kind: "time",
+            due_at: Some(d.due_at),
+            project_scope: d.project_scope,
+            wake_origin: Some("limite"),
+            wake_session: Some(d.sesion),
+            vector,
+            ..NuevaPendiente::default()
+        },
+    )
+}
+
+/// Quita el despertar de una pendiente (`clearWake`): sigue siendo una pendiente normal que aflora
+/// por el latido del prompt. Un toque de usuario se entrega UNA sola vez.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+pub fn limpiar_despertar(t: &mut Transaccion<'_>, id: IdMemoria) -> Result<(), ErrorAlmacen> {
+    t.conexion()
+        .preparar(LIMPIAR_DESPERTAR)?
+        .ejecutar(&[&NumeroJs::from(id)])?;
+    Ok(())
+}

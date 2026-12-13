@@ -1,0 +1,528 @@
+/*
+ * SUGO Engram — Panel local. Estética sobria y oscura (paleta panal).
+ * Fondo #14161a · acento miel #f0b429 · tarjetas #1e2128 · tipografía system-ui.
+ * Responsive básico: en pantallas estrechas la botonera y las columnas se apilan.
+ */
+
+:root {
+    --fondo: #14161a;
+    --tarjeta: #1e2128;
+    --tarjeta-borde: #2a2e37;
+    --acento: #f0b429;
+    --acento-tenue: rgba(240, 180, 41, 0.14);
+    --texto: #e6e8ec;
+    --texto-tenue: #9aa0ab;
+    --team: #f0b429;
+    --peligro: #e5484d;
+    --radio: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    padding: 0 24px 40px;
+    background: var(--fondo);
+    color: var(--texto);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+/* ── Cabecera ── */
+.cabecera {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 22px 0 16px;
+    border-bottom: 1px solid var(--tarjeta-borde);
+    flex-wrap: wrap;
+}
+.titulo { margin: 0; font-size: 20px; font-weight: 600; }
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+.chip-neutro { background: var(--tarjeta); color: var(--texto-tenue); border: 1px solid var(--tarjeta-borde); }
+.chip-ok { background: var(--acento-tenue); color: var(--acento); border: 1px solid var(--acento); }
+.chip-off { background: var(--tarjeta); color: var(--texto-tenue); border: 1px solid var(--tarjeta-borde); }
+
+/* ── Métricas ── */
+.metricas {
+    display: flex;
+    gap: 14px;
+    margin: 20px 0;
+    flex-wrap: wrap;
+}
+.metrica {
+    flex: 1 1 160px;
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.metrica-valor { font-size: 26px; font-weight: 700; }
+.metrica-team { color: var(--team); }
+.metrica-etiqueta { font-size: 12px; color: var(--texto-tenue); }
+
+/* ── Banner de error ── */
+.banner-error {
+    background: rgba(229, 72, 77, 0.12);
+    border: 1px solid var(--peligro);
+    color: #ff9ea1;
+    border-radius: var(--radio);
+    padding: 12px 16px;
+    margin: 12px 0;
+}
+
+/* ── Banner de éxito (confirmación efímera de compartir/retirar) ── */
+.banner-ok {
+    background: var(--acento-tenue);
+    border: 1px solid var(--acento);
+    color: var(--acento);
+    border-radius: var(--radio);
+    padding: 12px 16px;
+    margin: 12px 0;
+}
+
+/* ── Herramientas ── */
+.herramientas {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 18px 0;
+    flex-wrap: wrap;
+}
+.control {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    color: var(--texto);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+    font-family: inherit;
+}
+#busqueda { flex: 1 1 240px; min-width: 180px; }
+.control:focus { outline: none; border-color: var(--acento); }
+
+.botonera { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.boton {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    color: var(--texto);
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color .12s, background .12s;
+}
+.boton:hover { border-color: var(--acento); }
+.boton:disabled { opacity: .45; cursor: not-allowed; }
+.boton-team { background: var(--acento); color: #1a1400; border-color: var(--acento); font-weight: 600; }
+.boton-team:hover { filter: brightness(1.08); }
+.boton-sutil { color: var(--texto-tenue); }
+
+/* ── Listado ── */
+.listado {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    overflow: hidden;
+}
+.fila {
+    display: grid;
+    grid-template-columns: 40px 64px 44px 1fr 150px 130px 110px;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--tarjeta-borde);
+}
+.fila:last-child { border-bottom: none; }
+.fila-cabecera {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--texto-tenue);
+    background: rgba(255, 255, 255, 0.02);
+}
+.fila-spark { cursor: pointer; }
+.fila-spark:hover { background: rgba(255, 255, 255, 0.03); }
+
+.col-id { color: var(--texto-tenue); font-variant-numeric: tabular-nums; }
+.col-trigger { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-topic { color: var(--texto-tenue); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-proyecto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Chip discreto de proyecto: fondo tenue de acento para separarlo del topic (que va en gris). */
+.chip-proyecto {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    background: var(--acento-tenue);
+    color: var(--acento);
+}
+.chip-proyecto-vacio { color: var(--texto-tenue); }
+.col-fecha { color: var(--texto-tenue); font-variant-numeric: tabular-nums; font-size: 13px; }
+.badge-vis { font-size: 15px; }
+
+/* Detalle inline expandido */
+.detalle {
+    grid-column: 1 / -1;
+    background: rgba(0, 0, 0, 0.22);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.detalle-bloque { font-size: 13px; }
+.detalle-etiqueta { color: var(--acento); font-weight: 600; margin-right: 6px; }
+.detalle-texto { color: var(--texto); white-space: pre-wrap; word-break: break-word; }
+
+.vacio { padding: 24px 16px; color: var(--texto-tenue); text-align: center; }
+
+/* ── Pie ── */
+.pie {
+    margin-top: 18px;
+    color: var(--texto-tenue);
+    font-size: 12px;
+    text-align: center;
+}
+
+/* ── Pestañas (Sparks · Preferencias · Estado) ── */
+.pestanas {
+    display: flex;
+    gap: 4px;
+    margin: 16px 0 0;
+    border-bottom: 1px solid var(--tarjeta-borde);
+    flex-wrap: wrap;
+}
+.pestana {
+    padding: 10px 18px;
+    color: var(--texto-tenue);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    cursor: pointer;
+    margin-bottom: -1px; /* solapa el borde inferior de .pestanas para «pegar» la pestaña activa */
+}
+.pestana:hover { color: var(--texto); }
+.pestana.activa {
+    color: var(--acento);
+    background: var(--tarjeta);
+    border-color: var(--tarjeta-borde);
+    border-bottom-color: var(--tarjeta); /* tapa la línea bajo la pestaña activa */
+}
+
+/* ── Badge de tipo en la fila de Sparks (solo cuando type ≠ memory) ── */
+.badge-tipo {
+    display: inline-block;
+    vertical-align: middle;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--texto-tenue);
+    border: 1px solid var(--tarjeta-borde);
+}
+.badge-tipo-handoff { background: rgba(90, 160, 255, 0.16); color: #8ab8ff; border-color: rgba(90, 160, 255, 0.4); }
+.badge-tipo-prospective,
+.badge-tipo-pending { background: var(--acento-tenue); color: var(--acento); border-color: rgba(240, 180, 41, 0.4); }
+
+/* Conteo bajo la tabla de Sparks (antes vivía en el pie global). */
+.pie-conteo { margin: 14px 2px 0; color: var(--texto-tenue); font-size: 12px; }
+
+/* Barra de paginación de la tabla de Sparks (◀ · pág X/Y (N) · ▶). Reutiliza .boton; la
+   info central va centrada y con hueco flexible a ambos lados para no bailar al cambiar. */
+/* Margen SIMÉTRICO (16px arriba y abajo): la barra vive duplicada sobre y bajo la tabla
+   (gemelas 22-07) y con `margin: 16px 0 0` la superior quedaba pegada al listado. */
+.paginacion { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 16px 0; }
+.pag-info { color: var(--texto-tenue); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 170px; text-align: center; }
+
+/* ── Preferencias ── */
+.pref-cabecera { display: flex; align-items: baseline; gap: 12px; margin: 20px 0 12px; flex-wrap: wrap; }
+.pref-contador { font-size: 20px; font-weight: 700; color: var(--acento); }
+.pref-nota { color: var(--texto-tenue); font-size: 13px; }
+
+.pref-form {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    padding: 16px 18px;
+    margin-bottom: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.pref-form-titulo { margin: 0 0 2px; font-size: 15px; font-weight: 600; }
+.pref-textarea { width: 100%; resize: vertical; font-family: inherit; line-height: 1.5; }
+.pref-form-acciones { display: flex; gap: 8px; }
+
+.pref-listado { display: flex; flex-direction: column; gap: 10px; }
+.pref-card {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.pref-trigger { font-weight: 600; color: var(--texto); word-break: break-word; }
+.pref-lesson { color: var(--texto); white-space: pre-wrap; word-break: break-word; }
+.pref-meta { display: flex; gap: 12px; color: var(--texto-tenue); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pref-acciones { display: flex; gap: 8px; margin-top: 4px; }
+.pref-card-edicion { gap: 8px; }
+.pref-etiqueta { font-size: 12px; color: var(--texto-tenue); }
+.boton-peligro { color: #ff9ea1; border-color: rgba(229, 72, 77, 0.4); }
+.boton-peligro:hover { border-color: var(--peligro); background: rgba(229, 72, 77, 0.10); }
+
+/* ── Config (variables del .env) ──
+   Una tarjeta por grupo del catálogo y dentro una fila por variable: identidad e insignias a la
+   izquierda, control a la derecha. En pantalla estrecha la fila se apila (ver el bloque
+   responsive del final), que es como se ve embebida en el panel lateral de un IDE. */
+.cfg-cabecera { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; flex-wrap: wrap; }
+.cfg-cabecera .control { flex: 1 1 260px; }
+.cfg-cabecera code { font-size: 12px; color: var(--acento); }
+.cfg-listado { display: flex; flex-direction: column; }
+
+.cfg-fila {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--tarjeta-borde);
+}
+.cfg-fila:last-child { border-bottom: none; padding-bottom: 0; }
+.cfg-izq { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 auto; }
+.cfg-der { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; }
+
+.cfg-clave {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--acento);
+    word-break: break-all;
+}
+.cfg-label { font-weight: 500; }
+
+.cfg-badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.cfg-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+/* Gris = no está en el .env (manda el código). Miel = lo fijaste tú. Ámbar sólido = escrito
+   pero el proceso vivo aún no lo ha leído. */
+.cfg-badge-default { color: var(--texto-tenue); border-color: var(--tarjeta-borde); }
+.cfg-badge-override { color: var(--acento); background: var(--acento-tenue); border-color: var(--acento); }
+.cfg-badge-proceso { color: var(--texto-tenue); border-color: var(--tarjeta-borde); }
+.cfg-badge-pendiente { color: #14161a; background: var(--acento); border-color: var(--acento); }
+.cfg-badge-secreto { color: #ff9ea1; border-color: rgba(229, 72, 77, 0.4); }
+/* Nivel de edición: ámbar = editable con criterio (efecto fuerte); gris con candado = la gobierna
+   el motor y el panel no la escribe. */
+.cfg-badge-avanzada { color: #f5c94c; background: rgba(245, 201, 76, 0.10); border-color: rgba(245, 201, 76, 0.45); }
+.cfg-badge-motor { color: var(--texto-tenue); border-color: var(--tarjeta-borde); }
+
+/* Interruptor «Mostrar avanzadas» de la cabecera (checkbox nativo: accesible sin JS extra). */
+.cfg-avanzadas { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--texto-tenue); cursor: pointer; white-space: nowrap; }
+.cfg-avanzadas input { accent-color: var(--acento); cursor: pointer; }
+.cfg-avanzadas:hover { color: var(--texto); }
+
+/* Aviso ámbar en la cabecera de una sección que muestra ajustes avanzados. */
+.cfg-aviso-avanzada {
+    margin: 0 0 10px;
+    padding-left: 8px;
+    border-left: 3px solid rgba(245, 201, 76, 0.6);
+    font-size: 12.5px;
+    color: #f5c94c;
+}
+
+/* Fila de nivel 'motor': apagada y sin control de edición (el valor sigue VISIBLE: verlo es
+   media razón de ser de esta pestaña). Al pasar por encima recupera contraste para poder leerla. */
+.cfg-fila-motor { opacity: 0.62; }
+.cfg-fila-motor:hover, .cfg-fila-motor:focus-within { opacity: 1; }
+.cfg-motor-valor {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--texto-tenue);
+}
+.cfg-nota-motor { color: #f5c94c; }
+
+.cfg-detalles { margin-top: 2px; }
+.cfg-detalles > summary { cursor: pointer; color: var(--texto-tenue); font-size: 12px; }
+.cfg-detalles > summary:hover { color: var(--texto); }
+.cfg-desc { margin: 6px 0 0; font-size: 12.5px; color: var(--texto); word-break: break-word; }
+.cfg-meta { margin: 3px 0 0; font-size: 12px; color: var(--texto-tenue); word-break: break-word; }
+
+/* Mini-lista «valor → qué hace» de los enum. Rejilla de dos columnas (y no dt/dd apilados) para
+   que todos los valores queden alineados a la izquierda y las explicaciones formen su columna:
+   `auto` la dimensiona con el valor más largo, sin anchos mágicos. Monoespaciada + acento es el
+   idioma del panel para un literal de configuración (igual que .cfg-clave). */
+.cfg-enum {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 8px;
+    row-gap: 3px;
+    margin: 6px 0 0;
+    font-size: 12px;
+}
+.cfg-enum dt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--acento);
+    white-space: nowrap;
+}
+.cfg-enum dt::after { content: ' \2192'; color: var(--texto-tenue); }
+.cfg-enum dd { margin: 0; color: var(--texto-tenue); word-break: break-word; }
+
+.cfg-campo { display: flex; gap: 6px; align-items: center; }
+.cfg-input { width: 180px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.cfg-select { min-width: 120px; }
+.cfg-secreto {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12.5px;
+    color: var(--texto-tenue);
+}
+
+/* Interruptor: checkbox real (accesible y navegable con teclado) con la caja oculta y la
+   píldora pintada encima. Sin JS de animación: solo transiciones CSS. */
+.cfg-switch { position: relative; display: inline-block; width: 40px; height: 22px; flex: 0 0 auto; cursor: pointer; }
+.cfg-switch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.cfg-switch-pista {
+    position: absolute;
+    inset: 0;
+    background: var(--fondo);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: 999px;
+    transition: background .15s, border-color .15s;
+}
+.cfg-switch-pista::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--texto-tenue);
+    transition: transform .15s, background .15s;
+}
+.cfg-switch input:checked + .cfg-switch-pista { background: var(--acento-tenue); border-color: var(--acento); }
+.cfg-switch input:checked + .cfg-switch-pista::after { transform: translateX(18px); background: var(--acento); }
+.cfg-switch input:focus-visible + .cfg-switch-pista { outline: 2px solid var(--acento); outline-offset: 2px; }
+
+/* ── Estado (sub-pestañas: salud / daemon / colmena / entorno) ── */
+.estado-acciones { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 18px 0 12px; flex-wrap: wrap; }
+
+/* Sub-navegación de Estado: píldoras discretas (menos peso visual que las pestañas
+   principales, que son «carpetas»). Enlaces <a href="#estado/..."> → el hash gobierna. */
+.subpestanas { display: flex; gap: 4px; flex-wrap: wrap; }
+.subpestana {
+    padding: 6px 12px;
+    color: var(--texto-tenue);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.subpestana:hover { color: var(--texto); }
+.subpestana.activa { color: var(--acento); background: var(--acento-tenue); border-color: var(--acento); }
+
+/* Recomendaciones del doctor (💡) y bloque plegable «Más detalles» de la sub-pestaña Entorno. */
+.estado-recs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.estado-recs li { color: var(--texto); font-size: 13px; word-break: break-word; }
+.estado-detalles { margin-top: 10px; }
+.estado-detalles > summary { cursor: pointer; color: var(--texto-tenue); font-size: 13px; padding: 4px 0; }
+.estado-detalles > summary:hover { color: var(--texto); }
+.estado-detalles > .estado-cuerpo { margin-top: 8px; }
+.tarjeta-estado {
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+}
+.tarjeta-titulo { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.estado-resumen { margin: 0 0 12px; color: var(--texto); word-break: break-word; }
+
+.checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check-icono { flex: 0 0 auto; font-size: 14px; line-height: 1.5; }
+.check-cuerpo { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.check-label { font-weight: 500; }
+.check-detalle { color: var(--texto-tenue); font-size: 12.5px; word-break: break-word; }
+.check-fail .check-label { color: #ff9ea1; }
+
+/* Aviso ámbar dentro de una tarjeta de Estado (p.ej. deriva de versión del daemon).
+   Reutiliza el acento miel del panel como color de atención, coherente con los badges. */
+.estado-aviso {
+    margin: 4px 0 8px;
+    padding: 8px 10px;
+    background: var(--acento-tenue);
+    border: 1px solid var(--acento);
+    border-radius: var(--radio);
+    color: var(--acento);
+    font-size: 12.5px;
+    word-break: break-word;
+}
+
+.estado-cuerpo { display: flex; flex-direction: column; gap: 8px; }
+.estado-dato { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--tarjeta-borde); padding-bottom: 6px; }
+.estado-dato:last-child { border-bottom: none; padding-bottom: 0; }
+.estado-k { color: var(--texto-tenue); }
+.estado-v { font-weight: 500; text-align: right; word-break: break-word; }
+.estado-subtitulo { margin-top: 8px; color: var(--acento); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.estado-lista { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.estado-lista li { display: flex; justify-content: space-between; gap: 12px; }
+.estado-lista-k { color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.estado-lista-v { color: var(--texto-tenue); font-variant-numeric: tabular-nums; }
+
+.pie-version { color: var(--texto-tenue); }
+
+/* ── Responsive: colapsa columnas de metadato en pantallas estrechas ── */
+@media (max-width: 720px) {
+    body { padding: 0 14px 30px; }
+    .fila { grid-template-columns: 34px 52px 40px 1fr; }
+    .col-topic, .col-proyecto, .col-fecha,
+    .fila-cabecera .col-topic, .fila-cabecera .col-proyecto, .fila-cabecera .col-fecha { display: none; }
+    .botonera { margin-left: 0; width: 100%; }
+    .pestana { padding: 9px 12px; }
+    .estado-dato { flex-direction: column; gap: 2px; }
+    .estado-v { text-align: left; }
+    /* Config: la fila se apila (el control debajo de la identidad) y el campo de texto ocupa
+       el ancho disponible en vez de quedarse en 180 px. */
+    .cfg-fila { flex-direction: column; gap: 8px; }
+    .cfg-der { justify-content: flex-start; width: 100%; }
+    .cfg-campo { width: 100%; }
+    .cfg-input { width: 100%; }
+}

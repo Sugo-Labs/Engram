@@ -1,0 +1,1968 @@
+{
+  "noise": {
+    "_nota": "Iniciador = nodo A (e_A, s_A), respondedor = nodo B (e_B, s_B). h_previo[i] es el h tras las fichas del mensaje i+1 y antes de su carga (lo que se firma); h_tras[i], el h al acabar ese mensaje. transporte: el texto conocido cifrado con datos asociados vacíos y nonce n = 0 y n = 1; k1 cifra de A a B y k2 de B a A.",
+    "entradas": {
+      "prologo": "70726f6c6f676f2066696a6f2064656c206e75636c656f204e6f697365206465206c6120436f6c6d656e61",
+      "e_A": "1010101010101010101010101010101010101010101010101010101010101010",
+      "s_A": "1111111111111111111111111111111111111111111111111111111111111111",
+      "e_B": "2020202020202020202020202020202020202020202020202020202020202020",
+      "s_B": "2121212121212121212121212121212121212121212121212121212121212121",
+      "cargas": [
+        "",
+        "63617267612066696a612064656c20726573706f6e6465646f7220286d656e73616a65203229",
+        "63617267612066696a612064656c20696e69636961646f7220286d656e73616a65203329"
+      ],
+      "texto_conocido": "746578746f20636f6e6f6369646f2064656c207472616e73706f727465"
+    },
+    "mensajes": [
+      "781faab908430150daccdd6f9d6c5086e34f73a93ebbaa271765e5036edfc519",
+      "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26e82d06d3fc31c391eef89fb44eb48e6b743f2ead57fd370c30b29d9b1a2a9da984c9f0d3338dd347238c75268b92c960898e4c3ef59891dd3f8665e886e7224fa686456291355",
+      "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085673f30b67c20ebf8fc2bc92fac5061b60ef9bafb818bc65ac7d98ad92869adb4712bf74184a70bd988f9904d236ed77b73dd55e17a1c809b9e39ce3ae8834cbb26b4a479"
+    ],
+    "h_previo": [
+      "9b282d85b094a79550fbc3788d0c90ca08df90efdad0b1d74395f98fb8d0a841",
+      "c555d56f98ee6eff5605bce0723dc0d570891c304bc57347fe6551867c132fee",
+      "a219e528978b599451397396eab6225a0101939ad0e3c01ef418000c76dd2bff"
+    ],
+    "h_tras": [
+      "b4d5bd75fece8df2f3bb1bdaa0dfb3732e06ad15d8348257599bc1f0f3dc1560",
+      "01f7bc936f501d01dacef3aa9b16104a69020f56e03b4fadcf8a2be9539965fe",
+      "477d98ab85d55709ef2f75418a068dcb325bfcc3a4001abae691911a046f3d8f"
+    ],
+    "h_final": "477d98ab85d55709ef2f75418a068dcb325bfcc3a4001abae691911a046f3d8f",
+    "transporte": {
+      "k1": [
+        "9cde1a395d1602c6db4cfe6a4c73792ef62e663c2753ca8c416bc26766ba26d38066c9c822852b26f636c8b8f6",
+        "5b61b52eb89ebe3b05b77286d1ba580b9d59ababde6970116290ffe08f9ba902525e082f658da21286c16dfc80"
+      ],
+      "k2": [
+        "ce604f64cc23a3ff56af23fce2396cce2e3096eaecb0b294c6fb9045c706fb190d910403e5b98af78cd65d111e",
+        "0e7b2d4868047e3ed0d82eb50fb425e2b92e10545871e1c78db8dbb58b7c8a41a34e62a67684fa0b007f7408e5"
+      ]
+    }
+  },
+  "sesion": {
+    "_nota": "Entradas de 7.2 y valores derivados del apretón honrado entre A (iniciador) y B (respondedor). firma_r firma h2 con la clave de B; firma_i firma h3 con la de A. k1/k2: el texto conocido de la sección noise cifrado con datos asociados vacíos y n = 0. documento: la entrega de los tres Sparks, troceada en registros de 16384 bytes como mucho.",
+    "entradas": {
+      "panel": {
+        "semilla": "0101010101010101010101010101010101010101010101010101010101010101",
+        "kid": "kid-vectores"
+      },
+      "jwks": "{\"keys\":[{\"kty\":\"OKP\",\"crv\":\"Ed25519\",\"x\":\"iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w\",\"kid\":\"kid-vectores\",\"use\":\"sig\",\"alg\":\"EdDSA\"}]}",
+      "nodos": {
+        "A": {
+          "semilla": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "sub": "nodo-a",
+          "owner": "a@ejemplo.test",
+          "tenant": "7",
+          "peer": "peer-a"
+        },
+        "B": {
+          "semilla": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "sub": "nodo-b",
+          "owner": "b@ejemplo.test",
+          "tenant": "7",
+          "peer": "peer-b"
+        },
+        "C": {
+          "semilla": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+          "sub": "nodo-c",
+          "owner": "c@ejemplo.test",
+          "tenant": "8",
+          "peer": "peer-c"
+        }
+      },
+      "carnets": {
+        "A": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12ZWN0b3JlcyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWEiLCJvd25lciI6ImFAZWplbXBsby50ZXN0IiwidGVuYW50IjoiNyIsImdydXBvcyI6W10sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQXZIeTh0V05qZGZvZGdrTk5SbWNrMlNOMzlUdVlCcFhkU2RKdERPRWlCYVU9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.3ymg0lHlsafxgpbxkGmekySlv-ovTFbTSIVujT4mXPmRpN7-phj5IIBkyAS7-J0tfd6mvVLfFHFQR5jLfEQ9Ag",
+        "B": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12ZWN0b3JlcyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby50ZXN0IiwidGVuYW50IjoiNyIsImdydXBvcyI6W10sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVZSVlBRZ1plcGFHK29GUmpnbXZpYUU2NUxma3NFQUFucXJxdVY4cFZRZ2M9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.bHepd8E_yUgGCSaWjXDvP53UcCend49G0rYQl7JYZY7QWBPOVZ2GoCGP5lfIdPwdeCOf7nUSkX24Y-yM12YwCQ",
+        "C": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12ZWN0b3JlcyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWMiLCJvd25lciI6ImNAZWplbXBsby50ZXN0IiwidGVuYW50IjoiOCIsImdydXBvcyI6W10sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQTFBUzhSRlphN2J1SmtWRGxzTE96SzVSQnZ3eTNpRXd6RXcybzI4Sjkwczg9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.hGsolyQPKnsx3RihJCJF661pP6oz5_85Q65oJLESg3SK_7E60C27llL0QmzYp4VsGXd4SubC5y74cxwTCfkYCQ"
+      },
+      "reloj_ms": 1780000100000,
+      "x25519": {
+        "e_A": "1010101010101010101010101010101010101010101010101010101010101010",
+        "s_A": "1111111111111111111111111111111111111111111111111111111111111111",
+        "e_B": "2020202020202020202020202020202020202020202020202020202020202020",
+        "s_B": "2121212121212121212121212121212121212121212121212121212121212121"
+      },
+      "sesion": "000102030405060708090a0b0c0d0e0f",
+      "ask_id": "00000000-0000-4000-8000-000000000001",
+      "t": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+      "vector": [
+        0.5,
+        -0.25,
+        1,
+        0,
+        0.125,
+        -1,
+        0.75,
+        0.0625
+      ],
+      "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+      "sparks": [
+        {
+          "id": 11,
+          "trigger": "primero",
+          "lesson": "lección de primero",
+          "evidence": "evidencia corta",
+          "created_at": 1779000000011,
+          "sim": 0.9375
+        },
+        {
+          "id": 22,
+          "trigger": "segundo",
+          "lesson": "lección de segundo",
+          "evidence": "ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ñandú ok",
+          "created_at": 1779000000022,
+          "sim": 0.875
+        },
+        {
+          "id": 33,
+          "trigger": "tercero",
+          "lesson": "lección de tercero",
+          "evidence": null,
+          "created_at": 1779000000033,
+          "sim": 0.75
+        }
+      ]
+    },
+    "ask_tag": "G4k1jhPMfAUGKNJpXt-d9cnsO2Hukjs_Ribf4caiCGA",
+    "huella": "66c6554c11217befed16509b392733d946bb83c678bfb223ed70fce7a9375dce",
+    "prologo": "636f6c6d656e612d72656c652f312070726f6c6f676f0037636f6c6d656e612d72656c652f313a4e6f6973655f58585f32353531395f436861436861506f6c795f5348413235363a456432353531390137636f6c6d656e612d72656c652f313a4e6f6973655f58585f32353531395f436861436861506f6c795f5348413235363a45643235353139000102030405060708090a0b0c0d0e0f002430303030303030302d303030302d343030302d383030302d30303030303030303030303166c6554c11217befed16509b392733d946bb83c678bfb223ed70fce7a9375dce",
+    "mensajes": [
+      "781faab908430150daccdd6f9d6c5086e34f73a93ebbaa271765e5036edfc519",
+      "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a9400ebedfe00c98c9877f0de15faab06d3518726c1de4f61b8b6b71875f03dca08b8fe78803ef295013561340c41886ed0e700cf3b3c61c6ca0d4955ae8c81e0e0712762bb1f8dbee56559a36093e8ccab122a46c72f19078c21b107c063175511ef6a38a9bf33c3584f",
+      "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369fbe6411ca0c4ba70fbb0026340d5e8b527e0466a9475fed61cf8e6ae6ab2e80e492df2a70b7669c1403e59f74ddcb20652c70d07c2ae325ef6459d773946e0a3738cdd39e9853148221d72445b9de72949fceb2b37bc730b2f9ce7f281d3c808033d75d9499b4d654d8e7e154cce6551165e4e5f5d2b7b5146f15e42f9702f2b25df0a14f31451a665d1e9847bde2b7893969702f52e8f2aaee48742f0f81d895ff14f90b"
+    ],
+    "h2": "fd683313b2a19f3e7b005c7d0922a78c3689f6c2b8cb4a920a7ad42c8c6af7e9",
+    "h3": "6a8fdde16497e13fac5e75168ebf07f3c922ddd4de283ffa317aba2a64ee0e76",
+    "h_final": "4ec78d6c1673cd463d00b38028f2020ca1dcdf0316826dec9a3947553c2fa7c2",
+    "firma_r": "03969f7768a1e2e2e4044c448ac6b664feb3294d8c37fa4a7dd811d3506e46d70667cae87763d9a5bfabc20a7aefaa7f37a8e0662bd19acf6c829ed7b22a9a08",
+    "firma_i": "2d868d9cbcf39c05159330d12dc879dfe6e13b422381497d322f1293e424ba76d061a6e7312b5078d72e5d9460dfc04fd927c10cb50b7bdb4694d079ef196a07",
+    "carga_r": "{\"carnet\":\"eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12ZWN0b3JlcyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby50ZXN0IiwidGVuYW50IjoiNyIsImdydXBvcyI6W10sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVZSVlBRZ1plcGFHK29GUmpnbXZpYUU2NUxma3NFQUFucXJxdVY4cFZRZ2M9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.bHepd8E_yUgGCSaWjXDvP53UcCend49G0rYQl7JYZY7QWBPOVZ2GoCGP5lfIdPwdeCOf7nUSkX24Y-yM12YwCQ\",\"firma\":\"A5afd2ih4uLkBExEisa2ZP6zKU2MN_pKfdgR01BuRtcGZ8rod2PZpb-rwgp676p_N6jgZivRms9sgp7XsiqaCA\"}",
+    "carga_i": "{\"carnet\":\"eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12ZWN0b3JlcyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWEiLCJvd25lciI6ImFAZWplbXBsby50ZXN0IiwidGVuYW50IjoiNyIsImdydXBvcyI6W10sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQXZIeTh0V05qZGZvZGdrTk5SbWNrMlNOMzlUdVlCcFhkU2RKdERPRWlCYVU9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.3ymg0lHlsafxgpbxkGmekySlv-ovTFbTSIVujT4mXPmRpN7-phj5IIBkyAS7-J0tfd6mvVLfFHFQR5jLfEQ9Ag\",\"firma\":\"LYaNnLzznAUVkzDRLch53-bhO0IjgUl9Mi8Sk-QkunbQYabnMStQeNcuXZRg38BP2SfBDLULe9tGlNB57xlqBw\",\"secreto_ask\":\"WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlo\"}",
+    "transporte": {
+      "k1": "9cde1a395d1602c6db4cfe6a4c73792ef62e663c2753ca8c416bc26766ba26d38066c9c822852b26f636c8b8f6",
+      "k2": "ce604f64cc23a3ff56af23fce2396cce2e3096eaecb0b294c6fb9045c706fb190d910403e5b98af78cd65d111e"
+    },
+    "documento_bytes": 27013,
+    "trozos": 2
+  },
+  "escenarios": {
+    "_nota": "rol: la sesión que se prueba (iniciador = A, respondedor = B; el otro extremo son las tramas). config cambia entradas de 7.2: sesion, efimera (del rol probado), par y owner_anunciado (iniciador). ms: tiempo desde el inicio en los dos relojes. salidas: lista exacta y ordenada. motivo de un fin fallido: formato, demasiado_grande, suite_desconocida, degradacion, carnet_caducado (paso 3), admision:N (paso N de 2.5), plazo o carnet_del_par_vencido (2.7). Los CIERRE van sin motivo.",
+    "blobs": {
+      "m1": "781faab908430150daccdd6f9d6c5086e34f73a93ebbaa271765e5036edfc519",
+      "m2": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a9400ebedfe00c98c9877f0de15faab06d3518726c1de4f61b8b6b71875f03dca08b8fe78803ef295013561340c41886ed0e700cf3b3c61c6ca0d4955ae8c81e0e0712762bb1f8dbee56559a36093e8ccab122a46c72f19078c21b107c063175511ef6a38a9bf33c3584f",
+      "m3": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369fbe6411ca0c4ba70fbb0026340d5e8b527e0466a9475fed61cf8e6ae6ab2e80e492df2a70b7669c1403e59f74ddcb20652c70d07c2ae325ef6459d773946e0a3738cdd39e9853148221d72445b9de72949fceb2b37bc730b2f9ce7f281d3c808033d75d9499b4d654d8e7e154cce6551165e4e5f5d2b7b5146f15e42f9702f2b25df0a14f31451a665d1e9847bde2b7893969702f52e8f2aaee48742f0f81d895ff14f90b",
+      "trozo1": "bb054c32d073a1e253b362afdd2d6ede3935d1f9fba3fedd94e49058cf93a0560f2f8cfcc98e5060ba3acdb076d90a4087de111028418957a5b5b13bcae71ea3f5dc4b783a90d7e80925ed73af110273851ab7d73acb36a10251c6e37a53ef0b71e87cd450f888b7cda3d97ac53db76a82bfdfd999b8461fc73f5f1b526f4e843a3b8bf92b59e52cf6a363ec4f554499aa15924b7701239a233430195563c10dbaccbe3f57f1938b719ce8da601855a09bf4d7be0acb01481f6ac1297aeb539a1b29ad37b87f72968be7d73573a29291ef9e661cdead0391fc5bcb481a9af2a7296196ceaa32d368f7094bbb5dc00c43b88abe6322cd079a01e04b8fa4283f11d6e92fa1a70c284328cf69f07790fc41385130e7fd6eca4fb094409f849f3b6419de107d437dcbb49b2df7150762731d7b85356dedd025a573e2ddd84b620755eaef7d7dc2fec1789201fc02b3277d5c0f904689ef1a64560b9ab3f2a37f8a23abf619a558b0a8e39ffe66fa2133f9e6677ea461fc0b752b3fcfc827b43d61de2e37d6c42ff6edd93b0ca929bcd4501ae81aa2085af0c69c089d7c77e35177985d39933dfeae0d9195b67d60040c9a8b7e1f7629c3c116cfe6bafee253b101d74e1fe3b6fe444243c0be9991e0136fdb4bda9dc509daca76cb546ab021310997b7fa2d8ca344f745d8390f03373068e0a14be0d099f9420491ba46e989f1b12fd67a10b2d172eeca1d017a28d2daa764e14216563600c6cb9b9e8df1f488e13800f00ab78db03e1f00b6da12411f8b0f6f38bfde416d221243ce793bec9574f9e37dc5695d90ea997dd3b94d8e4bfa184aa23c413c54f71eef576fab91d45939313c377da21b231ca590d536b16fb98c033f4189bb23e8f5403c2fd64ba1c292026b62fda8b65af87c9b641605caa08d742c19cb9e7866b856862d1646a14ebd757693fe4488d4e29b80d0f7de7fade4fc18ab965a968a9b86ec91ef412e812062431878b00fe1ad4750cfd5111559e9d54a8d40e3a5c6aa80f2c9e17e261ae35b675fba9fd75e88088f51ca10765d9d2f9820a62bb1c7b6790381605251905b767af3aedc8993183efb568a9bbc055d5db302fb603e6cd8bb1e670f897b7e46413d9d8c3fda48828c336c71fdb433f580e6cf13861e421da74e72f73f888be4e683f963747f184a476f16f4ac1d821af1d8ff4dbfe13aeebea1859107729133ac295e77cddab81a7b13e24e00be9c3779fe582badba74d331e4634f265210df9fcf18d853fa2bb372d58cd55391b841d4fd623f5c94215e6542a44c28db83526a4b063f1bd7df1e2f660fdf8e249784f241c339be5a6d011125d7212984e4eb2dafd637fff2ed5d46e1be71bbc5219b361ffed57065df7601d30a37af2038deb588bca3d8757d8918576fcfc0a04044d15693e39b0a2e1a8e54c4f2c0f32bdd60b539321803c8579f40c48d1c697d4843e61628d6900155e200a4ed03abbb089f7e450a69cb4fcc17cbcc12b71110ae17bf51d0634a38d2fbccf116f8ce00093aa64e6da20d8457f7627eb071bfa3441d6e1acea8fe5d21f5e12f7ce65213ccb18b6e218b5522ab947141d59c90f9622e5b95a598a8d90a090f85e30653e8c46233ade7b0550bd7c14c7b9b0ca1744eee2d91fc51cbb4588a480df24ad634394ed0e4754aa09a73f58d40f1d22d82e2140f7cccde349538ba99d9e9f3fd449dd51496b134f5107f5255d37b6293a37ac35195789aeb4e600760b70fbacff37935c24cf3f434d1e9cee07e0ad7711f851f24644952e04556650165ae136fa966ca694cb8a56439c6007e35e6d4ae6efb9a2d364faf1e90d92ba250c23d761ed72f39d7c482f2c5b9a775781256eef156920e128159908c9ba9b7ba6551f62d9de8532810de00d40a81952890f120cc882c42c321fd7490bf6a077810cb757fce87c566b2474a4f12be398cc956003f042a17e4859b5ab57629213d7ad5d32cdf6ffdec9a39e2df4b0284f15913299dbefd994bc605454a50964f5a80d9632aa68602ecdd771d45d5de0ddac898df529e16c71454aef8a8ad8bbd70bd4621617438839ab5439aed447ba4dd2d781ba3e1874e8cacf5d614b2d75dbab5e75e40760e073e4ed846bdaa5f24ee4575bda4a6ea7de8648ee57dab171460caad3860e647291fe98d5aeb20d182891120986304f90d36017bc46865fc9114ab5fb8403373674cd78115b677c4343a98154dbe178ae0f49d4bb7ecf8d751ddac5ef721391ebe9967ad8bcd187f6acca8e34bdb0b7bcff0b9a3afbd2499e078a7010cedbe2e65d2001ffb242aa1ecfce69ed148da4d5670b470aa157ca544aed26cbaf7dc9d45cbb1b60171e626ce1b9a1442f56435c6d63aa817308dea51068fb663e93fec8872ac22ea99d998fec22dc603619cbbb42e014ea3a9df5aa4fc532c635f1d49abb6e8aef9f7054725bacf4a3c0cc7ed97876dc836f2b7a1a042512e99abeeaabb2ca624fc18644187a6be068cbcb873b64efa981c7ffdb3e7e62fe2235be836769b7467e37ad1a94eb7abd3169f3c263b1cc79f6466a86a7c49b84e3d2452847f3eb3b97967155f2fe79a87e485d4ed8cb9796d895601e475ff8741085ae9c06ec9e7023cc234b7287bd6db4fe636e7c7b21f71a583aa3335db9a923efb037c8ff90972b87f5d10777c13ecce69452decc8ff2eddf9ecafadc78d8e75aa8e5069b5fc999524e9565d3271e7ec12c7e75bb82eaf21cd2518aa36343c2079f45c5796bd504b7f17f597e0cafde42e85885881b613f766cd5667e95947e5665281588b718749efd89f7c5dda9c98b7755ad6fca33cf8cc7bb1281242b8b127a33f5fa668b4b0523b7a6947435abe1abd1426f14a933a34f41d8a6711f9d5a32f1a6df51cac601219b513c4514cd8de2a9b651be85092e635cffa7598f551a93c244c1923448b2a5371ba830cce43accbbf7bd839aab1d6333016bf55ba6a9a3308df05f2f8ae30d848eef4ae5fc07ae68f75c2ecb73668863fb5fbfabfd0e7095196525f33fd49a25e9dcbebe2941c79da070d6193d247b4dd0590069a7b30e07a49384e9e613099c44c79fbc6889864846d4a9370bbb4c1943d84848683e411a25ee93a8dad0b8b8ba2dbdcf72e0e17bb36b35d45c594bc6fb41563e9a3752240ba61de14e22d04f2b9336ba47e502ceb1863c6ef20358531c2db5242ff0e1de4a3606eff8887662ed65b8deb9ca7a248f7fdf227ef9673f5f987c8778a0ec0c09fc50248f870241ccadb349926385a0a203f7b593a9457390426f51cab2c57edf75cd04d475ee9c77162f129efa5f2ded853f1410d687cd84e350cbf2999fc3e9cd790323b093e7b1a351a6a2c21de937454786c7cc974bc58437f44ba6463f610b2aef794b768a1779d2b940be4caaf7e59058bd085cfb3b616eae6364301e99c4222180b53a5555db92a0d09a28f44f5357ce39692e9dfadc289a01bc353152f63a7cdc8222abd821647838ed141bd203491efaf213a1ec6314b26b8ef6e3f5bcc0ab0f1d1e116c7705c1191fecd4c9589aa60639411481e3feaf3773d84599bbccc0c3c45c9ae8b14f605e632d33d5e440524d91e77ebc200eec6b5ccff47c95567557935f7a099a7bd53d5f943bc87fff37cdfc33a12845f2c3eb2e3b11464f6a2d504235131b6b427c79b104ad92dcd98da3f6ac1cfcb29d3b6c428a14981b9aac212afe090759f5ca67339c7a6c2cb53d5f2c9b72c3d3e27681fca201371c884433a941589b310664557c096dccd5e31d63f9ca69adc89e597928846d690137a8d666eb9de270e4074bf47b351534714dc49cf0c297afb5e1123efd124a314d40930b00d99af3cba2244c71111452df4b4e5d48a77ff3b57aab1f64f7ebebf2b1fbf102331ab390fcf14b4aebcd6909dbb428e6029e14704f43c6d63d533e91f489466cf56b7d8c9a9477948f20056dd0887ced89d3a83fae84b39e5421dddcadf437977c3d9f7d1646a475f131a44fe60ef351fa705336ef7f47a74eff826e233bc44cb5c01b33b87c44dd55195ab76742dce8a1bfcb8629b44e14c078078e7064989ea9776adf7c9058472bc282baeb37a737a4696b97ead2d749e7bc4b2885f883a54ff2c645482e01d87c99278d417acb69eefe9058f792870abf72fde47b9148460cabeb016cc6db26a37d95223c6bd0d80d194452f6fed3d6fe8b43f0760005af759ac7a8bd5bf001bc54af745b41acc664d8be353e1b4d90812d09a9d0c1a75c7c16a277dae96e152fca5dc8ac9108ca430afe48eefdc64941f44162fe7022e60944dd6c381bb3de8265226a62c303f4b80574d3c286c3ffbd3c9ca648513b0a88178ec674cda396104509f2c1082218f8600fe4133773a8d9aaee2449dbb892c33f5f399dfad2fbb787dee90fba1afd45267e307c3fe6933248c03d68a54ba83ef78a3bd76af048d9951dc490dd07353bfaf79df43b4e7a2f306eba87b681ab96de1a8fd3bff77ada0550ac74c62a9aaadfc26d2d493077f772b814f19838e5839acbb17df71f3bdc17836dfa491c7f3ae521858863fd8bd87554b27af34637fe6e6778dec7620e666486410a9092df0eb13bc6817670c37e4f7359d15902a042de1e9144c0e1a0b3a26398e3393f49dc14815079b60ba0da3b945841205cabebbd320404dfca85fc14a6e1380577d2c280aecc23131f281e115158704faacc2f906f3761f56f78b23a0af3547974e773a08ea02b1e8e49731b7e92f6d8e2335d08f47734c99e57a027ba420760e38d3fa1b882f3bc1eee02ea873cf2660715a7e9bd59a795d318f145e9e43a11d72093b5cc9dd75d8589f6bec4f00be4045f84c02ae39d4abe1329c69f1f322d6d695c6f3dcf5c4a31bb888f7333d5e0769f2704870c110646313aae4d1fafa5ee27b4def014c61f1024db6c9c6e8e9c3c6076114a7df463674f0b9aa54cb242297dfb1e0c49ab3fda734c260e39eed0218da7a9e1d625d42525567c9e46dd7818109a8d7fd420e0dfcec6ebb2c08b8ebcba9529726a39e592823c6fff72370304f1f3019584415e32f90beb864716804770d5e13f20e478342ebda1d1cb131b8270a43af217f6f748a87ba66dcbb65b038e82b15d7b2fe131b7c18e542f91c3f2071d6db753eb169e1d780422b59c9ee0a0b7dfadcf2805020dabac4b8df59607be7c476e2699ca986a5a8194f0178d8d1ef6732984dbb1e23483876ea93f363125c8ab270f1c941db31b2291e356ba28293a7fe2dcc2e6e2af9057e695b027ae29bd1b240c92dd7fc256701a128b295d9a03449aa319ede2e983e90c8c3f52800c09541e66dab7e38c948d08cc6159c5f15fcfe946d7a7ae16dce23e1db99e804c3d842e8d1f44b349481ec6e767acd71a0b359812c19442f3fb3b540e3dcae766adf062c3281fc817311f40ec2fd5e9f14a6ba24a7ea4ca7c910365104c09cc9e850defc685e312709423006b36d572050cc9e7618c4738359579ee6a54b480334a9c8f47538b10deea2de01bb467238bb426733264c9dae72643b2cda6ba8ad1b461ccfd447ebed6f80f7c1595fba6b738144f6bf00446f49cb180a145f4589cda8d87e5e285e5d34e59db32be732393431d19755cea13de08d6fbd4ec681e602be6a74ddba989927e10d0ef1979b27266fc06ef279192e9a4186f5a7ce394f623076b395eb2ab7c14bbc9ee93e5670023f5fc87c85eb1494404abd97d2854f239b1a12f23844b0c76c574c2625b6ef4e7bd5aaccdaa391ab2e4639efdf513498e31a63be2d58db062eab1061ddcd23d2f40be711005dd88751b7d73eb6c304efa7dd4d18875b4ba4101ff9b51f03b11ec0506e2663334aa4c2a4564c9b78e7ea82838de645d777393f18062f4f9faa4b86887bb1cdff0629098ab58607ba72ea6cdc72b4835b4289df0b9087f52191e653e883f159efe343732885da70463874121448f45f5e44a086fb454e797de9cca7293382b759d3532c75bd9298cc1ce92d4542a8caec0d352cb58fefc207dc880d044a8a930c6de73d224422add1e15aed2b2a89860a8e9c37e89cb9c8a07b6768fb4bb86db7cfe583930ff27423a4cdc41dcbb095dc68a4f2ee079ad3b24f5609eab5559f7ebdef5241e236ec2b3bc60803c3efd5f1d990161546adfed861d4373e10b84b0088f5445d236825ceecb85a52aca50dc8d643607efca94be51f9951d4a6fda3ed55888e5cf0088317bdbfe509d5401c518707ba1654bf263f4e4c661fd75044508920748404bfa345001c6f98a9c08b4801b69dfacb6d4c5b7b1afa3f036f886817be32ee5200009ce85bdc82a691366e5c18f48dc8b2fd435e752884bbd9c0df91e05afa1ed27e78ac50053e198a60fbe0013fe32e7b5e5d995cf16cca01c320d52a6789b65ecc046f0678d2016a0664af0e372387f5057f7355e6a7fbe88d47424fc930782929a75a81e4914f3dac0c5059f58a0d8fc29b8077d6ca2dcbdc6298191af80022b5b3e24214a78a50fa2d8381b44b34fdffc3ac43cd4a402a40ae23067c50a10c1c5b5aa4fb191015e71b86fe437fdbc11391e196e20d1c957c44c413d3d541e1468107364a965143f3f704246f8d77aa1aee1b2de3424773b8e150e4ba1e170a88ec7c1bd9f73a9a80640f826d969efe972564d29c784bca96dd18bf11300f1167372f029175df4a84215793f70583a195081bf1c49fda590587359c7773a5ec2beddb2b4d9405f5f60210d6790ff7e7e9ada36a2e2e1bfda3705fe795f0af19c831071524df31903a12f501f25f98d5deafaafb6253bdc6f7010daba353317de06721628e8923f535299698faecd31fb3eebaa9cf7a87b8180af5faefa753742cb620eebce7d74cef924e67bab96260dcedb16944e2ba60a5881a5569a0250506f736eb6b2d35a36ab9ed2b3d7bca9b7129295840506620e026e22dac928f0825eafc47d78847dac6dd53d2804d29214288e279eee2fe9ac12d350bebf689b5e51412dc8baabceafafc94f71ecd1b9126209ef10a68e306f5f1f55f2e7ab795449998950fe49a42dbec15e68721d0b0fa11d1381b3e54124ef5af912a5867ef7ce1b8f779dc3b44d0a5ef083826850529ce72616872928c9a4b8ba85deca618a84f80efb52de429f43cd76ef856288c58e35b67802bfdaedbd298c3a25150d0b8c640986ceb03878de1e7c057f572a417bbf4176450758f42b2492ab494d2bf715096f5818e81413c366eec2e4e1c0db926ddada6afcdb838658a00f4b9c055087f7b5042c7565a5bbc451bf21187ef8993c057eae722dd33b05d65cfacd3a57270471685400be38502ddfa4e873d1f9abf3f433262880b5739b6e8fd4ef2e2aa3f587b568251c6f5a9eaf7844c7341684fe62cacfbad33e02a19df99c67df6aef5386bd4ab9bae08a5d1981aed3c24efabacd12024dfd0486ae36ee45bf0b009d50fe34fe135d17e22f8331846ced89e877e2a647aa5d1efbd7f7c66d8018bef0fb170ce00c7e683a05f5d8f79fa7a44645d5322bb7837034f4183eba484f87cb49248cef53682589629bf83b7bb1bfaf1ee9d1d76bbc67eec9468a59fade47bbb847f06416aa1b04a4a7346aba81212211cdd5b98e476c8eb66587153c8407af4097f53223b1221a61628e65e83f9525a73149829ae15c9342ce4f0ed1ea22d2ebd207736797e70a74451f8f26789f6d86e644bc6a47ddf439d795f02725c9a915d8b606a7a6250800da2a9c55b6057bde5e879db6c461e40693c0847cd56138de888424fcc21511b8a9681bca2e515260ee9aee8fcb0c6764c1ec98c91cd31b07f95a1ff7c7dc1bf46845cf667bc48e6280f7468859a644ac22b9f8a4df2e568c1ca0939d4ec77873867189153c7afe28c24e55ebf495fa013ddf15d6ac5c30b9dcc9d3e53c458962eecdc3d1cb97da9c250321ba1490cff20512ee7d32ae141bba0c80be041a63bb86ae76d067f376bd25355df5bfbfc943e78cedf959e664904eb17c55d9f8f891dd13c9d9dd6235c1e0e9f09ced912363e6db189d860be65b97c46b66a501b3745275e1a2a4c9cd035ee7178c75583b202ddf503eb5257cd119c01e9244a2de5a432ae9fbf5587d7a196c9916cd7ca22f4ac61270f7a3e48698d7cc6851c9cf2dc2911cbff311d54ec61e4ee2891c16ada5bc465667bd1ae0b42e32ec72367546896168a9f6f9d70d83ac625cd4cb8142ec0b4ff67ff140aac4764cb62bd575c2ebcc802add51bd356088423c9d9ade08bef335e63e5718ff179227c836a77056c7907b42c71f58db267055f021737d00a0ecc55a79456a8b6ecd31be255bc9460831605b4e3613fcedb26ccef77d2716315fdea923e3ab064dd218f4e1a1bfa0e674f8fc867e713711ae00148ad2259e5a5651190282af72a11ac0d6b02e833232fe490da1850a358ca391ed134db9cf09c59090996d8eceee418e13694c3a86996ee23abca5aed1df4f2c173a218d53c7d6b8ba91188f2359ba61b5fd04cad768dd26ccacfb456bdae11ed014be239efe64f20833495b02d9a3a601527c1ae0692a379b38bb1dd4ea8295dea56d566529aaaeb9b78caadd7cdcfec5dcb4bd9b4dde176314914c08438f2d530516188fc95303398d020c71a9f1f38ae61040848599196d58edc9107d6f72d71b33fc694a8dba2527e0a627c0e00a8fdc1b6979cc03b936fccf85463770d64c5cbeef0c6fca4a815e766562c989dbba7a84d5c3b6eb5bc1f08ef13f2c52cb63c8b73d71a6af0b2518e0f6a3e98217b54222fb100fdea8d2ff6d9679cd8d54deae841ac5fedd54d7718f0ac4e595474ed0a27cc6462f1bae3ba7f8b869351cd181f92e5b732b46a12368f9c35ff680afcd89355f798cdb16cdbc62fb6878b9fdc3ee30aca795d7fbf2ebfc340da9f930f6ce1383939fcf5146f43ad4364fc4c75f3f54188cbbd2bd068a70dc0dde971445d69216c63beb414a674386c7b0b01f4853ac06c7714cb9d278d934513c7fc3b03cd8c5b8877280e19493c271d61c039eb63aa166dcf10c16b6003f756370491e7372c78cd2e2caf48bcf3630d0c1caf8e295e87ed5ed2595fabe698b9716e58764b74840a72236bb83ec5cd05aaa4cf791e1bf05c5d141cf5b4c9ae68d8a5211a65754f968ea73245f7ac220abc77f54569e25d7a2d8c89c062417a8a31c7ed4e186e8058720fc16d7150b6be817afb15675d8b2901e0357e0320c7756ff0410897b06770e30dd18676e8e80ccd6df0d82fe9b5fa22fa4e3971b6a6b376f5d8aa022d48a7158dd91c1b34a892c50d630c4c42381fa86f867b94bd8a820ce69d864201716a50360d8e15505745ce805c3e077ad9cbf875925ea3f26f9fd0360ff22dc31dec8f1bdeeffcf1899916caff5c66ed472b661a77a8f90a4587724aee99fba850756b69d9f75eeb9461b8060656d496272b80ab7e0f77cec9ab1a8ad791623de68288e11e3f6fcdc2b626572400f4b41b1ac6ddd64bd5a14ebdf009296156b7657b78f842d6c734f23c48e7bbde15584c16af5b04f7c5cb81a182f0f06e8a00f5103fe5130091f1fd789ec5382ec473654d9668b5581d30abc7f1d6c7f6fc64136fe4bef386f77d9f3a32c6149fdd3a33f9988e4876052a52b9e4ebea14f395c249cc89d0827aafc09204ed561156c5a6a50ddd7c6bf7cff8ad85af48d99095c13c5bdc035dcb3cabcd0d149f0262bf88a2360011002470516a5e9284f3a107c0a4c4a29860dea4e39dac0193988dc2ea2dcca270d3c07996337a30751aefa2e98de8633b2f3d118be4144fe07516cc3011eff485ea00dd8e631c3dbe72f115b53309bcb7859f77d39bcd83bcf4d0eaa15feabec75c77491f19476835b17fff80a1ee4063f0707c1bab665762fc449a28f9e0180d7aefccc9bc3317bee8460c102fbbaf9491990385e3c31cce912b17c9425781f7cb2516cde2b7694b23a7d984a25860275ab696a823d0cbe3c8b747fc03a042d2368763c30c0f4ec079e4396f4fe301701cfa6cd4092835187af236b129993abe00ac648f7b1275d1750de2e3f9b292e36bef7c13cf1a9f4a29f4a24fa0d5e8d23d47f0b997556f293ed9aee58359daad63f1cc39d755234b6c76bcfe11a0dd921c8e2ef1ac1446ca09dcfdb021afa16f79fc6e0f2bdb2c909a8b4bf26c3068b511f555f56dc681d08c0dec7edbe18ed27f8104ce5bfe420a0dea10f8230cfe23e6e12e28dcefbdff0f00b54c1b0b659834e2a473aaab52d4f94791bf275281ec877460ad8fb361fea1234c508004b811ee5db07ec9179cde7156c3932471116ae130781acf9ef58d8b17170d4b2ffb805294711cc5797c8d474aeb6917ef6ff612040515f7d2023b84e5d4c12112ff5e65075e269140f45c3981aef036169e56f693db9100ab43b25139f6ec064bf4ef0a80b2a54a72fe8b2abb07b14bd6634e5b5dd6b44f71296b3651effbc8082a1b0b91be4904663f11e71fc33c7bc959074ba9af4add0df35c3ab7bf18100742c94a0cfe5dd127556e49add266273b2b5abdf1ee20af89ebce0a3f4906b168aca48e8e2cb55255f24007bedb4e03389035daf5246ddcc6601dfe2bf51faf1c7e1c5507b384d1f8b6a840ec353fa94ce229649e8b8d0acdc2340c6d62f5406672f21d8ed33390754aa537e1e9e2a14f715e5a7bc9d30c122c5573323c676264baca5f486e843e1e24c442410cf625388695993cc9c6537e50e732a5339db84e3f04994970afc98f436100d13daf9106fb4e7233f756ba69e3c5d3aa769b2e4cd9a917e67a7bcab38939dbb8c2974465081ac7095d7e9e56f79e901fdcc6d6a3c3436bbf2b75b5d4e38416020fda8eaae75d0753c9a8c022e24e85c8eec4a149472ce1944114fa05265e3b76cb0c5752695b08db77c13e7a1b4beeedcb94294d8dd0fba18a4c91075396dc71329fb45009eef9a082164e7fbbe01b81e62e2c9bea0a90948a31ba827f090ef5364fad2cac833ef7a6a15f7c0f5f6453cc3e76b8a7b48a4a89eccc1288e7876c6d9713bce7afaea23f90a7e660e7283bcaac243539cb4814774add3ec2b52bc5d430770b713c57841d63a674282b509cd4131c921ff83927a24b0ff464018837db3bc95b3e672c3b764d167c960f17688c645fe88eb398a711f3af9c17ca2c56971485531b2822b97a5acda4e0f26d51861313ecc449b5fd84470bdaa68a6c829618d21b0fe3b0541858f268cf662aa47ccc7907d1b5a35427f2dedfd81c3f4da79ba59e2e2ce2a8607027639f210f464406370e5acb63a551d0807131a123e2869ab0a29659b0f535f0f182d4b6da8177c04376ca912abf6bcf8d2b24acd7ba73da2a7c143e5e025461f10f1de09ebca8f67354a63aa646e8dc8378ce25337055d0185170d1c7c2277bf46b61ebbc18959422aef6101b18e9556184652348b2d997f6cde41d5f1ff7560986840dacdee015317a7cdad56ec01573de60cc60967d49f776ba27f31fd7e04416886f9073ab5dab69eda46c04f85d4ee412fa26253a272e9075becd89575978234f68ca51b57a48cebd38204a3bb56fe761bb4fc7444994674a75ddc6a1f71b6f3856f0d1d3d0811de0e6374f520110d8cd380933dddb0f7db2530865c6262d9ed3a31273a2751cf766f85c86eb41df22b3ad90add035d195eff403d7a2a8e6666ca163e564436c25cd31d043c8bc804f58f1bfe4e7443a9cd16bb562fa7bfd2ebdaa53191d8ce7eb6fb803a14242e909f61f3dd8380f449c4fd28bdbcde4371f54435086bbd946616ee38c6de9ac94c24830be2fbe12cc4e0580a67d1b9943799353e38192169026739656abafa4c2da80a6706fdf660c765333bfebf7af8de6466228071907a69a7d50e22cc2ecca184b317acc8f721c674f5afbf1a40e439f2415074a54ac3794c19b08d7f20c60f760aebd1a2b6ec84aba755c11c7b411ca9bab60c43c6c2db3f8fa450fce192eae24723d76d5d96109a8670bb34172cb67ef8caf3060e4e0cf4f956399b28edb4fe2f5f66b96f5255b367c868075a88b77e8db8a2ca9e4373c1b8b2d5fc98bdabce2d9aa0dc74c8e939c4fe23464e1f7702f85c8cd3db558f3cad981cac4a8e69a32be0273bc058b4505cc3a9f020fd4cf66baf329d3b7c9328f03fa99897530aaeb768a2e47be23dcd8856f48bd7a3147f228a781f6b7a726b229c9e2f4f5b6655d13f7501dbd18e9e6796185e624bc27dacb475ea2e7dad35a4e000ede891bbe3fc4f36e73d8c657acadc1e5927681993c7fe7256c7e773970223a32aacb509ad42c0f4fddb5a6263ed3629f48701ac4f48da3676071aa2700ffea30f72a9d2acf3c41d94033e106c79af36b9be25ffdef2f20a1624f6e9f0897b4ee6d2c2d4b3efa8e69bbb4a911056fb543bea682f7c007c93216834a54e202652e16339bf764a8bcd0ab717c5761264f9daf8610642d2651924676cc25ca5793fc3ae0a985762df253a97a5cd6669a3773b4f663d1a47adcc1a1e75ef821734afac82d28e552efa012a1dfdbd3e674a45e874a9006a432bb9c824452b03d632b58b7c02f4e4878945f699241fdc967323835655a27a07501c752d27760b579619793e5c0318abc94043e5940041db4f4dc760c8d3cda55808af504eefd633841f5ef0ceb6365c14931c5174f4d1d88c12fd69be11d6994f0cfec1ecad25c13f16111872258c930be6111793a16ea131b63326b0533ff62f8a2049aa2363c4641b07c53692f4dc799172c6f48f793024c25c230e6707383df6cf91a049a7d70d7c87c0553718bffe4b2f25084176977773a53418516b375e2aaacd9317201c79d92f1018d03608c463b3414f180f52de237a418fc7f24fefe4bf7702e460aa091029737bfa53bb0bb8aa5439d0deb10092860cb0aaaf8d1ed4baf70729e50a6c3327894b9bf74e7ab7939751c0f0f73b2629469a6b627297d732902e77b548860d516fa1b66d541e9a4076c797190bdea6213a7bccfaf7260e09a491f262414a502f7e1710072a10b48638e9e8fcc6f5bedd0d3adbfa182f608f1b9d2bcb0a2e4a988b61abf4bb191b1d3f775fa453ca5e99b8e26c8598a8f31055f116ed964b3220c748b1bf4011c0ef65ca3d2d8e5617e2505b0c849df02a223b021f860940b3217ae578e83a2b02d5ed09ced17bf18a264b27b14a4712d40e9c3801e6c3b46156055d9b3b8e9b10b0c7e8b05534ff34b92e5faa3005df59a9641301078c15cc62f0f5897cbef0aafd2baff18ad6fbedb059f44a89e6c206e64dab21ca66eadd84e32fb3749bebc7afc1ddd0178c03a886fff93b6516e800c1b34026cef33afb9b9189be8d4eb115cc6f2b5cdb174cae7041cfeca9975563cabf81175870d510f2fc8a359c44087c06a72179cd9427fdf2e6c0618f815f638444f843bd7c1c8f7515635a01b7b7b1fd5d40eae3169575c93c2759325d50fd9b6c414431b799fbafc1727894c4975626c7a7e52776d7012ec07a18fdfd476668a2ca8470c1cd72bd1fe532876f93d1104f4062c3c22326b23691ca71f07d42964910b478e75a233f5fe48ad8217ac0d4e34c5fcec7dd90199514f55b1facf0eddd5b8464ea8ddb467b391f18f16331d986bb31bc25c11ad1789cf2b05882296eb302063f10043238d15038dd60cd71a5cedb5822ce5faf8808c049b92763ed2c6de68a15f3aa58c0f15ec704361408423add5f36e12459af8a23ebca18b0002bbfbdf28ae88febbbe1764e9a5faad3b3a664d3983ed70e07f2425ab733e74a107bf243beb5e66c1120b50a991d56a3de2308ac9a36d4afecbb29ddeb2d9e7649b10e87bfe79306054516ea55fa4698d1af602f1e10b2d322430b99c3de8704128bc8d472566580d30d4af87e4c9c1af14bbf1ba1163d041ff203730e32ac0e7d2411e654ed25e843301bef2ac6939cb13444e792f50f517ddc481ff3576a3b81a66d4cc41dab63c42e370bd91afdf10565c1d5bf75fa8c3d07d624e074f4d7e37b081e249eaefeb4e5a54829323c302d7da305c81ffb352957944acdb5f28c9f5e095c10efaf5119b28a1b3ccf123523a13a49e93554b5549f5570269073149dc7faab0e8d4754afa51d0f9e05c56e42ac414f8be9bceaac313652b67edf16e1ad8eb3273a4628c245afcf3c7bf067ce30c03c99a790340f161995192cbf51c51b2a6e8e2bc410282204166e97cb2017cda8a6566acc612e6f4df5ef9380c92b3c963013b195795086acc698d9b43059ef5d77b40c15916668fc3d4ea0a0d4aba341d8cfd80b3758290abb007262a74f389b0805b94a3b308fcdbb8da021ba892da1017b95cb12b441c0352594a6954c8cc011559d002905391f4d55e7e0e6f47f65b4142043e5323094d12bd821528ced5f0be69e40c8f3008de6a4857d2ff5a87dd86d009aa020704ced6fdc1ee7ed8a8ebe4e1102651043a482daa313c10d9778ccf182750bfee99c2d7ff1aa6d8c833f7f84d7ab7e755947228ebb42d8978e632a51e78813092cdcdd1e614d28a0780590d2247e649d4f2f236f94b91077737f308a1fa7e9210e8fb3f59105bd015275b63e879f7786e7a381582cce763d5940f0cdb0d1a908f26a90560e767fc576499a2e7c6a566bcd44ddc27d3525d1263d98274753c501e57778eab4da5056868e7c3c1ddc367f5086a4b88125bf2ea4d11d0aa7819fa2bca9404986dc8782714f11c3815c397cfc0010b0e79e55e28093519c74a6d333e93fe9d837fdac3da9c1733a16b43c37d2dba25068cfdf35e276ba791d23eb29413bef3f8f09c2c9a818fb39d9558652231f3c7aecfaba8a542b1952e549ea2115bf5540de7b579d6f6908bde5788b66516f0ece9421a9f79f894a6549327e9133ca9a7045687f6e5813f66fbc5a6ff1537de1694345d24fe36215ae1882779b8a557ae39427dff60f84cbf4af9669576506af83f4d87a6035ad62c5151c952074b8673ef66ab22fb747365272ff1c3cb4cff681fd4b26c1ab10ce5599ad364896ce6167080f7dcece5e48cf23580b99972db6f3e9a651d3442825c8bf1d0a894b594d800c0a6434b768e5a6ebc412c5d3f1c4451dd15b6cfc06f52201b349a01f31cf252b1d604a98180d3dbb2d49a70e2fc57d60f02ad22ccf5de0b9ae532e6eb1b526c58e2388ed5a9daa395229dab32a880f6eed7518c015faf2254a48726bb424412e9a92b995fa47a708104a1c656082c6c366c7ab4c1490794d33a9824f686ac61231a00ca7fca5be14caf6aa8644dbb43980a06494f4214af40d21477d2266825ffddafa4b47ce8d20123bb78c8491c6a06a625540354f3b81c4c5b7683d721f389c6aab5e86b6f3acc5201c09d7e1639194b3772fc11703a58b2033d71eacd3deacab5ce136aa50858f198f199ee948810294ae67e4b1b0d543ddac954906dc7830fceacdffcb493b01d9bf60d0d728cc751b9fbb8f0e04bac7c9f9bd4273abe58233f0e01d57ba6471e91285565249e8a988ddf0b55a69eb8475bf947e2e426c2154d495cf44cb5e918ec372b60eece2fe6991851375f179aaca540db80bbae9e9f21747c7d508f88330e8096dc4a0d8d57ed0ed412c18681058ed05fd7c0da8e192257dfcc7ae8a1def238b98e84c414c254c402c6130423b86025852167dd1039cb959cf279aab6980b60f6d23d4ba0187c2a1b02cc1c5b5bf5e520ddc1c5459e460029d9183e3d69f7c4dfed4cd8d8461550a46b0feaf405dd38d79a128fc818a31de05a029ca436eee7b2a96fbfdb6d013cfdbfb40c68b53127c047f5136f2888f5ed400972d2b42ea432873ff9c54c5aa9b24bb20b26d48f6178bdf660bc780a107bdaf8495e0ff5c124638144a982a19ce4c6fb9b67897ddd6e96ebcfbf885f391ca7530d02b99474598e480505acc83ab6b8c6f82ec56f623dc9534e286ee322c4f86d21d27356811550e06513a391b85fd7305b4329cc4cfd3509a123f1081ebf7fd2092c1d833080c0a68a906f1d736142f275bd7714f2a9c43a044086f8cc9918dcaff1690570e03fbd7fc3fd9a16be5a14d6ecd3655fbd525c6d36a039f31b8ffe6a015f60970146522dbc04455f21904400adf26aae801edae6c17fcc4ad0e385e3e930c2f188d99ade9cdbbcb750d885b34228a365209abae9aec2bdf804f1bf0a47c0da389b0a9d8eafc1725736cbe56826a1e6b5fc5a8e79fb63eb4dea862a0eda5fb9a1a339246fbeb16ab8d881ab7294df30eee4f3b70ab9d68e303ed0aefe81729cbe45ed09fce544a62995c1609f554cd7ae0e91bc4c5469c20c0508802ec051fe4ad8e2195225a9d5e81ab88107d86f6b1303426e5140ba7f40dd65ca26b85f5ee7866dd4e8214ca207812a0662473c2b2438727203b1d5947d4017f69b4480e2971e108e44b533081ecea73877a064bb13ef46e2044bcc27c08945742849ec62062f9fd5e40a8d172ca9dc0a5ad3b4126d09e316ebfe403bc9e1cd90dacc616e6764c06dd7dd28a407ef8ee760066e36ee579876e69a9d052dff54339ac5a7cc2c80aedcfef41aa946414ff3d1fa0627274de2fae91f01060e34553a1241915be943e0c7338b603b9163b4bd2bab4f1fcfb8edb9bd5d8c076b6bf0258d20eb7189c829fbca0acc62126c24519c1a2b42f953591f71d8f8846e7701b6fbcb62a73525610059f3fd84b5288669ce98c0825a0e6a47e25098b36c62d8eb501e847a6d8a4b511f0c0230d3572af39fb6616125b4ab1722771b215c099383a452639aafdfc38ce276de987887640e98599cec4c84b847cf2bee26c7b7b7f7a3346974843e97031b44406051e0fbf0481d74375c4b5c38e1ca368f0a4644d649235abe0c1a2e7cbc69b65b802b508dfb7e7106ac21d4cad24022408bed250c843b7bbcb1f083b4c00dc5bde20f5302b9bf621d1fcd5f1cf9ccf066347717eac9df06f2451c63c50d9e0f7ef2cfbdfb047211a7d1cca7bc5aeb213c6752787ffecb4b895f1dd7dbc69cef8e92706e7d1610e131b0215576a3ed0fc2bec2cbca7cb778c811113719f3a2b7b089480782267ce026b79771e733ce18d4ec5844ab908df6371780339d48d870c299ee63a8ed3ecc50adcae7575b3092dc1f588fd3500151c3ba42e246dddc050da93ad0b70e0083f228a40ea089e192b31c2c503750bf4c436d4d7258b9248e2add68bf0a2e9fab4aa4c1757213d621e810120f4093418b875adc3043b003cbd8361ee22c9ca568bb010d6f25e7263a0362a054d50dc7111c483581af38333d44dcdb5141596610829b0f1f321a35fab021576da80079d26b5962859a0fe6c0eceaea4ef3a793d1d1475c5460e7c6724cf02896994dff35193652d7cbb53cdb0431e4c41a7f3aec35eeed97a7ab095e70fb7df919219a50d00d9d08ec3e6834ddddfe24c37c765e3e0f403267bf18529c67f7905e17838a8f7e3013c6a94af5fa13190335cc6a11d2ca629b3110fd837ca52a486fe1dd562b7ea7751387b8410c7319eceb934176c3b654cdd96edc487b6aac85771b5d8c0edbb87324ec2b75ad37482200b471c33ec91f9cc277c304025f835a2206062cce7ba8b36dc348dce417d10795ca7598168057345d0c57e8f9070174547e30001a6f173b3948ea014b353f3674b6ffe4b41e668fbedfa5525ef6cf48ef4d866a2c53efc428f63f6afb738e86dcd0a076ddb9e747ff7e5e99c91faffe6dcaf568e50ec9e8b396817f2abdc451b6f7045f924500b9133b4d528ad7a4e5bb4781af1be10963e80dc788ca0d55e7efa83d90f1c70325f294e76944fa636df09235d8e94fe6d0826cd272701d25c632a6b93dc58f724b487698c78e8dda738e91be1adb22088fce223ab880d6f04bc71b5788cc3fea1dd32942b0706e10b7752d62b66529b07113848665182b337bcab464bacc4db55f9ccc20cccaf27e6ab97d7c295e941b0ecfc2af8da9bf08a575baa4a9a3041c16e68fe1bfae88d573feb2cd0aa0801532748b7a185b1d553dde48cabec6b27fe611d08a379a814e1f06e8097c2c027e48b252f4c8fd1e8af9554ef2f786d402281ac944144ed2bd1d998ee13439bed069066edcc6b70c943948a8333949fc74bbfa6d011afb290f3437cdb7eeb94b84b303df4e273af7050cd3fc45099d7dcadc4fd42a82cd2f37653c67eb455278470613ea571f4fced940024964a262c9895176b34bb6e931486750bc6796948d9cef1e3933e2d8076a13673d5e16f21c91942ba833436ad4e3e4f24825eeecc408a3f9eb5f2af739ce17adb3b3fcdec54ec8352b87115c2c742107fc146f4103831544ad5027fef6e3f6109493abf890b3b0ce19c99c53abfdfe4ac32fed7a7092b8072ef234a4565ea5a0f6d3ce1bf929f3bc2a4dd242a053de25a5d8024a6aed6c4b18a26c63e0c30376b7f25996a5110be38e2e0b5abb43dfb982d833e74c2a1055493d21c3863d73462d7224e65603c7774fa0f9265af18f712206f1db933f0284347c46041773af2f48e428962a00d12c80331a8a8bb9eb1de98e72ac4e453035d60431457ccbf01c876439698a412867ddf3e66f4237efd41eb8c706bd924ed128bfb4006eea13d12472d595195b5210c96577962adf3cfd350805c2ded4fb848afda4270b444783448c3222e84e4bd8ef97d22ae0fb6412130fad00cdb35b05bdcc9f906493b949cfb9b8af89ed296263f58fde201080907246719a0149b5ebe24a3e9e0828e8224f98452e897b4883291a31b0f4de400bc7921fffa3581d80803de552af5e45294ece9b2bf86a42903ede9befa09e29a6d03245a167a534dfd7c02785883f0e9ad61b0d6bf656977ca764ad71c667cefe12c19d45edcab78e0f93919a42edb1e7e8b6328f5e7d1e3faff2e9e07a032e98da7f65ff857b82e4ea1d2bcee7cfdba637ae84bafafdc82eb7f62a012591ecec01560279117076079dab09a9a2b288bbc5d2b2fc4ec035f6f746255f38202946f07fa794130085b01d39e0716801dcdc9ff07961e242e0a97dc9d5cd8a2e18cb8fa0102176c6097d6b9755169ed26cd6b7ce4c0c290e01a486490e9360300c5dfbd2fec72c18a01416ad08370ab86904c1734703977edd75ac7ae8474e36306a9a8a715c464b404777aaa9e0bb1c9dda4102f5cda82523151028d7b9552ea7a9d97155ac34de6a2424af7ffc90c052d144ec7d80f04922ab01e7dcfa38275ad5c3a208459241ccfec08067ef21ef86685890768ccde89197dd56093e2c6a7e1bdf2fd13e4f24b975411f90815105feebb2e3624ffcedf23e41b0b0b562a6126bc927cf8bad0fc3458825e1aecdefc198a7f182593a5acb02b2051140f13ca62ad6d8f4b6746d5c6decb04c813e22f4cadeef4a4e5fa1501f3bf2699febc7bc82a46ba6c7a030d3dcc466075eaa07f30a04f7e673df78aa03ab6bb2c16069561225c58bf4c10b5921234e3a98fba5c239ff3b22c7c0d2f972f097e9a2fdfb822b165a201b6abba46f977933125fbd1625db127ba58c20b650e752c5e3b729ecf77376c2731b0cd3b0e6f2beae9d4a5d5ccd063680dc575907eadf567c1a6b3992828468edd8a528b069be3d857bc555cc5a3655d991cc4534fcee4a7bf4cda3af78967d935d90433154919603a224678d4683996ae9fb2d88d0e1c0d7fb4daf510bd3c8ec4249df6f3fdd82e1747fb33e5bb8ccfde93b78f7eb1ddd46a4ad854f07ec8490fa7ef968073997081c42daff9db45598835fd1b215d0d8fb832aac93f52645754b6cb1daabb87e08ece58e080bb3e7a1d257ed440a8593bbf094b0c749aaca8a1991b4801d53fa3be4419cb50213f9a9449c97acf5439c06f81af876a62d915ad36cfe16dd499c08582c6fcc0486dd865c3c9c1053d9ea8b602ea7fef83dd8ef3036b21b4e0d4465a299c32c5a14ef2040012bf34f9852924b7a7ba9173239622c2432768d4b34b68c643df5ec341db36a2ee52e15e570238819b508f29e8c5fbe0165d64c5d0f4171e67aea313506ce4170c8bc57f8f2c5ed8d8b4d25ea078c88c177c46dab16c3248693c231b70418565707a518e6f208be1d331fb45ddc29de66bba6eafe91fb907d3b7ad84f9c64a9cfd09f7947e2b323c83e2a214fce142ed4047dc3d613f6ddc42b14d82596ff50ace442bbeaa66456375bd971287b7f7ce244c65879c81cb3e2103cb1e984036343ce7d911c48b55010c852fea48f2903e09b741a563d96a8e05754fb6009282c92cb825c972d5d8e888dae41fa15cbf75b193bd9727a01d6bdb2a713fc9dcbca167dfc7608a42b1d7ed94b4b1ca8f8771c6f4b99b44f769eeeeb86fdb4d49b33ec170d8b3ea666273da106a1a89939f6e20c5be1deed4307589fac2f8b2cc9cc13af73aec45618c64efd0f532edf9d3fd82b9d97564a1d32ddf8e1438fd363a163252406cdde147c59496231befab49e768a7bc61f04784d1b78b7e3ffe967bb09c74a3d0019e9c7c41ef0234e555f29fcfd2a01f9fa0d1985a7f451a2fd022cf69a2666f052a96a8adfa2589ed84941789b6a17db410a3f49a9602a2c5494e72858bdc118d18d4afaeb854c9f2774f8a341d667a4420d85e0598afde3256aa84a2d1ff7479ae2fb53734c32d2c9506197ace44af36ffa4b7a44b565dbf8bc499cc7ac13fbfbb1b6e25f929df33c69e061d306fa606eaf8f97ffa2dc155d0fa009c17aecd098284d78e759b0fb345771ea076a77480400deca9f85701b3f452e9f19086c6d7d95a7695b1165520868a6d788c548cb0b5c1ab40eda8e6aaad3186e1e73033e7f8545834669ff7ed45fcd435e8f8edafe2420e1cb76a0fc0c1f3130376026c2af21b9de454010fe0863ee6a8683182c96835a5fcfce8b7193d5ad4d0ba7950c9dc3cb13e4274bb965a4ffb18c84271b11f6fcbb2b2469a64fd8a5ecdaf40152f91dd74d371157c8345b05c8ba532a047be99556f53e8fff215a778080cfd0d28184306993f83ba6d8827550d5e6ad0e4c84c7bd037eb7d11c8e3cf0c0f811edf0b4b590f175e09f47efc0a003f5280e22143e28d2d9b06b3afec2326f40ea23e450a1c55970f15d2ad67b30980679dce93d729ba81936faf83ff56c8561bd3dcebc778c8411966602973c6658765ff13b33d12639c575be4235e530a188ecef5b59df11be29a02b7d065864d2cc89dc69fb4ffe45ada9869769c01255d84c404fd87375c4e378510215c3cf62acbea1b5e34b7acd8013e91203e436a750c7e2cb56a50ab248bc25a38df3a08435e80d464943153524f21efe5146aefdad6242236c7f5aa08aa5aeb61dc06d0dad03d44f4adc9d65e5306c33d2c14cf381dd37cddbebf018574a2a094c294c1ca81c6f681bc634e8563a803119f0bed348ce1262c18a1d95819f27fd9d97155298577e844dd6b295753537f6bafe84bcc0a182e760711cc43df3424f4d1032e77844ce9ac8cb4873071fd652436079a2db0a1120845e14a3559f4245e2d42e9365592f5c5b9d339f600e760f70c84aae5cbe708e9461c341d2c86987cac378e43d7f679d13a623374ee51935c63257a06328f94bc84e90ea3adeb1dfc9638478e1959694d335bcf0b740474b0f3dcec4424f08964f0cf2068e30af5f776b04d9a9e07011ce2e5ca90cf76bfcf73663cd37997f0f3faf564876635dc2913d72a6dd086aa5684b9d7eb2f88018999649fd5449693f6f74c5eeb2e959a2c993ced59ed40213328edd0e566b99bf489b7b70e1bff3d3fea63c39fcb63e391e930eb9d6e1d277e3fffaf4bd853c6f0f9751509d91cff9237d00e5f24d392cab4d355d0f6a0d825b6d8bc8701975ec95247361662bf552d6090b77aead9f518b1dad81e1f879b0f0e336f822c55a6361cb8505bf4022c68fe3dbbd28587844edd93de0089d890b02fc889722a51b42b46e0f40795f4038bafa8f2d1aa40a4fe5dbfe2dee3b6cc95855aeea75f8cb7dd627e9a0d4fa13a9a9f4b9f716d4303d604e9e57dea2576e5a21055353bf6b0eba8dcd19060421003904326a3f5da2622d1ea167de4712034a7e705b8ed3f0136fe58a644e53642c757f32f5bc69dd39f9c20dd949fb64c9f9f3d9d91443c30a9afa0a782bb51726001ee8509f6ece8d09157585d72d8dfa5f55f95c0aa23d00fffcb93e2a8d3713146c072fe09e3efda6b7d5253110ac2ec20e955458c96f5e5d24be21896f77f25cafb048471f947af76f51fcfd81e8df1474b40ccbd3921ba29b40752f13cbe0ad2f0b1691df4e98f24a76498462fd0dd7d308a24f3b92ae74e01376fe4333b34487b5e11c789c0b10ba82e38ec615749fb4c76f0b7def8ebadf21c08206511be56db9aeebcb52264479eaf119030ec6d7729c6c28dbc9cf36091ac8f807d0d039d3ebfeb506c8160e3d2d98c688af148c11c96b5bd354dbdd1d2c54c94505b76804f9187f342269683407ba0a8c4feff626860632f2d5a7dccdfe9c55a260ce07a517d7c62d99b6324fb1dae3704a12c33d4a5ae2eecdc901c84417235bde5024336ad9f915fe97461f40d1b84c98152f0ef5d03d67155d3571225b53bfc87c3e3f7922ec4e755822f07b29a9b9e92c7a74919c86992a57d1b5cacd4ff4fecccc6b624c2ee7cf350552d4b908ce4d377a8b637e49261698498f9d874575c7e6b52c99ac2ccef817ff3fb97e187edd883bb8889a1f21d1453a4315c11a0b07d7e5ce5351f91359f72fd551d303725f4194058b7495656535e744d3a67488a722d16253351e879d34fc4c066086549dfee934d059b5786507a416c00b050d40a6aba6b9f3217ec89acd3e93d40c35be0b2f0139bac684c7db2bcb30c45d1e80fa40118a6c06f6b644a35d09c2721caf3af6b13398b4e20422133903ef9a4d3ad63bc3390e862b3bd439b8944403f8c51b62eee85b4f037583f0236ff2525e44d0ebe476e08b2ad5b674e02e90bde9acb0a5bff0e3085cfcc2b5c4654c2aaf90baec4001f5754ab474275f7c59673f6cf3c10115a7f546d2831999e8ad535f3b4d3f451cd3ec45e6ae3a7b631ddcede6492826dbc96361312922aaa106f7e1e28c0753f16c167f835b832435dc6e81e016a4f1111923c80942486add4c6b82fa07170f25c7cbf4e6ed5993f427252d90879a5c0323d0007e90faf73dc83a96f0998d0b3809e89b2f11f831b5020c9058af4849291e8f259d05364704e40fec669d2c8127b65824c86caf77a4128b99e91395781530e75edbc9736b13720cf9fcd97dafa1d0",
+      "trozo2": "7b1fe45d6940deeb9e74fcbd05bfc63cfc81814144744c0edd1418a08076daac91455210c8808255d7ddef78756df2c7796752a54f19bce360c48b524d90430771197a36907c42d04ee23ef3d3d67e1b721ad63d0f83cfea57d568c8c71a49dde8dcc241a16dbe679ba732a7833f623fd4e9fb87899e3d8db758ef9e0aadb1a77bbdd901bc129c77ab5331cb2d005aeb89229c4e869011154967bcb331c5f7898f2a63572bfc4655e2de97e3662be018140bda8fca3bf3763896fd0038c5602b74713c721f91e366572103ee5d205e69603a9bc784fde451bbc5313e8343e902b3a017d7cb1083dee3ccea0cec481669aeb9868d49a7178a5ef9d0418f2bd02be1c7f1526ed5cd8eedc1c0aa1d9a985d7e64116c67de325ee1b52b60b0cf1de72a38a23826a33ecd1668669af25252de5987c81e5ae56fd338e7817616ef9d4c96dc386a2b5b43543cebf98c01caf84551d637c88307ad01328748916d33f540fe19bf3f094de2227194cdd124bf290b48fe770c591d6a6e3f35b643a42c02ec5f1648b83fe28225d47375603bc81ce2003aa7f70bd35fefe7c1d8483903bd66365ee784d9a970fe7bf9d19c3c3de3c3abc8fb7f6796dcdee7368b5bfc5daa277d2078a6f93b05c0ab405daefad644b8db2f513a3b03d79c303c0317cc51e58372185f2f2518782287bdfa4360ee8eb60914974c9b48f57c09c44aed00d6b15481732273e74798be2cc6fe7614552ec7dd415fb56630f69b6c2ce29b972bf93f83a47205653f4e2fe76a01d4714a2ee99b8db29079c2f267231cdfe344f233cd3e26fab3dc9199d52b8621c42cd37748a88e0f82fe7c10728ffbfb0338f42a9d075377520aa07cb3da7a276b15b6e9408129e4735e96b6630dd4ff55b11388f345ef1c1ace8bba51fcbaa511069f73b9fd1265806c0490782ee59c96ae855bd5ad65dbd2f335fe033012cd010f5373604cc5126ada24fc9b894a088044a933b19ecdf64d599a59261471c74384996f821dfb7ec31e466a2cfe8f5d967dbcfa355398a0303eec2d371df3bde5bd89ff6cd432eae7be6ce90f5ffea529f1d68ff64a3120c3a44fab05e9b2c76a70ec3c9e17ced8986758c05c2870e95ee0948fe573699c8ad2b5d54004786675033ed841594ca08fe9d0397635d360d84c66b4979d745face6ad3cb51a8f3b4ec22339a9993b18c9a194687e388551cc98d4c76c35f343a15a29d5df0cb8d22934f6cc8c0b59e4be6ddf03a4e5c7e6100feddea8ba0d053c32a03b576f9addb23fd2f70e97bdbf873d8e7ff3478e64b8b4fd99fab8056368e803bd2ac35bf777024adeff5b0144ae25a4052bff01f1400ac149f8c8e56c2d24fb580e26e9d743a46304b0271c0c9c2c6ac4d40c68097d2984f3db0b4cbbf041bf405c4f758eee3e6334ee913e600618dc90958de1eab1cd37acd5221c8665bca588bb88e23cb7b27badb18c4665f1f7896964251bb31f8f91078129a43bd15dd61d9b838520d7f667fc7d55d9200b7841ae2d1ec9b273b9dd0baa567ad173eb22990e907c649bf62a77f5174e7fe44d04ef124ee4d9ce4512573c64943821369568614d27531bdca9db1789d91bbe2d460bd86c8412e95f63cc9dc3d0491e4b2322e440f393a6b983c4fe4915954297c2b1d95e83922c36196655830ac878af34b04bfa746bb9de70a5e9883e264d1f45806f96e9b2758ef02d995b99036dc7cc28c1eda49dfff395fab37400c7d011b460a608a606a25fbe517437823c0afa8ed46e0c5f6795f0548c1bd2913ddd33e1f39438610ba97144ddf792117e8781760f24deb452eb64f2a97a947c370b140a5ad8bb93c4eda6abad668899faf3d8d5f3e3da3c2ba8f02382642263c4574358ce5b722ec9d92f8393e594f8b8725fd80a7f75329c65b77aa493b5ca37d1369d551f12a610ffcfbea9f97ac3135a2c6dcf73c3a41b97f48dec04b8e8270891fef42a89ca1bbf0d503acc4900f8caf489e4478a1ba63a094cfd55d335830bc1c3be43da45c169eabf5162e41ca6038823bd129eb72a6ede8e26f7e30bc46a7530ae7c201b76a6c5a3985221ba0e6299ad629345d29fe989e569b8672c907a1cb02e62877d1de3b911f2f2fe21cd7ca2419c1a322a18831ab5ec574a2cfdb8ec6464af3321a8d51ced6bd751a96e1c3949abf879a10be6643f5edc308efc43a43e8d63819d6ac60be539039160c5d4836a7cdc4c81dfa6c42a254594b2ac1818c8b4f1cdb750b62b3615ba9a0cce06de767c841ee934a6cf3bc0f67a714106091c4e9d329598934f3349c8d294b21707412a529bb1d2be23177d058521cce0b9fcde24f2eafbf255e269b51be493d0233f33dfe5e91c2ff74e4a7a71c18e415e2f3b5517540a5c870f00002969e2e84950293f3ed40cf7dd7e2ea79ba8df7fb007ba2ad6ec814891473dfec069e75335f19b9838db0818ee50d0fa1840de1082ef111ed0b587bac83baf752cb59b9f33747bff0554bb33c7a48143f540b3d36ffd1817cc8a1ba2a447506cec61e96c2d6163049920e38a67c3d7bb576198f57915cf2bea685e7fa16cd343bd58a3360ba37d48f113ab1eeb4d0ef81eada4b08fa66e7a4500bab03e83e7c501202429082e9bdfc2cf9b8a476e1d875fee2b22c6844ed26aaa006a5c1bd7caab540f974c8ed110a29eafe91f2d91af4c548f46071ef5ce23593b36c01ac5e1332829fb0a0db4eedd57cb3993b96a05ce325e21737b26689ee3d0119afbb19024930854e862e4775d6f139d1b2074de98ec1ef745463e31a8b41b3a1391b332537bacc3bc9738f72262e8159e23cac2617e20943a622a8fbe97420191526ddb04eb709f8a5307f8472ac6776c9b933a8b319cebb05827aab1c9cbe51cf46fe002ee1ebe22489d6c4671e9dc56295dbce40d672c0690e663ec16642c856eb8265e01cf344999240a099e08a7ed4f3f09251a81efad68bfbd07385e5a1a84b87cddf6eef11a835879f79ca34c110a33f3c63b9ba5d6d8fe0fc1f594f2e3fc221a22f395a2ea8650fca622ca1cbcb59375ada2d8534e020e4eea12c7118c63b79a9fc2a007cfbb20d900a86c372dc89023a0caf7fca0350ea9281c1fa900e0dce1cbdc09f3993733a152a78bf3a9f052726a25a5351e910aabb505f827ab8c73d00126e75620b85dbdedabb2f2a455babc5a3675c48fb4f0d9747cdc95edd3e6debae4d1d323f165cbe394f9cb6b6b43789a63b26b5f0446eff5f0dce3f1f8eebd5b22961d34da91b658c2ee0dfb8b92e48fe8147dee655a2c89437719a5d3ff8d0ba2486c9edec3815aa2a4716df9e665808357a58831a08ff04abdc9d9100a0fe2368327d6b2a51acd161e957fe905cd084799c6bbe888a561897ae3aedd31f93f405c2ae90dfaedef788a92d2aebce384cb7503a017c3c20245da2327d82c7cafa871872d16a15b9ec5485f449e60df0796c001d7507bee9012e4995b56058ca7bd833fbe3f4d8977274c7362e6a2c6cef9ca2a9a3d8848884dcf448542b2935593f5207b07929ac93d8a2fd8dd224155845c385563ae68d1c80a6993b671d6d9cbbdec7cdd8d9fcd1a79cd7466ba0cff352ea014cc8c081b60b4ad18f20031aebc4502254e38476eed09daf9dd6db0a5bf08529c1a25080d9c04c39065c5026b5a80962f3e966ecfac0d41fc64e2a9c37aebfd382984da0a56d62d3679a8aa84b1ea3c25f6f34d3fa4c340584b0fef94dd40f075fc975e804278138a241dc342ed5858e071a9862266c08781fc3e69444b3dbe27dc08e736c3d919d9c6aa6045f9b0f066ac7ca98e21e27927db095c736e55e385962bada39a2999882e89a4b60efbad9be75fe86dd2a2cc5d3033beae487dea2a9b51e571a5a27e365a341749dce23f32f4d493f73be475c42467294688de10953361a5ca8aa58df53c659e7680431f49628ff86c8575159ede0e1b1847b92ecb030bd94ccc13d634c50ffcdef36227e620f7d0787ecb4d3ad513d0c938e3cc7b4358cd3c598f7e66db1bb4d02599f2c34a88876d743750206ad956d50510e3c04100fe983e7ea891c13bc2c95eccbbed0fb4767b8be2f15ecf783c2954ef476ae8c896901db81ed1f149e821e0ead8757703d09153456cf45a7dc7c4f8f9abe41d4f27fc5fdcaea9e2fc917f9140b729b5d6ba11fc108e320214eb8bd0ee42e5e30323beed967a2f2602957751fac15ef586a06245bb5d93c56f226e996d204ac748b72f4538c816e0513fc7b0af693dcc703e769b09c8e956455dcc7ac996b96902421a7fc31f817d14aa8ece285ed8848e812fb2b84a3e1c1b19886e748321e8901b43e25194d52c1598183d55c82b8da8b12ade93e3538bb1b87a5fc0e1b89c279224b4dc22c91cb0e767b6ca0a2dbdb6dfcab1a24c91ffded187c8c009b10c9ab8f524aab389e0df115b19c8b68791412cf55d4f97cbe7cfb7e8eec8afba365c782dc2b3456d3a1e52dea47950eddb386375e16940559359e4521199ef6e542cc0d07b9b7eed38227e5cfad895cdcf06c9b3be950b75679bd31246dc3949f367ab62931ffebf63ab71e2cbaffa7ad2d07ab31e3d6d64ba564f10c2d95a57e485eecf657718db92ce2b75f1843e6b29afbd77c6e28ac68854bf48049cdbc0df6883ce7141a02863ba2375eef5725a29771c26bb9745bb86935fa105150857e9b40f52b6cc593d8747cff789098c54cd57c8fc48f96fcec95efe7b8d3e75e0440f2280fe5fb6e47233f901aa9f77fc31d1209a77c70323c332a86a16122c9927149ad8386a68d32c86a12c3cd57e1cf23a47ed6c749b50f6eddfed9aada58dc269f1427807685ffd6ba2c51ce66ef8572a9961acb1c8c4b62c3710dc785599fcd0037b435833d0da7f49c0d59c218618e33e330f6442eb239b981501d29fa3688b24c18d86236af1abc461f5cba8c637cd34f870d20aca7844d61d4cc3fd952940a2fef7e4e4bfadbfd768fe82839546f17b32ae2bf3ed089ceac08ec59e156d1e8ff4f2033f5c5b0c477b8ca459aa1b2c4355f1137b753212536a6f4b8fe92cdfc3ab8cb5d303e35e1a4c418cf69084414ecbf63d6ce7663a15c921e957bf538c3ad7e9bd16975c8fc75d5f6c3faf011772bea0965448f56275c1a7e65d7b992a4feba6e6434e04ec40375ff7c0147a589b647cb45b455b40c6d5bacde8e646939100813d23e5de1b7733ae9d872fdd586c7a8657d5bb542aafc2f2fb59e6a020298647759fd4f5dc649363c78591c8a8ef7ad09bb1fdd7628ac31844a21370b3c87be1a97177cc49e2322a04fedcef2803163f4868191954f9cb2d981bc84c815d8f08d36d6f4bd67fda99832b8dac22df182d3bcdab594d0f6bff8cbb380b52fee1880adbd5abcd5350207daa210e999f6aa1f8291db217ee792c3db38d8e9f78d206eb9104841f0a1c8fd90ada4fc8edc025b825793b3997ac3b90b3a8835bf70f8d5695ad8d93eddec53fc004e00c0e9fdf84a0dbb6a205a9e44fc842705efa347417a6e50127b6fb4c0d5bffc40ebb81269225c961eba88ec16e8084d3d1c1d6c1033fc2af74fde14ebb49c14063e70e6fc90a3c6e8a0ca6d3598c0fcfcd9ee77555f3d66cc34e2f0d7a8992c3aa50e970baa1e17bc323ff3586ab33329ad5861158edbde709eb2de3318d2d243836303741834e7cf7aff0df0ab99e660c3335e726721ddcedee7d1dbf7ec656ba2e62d5f7b0517dd08857395c19cfefd51c43da17f8c334e43cbb3633e9d7a1021ef62a10227b090328efbdf941b59a6e9d187101a38d481e6180b110011fac954614f590b2b81fbabeef288c6f8305c3a603317601393abd1b7e1ceb1935e789f42e1c7daa139dac8ade976c9961df7fbb179715ef5774f185ef8b45ddbb15e0e4a51364f7bf7aa300bd7c4114955ef7bf3e9986c624973d944827e4d18f784ec6b80ad10935953ed381465e5174f5fca90928b33a73cd5d3f8e78c6984b85a3705eaf31177539588baa6b44aa572cdba043d77399a919d9af88425713f73eaa22ea9f37b5cdf1b439c5b21d38c80e3f4b1b93708814f60bb7273364600d5b3e859a0358c469cf173a4dd891cc1980689b9630591b8d2f858d83afa358017b5f37577b2617ffb1c763964071aaf5207f81e6d8824ff58ae0a0ca97e2e43c0073b109e428fe67fb1472edba0eb75ff2e96b421f859af098c5ee82a482788755b1a074dc95cd279c77e951590cd3d9a08cd44a6e6de8028dfcc247fb313aba29818b0a0c53a4668df2c426915433780dc327ad2ea7b85d1f3e4f7fd801fdb53b4c0485c13bb92ea3e4ba7d88731fc997b4f2067c4ff7b54d401d1042d44293a74ba782b8423655d225c0137acd326215bedfdca04b4b683264966be3db1cfa08f8ed2e1ce6ad6e6e700bac91e9f5aa21ef490fb3c6d6c5242091c9d4e840677b9ce64455e96d17de94811e41bcd53da692ab6c199aa5c51978f4b92d84ecaf3c67c6fe428216a155c40a466b6f45eb744cca76bffada3bbad37b275d6d405cc724adab83231d92750604aa5a24c70db6c6ce5faba05c291e531dae8e0989b6261d253d35b2a50bfd48aaaeb4350a16ff2c7d97be83ab8b3cf1463990a64eeac089e7112c4a03103df0be8a207f9c8c6374415f3c32c633f1dd33b617f35b84997ff02b7369e91e11fe3082ef2968060e34c14a5e309ae368eef8c33ee41a9f5633493a7ce79b0c1bf4c7a7a130514c3b326635571c50e54fdac3adbc82226a91d2f13a0dbe5f779af628c61ccc08f95f64afd43abe55b928abc3504b344a9ff7ed48583edaf2fff1ad779126ec54d7b34944e628b3f3e6a5e5cc93e77240f74e5024330bfca87fce522fc6d3967efdfbbd3f0ba35c9d29b76df218536ab555b1376e9caf2d2311d18df9d4438926e238a0a904e1fe18fcf7820590be9ecb3fe64ea022560dc02755af72f5a67d7863f0eebf5508dbe6dcfff6173bf8b1694f780de4decb68ac0031ab6b7c98f3b9dfc8b1288b805d19219e5194dc8bb2fe005b0d1962f303f9b5e87f2a44f722c367234d3dc53380296c3cb39c4f540e4d34df2cf750c1ada79e3c18a85ba82da8a9e838f67df9c0eb7ccc779a2d10c0d9e4781fe036740a60e4760c3881a17d378492b858a50c5d64f6d368989eb5256e3fa6c9286e75b7f8dcd5dcb266786a02d1b7cf988bc63fcf672474d4465ddb2dabfe6b0472755527960bfa374031e805b3f7f9a34ef143a1323a7569abf64d8bd5997f1fbcc0a696b43186052b994eb28e40627ebde566fb348497d06c5f15a5701865ff23ac8415e320f708c4ae086c8f7c3d0c345e8c2c09264ed092cb5ae04f8cb55c61e14304b23f9787e142b1fe6de52c6674b070b9d69ecfef30f1b4fb6766f8c6a0a02291ac7a2a324bec1f21239a86ac8879152274db384d3be97d4cc8052d945753a6e6a810ccce646c840b742f7afe386ffb6e35b60be628bac1c1018828836b504153635d91f7cf1a35686e6aba447618b4a4f98534af32b54d0de1cfcf9e939b56db5b0202ceb7145068f99ce1ca38cb27db1f3f3b01d81792445618f593541e67fc2eeae6becc6243a52e24ee5c64464062f2e9439b8904ecc54318b61498713cc61ff8b0a4fc304a27ee81e021dd64c86553200b63c4d54a830fa7020f92c114229ed8b1c00418f37a91a8a1cf56888af4b466fb8ee9e8e867be6370ec31403d005ec7e368e2ea861b2759e937a0324d78f33f3484c554730a38fe86e694234c9c99f3464b8310ec94af5b5b162bc34022a44f01394747ecc97fa4b590718ff6bf994bb100228a4a9bc6bb0ae6df750152a0fae692252bd7f2505cdaa83705be522d1ec9d6c630da86d4092e350f24e519f78eb84466390b5bee81a930604e0724f61c1d6ac22761373c21506a75e9f2efa3073b3ad8c91b4be03df5839d211b4eb8c5670e353fe75a204b1cc153bcf6094bc97f436f77a52c9aacffb4c64e6b2bd11a7d4cd3b11415ef132b888808d8f6ed78f9485922d5d6324b38ae0613c92ea4a28c279dc4496bd034e0c6de3f437eccdfcb969ecf6fb61acdaa9f7667e3955f987e0d6c5b6a040492ae0613d25329cf7f64b66df4eaec96247477805ae51010c4f39ceb603ac826a8b04a0ed4cb8003d65f86270a1d995c8d5a56ae7a17061da16d5ba4f237846b1eca1955f872eabf0a1f2620c736911709a822cac1626b9fc5a27b21f3bf465ed7cb17a919ce812735c419f5502ac85fec14e59a8e2acba0e74b007cc5dc660df4df725740dd293bd2214b7d2861b5cb6d7da0703d2eb9739acea4a3f696b01837478607fc9af632979928595838a2db0bbc0d9db645bf50d2562e60fea263dd2b89653fda52558f71c0bce9cdf59de76b747f55f6c022e814d7adc195bc89a1688863fc4ddaa9ac8f97bbb73553969ac4a0f9a0f56e0187b3d3297ae1022a6cea141115faea2fd2e6a3581c7ca0b5e5079b6df37e3a7c89571b8d9e1fa87dcb6cb2669a5fa42fd0cbb9c03481568400a088c0aebbc567eb4241b9045a8b62382facbfd1db32f98853a26072f8f7882ddf5482f3f5d90eff02ec62c7e06111e87a8f1840f7dc5c2e836943cf4a9c1a3046aab5a1e83d67600de8653a3b7d07f6a6e1033e1d9b877bdb4e59deee1ed7a0b776fad2017972fd9936a649be70bca70fea3b3abdbe885f8ee39e11ebc48f1e48daa786d35770786d5fa7bbd15074485f32f34e8e9f559a2d6eadab5fc1f8ff58aec0240b7ef2dcddb3912735a30bfe1a5ec0e48979426d03f4d9fb5165abb2ec3368092c9604861b0d53568bd0782f9249b6cb928f18b7b6f5762fe1d5ba513c2327598feda7b4b342f7c4308835d783b5855467f03000e228f695614857863345df5daf9c4601d30ad02f40c8812f240dc9f6c566c48878bd674b7e140de4d9cb5ae4cffa3d25793dcd78ec92f85fc811fdd198ecabb20eab6b287913579a23c2241c862eebc049711dffcf98962cb37c6b6539a021dd41978d68f07e8fa274c48a66e0e1b75b2caf24204d1bde7539ce6b61a8538500808753e707743c11095f2e8c75e3080a3b6c79f69711bf8b6fc0a1917eea88a2b492d5b824260055ebfea8bdbb18d1bbb6c792340276873ca407ad4156177869d784e932a60edbf781cc9c89371264df25f1ac045a06d2a3e9205aaa236d5fd820bc563251fdceef49f61e25262f90ed3dc43e71b2253798e0f995257e42ff92643d7a3537ccd14814638fedc50411871e69221a65b9c34f9930796ca73e4a46519f0da7262d2f70f4b9c7c390d120fd8003375e5a085c3a90c6a5e62bc078a7e0350c93b1ac1aadba4b5c9497d56e9312401e726c50b64ed3dd03d39e7acccf359662d80ede6594d4a834c0cda2aacc1b441adbccbb0bbd5646c046e55cae4b21c19ba625b6911694f7f2df29afe79646faba3ebb8b74673202609411e05590bed35af66a1f94cb620bbc5453d5b8ffe7775f6a011f4bdf5d0ffcbd47b4b0a9d3146c873eb4ab50269c98c3632e860934cf3ba29567c09e240d6f0d2f4097015e941a1cca52507050a299c4c104c28b4928875e16040a0a9e5165390445914c5d48e9ec0953bcbb6f1096d5948010ef5284554fc0b32fefa31b24bb42d58f9468cf00acfa59b4639365d642d65def011278495516b12d0bf456c3c2179baa9c945800b166fe10e22950122071b06cf7abe0bec02e34cbc016cdb628411967297b51a64bdd00a55171183e513490232b69834d320321db952a9b7038cd769a1344aed31a4bf7a4e44ada1642d21b7ed5c41dcefd47f394c80d505ac69ce6322eea60ad97eb9f2e9513e841c1bc595921985778682f4ff6da939ef84745bf7fb60df1f39274a96567b9957a99c35d4f44ac3980f92c2ad78ef2e8f4d5776a04fd8aa550c395b18b820413a98e8d1a6e87311b35dd11d2ff7dab392e913067a7003fa3a3e962235707ce870ddae165143c21fd090786ad9aa48c7652e0944258c44ea22c9b23cc4642233644f0bea0295931cb1f01d09cecf7400b8161ab00e74dadedbaf3103ac8a70c410454898417c823d7b6725f6ea1837c6bf4647d01ac438e563e79099cccb9bc697bc2eeba4860dd00a2e2b62896e7f4b8cf98e55b33ec92178cdbfd8f103d6cbf5f859c94ac52cb9e2d147beadd106ae6cae1c5f15bac52e3285ffbc4737ea20389dfc1ba5dfe709687f9bcec56a015553a996db226888f8ec8a39c333697c9961f5d8c435ffb7fa25ab0fe28b36a7e29ec49d9056e6faebce5a6e8868639e8275bf78a81812400573c5ac9e8d192d8b6ac2a344e2410042790ac5df3e4699bebe0973c080cbc33b809631f39282e9a7c9a09de6b41564e6234a31eb1f04b686c523ccb1d95aa998170e65dd83d4ed3eb76ee7210f2feb2d434fccf76138e65bc1c37c6ea9bfc338096678e8f8a37cbcafaf618a88bdc7b67b9b8379cc4fa4344bcf13d4be451fc4351d9902cb7ba8dfb45f30062f57809adf5daaf752b1eb61fe0697808656df354234777d916e82664db81ae30f5f9b24e5401b42b82dad544c034fa59042c87b92d1a49cc78373914ef14a44a55c3c495ae4d73d8dc34589162f08d2980be183a945de1e6eb7ed5dac5f7b0ef817695f6f47200b6df759383bf6c609026ff97e555b2672b11c4cb2cf48eb85b38530f14fca68290fa646e97ee7e1be87b53fb7f41c8977ab8da52c653cb2cee244ee00e6b2bda3160d128742ce282649ac6c6da51686f4f4493f0a4dffe117613fef7dd15ee662bbdfa3424840d0c1765591ab8a0ac7be9cdce00e11dd2071718ced93d77b98a82c7055f407f4f52335c1fbead479c91351816d3525542df54321e8562183c68766e39f9244d4a637ea8856273482cbdccda2c37f29f9c5ba7fe3690f6ef54f594cc256e3b1d3caf513be452769f1d02369030211d423820d449193456aad0342b71663ff4f319012a48854e3ffd027db83388174d2e1084b2e5b4cb95509da1c94ebb520749cf4c031df0ea89ba62557889259c506aafedc25213d4c4ad3d0af68d726f9bf983b1408f0b6441e64cca2b6167ea490a11e6b06d1ca4f49ee4db7a28901a0b9a532212e851c87224cdf1d8f86835ff846f7017bc248b6bce338516702850f70afe29dcdf1b404639cb254202b8bf42a01895dcc6eda6206fb9787121f05df0545b265cbc42be657066e15406b8621a119464652f9e1d563b3ad499f3d47600e4c8e8da714f1589d43d020619b0bdbbec38bb6a1322101e56d557f4d9087b5d9d8fca87f2badc5048072053d6975d32a9928782d1f716f53345b1c6d745c6fd732124656aaec5eb97cf18b7611e947a2e0e5ae91c0e6ae33c91c7a259ea0719def28eabeaad724014c1d070abdc262e78ba90f6d66f67d11d3cc82bc53190b71519cc67242e87e747aa776ba067a401e37d937357a3f21c9b9e814d3edaadbe0cc1871877e3ff78ecfbf34e4f14bbd3358bd1a41fda12a10c8716bfa093a059c3373342e0c89caf68e428d8d42e6fa1b9a1eee232779347d11821c9393b2de359bd552cc7ca34c50284cc6dd7994a844f0bc90fb72a9f725c0ac4cad9ead99b58d19e6296b7b6b032128387ee5b314e0ff6be2755f3c81802ab6a149223ec372ee7ef145451c762a34e46e46e3103a5c3f3bee54e374f0d17ce6ef6a9c7ad5c4cb983bebd95aa17838c2d66c39f57fdd5b22d555ae62da071fae07b3ec0aecef3d0824c21661c5378add638230ec5fea7d2bc1e4ec95c1c71da7f5c455e42cc3c13da73dacf3b2d260e5cadf492fb3ba7e132b16188a5892bb1aa2709bb1e5c3fe8a05e8ad6cc79a8058dc0973a1860365e356d300a3598b0549ad9a9cf1acddd8144bafab217eaa80d1ef814d086140a9b01db84b9bfc5fa74bc5af7f2b13141daea02661c4afa430ec1992f84dda2e6827a2065b42f4d0f614bc0e0d320fc8d57b1c02368d85a84f499797be5e22fbe88eb4d2380bccb236c3709e0a41ce3f7376bf32a717625a1cef62bc96168c1ce31a43f46224a044557190a7656dd22e9a379b5d7e665249839b283931bc425c2d3b96f02d593f0eb5f98eb700a880432d41f464a16773976f9be24c51a249df5e43599733a7a3a905d6fd408602dccd3943f85b026a402deb985ba027806eb9dda2130c1741e8c5d95a4be44472eb85fb34f5885ab668f22d2524f2a7848df6ef15587b705738a6d92c58453343dfc5046382ca8f2b9a59effdfc535ca49f2decdccee350a36eaa546a7df72df38835cfa653e3cad7f24c9cc924673612b105d753f82f873b74530460c487bc5d22122f44319cf7c672315d41d1c38adbb529e44700ef995d59c4c1993f6aa92e6da1a91c19aaa01e24027c56e8c65c7aca04290b0861aba108810af29fd56c13933c831d48043bb2bdaa3c3981d0586e8aa010966497cb86a33e96a21a214b5b93d963ace8bb44ce444b35eca2787e990a14c1fe4bb4b773b8e9e3020ed25a7f7c097ffeced276688c18b673d2c229b4a80e4dcb25647ff713f18af777cdb004ecf6a0d6af025ceb0f38c15b6a5535fe5575606b44ad53d875df8aeab7d39e7839d4acbc8a8a4958b9d36879777451621aa465e82a3551d8a488e7181635495a584a9d8b2b0f2d0bd2b4d31dbc767387175201bfc3809d489f94efd2489806797067991644f00b4e895f7566cd9c43bb5bf8047c15b7f7a4066e45de657eb4b31b6783446c5508cdbafb16c35df0ce897e88345f04fff2c5c63d4cc6422c80b865f23cfea9b4bccd9326f5799c99f621bc03915caced46c244429636637b933299bc16941e0cf7d33d31ba9bd6b35403fd2d8df75418196efdee73da018643f6d4b955686670c8fb92f087849dff82fe6c550611a47e2ad24a91ac2c1e5a455828947d29d65a7a443f391b602371d32b102eb17f57bf5aa6d51a166cdee7f9117c8b7aa7f5450af7043934d980c106258bf3fc716126d5644b6a5a3cd72f01a3d81c93443b37546da3c7ae39f1b1dceb1f326d1981b7ad15b772e76003edd4bafcdcc3613f8c267fdb1f64916f7d08c2b0333c3b84bbf38ad61f89956b5d93fd3ca08609ced85827639177ca5ee1e1501ed4053bb1012e8d24871d3a8b90555bd7d86244350467fd673ece650bbdccaaebb230a683d822c3d7f177a61d856c1f9e9cc3a80485e6dd831a90082359b615860d23c5910ea08f25eb297d6d30491ea6eec08d639a4fcc98aca50796d033682241e5f2f616eac1b8c1ab73984f089716aadc34aa1a936c384581b334b9d0a2d102f1f82ebabb529448b8722e71c7a527a5a4fd8346daacf97a49ebdb5c1977a4b5b370bf6f6a564537bc07438821c49e2ef37a7346654104070dc5db32f2bd958d7f09008ba1928c5e8ed62b5d9d17ea50383ba11f82ef20b02a4daa977aad43cb4f57e9c2cdb13ab51e5a5c093fb416ce1e7ec139706c5d08ddf82a1dff738e3856d7069064b6cacd4988a128bb98274aa37c0fafe2ea0db4e917060659c6291b3a49d06797391c804d6231b377a4296eced13917009e4899b97620f43d877069d10ca3009f1e51ccecf392f54a9bbed670ffb4fd84086cc46e963ad3d5d956a78ace35a3480b9a0700a92d090705553ad720800856195cfb76c65e0907f1fc12a53635933e583adcc0a720e79bca68e073971c9399bc1a807af37938268c3749a6f93aad59783f4dda056fc5a790bf3ee79eeb6a9b09d8c1db4bb6b8f0da1d47af9011f68444ef4bbba269c4d36e815591dca577da0093d3b169ffdd877a7432be01aea739ead366106cfdc307833fd5927ce760c369037da97a91203dcccbca4b45d6e500c785d8162341d5d7f74456c325f6b96ee5da8e009c4e0d4bf752de909fd32ddc9a9ecdc5ff65f826201993b6317829373b744833281cf50209612cd8a7b41a5fe51d52864967dcf9beda40990faf399ad48536b7589bd8375c6556dc3e6ee7246d40d300b816764f9c506a5a056ddb9cb0f1f34d1d3e8e97ef1d040e4deffd61184d583fd2cadcf8680e0f48983dd6c82b92efaabd4d1b588e333e2dda840fb6febb976cf9f3f0b5bd9d9b416463028cd63acac978b2a8b5a93ddb6f3529db0acc857f575508a97d9cb304b840ec913adf096ae3547844d78c5cfe9d3c44430416708a4a56a41ca9fd44b61724cf030366a0e9a1f02b998c256a9efc3e212bdc9e77521dfd88885e49862790eda79ebe51c990cf7ddbbb52c6d3aa2d0d057a337078733c2ea04bf1ca7a00c8b378235a15244a62f05b17004d48c3042c6bafc6ee2a1d041bfbb81b3c3dff80ccddffe337c32542c1730446cc03ca2c8180d5820caad79b3b1e4035af88558910ddde8e98357cf0b97ee43b86f02dc653e0227656a2679ceb47446fa53fe52154ec1f6b2f65c2da199400eeeea62facd94d0b0b678471a32afcb2c0c0b7e21691ea67c4817514247fe8a43549234f863cd77bf139238b5cbd07f82e96f8802d9909a20ae8dd0357c5438e6e1018a02b3fe02915325b03937d04117ede603487ffd6ff69f20c7ed7e1a5a5e106d5ff4bc22df4dc6008957d187b68ef03c66db81cd0f4c734665ef5816fe214d62c17d8cd34581a991acf58496c8735587014ecaf87393f2120040347e18f6545ac29e757293da1c83e2b1e6095ae96ba4537ebc33f509baf157047b5dbe40767a5c0d9c39c1def8bfead5e2f14aad6f825759133284f6b3b7931ecf5562cbb6b1017f9fef014d1fbdf6861ab64abe42d16a37d1fb8aa43e787be7c1e6f565aec418500ff7a69e6cba4d7f669ac6a6efee2eca6779a042c00630c5ce0c0a640a0fe7850e3cc051ef120797b16d0156b7c25cdfbdbe1a421328662b7d12505e1e77757d43095ce9d21f42523c62f25dbb78fb6ef7168bf4fc7f5310b9e9ff3bfa319e57f71c63a61c9757fd9473bbb123475fb6c148c401a120e3232d81347b3c7fd460084a49ac88b01bb38081aac8b621336e8b9c3ef334e81774f80f3be586e7dbba0b5d826b0fe80556ec24f8910a198a415721c8ace6a0dbb2bbd4e3d9dfe3382e92",
+      "acuse": "eabb624d31adabdd83a5a4bd7ca0a48de37bd0cb85",
+      "m1_con_carga": "781faab908430150daccdd6f9d6c5086e34f73a93ebbaa271765e5036edfc51900",
+      "m1_corto": "781faab908430150daccdd6f9d6c5086e34f73a93ebbaa271765e5036edfc5",
+      "ceros_32": "0000000000000000000000000000000000000000000000000000000000000000",
+      "m3_secreto_equivocado": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369fbe6411ca0c4ba70fbb0026340d5e8b527e0466a9475fed61cf8e6ae6ab2e80e492df2a70b7669c1403e59f74ddcb20652c70d07c2ae325ef6459d773946e0a3738cdd39e9853148221d72445b9de72949fceb2b37bc730b2f9ce7f281d3c808033d75d9499b4d65485e3e25491e2561138e0e6f58fb3b6143211e72fca06f1b200f4a24f6c411966001a9b47e0e6b4896475702fffb0b946fcf765109f3061d54c6d4fee",
+      "m3_sin_secreto": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369fbe6411ca0c4ba70fbb0026340d5e8b527e0466a9475fed61cf8e6ae6ab2e80e492df2a70b7669c1403e59f74ddcb20652c70d07c2ae325ef6459d773946e0a3738cdd39e9853148221d72445b9de72949fceb2b37bc730e32e45688d5aa71ebfc4fffc6155c6ec77",
+      "m3_clave_de_mas": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369fbe6411ca0c4ba70fbb0026340d5e8b527e0466a9475fed61cf8e6ae6ab2e80e492df2a70b7669c1403e59f74ddcb20652c70d07c2ae325ef6459d773946e0a3738cdd39e9853148221d72445b9de72949fceb2b37bc730b2f9ce7f281d3c808033d75d9499b4d654d8e7e154cce6551165e4e5f5d2b7b5146f15e42f9702f2b25df0a14f31451a665d1e9847bde2b7893969707e199fc72b9880019a31259ae51ea81cc853cdef0dd0fc20e7490723",
+      "m3_reflexion": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a843085e98f1218340131b3d600f4df299672f716baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c6a7168f94133504daff731df9e337291fa768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388b5f29489cf85b63852221cb610401a972ff1965723ff0b79f23dc7b42152be014c43e6a13bef5533e8c3ef593cb8b19a008772475d03d82884d0da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2abac04db813e3b6a97ee60770aa65cd48b8ec3907a061078820c9ea2fbdf261c914fbcbdaf60eaf9fe1441225854754c793cca5d1d27cff218e8c4d78a9b614d99005f767fe91b931ff92a55b6fb964c8548f5ee20efc84eb675ba36fa6f05369fc3781ac33a508222a62021002d7e8069432d3ecc0022bf41d8fc41e3a61abe82bbd97a16a63a9d1701edcb54f0fc067a396ed64627d932f74b70d166f50f7a507df68693e45506f61ba01e51b8c84ac4fdd18d8778d730b2f9ce7f281d3c808033d75d9499b4d654d8e7e154cce6551165e4e5f5d2b7b5146f15e42f9702f2b25df0a14f31451a665d1e9847bde2b7893969702fb405c4bc3435c821fb832f7788e1843c",
+      "m2_sesion_nueva": "0faa684ed28867b97f4a6a2dee5df8ce974e76b7018e3f22a1c4cf2678570f201f45bd5ab94c34f64a13a352a27cf80d4ee78e07819274068c33b37ad14df6c8cc0df590bf7f59108692af2e8c66db5a8ba7bdcb680784659e8ddfe30e6b00c01a7653ed1d8082a7dac8aeb4f85fe4f2bc5317075cfd285a0ada5b5f39f16d4783d8fec4a37e7e677ae7bbfff5bbc57fafa200a95f60a4434a63d1c019323c67b8860839e15f177f0818818413ada28f9285f78686a6bd38cebd212692eb59692b7ccf388fd1f61fe44681e14ab684b49ed7eedd6b057055fa2887f994de9cd0be4dd673b3421360f596b8447e2911cb6aa053b110b7bf865da95f2d7ebc934336abf3d06907c94ba752be6d4926dba5413f6317f8399f6cf14e68d4fdfa628c48e80a7a1ecd70dfad0e6cfaeacf39e56ebe15413cb4ccf6b7cdd179d7e00de478183db1b47a3d41ad3c0da59ff3fcc558f9342cb47a8ae0cdcb1e99be24e759e9bdb259ddb5aa8a6b81f8c227db15ad20246e22a4ce523de744f189879c004e8259d09b160b5cd1b013f2016a5a22386404ab5697065e9ee03b1fd8640a7970f6c24ac0361b9f8ec61c25f5ea5b1c1c60bdd02efb7e503c07b9eb0217a3611c0c9f73a7a071c02fdce34e2cf996ccba5fcb213e8d3aadf0225d74bf31750e56abbe5c5e2fb41b7ca198602ed5949c89eefd6d088d6985312823d47f2d4b76aee6d33ee4594fd7d24adcabc4deda1f93f013d99d27e8b7152f2f7e6a4b164af1b65404f5a7a01789f6b96e82bbc69027157fe189531ceec95e01d13f8153d8588ab53269a3f2ba11cc32ccf67b1c7efd41c75e0dc4f5c11720f853bd044839c7880f47200c7daf96ea475d860d156e675c34bef022b30e4dd0f8eded1da2e68174fc01d8d9d4fff608e932a25732effe67656c2cbe640722834b9911e497788ce38e7aab0df4c4b6cf2a1623293fd7592b17338cae6622de6261c0fcd70c27e5e9f920fb5607baa90f",
+      "cierre_plazo_r": "691eb77640ccef12b758feb0b413d7f74b78",
+      "m2_firma_de_c": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a9400c087f80c9bf3854df2de3aebdb27dd7aa91291ab2373fc9b8c0902f602a511baf368a506ace50e020a0f2e43bb2febee208913215ff3a0335942a4e3c4a1fa7f0626ba4883e4d04103b909b9dcebd12f066dff0418218c210dea98c30e303d7732d0d6900e6f0f67",
+      "m2_firma_de_otra_sesion": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a9400e2eaed3ec8d0bc5881f100c58b14db4bb41b91ab6f42e682ad2c768f07d44d85aa469039b7d52b3741370743bd3edab123cd1b3426ebb1090c1fbc8ad7bed3605b24e400b6a4dd0e6d9500b6badeff256a47dc361e218c218ee38fefbca140c57e1cf5a6c6d6e48f",
+      "m2_de_c": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeade9163bc62aa0bfdedaaadb7430ebd5bc009657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c250327a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4450040c6f3b42c823fad664b797da8110d280abb7e102023e70bbdac14d7aae9fc32c4dec1dc0f3d609d78e1ed73aa63eb841e3716de202f134849d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeacf67c19226e87176767b48332de4072e37da6a52390e5c17331d28dd1161d21f8da3dfed4f735b797a3f94def012bb2abe985b8d9c33164a9a30a52b9c02aaebb61e480f084d8a1acb0d334cbf2aab5ed573e4b60de2610a18d2804b600f7a9400939ec60c95ea854890dd74e5ad20d2639411908e2206fbabae7d36f745e21fb1f45b925f83e31b2c7d052c47a860f2bc52cf1b2a28f78547717feff0ceb4d958501ae73991fac7627de32884e38ff2182041dc081e218c21c8b2b2c05555ca5064f9eea4d9678099",
+      "m2_carnet_caducado": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f0268498740bdeaf014f4be30cb18714c7a632379de5d1235c1657b7774283708633dc94513bc07a8e2a6b2754a466b7163abd8ee7a8849cb8307f6a63e09158a138f22a76f93f6b311674e0808b209cc185017bf1c945cfd64e2bc0de2610a18d2804b600f7a9400c2addc55c2f8896b93862df68505fa7db41ac78f637fb88a983e08c91cc340aada71a855b2ee7a294a722a71961fd5d72aaa2c5640efd33e13618ad5c6e4c0443035e10984b9e3517daa38aef8f7ed1a206ad77e19078c212c54c80f3449f2e5cf9854f825a3741f",
+      "m2_tolerancia": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f0268008550bdeaea67c6841ccb4c73045e497d53dd2a2819ed6e24395c3b362d5d0dee7356b578e5ad8be932562f5e2c4babc5e471b674cdbf31ffdd0b0a4e930fb744a57bc5e8a6217e5f3e59bd17a11b6800e9269960c070ea880ac4610a18d2804b600f7a9400c390fc2defcbc97e94c33aa38d07c120890ad9da2765d6ae8a3510d224f93dabd72ba63d93972a2b760a2a41a002edf202901a276195b32e735189d1c5a7e1770635e52bbaa4a505599138d4c8f4d21b1d76ef2b18318c210e914d346501687c419a8c650e24bdc7",
+      "m3_tolerancia": "b1d277ed8dadfc2641c11ce78e7ff1a6b57d36670c33564f7f24bf190a84308526a90fbbfa15d8ed31ff3a289e0fce0916baabfd92c5c5478f8288d8344fe5bf5821fd678c8922f1ed83a9791e54c5587b891692351ded5892be0e2dff27c5e72bae10e69c3a10f0c486268680bffbd8025d82774ac290dcf395ffcfb28ee0ed84c9a227746ad36ee2a44e62f34c4c72ab918e6bab4c94979c9e8e74b0bfacaff6c605ac25ae3b001131aa838b0ba1e4b052cbfd9389bb9ff76c667168f94133504daff731df9e337291f6768f50b108cad5753b3c1745d8a672db208f2abb4a58fa836ece2bd11826bf3c49526debd971bd0f58e0ec527378cd48a68fa666a0e2988ea81381a95314a337333dfcaec507f4be6c5e23c64b5cad988887a024a6ffffefa0e33bd5c5f4b48562b5c6e620863ea3bedc05d7d5110211da1588b7965ba2ab84c7c3aa427f4a120388bbf28ebaf7afd4345367018f105c24865aaca35625ba3679fd29c5a01849c3026357dea45ecd5001fbedf16f56a0829a138c16764c35c92be0c8da620668acc97f3190dd82efcc03a475c3349ec741a2959c26e8ce793875191cff9567fc8321db2a48f7a4e68c48371dc987efba910c32c44b7c28d86a4e7196475bdbb776eb15bb273c2989334631b8647640c27645a494c2fa9d0cccd56a36599dda61482e855ffb8a91ea83414a7041976294bacbad7d0ff274b399a90394cdfc1d1b217f58122e5f0e922f3b2dcac954c5f1a9c381265d9a27267d3ed102a632e95e30bde3854dd23ffda022d9c84eb675ba36fa6f05369f817025c63451873bb10a375113099d36623240ec1d21d67cc88e68c2ad2d9c9292c47f1b987cfb3a46f39973e1db0a47366ade6901ff03d0507bff67ea2732364dda81b38c57169e02961b41a2e159e6c5f08a817ae130b2f9ce7f281d3c808033d75d9499b4d654d8e7e154cce6551165e4e5f5d2b7b5146f15e42f9702f2b25df0a14f31451a665d1e9847bde2b7893969702fa65187d03cd46d04d8794723b4e00755",
+      "trozo_vacio_tolerancia": "bb044c32d073a1e253b362afdd0b314470d212e63a56163726544f39fb710d",
+      "cierre_carnet_i": "ebbaafe6d7b2e67c50288ce1ebbe79eba803",
+      "m2_vector_alterado": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26eeabcc6f38375100238bada8372ce46ae5bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a94009ee0f92de6d0b95df2933af89a2098459963ce814f05dd89d11b70cc0af112aae972a00298d431347e153b2beb03d1d92eb7201e7096d20e4a428dfdcfe3a8711c38a112bcbef94475e51fb7d0c9e57a3567c71f19078c21ebeaf82d958dddbeed52758b5c6a06d3",
+      "m2_alterado": "06453fcd9cef5a1f53acc4f942104c0c8e9e27d5c7b37f5507cdcd16281059638d8e79334d69518dae7937929fb930a2e2e081271d6d7e7b5e035391fabec26ec47e2f6db1d827be5e85b27baf2289d85bb1fbd36c9d73de4372dbb0be8f92886e8f14133ff3174c12e7261187008b3294fad69528e9b58551ce5e63eee6c9db949520c00dddb5b030b7d1415fc0d5f4d45365fbe20c43d2fe175a5fb7b2367de6c6c23a017d82d0be37c9abf724371d68e1455a87861fdb4c3430b529c1cbf6375c5bdbb6a0a3be11a9ddcbdf810d4fb087b5a03d0f812beeaded163bc62aa0bfdedaaadb7430ebd5bc049657398ec550c0e6d6cb3d170da7e9b81571c1f37c240427fbc944fa73bd63656c243927a0049bd7dcb0f5a36059d5556364bba86f13ff449eb6ea702eb14b3c9c0f2924b34cd2767435b57b1914c86fa91f26c289e1eddb19a55ecdd55b8a7f852257738d48672ffaade61d4a326c158dd5f437d429e93be3bd98819109b5a990c4471c51c5e59e2d8a62ad62660c71d10952651abc54183415fa68fba63bd4cbf6c7109adaa6dc393e6dbf3bd0ed5aab65c7941e073aef05165b6249d55bd411ead6c7caf2c436dd64738fe11c8cb5b9d64f1d63bb817279792b5d6a9ed1e48069f4583d0a3c7d2567fb7e80ef8090eb58774cf96c6e277333f95e6e971330aa16cd95b9a3e0020c2bc9c6b54f124e448550bdeac568d78d2ea9657944405c0c5de50f1117c164625f0d5e32006822c9400ad36dece7b3d3690854734755f0c4f867ae53d8815bfd9f1c1d2afe31b93b88668bfc9405635d6c56bd0a952c364c857fa547a727d6980de2610a18d2804b600f7a9400ebedfe00c98c9877f0de15faab06d3518726c1de4f61b8b6b71875f03dca08b8fe78803ef295013561340c41886ed0e700cf3b3c61c6ca0d4955ae8c81e0e0712762bb1f8dbee56559a36093e8ccab122a46c72f19078c21b107c063175511ef6a38a9bf33c3584e",
+      "ceros_96": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "cierre_plazo_i": "ebbfd3b59ce774c05002b0aacdb768901ec3"
+    },
+    "escenarios": [
+      {
+        "nombre": "honrado_iniciador",
+        "rol": "iniciador",
+        "exigido": "3.5: apretón, entrega en dos trozos y acuse",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo1"
+              }
+            },
+            "salidas": []
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "acuse"
+                }
+              },
+              {
+                "fin": "entregada",
+                "dueno": "b@ejemplo.test",
+                "validos": 3
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "honrado_respondedor",
+        "rol": "respondedor",
+        "exigido": "3.5: R sirve solo tras verificar el mensaje 3",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo1"
+                }
+              },
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo2"
+                }
+              },
+              {
+                "servida": {
+                  "dueno": "a@ejemplo.test",
+                  "ids": [
+                    11,
+                    22,
+                    33
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "acuse"
+              }
+            },
+            "salidas": [
+              {
+                "fin": "acusada",
+                "validos": 3
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_1_con_carga",
+        "rol": "respondedor",
+        "exigido": "Mensaje 1 con carga no vacía o de longitud distinta de 32: aborto formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1_con_carga"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_1_corto",
+        "rol": "respondedor",
+        "exigido": "Mensaje 1 de longitud distinta de 32: aborto formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1_corto"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "efimera_de_orden_pequeno_en_el_mensaje_1",
+        "rol": "respondedor",
+        "exigido": "Clave efímera de orden pequeño: SecretoNulo; aborto formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "ceros_32"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "suite_desconocida",
+        "rol": "respondedor",
+        "exigido": "Suite desconocida: aborto suite_desconocida con suites",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/9:futura",
+                "suites": [
+                  "colmena-rele/9:futura"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "code": "suite_desconocida"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "suite_desconocida"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "degradacion",
+        "rol": "respondedor",
+        "exigido": "Lista del iniciador sin la suite usada: aborto degradacion (2.8)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/2:futura"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "degradacion"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "degradacion"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_1_sin_suites",
+        "rol": "respondedor",
+        "exigido": "2.8: el primer mensaje lleva la lista; sin ella, formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_1_repetido",
+        "rol": "respondedor",
+        "exigido": "Repetición del mensaje 1 con la misma sesion: R lo ignora y cuenta tramas_duplicadas",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "duplicada": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "secreto_ask_equivocado",
+        "rol": "respondedor",
+        "exigido": "secreto_ask equivocado: abortado; nada servido",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3_secreto_equivocado"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:7"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "secreto_ask_ausente",
+        "rol": "respondedor",
+        "exigido": "secreto_ask ausente: la carga no tiene la forma (2.4); nada servido",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3_sin_secreto"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "carga_con_clave_de_mas",
+        "rol": "respondedor",
+        "exigido": "Lectura estricta de la carga (2.4): formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3_clave_de_mas"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "reflexion",
+        "rol": "respondedor",
+        "exigido": "Reflexión (B recibe su propio carnet): abortado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3_reflexion"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:5"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "apreton_antiguo_con_sesion_nueva",
+        "rol": "respondedor",
+        "config": {
+          "sesion": "101112131415161718191a1b1c1d1e1f",
+          "efimera": "2222222222222222222222222222222222222222222222222222222222222222"
+        },
+        "exigido": "R responde con efímera nueva; el mensaje 3 repetido no verifica (h3 distinto)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2_sesion_nueva"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "otra_suite_dentro_de_la_sesion",
+        "rol": "respondedor",
+        "exigido": "2.8: trama posterior con otra suite, formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/9:futura",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "suites_fuera_del_mensaje_1",
+        "rol": "respondedor",
+        "exigido": "2.8 (D-307): la lista solo viaja en el primer mensaje",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_3_tardio",
+        "rol": "respondedor",
+        "exigido": "PLAZO_APRETON: 10 s del mensaje 1 al 3 (lado R)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 10000,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "plazo"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "sin_acuse",
+        "rol": "respondedor",
+        "exigido": "PLAZO_ACUSE: 10 s del último trozo al acuse; vencido, Cierre(plazo)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo1"
+                }
+              },
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo2"
+                }
+              },
+              {
+                "servida": {
+                  "dueno": "a@ejemplo.test",
+                  "ids": [
+                    11,
+                    22,
+                    33
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "ms": 10000,
+            "entrada": "vencimiento",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "cierre_plazo_r"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "plazo"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "aborto_tras_el_apreton_en_el_respondedor",
+        "rol": "respondedor",
+        "exigido": "aborto en claro tras el apretón: FALLO, nunca entrega",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "datos": "m1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m2"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m3"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo1"
+                }
+              },
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "trozo2"
+                }
+              },
+              {
+                "servida": {
+                  "dueno": "a@ejemplo.test",
+                  "ids": [
+                    11,
+                    22,
+                    33
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "aborto",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "code": "abortado"
+              }
+            },
+            "salidas": [
+              {
+                "fin": "aborto_del_par",
+                "code": "abortado",
+                "suites": null,
+                "etapa": "transporte"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "firma_de_c_sobre_el_carnet_de_b",
+        "rol": "iniciador",
+        "exigido": "Firma hecha con la clave de C sobre el carnet de B: abortado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_firma_de_c"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:6"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "firma_de_otra_sesion",
+        "rol": "iniciador",
+        "exigido": "Firma válida pero de otra sesión: abortado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_firma_de_otra_sesion"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:6"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "par_de_otro_tenant",
+        "rol": "iniciador",
+        "config": {
+          "par": "peer-c",
+          "owner_anunciado": "c@ejemplo.test"
+        },
+        "exigido": "Par con carnet de otro tenant: abortado en el paso 4; A no adopta nada",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_de_c"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:4"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "owner_distinto",
+        "rol": "iniciador",
+        "config": {
+          "owner_anunciado": "otro@ejemplo.test"
+        },
+        "exigido": "owner de offers distinto del carnet: abortado (owner_no_coincide)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "abortado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "admision:8"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "carnet_caducado_hace_61_s",
+        "rol": "iniciador",
+        "exigido": "Carnet caducado hace más de 60 s: aborto carnet_caducado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_carnet_caducado"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "carnet_caducado"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "carnet_caducado"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "carnet_del_par_en_tolerancia",
+        "rol": "iniciador",
+        "exigido": "Carnet del par caducado hace 30 s: fecha límite exp + 60 s; un registro que llega tras ella, Cierre(carnet_caducado)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_tolerancia"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3_tolerancia"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 29999,
+            "entrada": "vencimiento",
+            "salidas": []
+          },
+          {
+            "ms": 30000,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo_vacio_tolerancia"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "cierre_carnet_i"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "carnet_del_par_vencido"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "vector_alterado",
+        "rol": "iniciador",
+        "exigido": "Vector del probe alterado: el mensaje 2 no descifra en I (prólogo distinto)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_vector_alterado"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "mensaje_2_alterado",
+        "rol": "iniciador",
+        "exigido": "2.5 paso 1: la carga no descifra, formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2_alterado"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "efimera_de_orden_pequeno_en_el_mensaje_2",
+        "rol": "iniciador",
+        "exigido": "Clave efímera de orden pequeño: SecretoNulo; aborto formato",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "ceros_96"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "datos_duplicado",
+        "rol": "iniciador",
+        "exigido": "Duplicado de un registro datos: etiqueta inválida; nada adoptado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo1"
+              }
+            },
+            "salidas": []
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo1"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "datos_reordenados",
+        "rol": "iniciador",
+        "exigido": "Reordenación de dos datos: etiqueta inválida; nada adoptado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "aborto",
+                  "suites": null,
+                  "code": "formato"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "formato"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "truncado",
+        "rol": "iniciador",
+        "exigido": "Falta el TROZO final: I agota su plazo; nada adoptado",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo1"
+              }
+            },
+            "salidas": []
+          },
+          {
+            "ms": 60000,
+            "entrada": "vencimiento",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "datos",
+                  "suites": null,
+                  "datos": "cierre_plazo_i"
+                }
+              },
+              {
+                "fin": "fallida",
+                "motivo": "plazo"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "aborto_tras_el_apreton_en_el_iniciador",
+        "rol": "iniciador",
+        "exigido": "aborto en claro tras el apretón: FALLO, nunca entrega",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "apreton",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "m2"
+              }
+            },
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": null,
+                  "datos": "m3"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "datos",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "datos": "trozo1"
+              }
+            },
+            "salidas": []
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "aborto",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": null,
+                "code": "abortado"
+              }
+            },
+            "salidas": [
+              {
+                "fin": "aborto_del_par",
+                "code": "abortado",
+                "suites": null,
+                "etapa": "transporte"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "nombre": "aborto_suite_desconocida_inventado",
+        "rol": "iniciador",
+        "exigido": "Un aborto en claro solo termina la sesión como fallo (el reintento lo decide quien la aloja)",
+        "pasos": [
+          {
+            "ms": 0,
+            "entrada": "iniciar",
+            "salidas": [
+              {
+                "enviar": {
+                  "fase": "apreton",
+                  "suites": [
+                    "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                  ],
+                  "datos": "m1"
+                }
+              }
+            ]
+          },
+          {
+            "ms": 0,
+            "entrada": {
+              "trama": {
+                "fase": "aborto",
+                "suite": "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "code": "suite_desconocida"
+              }
+            },
+            "salidas": [
+              {
+                "fin": "aborto_del_par",
+                "code": "suite_desconocida",
+                "suites": [
+                  "colmena-rele/1:Noise_XX_25519_ChaChaPoly_SHA256:Ed25519"
+                ],
+                "etapa": "apreton"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

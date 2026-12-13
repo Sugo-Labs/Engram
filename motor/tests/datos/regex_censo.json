@@ -1,0 +1,932 @@
+[
+ {
+  "origen": "src/accelerator.js:62",
+  "patron": "\\b(GeForce|RTX|GTX|Quadro|Tesla|TITAN)\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:62",
+  "patron": "^NVIDIA\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:63",
+  "patron": "\\bRadeon\\b.*\\b(RX|PRO|Instinct)\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:63",
+  "patron": "\\bRadeon\\s+(RX|PRO)\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:64",
+  "patron": "\\bArc\\(?(TM)?\\)?\\s*[AB]\\d{3}",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:65",
+  "patron": "^Intel\\(R\\)\\s+(Graphics|UHD|Iris|HD Graphics)",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:65",
+  "patron": "\\bIntel\\b.*\\bArc\\(?(TM)?\\)?\\s+Graphics",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:66",
+  "patron": "\\bRadeon\\(?(TM)?\\)?\\s+Graphics\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:66",
+  "patron": "\\bRadeon\\s+\\d{3}M\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:66",
+  "patron": "\\bVega\\s+\\d+\\s+Graphics\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:67",
+  "patron": "\\b(Apple|Adreno|Mali|llvmpipe)\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/accelerator.js:86",
+  "patron": "VEN_([0-9A-F]{4})",
+  "banderas": "i",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/agent-definitions.js:57",
+  "patron": "^﻿?---\\r?\\n([\\s\\S]*?)\\r?\\n---",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/agent-definitions.js:60 · src/daemon/log.js:266 · src/env-file.js:101 · src/env-file.js:141 · src/env-file.js:175 · src/env.js:85 · src/prompts.js:38 · src/telemetry.js:44 · bin/analyze-hook-log.js:936 · bin/import.js:396 · bin/init-engram.js:317 · bin/init-engram.js:342 · bin/locomo.js:289 · bin/pulse.js:56 · bin/use-embedder.js:112",
+  "patron": "\\r?\\n",
+  "banderas": "",
+  "uso": "split"
+ },
+ {
+  "origen": "src/agent-definitions.js:61",
+  "patron": "^([A-Za-z_][\\w-]*)\\s*:\\s*(.*)$",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/agent-definitions.js:65 · src/env-file.js:60 · src/env.js:91 · bin/import.js:405 · bin/init-engram.js:582",
+  "patron": "^[\"']|[\"']$",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/antigravity.js:113",
+  "patron": "^antigravity(?:-[a-z0-9]+)?$",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/antigravity.js:170 · src/events/hook-runners.js:537",
+  "patron": "[\\\\/]+",
+  "banderas": "",
+  "uso": "split"
+ },
+ {
+  "origen": "src/claude-code-transcript.js:78 · src/claude-code-transcript.js:78",
+  "patron": "^\\d+\\.\\d+\\.\\d+",
+  "banderas": "",
+  "uso": "match,test"
+ },
+ {
+  "origen": "src/claude-code-version.js:46",
+  "patron": "\\d+\\.\\d+\\.\\d+",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "src/claude-code-version.js:59",
+  "patron": "^anthropic\\.claude-code-(\\d+\\.\\d+\\.\\d+)",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "src/core/ScoringPipeline.js:114 · src/daemon/servicio/ServicioMac.js:169 · src/env-file.js:75 · src/Retrieval.js:481",
+  "patron": "\"",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/daemon/log.js:198 · src/formatters/SparkFormatter.js:304",
+  "patron": "\\n+$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/daemon/servicio/ServicioLinux.js:85",
+  "patron": "connect to.*bus",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/daemon/servicio/ServicioMac.js:166",
+  "patron": "&",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/daemon/servicio/ServicioMac.js:167",
+  "patron": "<",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/daemon/servicio/ServicioMac.js:168",
+  "patron": ">",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/daemon/servicio/ServicioMac.js:170 · bin/eval.js:741",
+  "patron": "'",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/daemon/servidor.js:119",
+  "patron": "(Q\\d+(?:_[A-Z0-9]+)*|BF16|F16|F32)",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "src/demand-probe.js:80",
+  "patron": "causa\\s+ra[ií]z|root\\s+cause",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:81",
+  "patron": "el\\s+(?:problema|fallo|bug|error)\\s+(?:era|estaba|ven[ií]a)",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:82",
+  "patron": "\\bgotcha\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:83",
+  "patron": "antipatr[oó]n",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:84",
+  "patron": "\\bla\\s+lecci[oó]n\\b|lecci[oó]n\\s+(?:transversal|aprendida)|\\baprendizaje\\s*:",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:85",
+  "patron": "te\\s+(?:has\\s+)?equivoca|no\\s+era\\s+eso|eso\\s+no\\s+es\\s+as[ií]|est[áa]s?\\s+mal\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:86",
+  "patron": "nunca\\s+m[aá]s\\b|no\\s+vuelvas?\\s+a\\b|no\\s+se\\s+te\\s+ocurra",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:88",
+  "patron": "\\bojo\\b|cuidado\\s+con|\\btrampa\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:89",
+  "patron": "resulta\\s+que|en\\s+realidad\\s+(?:era|es|no)|sorpresa\\b|curios(?:o|amente)\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:90",
+  "patron": "el\\s+truco\\s+(?:es|era)|hab[ií]a\\s+que\\b|\\bworkaround\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:91",
+  "patron": "\\bdescartad[oa]\\b|\\bdecidid[oa]\\b|queda\\s+en\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:92",
+  "patron": "no\\s+(?:está\\s+)?documentad[oa]|doc(?:umentaci[oó]n)?\\s+(?:miente|stale|obsoleta)",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/demand-probe.js:126 · src/topic-boost.js:92 · src/topics.js:52",
+  "patron": "\\s+",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/env-catalog.js:1676",
+  "patron": "^-?\\d+$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/env-catalog.js:1682",
+  "patron": "^-?(\\d+([.,]\\d+)?|[.,]\\d+)$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/env-catalog.js:1703",
+  "patron": "[\\r\\n]",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/env-file.js:46",
+  "patron": "^#\\s*──\\s*Ajustado desde el panel \\((\\d{4}-\\d{2}-\\d{2})[^)]*\\)\\s*──",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/env-file.js:49",
+  "patron": "^(\\s*)([A-Za-z_][A-Za-z0-9_]*)(\\s*=\\s*)(.*)$",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/env-file.js:87",
+  "patron": "\\r\\n",
+  "banderas": "",
+  "uso": "match+g"
+ },
+ {
+  "origen": "src/env-file.js:88",
+  "patron": "\\n",
+  "banderas": "",
+  "uso": "match+g"
+ },
+ {
+  "origen": "src/env.js:87",
+  "patron": "^\\s*([A-Z_][A-Z0-9_]*)\\s*=\\s*(.*?)\\s*$",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "src/Experiments.js:39",
+  "patron": "^aa-",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/health.js:141 · src/telemetry-notice.js:185 · src/transcript-cost.js:237 · bin/analyze-hook-log.js:560 · bin/autodepth-tune.js:44 · bin/init-engram.js:796 · bin/init-engram.js:831 · bin/setup.js:51 · bin/setup.js:187",
+  "patron": "\\\\",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/health.js:160",
+  "patron": "(?:miura-recall|sugo-labs-engram)[\\\\/]bin[\\\\/]hook-",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/health.js:414",
+  "patron": "hook-oido\\.js",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/health.js:415",
+  "patron": "hook-stopfailure\\.js",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/hive-carnet.js:73",
+  "patron": "fuera de la ventana|ts_fuera_ventana",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/hive-identity.js:94",
+  "patron": "^\\[|\\]$",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/hive-identity.js:188 · bin/init-engram.js:797",
+  "patron": "\\/+$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/hive-link.js:61",
+  "patron": "^turns?:",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/indexer.js:68",
+  "patron": "\\bhttps?:\\/\\/[^\\s\"'<>)\\]]+",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "src/indexer.js:69",
+  "patron": "[.,;:]+$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/indexer.js:72",
+  "patron": "(?:[A-Za-z]:[\\\\/]|\\.{0,2}[\\\\/])?(?:[\\w.\\-+@ ()]+[\\\\/])*[\\w.\\-+@()]+\\.\\w{1,8}(?:[#:][\\w\\-.:]+)?",
+  "banderas": "",
+  "uso": "objeto+g"
+ },
+ {
+  "origen": "src/indexer.js:76",
+  "patron": "[#:][\\w\\-.:]*$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/paths.js:69",
+  "patron": "^(0|off)$",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/pending-harvest.js:61",
+  "patron": "^\\s*(retomar|continuar|al volver|siguiente sesión|próxima sesión|la próxima sesión)\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:63",
+  "patron": "\\bPENDIENTE\\b",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:64",
+  "patron": "pendiente de (publicar|firmar|implementar|hacer|cerrar)",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:65",
+  "patron": "siguiente paso\\s*:",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:66",
+  "patron": "\\bsin publicar\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:67",
+  "patron": "\\bfalta(n)? (por |que )",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:69",
+  "patron": "-handoff$",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:91",
+  "patron": "^\\s*retomas\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:98",
+  "patron": "\\b(sesión cerrada|quedamos en|estado:|decisiones( importantes)?:|resumen de (la )?sesión)\\b",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/pending-harvest.js:187",
+  "patron": "^\\s*(al volver|siguiente sesión|próxima sesión|la próxima sesión)\\s*[,:]?\\s*",
+  "banderas": "i",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/PreferencesMirror.js:117",
+  "patron": "\\n[ \\t]*Corpus:[ \\t]*([0-9A-Za-z]+)[ \\t]*$",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/prompts.js:35",
+  "patron": "^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n?",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "src/prompts.js:39",
+  "patron": "^(\\w[\\w-]*):\\s*(.*)$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "src/sanitize.js:51",
+  "patron": "<\\/lesson>|<\\/evidence>|<\\/parameter>|<parameter\\s+name=",
+  "banderas": "i",
+  "uso": "objeto"
+ },
+ {
+  "origen": "src/sanitize.js:88 · bin/init-engram.js:723",
+  "patron": "\\s+$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/session-hygiene.js:65",
+  "patron": "fable|mythos|opus-5|\\[1m\\]",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/session-hygiene.js:130",
+  "patron": "\"model\"\\s*:\\s*\"([^\"]+)\"",
+  "banderas": "",
+  "uso": "matchAll+g"
+ },
+ {
+  "origen": "src/session-hygiene.js:166 · src/session-hygiene.js:166",
+  "patron": "\\[1m\\]",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/telemetry-notice.js:163",
+  "patron": "^miura-telemetry-.*\\.json$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/topic-boost.js:72 · bin/telemetry-consent.js:57",
+  "patron": "[̀-ͯ]",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/topic-boost.js:105",
+  "patron": "[^a-z0-9]+",
+  "banderas": "",
+  "uso": "split"
+ },
+ {
+  "origen": "src/topics.js:53",
+  "patron": "-+",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/topics.js:54",
+  "patron": "^-+|-+$",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/transcript-cost.js:237",
+  "patron": "\\.jsonl$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/transcripts.js:45 · bin/context-cost.js:43",
+  "patron": "[\\\\/:.]",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "src/update-check.js:118",
+  "patron": "^v?(\\d+)\\.(\\d+)\\.(\\d+)$",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/update-check.js:157",
+  "patron": "(?:refs\\/tags\\/)?(v\\d+\\.\\d+\\.\\d+)(?:\\^\\{\\})?\\s*$",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "bin/adherence.js:62",
+  "patron": "recall\\(query=\"([^\"]+)\"\\)",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/bench.js:304",
+  "patron": "[^a-z0-9-_]+",
+  "banderas": "i",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "bin/boot-cost.js:66",
+  "patron": "\\B(?=(\\d{3})+(?!\\d))",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "bin/cleanup.js:298",
+  "patron": "^(\\d+)d$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/cleanup.js:303",
+  "patron": "^(\\d{4})-(\\d{2})-(\\d{2})$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/detect-ide.js:76",
+  "patron": "^agy(\\.|$)",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/detect-ide.js:80",
+  "patron": "^google\\.google-antigravity-",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/doctor.js:155",
+  "patron": "release\\s+(\\d+\\.\\d+)",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/eval.js:80",
+  "patron": "\\.json$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/eval.js:126",
+  "patron": "^[\\d.]+(,[\\d.]+)*$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/eval.js:477 · bin/eval.js:644",
+  "patron": "[\\\\/]",
+  "banderas": "",
+  "uso": "split"
+ },
+ {
+  "origen": "bin/eval.js:704",
+  "patron": "\\.\\d+Z$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/hook-antigravity-stop.js:75",
+  "patron": "^executor_termination_reason_",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/import.js:331",
+  "patron": "^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n([\\s\\S]*)$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/import.js:400",
+  "patron": "^(\\s*)",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/import.js:402",
+  "patron": "^([A-Za-z_][A-Za-z0-9_-]*)\\s*:\\s*(.*)$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/init-engram.js:190 · bin/init-engram.js:1248 · bin/use-embedder.js:57",
+  "patron": "[:.]",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "bin/init-engram.js:202",
+  "patron": "^\\.bak-\\d{4}-\\d{2}-\\d{2}T\\d{2}-\\d{2}-\\d{2}-\\d{3}Z$",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "bin/init-engram.js:318",
+  "patron": "^\\s*([A-Z_][A-Z0-9_]*)\\s*=",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/init-engram.js:343",
+  "patron": "^(\\s*)(MIURA_RECALL_|MIURA_)([A-Z0-9_]+)(\\s*=.*)$",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/init-engram.js:581",
+  "patron": "^\\s*ENGRAM_WAKE\\s*=\\s*(.*?)\\s*$",
+  "banderas": "im",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/init-engram.js:665",
+  "patron": "[.*+?^${}()|[\\]\\\\]",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "bin/init-engram.js:693 · bin/init-engram.js:1256",
+  "patron": "\\s*$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/init-engram.js:724",
+  "patron": "^(?:[ \\t]*\\r?\\n)+",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/init-engram.js:795",
+  "patron": "^\\\\\\\\\\?\\\\",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/init-engram.js:832",
+  "patron": "\\s",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/init-engram.js:866",
+  "patron": "[\\\\/]bin[\\\\/]hook-[\\w-]+\\.js",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/init-engram.js:1490",
+  "patron": "hook-[\\w-]+\\.js",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/locomo.js:380",
+  "patron": "(\\d{1,2}):(\\d{2})\\s*(am|pm)\\s+on\\s+(\\d{1,2})\\s+([A-Za-z]+),?\\s+(\\d{4})",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/locomo.js:395",
+  "patron": "(?<=[.!?…])\\s+",
+  "banderas": "",
+  "uso": "split"
+ },
+ {
+  "origen": "bin/locomo.js:577",
+  "patron": "[:T]",
+  "banderas": "",
+  "uso": "replace+g"
+ },
+ {
+  "origen": "bin/locomo.js:577",
+  "patron": "\\..+$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/locomo.js:758",
+  "patron": "^\\[[^\\]]*\\]\\s*",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/locomo.js:970",
+  "patron": "^claude",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/locomo.js:971",
+  "patron": "^(gpt|o\\d)",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/locomo.js:972",
+  "patron": "^gemini",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/locomo.js:1083",
+  "patron": "HTTP 4\\d\\d",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/locomo.js:1083",
+  "patron": "HTTP 429",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/locomo.js:1180",
+  "patron": "\\{[\\s\\S]*\\}",
+  "banderas": "",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/locomo.js:1188",
+  "patron": "\\b(CORRECT|WRONG)\\b",
+  "banderas": "i",
+  "uso": "match"
+ },
+ {
+  "origen": "bin/test-hot-path.js:52",
+  "patron": "node-llama-cpp",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "bin/test-hot-path.js:53",
+  "patron": "(from|require\\s*\\()\\s*['\"]node:?https?['\"]",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "bin/test-hot-path.js:54",
+  "patron": "(from|require\\s*\\()\\s*['\"]node:?net['\"]",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "bin/test-hot-path.js:55",
+  "patron": "(from|require\\s*\\()\\s*['\"]node:?child_process['\"]",
+  "banderas": "",
+  "uso": "objeto"
+ },
+ {
+  "origen": "bin/test-suite.js:111",
+  "patron": "\\.test\\.js$",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/test-suite.js:121",
+  "patron": "✓",
+  "banderas": "",
+  "uso": "match+g"
+ },
+ {
+  "origen": "bin/test-suite.js:122",
+  "patron": "✗",
+  "banderas": "",
+  "uso": "match+g"
+ },
+ {
+  "origen": "bin/update.js:332",
+  "patron": "^(@[a-z0-9~][a-z0-9-._~]*\\/)?[a-z0-9~][a-z0-9-._~]*$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/update.js:388",
+  "patron": "^\\d+\\.\\d+\\.\\d+([-+].+)?$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/update.js:410",
+  "patron": "^(\\d+)\\.(\\d+)\\.(\\d+)(?:[-+].+)?$",
+  "banderas": "",
+  "uso": "exec"
+ },
+ {
+  "origen": "bin/update.js:641",
+  "patron": "^[~^]",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/update.js:782",
+  "patron": "^(\\d+\\.\\d+\\.\\d+([-+].+)?|latest)$",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/upgrade.js:319",
+  "patron": "^[\\sMADRCU?!]{2}\\s+",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/sanitize.js:47 (dinamico)",
+  "patron": "<parameter\\s+name=\"(?:trigger|lesson|evidence|sector|topic|project_scope)\"\\s*>",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "src/sanitize.js:102 (dinamico)",
+  "patron": "<parameter\\s+name=\"(trigger|lesson|evidence|sector|topic|project_scope)\">([\\s\\S]*?)(?=<\\/(?:parameter|lesson|evidence|sector|trigger|topic|project_scope)>|<parameter\\s+name=|$)",
+  "banderas": "i",
+  "uso": "exec"
+ },
+ {
+  "origen": "src/pending-harvest.js:72 (dinamico)",
+  "patron": "\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\\b|\\b(hoy|mañana|pasado mañana)\\b|\\b(lunes|martes|miércoles|jueves|viernes|sábado|domingo)\\b",
+  "banderas": "i",
+  "uso": "test"
+ },
+ {
+  "origen": "bin/init-engram.js:674 (dinamico)",
+  "patron": "<!-- SUGO-ENGRAM:START[\\s\\S]*?<!-- SUGO-ENGRAM:END -->",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "bin/init-engram.js:676 (dinamico)",
+  "patron": "<!-- MIURA-RECALL:START[\\s\\S]*?<!-- MIURA-RECALL:END -->",
+  "banderas": "",
+  "uso": "replace"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "Read|Grep|Glob|WebFetch|WebSearch",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "Read|WebFetch|Grep|Glob",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "mcp__engram__(correct|forget|supersede)",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "Write|Edit|Bash",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "rate_limit",
+  "banderas": "",
+  "uso": "test"
+ },
+ {
+  "origen": "src/events/handlers/EventTapHandler.js:75 (matcher de tap, new RegExp(matcher).test(tool))",
+  "patron": "compact",
+  "banderas": "",
+  "uso": "test"
+ }
+]

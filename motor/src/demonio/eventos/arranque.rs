@@ -1,0 +1,415 @@
+//! El arranque de una sesión (`SessionStartHandler` de Node): anota la interacción en la tabla de
+//! sesiones, deriva su evento virtual (`BOOT`, `FIRST_MSG`, `REST`) e inyecta el bloque de
+//! arranque SOLO en la primera materialización de la sesión (o tras compactar): reflejos del ADN,
+//! puntero a las preferencias, avisos, pendientes del proyecto y handoff de la sesión anterior.
+//!
+//! Decisiones que se conservan de Node, con su porqué:
+//! - El bloque cabe bajo el tope por evento del cliente (9 800 unidades UTF-16 de un tope de
+//!   10 000): pasarse no da error, TRUNCA, y unas preferencias truncadas se pierden. Por eso las
+//!   preferencias y el ADN de referencia no se empujan (un puntero dice dónde cargarlos) y las
+//!   pendientes se recortan a menos ítems antes de dejar fuera un ítem partido.
+//! - El ámbito de las pendientes y del handoff sale del `cwd` del `payload` y MANDA sobre el del
+//!   proceso: el demonio corre en la carpeta de instalación y estamparía el estado de OTRO proyecto
+//!   (causa del caso 27-07-2026). Se resuelve UNA vez para que las dos secciones coincidan por
+//!   construcción.
+//! - `compact` fuerza el re-arranque: al compactar se pierde la ventana y los taps-puntero quedan
+//!   huérfanos. Es también la razón de no cablear `PostCompact`, que duplicaría este bloque en el
+//!   sitio donde menos espacio sobra.
+//! - Las preferencias se reconcilian con su espejo en cada BOOT (cura el deriva que las mutaciones
+//!   no cubren), desde cualquier cliente.
+//! - Cada sección accesoria va aislada: un fallo se anota y el arranque sigue.
+//!
+//! Divergencia D-115: sin `client_id` declarado el cliente es `unknown`; Node lo deducía del
+//! entorno del demonio, que es justo lo que partía la telemetría en dos filas por ventana.
+//!
+//! Puerta pública: [`arrancar`], [`Arranque`], [`Origen`], [`ResultadoArranque`].
+
+use super::avisos::avisos_de_arranque;
+use super::EntornoEvento;
+use crate::adn::compositor::{render_bloque, Seleccion};
+use crate::adn::Adn;
+use crate::almacen::pendientes::handoff::leer_handoff;
+use crate::almacen::pendientes::listar_pendientes;
+use crate::almacen::sesiones::{tocar, Toque};
+use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
+use crate::espejo_preferencias::{regenerar_de_base, Espejo};
+use crate::formato::agenda::{otros_ambitos, render_handoff, render_pendientes};
+use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::herramientas::contexto::Base;
+use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
+
+/// Tope de salida por evento del cliente con su margen (`BOOT_OUTPUT_CAP`).
+pub(super) const TOPE_DE_SALIDA: usize = 9800;
+/// Pendientes que caben con el presupuesto pleno (`BOOT_BUDGET`).
+const PRESUPUESTO_DE_PENDIENTES: usize = 6;
+/// Proyectos que se nombran en la línea de pendientes de otros proyectos (`BOOT_INDEX_HEAD`).
+const PROYECTOS_NOMBRADOS: usize = 3;
+
+const PUNTERO_PULL: &str = "## 📂 Preferencias y ADN de referencia — cárgalos por tool (sin cap)\n\nNO se inyectan aquí: el bloque del hook tiene un tope de tamaño en el cliente y se\ntruncaría (se perderían). Cárgalos TÚ con las tools del MCP `engram` (no están capadas):\n- `get_preferences()` → tus reglas/preferencias del usuario. **Hazlo al arrancar.**\n- `get_adn()` → el genoma de referencia completo, cuando lo necesites.";
+
+const PUNTERO_ESPEJO: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario YA están en tu contexto (bloque «Preferencias del\n  usuario», importado vía CLAUDE.md): NO llames a `get_preferences` para cargarlas\n  (solo para auditar/gestionar con `set_preference`/`delete_preference`).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
+
+const PUNTERO_EN_LINEA: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario van COMPLETAS al final de este bloque (carril PUSH\n  sin cap): NO llames a `get_preferences` para cargarlas (solo para auditar/gestionar\n  con `set_preference`/`delete_preference`).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
+
+/// Qué interacción registra el arranque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origen {
+    /// El evento `SessionStart` del cliente.
+    InicioDeSesion,
+    /// Un turno (`UserPromptSubmit` y gemelos).
+    Turno,
+}
+
+impl Origen {
+    /// El `kind` de la tabla de sesiones.
+    fn como_texto(self) -> &'static str {
+        match self {
+            Origen::InicioDeSesion => "session_start",
+            Origen::Turno => "prompt",
+        }
+    }
+}
+
+/// Parámetros del arranque (el `payload` de `handle` de Node).
+#[derive(Debug, Clone)]
+pub struct Arranque<'a> {
+    /// Id de ventana del IDE (la clave de la sesión junto con el cliente).
+    pub session_id: String,
+    /// Origen del evento.
+    pub origen: Origen,
+    /// Cliente declarado por el adaptador.
+    pub client_id: Option<&'a str>,
+    /// Superficie dentro del cliente.
+    pub client_surface: Option<&'a str>,
+    /// `startup|resume|clear|compact|fork`; solo en `InicioDeSesion`.
+    pub boot_source: Option<&'a str>,
+    /// Raíz del workspace según el cliente.
+    pub cwd: Option<&'a str>,
+    /// Modelo que declara el adaptador (ya normalizado): se anota en la sesión al crearla y sale
+    /// en la cabecera de depuración. `None` conserva el que hubiera.
+    pub modelo: Option<&'a str>,
+    /// Carril PUSH sin tope (Antigravity): las preferencias viajan completas al final.
+    pub prefs_inline: bool,
+    /// ¿Lleva los reflejos del ADN? Un adaptador lo apaga solo si el cliente ya los carga por su
+    /// fichero de reglas.
+    pub incluir_reflejos: bool,
+}
+
+impl<'a> Arranque<'a> {
+    /// El arranque de un turno de Claude Code: valores por defecto de Node.
+    pub fn de_turno(session_id: String) -> Self {
+        Self {
+            session_id,
+            origen: Origen::Turno,
+            client_id: None,
+            client_surface: None,
+            boot_source: None,
+            cwd: None,
+            modelo: None,
+            prefs_inline: false,
+            incluir_reflejos: true,
+        }
+    }
+}
+
+/// Lo que devolvía `handle`: `{success, text, virtual_event}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResultadoArranque {
+    /// ¿Salió bien? Un fallo del almacén o del ADN lo deja en `false` (y queda en el registro).
+    pub exito: bool,
+    /// El bloque a inyectar (vacío en un turno `REST`).
+    pub texto: String,
+    /// El evento virtual de la sesión (`BOOT`, `FIRST_MSG` o `REST`).
+    pub evento: Option<&'static str>,
+}
+
+/// Longitud como `String.length`: unidades UTF-16.
+fn largo(t: &str) -> usize {
+    longitud_utf16(t)
+}
+
+/// Ámbito del arranque: el `cwd` del payload manda; sin él, el del proceso. El resto de la
+/// precedencia (`ENGRAM_PROJECT_SCOPE`, guarda del directorio personal) es del dueño del ámbito.
+fn ambito_de_arranque<B: Base>(e: &EntornoEvento<'_, B>, cwd: Option<&str>) -> Option<String> {
+    match cwd.filter(|c| !c.is_empty()) {
+        Some(c) => ambito_del_proceso(e.config, &ContextoRutas::nuevo(Plataforma::actual(), c)),
+        None => ambito_del_proceso(e.config, &ContextoRutas::del_proceso()),
+    }
+}
+
+/// El arranque entero. Nunca lanza: un fallo se anota y devuelve `exito: false`.
+pub fn arrancar<B: Base>(e: &EntornoEvento<'_, B>, a: &Arranque<'_>) -> ResultadoArranque {
+    match intentar(e, a) {
+        Ok(r) => r,
+        Err(m) => {
+            e.avisar(format!("[SessionStartHandler] error: {m}"));
+            ResultadoArranque {
+                exito: false,
+                texto: String::new(),
+                evento: None,
+            }
+        }
+    }
+}
+
+fn intentar<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    a: &Arranque<'_>,
+) -> Result<ResultadoArranque, String> {
+    let ambito = ambito_de_arranque(e, a.cwd);
+    let cliente = a
+        .client_id
+        .map(recortar_js)
+        .filter(|c| !c.is_empty())
+        .unwrap_or("unknown");
+    let superficie = a.client_surface.map(recortar_js).filter(|c| !c.is_empty());
+    let toque = Toque {
+        client_id: Some(cliente),
+        ide_session_id: Some(&a.session_id),
+        kind: Some(a.origen.como_texto()),
+        boot_source: a.boot_source,
+        client_surface: superficie,
+        model: a.modelo,
+        ..Toque::default()
+    };
+    let ev = e
+        .base
+        .con(|x| x.escribir(|t| tocar(t, &toque, e.ahora)))
+        .map_err(|x| x.mensaje_cliente())?;
+
+    // Tras compactar se pierde la ventana: se fuerza el re-arranque aunque la sesión ya exista.
+    let forzar = a.boot_source == Some("compact");
+    let mut texto = String::new();
+    let hay_arranque = ev.virtual_event == "BOOT" || ev.also_boot || forzar;
+    if hay_arranque {
+        texto = bloque_de_arranque(e, a, cliente, ambito.as_deref())?;
+    }
+
+    // Diagnóstico de conexión por sesión (opt-in): cabecera visible al inyectar el ADN.
+    if !texto.is_empty() && e.config.booleano("ENGRAM_DEBUG_CONNECTION", false) {
+        let mut inyectado = Vec::new();
+        if ev.inject_reference {
+            inyectado.push("referencia");
+        }
+        if hay_arranque_virtual(&ev) {
+            inyectado.push(if a.incluir_reflejos {
+                "reflejos+prefs"
+            } else {
+                "prefs"
+            });
+        }
+        let inj = if inyectado.is_empty() {
+            "nada".to_string()
+        } else {
+            inyectado.join("+")
+        };
+        let version = Adn::de_raiz(e.raiz)
+            .map(|x| x.version.to_string())
+            .map_err(|x| x.to_string())?;
+        texto = format!(
+            "🔌 SLE v{version} · sesión {} · {cliente} · modelo {} · evento {} · turno {} · ADN: {inj} · corpus: PULL\n\n{texto}",
+            cortar_utf16(&a.session_id, 0, 8),
+            a.modelo.filter(|m| !m.is_empty()).unwrap_or("?"),
+            ev.virtual_event,
+            ev.turn_count
+        );
+    }
+    Ok(ResultadoArranque {
+        exito: true,
+        texto,
+        evento: Some(ev.virtual_event),
+    })
+}
+
+/// `ev.virtual_event === 'BOOT' || ev.also_boot` (sin el re-arranque forzado: la cabecera de
+/// diagnóstico de Node usa solo el evento de la sesión).
+fn hay_arranque_virtual(ev: &crate::almacen::sesiones::ResultadoToque) -> bool {
+    ev.virtual_event == "BOOT" || ev.also_boot
+}
+
+/// El bloque de la primera materialización: reflejos, puntero, avisos, pendientes, handoff y, en el
+/// carril sin tope, las preferencias.
+fn bloque_de_arranque<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    a: &Arranque<'_>,
+    cliente: &str,
+    ambito: Option<&str>,
+) -> Result<String, String> {
+    let prefs: Vec<Preferencia> = e
+        .base
+        .con(|x| x.leer(Preferencia::activas))
+        .map_err(|x| x.mensaje_cliente())?;
+
+    // Reconciliación del espejo: write-if-changed en cada BOOT. Solo cuenta como «espejo activo»
+    // el que quedó escrito y operativo.
+    let mut espejo_activo = false;
+    if let Some(espejo) = Espejo::desde_config(e.config).filter(Espejo::activo) {
+        if let Some(linea) = regenerar_de_base(e.config, e.ruta_bd, &prefs) {
+            e.avisar(linea);
+        }
+        espejo_activo = espejo.ruta().exists();
+    }
+
+    let adn = Adn::de_raiz(e.raiz).map_err(|x| x.to_string())?;
+    let mut texto = if a.incluir_reflejos {
+        format!("{}\n---\n\n", render_bloque(&adn, Seleccion::Reflejos))
+    } else {
+        String::new()
+    };
+    texto.push_str(if a.prefs_inline {
+        PUNTERO_EN_LINEA
+    } else if espejo_activo && cliente == "claude-code" {
+        PUNTERO_ESPEJO
+    } else {
+        PUNTERO_PULL
+    });
+
+    for aviso in avisos_de_arranque(e) {
+        texto.push_str("\n---\n\n");
+        texto.push_str(&aviso);
+        texto.push('\n');
+    }
+    match seccion_de_pendientes(e, ambito, &texto) {
+        Ok(Some(trozo)) => texto.push_str(&trozo),
+        Ok(None) => {}
+        Err(m) => e.avisar(format!(
+            "[SessionStartHandler] warn: bloque de pendientes omitido: {m}"
+        )),
+    }
+    match seccion_de_handoff(e, ambito, &texto) {
+        Ok(Some(trozo)) => texto.push_str(&trozo),
+        Ok(None) => {}
+        Err(m) => e.avisar(format!(
+            "[SessionStartHandler] warn: bloque de handoff omitido: {m}"
+        )),
+    }
+    // Las preferencias en línea van AL FINAL: los presupuestos de arriba se miden sobre la parte
+    // sujeta a tope, y los clientes con tope nunca activan este carril.
+    if a.prefs_inline {
+        texto.push_str("\n\n---\n\n");
+        texto.push_str(&render_preferencias_markdown(&prefs));
+    }
+    Ok(texto)
+}
+
+/// El bloque de pendientes (`Pending.bootBlock` con el presupuesto que se reduce hasta que cabe) o,
+/// si el ámbito no tiene ninguna, UNA línea que avisa de las vivas en otros proyectos: sin ella el
+/// arranque callaba en un workspace que agrupa proyectos y el agente concluía «no hay nada
+/// pendiente» con decenas vivas una carpeta más abajo. Su texto es estable entre arranques sin
+/// cambios en el corpus (caché de prompt).
+fn seccion_de_pendientes<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    ambito: Option<&str>,
+    previo: &str,
+) -> Result<Option<String>, String> {
+    let ahora = e.ahora;
+    let (propias, todas) = e
+        .base
+        .con(|x| {
+            x.leer(|l| {
+                let propias = listar_pendientes(l, ambito, ahora)?;
+                let todas = if propias.is_empty() {
+                    listar_pendientes(l, None, ahora)?
+                } else {
+                    Vec::new()
+                };
+                Ok((propias, todas))
+            })
+        })
+        .map_err(|x| x.mensaje_cliente())?;
+    let cabecera = "\n---\n\n## 📋 Pendientes (memoria prospectiva)\n\n";
+    let sobrio = |n: usize| -> Option<String> {
+        if propias.is_empty() {
+            return None;
+        }
+        let mostradas = &propias[..n.min(propias.len())];
+        let mut bloque = render_pendientes(mostradas, ahora);
+        if propias.len() > mostradas.len() {
+            bloque.push_str(&format!(
+                "\n*(+{} pendientes más — `pending list`)*",
+                propias.len() - mostradas.len()
+            ));
+        }
+        Some(bloque)
+    };
+    let mut presupuesto = PRESUPUESTO_DE_PENDIENTES;
+    let mut bloque = sobrio(presupuesto);
+    while let Some(b) = &bloque {
+        if presupuesto > 1 && largo(previo) + largo(cabecera) + largo(b) > TOPE_DE_SALIDA {
+            presupuesto -= 1;
+            bloque = sobrio(presupuesto);
+        } else {
+            break;
+        }
+    }
+    match bloque {
+        Some(b) if largo(previo) + largo(cabecera) + largo(&b) <= TOPE_DE_SALIDA => {
+            Ok(Some(format!("{cabecera}{b}")))
+        }
+        Some(_) => Ok(None),
+        None => {
+            let Some(linea) = linea_de_otros_proyectos(&todas, ambito) else {
+                return Ok(None);
+            };
+            let separador = "\n---\n\n";
+            Ok(
+                (largo(previo) + largo(separador) + largo(&linea) <= TOPE_DE_SALIDA)
+                    .then(|| format!("{separador}{linea}")),
+            )
+        }
+    }
+}
+
+/// `Pending.bootIndexLine`: cuántas pendientes vivas hay en otros proyectos y cuáles son los
+/// primeros. `None` si no hay ninguna.
+fn linea_de_otros_proyectos(
+    todas: &[crate::almacen::modelo::Pendiente],
+    ambito: Option<&str>,
+) -> Option<String> {
+    let grupos = otros_ambitos(todas, ambito);
+    if grupos.is_empty() {
+        return None;
+    }
+    let total: usize = grupos.iter().map(|g| g.cuenta).sum();
+    let cabeza = grupos
+        .iter()
+        .take(PROYECTOS_NOMBRADOS)
+        .map(|g| format!("{} ({})", g.ambito, g.cuenta))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let resto = if grupos.len() > PROYECTOS_NOMBRADOS {
+        let n = grupos.len() - PROYECTOS_NOMBRADOS;
+        format!(" y {n} proyecto{} más", if n == 1 { "" } else { "s" })
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "📋 Sin pendientes en este proyecto · {total} viva{} en otros: {cabeza}{resto} → `pending list` con `project_scope`",
+        if total == 1 { "" } else { "s" }
+    ))
+}
+
+/// El handoff vigente del proyecto, entero o nada: es un bloque pequeño y no se recorta a medias.
+/// Un handoff más viejo que el plazo cuenta como inexistente aunque el barrido del cierre no haya
+/// corrido.
+fn seccion_de_handoff<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    ambito: Option<&str>,
+    previo: &str,
+) -> Result<Option<String>, String> {
+    let (ahora, ttl) = (e.ahora, e.herramientas.ttl_handoff_ms);
+    let vivo = e
+        .base
+        .con(|x| x.leer(|l| leer_handoff(l, ambito)))
+        .map_err(|x| x.mensaje_cliente())?
+        .filter(|h| ahora.saturating_sub(h.updated_at) as f64 <= ttl);
+    let Some(h) = vivo else {
+        return Ok(None);
+    };
+    let cabecera = "\n---\n\n## 🔄 Handoff de la sesión anterior\n\n";
+    let bloque = render_handoff(&h);
+    Ok(
+        (largo(previo) + largo(cabecera) + largo(&bloque) <= TOPE_DE_SALIDA)
+            .then(|| format!("{cabecera}{bloque}")),
+    )
+}

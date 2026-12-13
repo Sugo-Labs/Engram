@@ -1,0 +1,27 @@
+# Los tests pueden hacer unwrap/expect: un pánico ES el fallo de la prueba.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
+# Funciones trascendentes de `f32`: PROHIBIDAS en el motor. Las de `std` salen de la `libm` del
+# sistema (UCRT, glibc, Apple) y difieren entre sí hasta 2 ulp, de modo que el mismo modelo
+# daba bits distintos en cada sistema (decisión D-43 de MIGRACION.md). Se usan las de
+# `motor::inferencia::matematicas` (`exp_f32`, `tanh_f32`, `seno_coseno_f32`, `potencia_f32`...),
+# que valen lo mismo en todas partes. `sqrt` no figura: la norma la exige correctamente
+# redondeada. Las de `f64` no se vigilan aquí porque `motor::recall::juez` (estadística, no la
+# red) las usa con su propia tolerancia contra Node. Quien las necesite de verdad (la sonda de
+# la `libm`, una referencia de pruebas) lo declara con `#[expect(clippy::disallowed_methods, reason = "...")]`
+# y el porqué.
+disallowed-methods = [
+    { path = "f32::exp", reason = "usa inferencia::matematicas::exp_f32 (determinista entre sistemas, D-43)" },
+    { path = "f32::exp2", reason = "usa inferencia::matematicas (determinista entre sistemas, D-43)" },
+    { path = "f32::exp_m1", reason = "usa inferencia::matematicas (determinista entre sistemas, D-43)" },
+    { path = "f32::ln", reason = "usa inferencia::matematicas::ln_f64 (determinista entre sistemas, D-43)" },
+    { path = "f32::ln_1p", reason = "usa inferencia::matematicas (determinista entre sistemas, D-43)" },
+    { path = "f32::tanh", reason = "usa inferencia::matematicas::tanh_f32 (determinista entre sistemas, D-43)" },
+    { path = "f32::sin", reason = "usa inferencia::matematicas::sin_f32 o seno_coseno_f32 (determinista entre sistemas, D-43)" },
+    { path = "f32::cos", reason = "usa inferencia::matematicas::cos_f32 o seno_coseno_f32 (determinista entre sistemas, D-43)" },
+    { path = "f32::sin_cos", reason = "usa inferencia::matematicas::seno_coseno_f32 (determinista entre sistemas, D-43)" },
+    { path = "f32::tan", reason = "usa inferencia::matematicas (determinista entre sistemas, D-43)" },
+    { path = "f32::powf", reason = "usa inferencia::matematicas::potencia_f32 (determinista entre sistemas, D-43)" },
+]

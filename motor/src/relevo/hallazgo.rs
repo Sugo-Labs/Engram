@@ -1,0 +1,603 @@
+//! Qué es una instalación de Node 4.x de Engram y cuál es la del usuario. Solo LEE.
+//!
+//! Dueño de dos reglas: el criterio de «esto es una instalación de Node» y la comparación de rutas
+//! de esa instalación (qué hay dentro de ella, si una entrada de arranque apunta a ella). Nadie más
+//! las recalcula.
+//!
+//! Criterio de reconocimiento: `package.json` con el nombre de Engram Y `src/server.js` Y
+//! `bin/init-engram.js` Y una versión de la serie 4 o anterior. Un `package.json` con el nombre
+//! no basta: un clon de desarrollo de 5.0 lo cumple también, y lo distinguen `src/server.js`
+//! (que 5.0 no tiene) y la versión.
+//!
+//! Señales de las que sale un candidato, de más a menos fiable: la carpeta que el usuario indica
+//! (`--desde`), el directorio de trabajo y sus ancestros, las raíces a las que apuntan las
+//! entradas viejas que Node dejó en la configuración de los clientes (las recoge
+//! `instalador::rastro_node`; aquí solo se validan) y la raíz que dejó registrada una entrada de
+//! arranque de otra instalación. No se escanea el disco: un candidato que nadie señala no existe.
+//!
+//! Una carpeta indicada expresamente MANDA SIEMPRE (un solo criterio para `engram relevo --desde`,
+//! `--trasladar-desde` y la búsqueda de `--hallar`): las demás 4.x que se vean no la sustituyen ni
+//! la vuelven ambigua; se devuelven aparte ([`Hallazgo::otras`]) para avisar de que existen. Antes
+//! el relevo las sumaba y, con dos 4.x visibles, `--desde` respondía «hay varias, indica cuál con
+//! --desde»: un callejón sin salida (D-738). Una indicada que no vale se descarta con su motivo y
+//! tampoco se sustituye por otra.
+//!
+//! Puerta pública: [`buscar`], [`Pistas`], [`Hallazgo`], [`InstalacionNode`], [`Evidencia`].
+
+use crate::actualizador::version::Version;
+use crate::config::Config;
+use crate::modelos::descarga::Modelo;
+use crate::rutas::Rutas;
+use std::path::{Path, PathBuf};
+
+/// Por qué se considera candidata una carpeta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidencia {
+    /// La indicó el usuario con `--desde`.
+    Indicada,
+    /// Es el directorio de trabajo o uno de sus ancestros.
+    DirectorioDeTrabajo,
+    /// Una entrada de arranque del sistema apunta a ella.
+    EntradaDeArranque,
+    /// Una entrada de un cliente (servidor MCP o hook de Node) apunta a ella.
+    EntradaDeCliente,
+}
+
+impl Evidencia {
+    /// Texto para el usuario.
+    pub fn texto(self) -> &'static str {
+        match self {
+            Self::Indicada => "indicada con --desde",
+            Self::DirectorioDeTrabajo => "es el directorio de trabajo o un ancestro",
+            Self::EntradaDeArranque => "una entrada de arranque del sistema apunta a ella",
+            Self::EntradaDeCliente => "una entrada de un cliente (MCP o hooks) apunta a ella",
+        }
+    }
+}
+
+/// Dónde mirar. Todo son rutas ya conocidas por quien llama: el hallazgo no lee el entorno.
+#[derive(Debug, Clone, Default)]
+pub struct Pistas {
+    /// Carpeta indicada por el usuario.
+    pub indicada: Option<PathBuf>,
+    /// Directorios cuyo cuerpo y ancestros se miran (el directorio de trabajo y el de lanzamiento).
+    pub directorios: Vec<PathBuf>,
+    /// Raíz que dejó registrada una entrada de arranque ajena, si la hay.
+    pub entrada_de_arranque: Option<PathBuf>,
+    /// Raíces a las que apuntan entradas de Node en la configuración de los clientes.
+    pub entradas_de_cliente: Vec<PathBuf>,
+}
+
+/// Una instalación de Node confirmada.
+#[derive(Debug, Clone)]
+pub struct InstalacionNode {
+    raiz: PathBuf,
+    version: Version,
+    config: Config,
+    evidencias: Vec<Evidencia>,
+}
+
+impl InstalacionNode {
+    /// Carpeta raíz de la instalación.
+    pub fn raiz(&self) -> &Path {
+        &self.raiz
+    }
+
+    /// Versión declarada en su `package.json`.
+    pub fn version(&self) -> Version {
+        self.version
+    }
+
+    /// Por qué se encontró (puede ser por varias señales).
+    pub fn evidencias(&self) -> &[Evidencia] {
+        &self.evidencias
+    }
+
+    /// Configuración propia de esa instalación (solo su `.env`, nunca el entorno del proceso: la
+    /// ruta de un modelo de otra instalación no debe colarse en esta).
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Sus rutas por defecto (la misma disposición que la de 5.0, así que las pide su dueño).
+    pub fn rutas(&self) -> Rutas {
+        Rutas::desde_raiz(&self.raiz)
+    }
+
+    /// Ruta del corpus según su `.env` (`MCP_MEMORY_DB`) o su sitio por defecto.
+    pub fn base(&self) -> PathBuf {
+        self.rutas().ruta_bd(self.config.texto("MCP_MEMORY_DB"))
+    }
+
+    /// Ruta del GGUF de `modelo` según su `.env` o su sitio por defecto.
+    pub fn modelo(&self, modelo: Modelo) -> PathBuf {
+        modelo.ruta(&self.config, &self.raiz)
+    }
+
+    /// Ruta de `ruta` relativa a esta instalación si cae dentro de ella (sin tocar el disco: una
+    /// ruta de un `.env` puede apuntar a algo que ya no existe). `None` si cae fuera o es relativa.
+    pub fn contiene(&self, ruta: &str) -> Option<PathBuf> {
+        // Una absoluta se compara por su identidad real (enlaces y nombres cortos resueltos, como
+        // la raíz de `buscar`); la relativa no se toca: canonicalizarla la resolvería contra el
+        // directorio actual y la haría «absoluta» sin serlo en el `.env` de donde sale.
+        let ruta = ruta.trim();
+        let canonica_de_ruta;
+        let ruta = if Path::new(ruta).is_absolute() {
+            canonica_de_ruta = canonica(Path::new(ruta)).to_string_lossy().into_owned();
+            canonica_de_ruta.as_str()
+        } else {
+            ruta
+        };
+        let raiz = clave(&self.raiz.to_string_lossy());
+        let ruta_clave = clave(ruta);
+        let resto = ruta_clave.strip_prefix(&raiz)?;
+        // Un prefijo de texto no es contención: `/a/engram2` no está dentro de `/a/engram`.
+        if !(resto.is_empty() || resto.starts_with('/')) {
+            return None;
+        }
+        // La relativa se toma de la ruta ORIGINAL (conserva las mayúsculas) con el largo de `resto`:
+        // `clave` solo recorta el principio (prefijo literal) y la barra final, así que el resto
+        // mide lo mismo en las dos formas. Si un carácter cambiara de largo al pasar a minúsculas
+        // (no ocurre en rutas habituales) `get` falla y se dice «no contiene» antes que acertar mal.
+        let original = ruta.trim().replace('\\', "/");
+        let original = original.trim_end_matches('/');
+        let inicio = original.len().checked_sub(resto.len())?;
+        Some(PathBuf::from(
+            original.get(inicio..)?.trim_start_matches('/'),
+        ))
+    }
+
+    /// ¿Es `ruta` esta misma instalación? Compara identidades reales: la raíz se guarda
+    /// canonicalizada (`buscar`) y `ruta` puede llegar por un enlace (`/var` → `/private/var` en
+    /// macOS) o con nombre corto de Windows (`RUNNER~1`); comparar textos las daba por distintas.
+    pub fn es_la_misma(&self, ruta: &Path) -> bool {
+        clave(&canonica(ruta).to_string_lossy()) == clave(&canonica(&self.raiz).to_string_lossy())
+    }
+}
+
+/// Forma comparable de una ruta: barras normales, sin el prefijo «literal» de Windows (`\\?\`),
+/// sin barra final y, en Windows, sin distinguir mayúsculas (el sistema de ficheros no las
+/// distingue; en los demás sí).
+///
+/// Causa raíz del prefijo: `canonicalize` en Windows devuelve `\\?\C:\...` y una ruta escrita por
+/// el usuario (en un `.env`, en `--en`) es `C:\...`: comparadas como texto no coinciden, y una
+/// carpeta de destino DENTRO de la de Node pasaría la guarda.
+fn clave(ruta: &str) -> String {
+    let normal = ruta.trim().replace('\\', "/");
+    let normal = match normal.strip_prefix("//?/") {
+        Some(resto) => match resto.strip_prefix("UNC/") {
+            Some(unc) => format!("//{unc}"),
+            None => resto.to_string(),
+        },
+        None => normal,
+    };
+    let normal = normal.trim_end_matches('/');
+    if cfg!(windows) {
+        normal.to_lowercase()
+    } else {
+        normal.to_string()
+    }
+}
+
+/// Resultado de mirar una carpeta.
+#[derive(Debug)]
+enum Mirada {
+    /// No tiene nada de Engram de Node: ni se menciona.
+    Ajena,
+    /// Parece de Engram pero no es una instalación de Node que se pueda relevar; el motivo.
+    Descartada(String),
+    /// Es una instalación de Node.
+    Node(Box<InstalacionNode>),
+}
+
+/// Mira `dir` con el criterio del módulo.
+fn mirar(dir: &Path) -> Mirada {
+    let rutas = Rutas::desde_raiz(dir);
+    // `es_repositorio` es el dueño de «el `package.json` es el de Engram».
+    if !rutas.es_repositorio() {
+        return Mirada::Ajena;
+    }
+    // La versión de la 4.x es la de SU `package.json` (la 5.0 no lee ninguno para la suya).
+    let version = crate::rutas::paquete_json(dir)
+        .and_then(|p| {
+            p.campo("version")
+                .and_then(|v| v.como_texto().map(str::to_string))
+        })
+        .and_then(|v| Version::leer(&v).ok());
+    let Some(version) = version else {
+        return Mirada::Descartada("su package.json no declara una versión legible".to_string());
+    };
+    if version.mayor() >= 5 {
+        return Mirada::Descartada(format!(
+            "es la versión {version}, que ya no es de Node: no hay nada que relevar"
+        ));
+    }
+    if !dir.join("src").join("server.js").is_file()
+        || !dir.join("bin").join("init-engram.js").is_file()
+    {
+        return Mirada::Descartada(
+            "le faltan src/server.js o bin/init-engram.js: no es una instalación de Node completa"
+                .to_string(),
+        );
+    }
+    let mut config = Config::desde_pares::<_, &str, &str>([]);
+    if let Err(e) = config.cargar_env(&rutas.archivo_env()) {
+        return Mirada::Descartada(format!(
+            "su .env no se puede leer ({e}): sin él no se sabe dónde están sus modelos"
+        ));
+    }
+    Mirada::Node(Box::new(InstalacionNode {
+        raiz: dir.to_path_buf(),
+        version,
+        config,
+        evidencias: Vec::new(),
+    }))
+}
+
+/// Lo que encontró [`buscar`].
+#[derive(Debug, Default)]
+pub struct Hallazgo {
+    /// Instalaciones de Node confirmadas, sin repetir (la misma carpeta por dos señales cuenta una
+    /// vez, con ambas evidencias).
+    pub encontradas: Vec<InstalacionNode>,
+    /// Carpetas que parecían de Engram y se descartan, con el motivo. Con una carpeta indicada, solo
+    /// la indicada: el descarte de una que no se usará sería ruido.
+    pub descartadas: Vec<(PathBuf, String)>,
+    /// Con una carpeta indicada, las OTRAS 4.x que señalan las demás pistas: no se usan (manda la
+    /// indicada) y quien busca avisa de que existen. Sin indicada, siempre vacía.
+    pub otras: Vec<InstalacionNode>,
+}
+
+/// Ruta canónica SIN el prefijo literal de Windows: es la que se enseña al usuario, la que se
+/// compara con rutas escritas a mano y la única identidad de carpeta del relevo (dueño único: quien
+/// necesite saber si dos rutas son la misma carpeta, o si una cae dentro de otra, pasa por aquí).
+///
+/// Una ruta que aún no existe (destino nuevo, modelo ya retirado de un `.env`) no se puede
+/// canonicalizar entera: se canonicaliza su ancestro existente más profundo y se le añade el resto
+/// tal cual. Sin esto, el destino `<enlace>/nueva` y la raíz canónica no coincidían y la guarda de
+/// «destino dentro de Node» dejaba pasar escribir dentro de la instalación de Node.
+fn canonica(ruta: &Path) -> PathBuf {
+    let mut resto: Vec<&std::ffi::OsStr> = Vec::new();
+    let mut actual = ruta;
+    loop {
+        if let Ok(c) = actual.canonicalize() {
+            let mut base = sin_prefijo_literal(c);
+            base.extend(resto.iter().rev());
+            return base;
+        }
+        // Sin padre o sin nombre (raíz, `..`, vacía) no hay más ancestros que probar: tal cual.
+        let (Some(padre), Some(nombre)) = (actual.parent(), actual.file_name()) else {
+            return ruta.to_path_buf();
+        };
+        resto.push(nombre);
+        actual = padre;
+    }
+}
+
+/// Quita el prefijo literal de Windows (`\\?\`) para que no llegue a textos que ve el usuario ni a
+/// ficheros. Una ruta UNC (`\\?\UNC\...`) se deja como está.
+fn sin_prefijo_literal(c: PathBuf) -> PathBuf {
+    let texto = c.to_string_lossy();
+    match texto.strip_prefix(r"\\?\") {
+        Some(resto) if !resto.starts_with("UNC") => PathBuf::from(resto),
+        _ => c,
+    }
+}
+
+impl Hallazgo {
+    fn anadir(&mut self, dir: &Path, evidencia: Evidencia) {
+        let canonica = canonica(dir);
+        if let Some(ya) = self
+            .encontradas
+            .iter_mut()
+            .find(|i| i.es_la_misma(&canonica))
+        {
+            if !ya.evidencias.contains(&evidencia) {
+                ya.evidencias.push(evidencia);
+            }
+            return;
+        }
+        if self.descartadas.iter().any(|(d, _)| d == &canonica) {
+            return;
+        }
+        match mirar(&canonica) {
+            Mirada::Ajena => {}
+            Mirada::Descartada(motivo) => self.descartadas.push((canonica, motivo)),
+            Mirada::Node(mut nodo) => {
+                nodo.evidencias.push(evidencia);
+                self.encontradas.push(*nodo);
+            }
+        }
+    }
+}
+
+/// Busca instalaciones de Node con las señales de `pistas`. No escribe nada. Con una carpeta
+/// indicada, `encontradas` es como mucho esa (ver la cabecera del módulo).
+pub fn buscar(pistas: &Pistas) -> Hallazgo {
+    let mut h = Hallazgo::default();
+    if let Some(dir) = &pistas.indicada {
+        h.anadir(dir, Evidencia::Indicada);
+    }
+    for inicio in &pistas.directorios {
+        for dir in inicio.ancestors() {
+            h.anadir(dir, Evidencia::DirectorioDeTrabajo);
+        }
+    }
+    for dir in &pistas.entradas_de_cliente {
+        h.anadir(dir, Evidencia::EntradaDeCliente);
+    }
+    if let Some(dir) = &pistas.entrada_de_arranque {
+        h.anadir(dir, Evidencia::EntradaDeArranque);
+    }
+    if let Some(indicada) = &pistas.indicada {
+        let indicada = canonica(indicada);
+        let (la_indicada, otras) = std::mem::take(&mut h.encontradas)
+            .into_iter()
+            .partition(|n| n.evidencias.contains(&Evidencia::Indicada));
+        h.encontradas = la_indicada;
+        h.otras = otras;
+        h.descartadas.retain(|(d, _)| *d == indicada);
+    }
+    h
+}
+
+#[cfg(test)]
+pub(crate) mod pruebas {
+    use super::*;
+    use crate::almacen::pruebas_comunes::Carpeta;
+    use crate::rutas::NOMBRE_PAQUETE;
+
+    /// Fabrica una carpeta que cumple el criterio de Node en `dir` con la versión `version`.
+    pub(crate) fn fabricar(dir: &Path, version: &str) {
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("src").join("server.js"), "// juguete").unwrap();
+        std::fs::write(dir.join("bin").join("init-engram.js"), "// juguete").unwrap();
+        std::fs::write(
+            dir.join("package.json"),
+            format!("{{\"name\":\"{NOMBRE_PAQUETE}\",\"version\":\"{version}\"}}"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn se_reconoce_por_cada_senal_aislada_y_da_el_mismo_resultado() {
+        let c = Carpeta::nueva();
+        let nodo = c.fichero("nodo");
+        fabricar(&nodo, "4.22.1");
+        let dentro = nodo.join("src");
+        for pistas in [
+            Pistas {
+                indicada: Some(nodo.clone()),
+                ..Pistas::default()
+            },
+            Pistas {
+                directorios: vec![dentro],
+                ..Pistas::default()
+            },
+            Pistas {
+                entrada_de_arranque: Some(nodo.clone()),
+                ..Pistas::default()
+            },
+        ] {
+            let h = buscar(&pistas);
+            assert_eq!(h.encontradas.len(), 1, "{pistas:?}");
+            assert!(h.encontradas[0].es_la_misma(&nodo));
+            assert_eq!(h.encontradas[0].version(), Version::nueva(4, 22, 1));
+        }
+    }
+
+    #[test]
+    fn la_misma_carpeta_por_dos_senales_cuenta_una_vez_con_las_dos_evidencias() {
+        let c = Carpeta::nueva();
+        let nodo = c.fichero("nodo");
+        fabricar(&nodo, "4.1.0");
+        let h = buscar(&Pistas {
+            indicada: Some(nodo.clone()),
+            directorios: vec![nodo.clone()],
+            entrada_de_arranque: Some(nodo.clone()),
+            entradas_de_cliente: vec![nodo],
+        });
+        assert_eq!(h.encontradas.len(), 1);
+        assert_eq!(h.encontradas[0].evidencias().len(), 4);
+    }
+
+    #[test]
+    fn un_package_json_solo_con_el_nombre_no_basta_y_una_5_se_descarta_con_motivo() {
+        let c = Carpeta::nueva();
+        // Solo el nombre: sin src/server.js ni bin/init-engram.js.
+        let a = c.fichero("a");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::write(
+            a.join("package.json"),
+            format!("{{\"name\":\"{NOMBRE_PAQUETE}\",\"version\":\"4.0.0\"}}"),
+        )
+        .unwrap();
+        // Completa pero de la serie 5.
+        let b = c.fichero("b");
+        fabricar(&b, "5.0.0");
+        // Ajena: no se menciona.
+        let ajena = c.fichero("ajena");
+        std::fs::create_dir_all(&ajena).unwrap();
+        std::fs::write(ajena.join("package.json"), "{\"name\":\"otra-cosa\"}").unwrap();
+        let h = buscar(&Pistas {
+            directorios: vec![a, b, ajena],
+            ..Pistas::default()
+        });
+        assert!(h.encontradas.is_empty());
+        assert_eq!(h.descartadas.len(), 2, "{:?}", h.descartadas);
+        assert!(h.descartadas.iter().any(|(_, m)| m.contains("faltan")));
+        assert!(h.descartadas.iter().any(|(_, m)| m.contains("5.0.0")));
+    }
+
+    #[test]
+    fn contiene_distingue_dentro_de_fuera_y_no_se_deja_engañar_por_un_prefijo() {
+        let c = Carpeta::nueva();
+        let nodo = c.fichero("engram");
+        fabricar(&nodo, "4.0.0");
+        let h = buscar(&Pistas {
+            indicada: Some(nodo.clone()),
+            ..Pistas::default()
+        });
+        let i = &h.encontradas[0];
+        let r = i.raiz().to_string_lossy().into_owned();
+        assert_eq!(
+            i.contiene(&format!("{r}/data/models/m.gguf")),
+            Some(PathBuf::from("data/models/m.gguf"))
+        );
+        assert_eq!(
+            i.contiene(&format!("{r}\\data\\x")),
+            Some(PathBuf::from("data/x"))
+        );
+        assert_eq!(i.contiene(&format!("{r}2/data")), None, "prefijo de texto");
+        assert_eq!(i.contiene("/fuera/de/todo"), None);
+        assert_eq!(i.contiene("relativa/ruta"), None);
+    }
+
+    /// Comprobaciones comunes de «misma identidad» para una carpeta vista por un camino distinto
+    /// del canónico (enlace en Unix, nombre corto en Windows). `alias` debe existir y apuntar a
+    /// `real`; `real` es la raíz fabricada.
+    fn comprobar_alias(real: &Path, alias: &Path, ajena: &Path) {
+        let h = buscar(&Pistas {
+            indicada: Some(real.to_path_buf()),
+            ..Pistas::default()
+        });
+        let i = &h.encontradas[0];
+        assert!(i.es_la_misma(alias), "el alias es la misma carpeta");
+        assert!(!i.es_la_misma(ajena));
+        // Un destino que aún no existe bajo el alias cae DENTRO (guarda del relevo)...
+        let nuevo = alias.join("data").join("models").join("m.gguf");
+        assert_eq!(
+            i.contiene(&nuevo.to_string_lossy()),
+            Some(PathBuf::from("data/models/m.gguf"))
+        );
+        // ...y uno bajo otra carpeta no.
+        assert_eq!(i.contiene(&ajena.join("x").to_string_lossy()), None);
+        // Buscar por el alias da la misma instalación y sin prefijo literal en lo que ve el usuario.
+        let h2 = buscar(&Pistas {
+            indicada: Some(alias.to_path_buf()),
+            ..Pistas::default()
+        });
+        assert_eq!(h2.encontradas.len(), 1);
+        assert!(!h2.encontradas[0]
+            .raiz()
+            .to_string_lossy()
+            .starts_with(r"\\?\"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn una_carpeta_vista_por_un_enlace_es_la_misma_y_contiene_lo_que_hay_dentro() {
+        let c = Carpeta::nueva();
+        let real = c.fichero("real");
+        fabricar(&real, "4.0.0");
+        let enlace = c.fichero("enlace");
+        std::os::unix::fs::symlink(&real, &enlace).unwrap();
+        let ajena = c.fichero("ajena");
+        std::fs::create_dir_all(&ajena).unwrap();
+        comprobar_alias(&real, &enlace, &ajena);
+    }
+
+    /// Nombre corto 8.3 de una carpeta existente, o `None` si el volumen no lo genera.
+    #[cfg(windows)]
+    fn nombre_corto(ruta: &Path) -> Option<PathBuf> {
+        use std::os::windows::ffi::OsStrExt;
+        #[expect(
+            unsafe_code,
+            reason = "FFI de prueba contra la API del sistema operativo (GetShortPathNameW); el bloque lleva su `// SAFETY:`"
+        )]
+        fn corto(largo: &[u16], buf: &mut [u16]) -> u32 {
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn GetShortPathNameW(largo: *const u16, corto: *mut u16, tam: u32) -> u32;
+            }
+            // SAFETY: `largo` termina en NUL y `buf` es un búfer propio de `buf.len()` unidades,
+            // que se pasa como tamaño: la función no escribe fuera de él.
+            unsafe { GetShortPathNameW(largo.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) }
+        }
+        let largo: Vec<u16> = ruta.as_os_str().encode_wide().chain([0]).collect();
+        let mut buf = vec![0u16; 1024];
+        let n = corto(&largo, &mut buf) as usize;
+        if n == 0 || n >= buf.len() {
+            return None;
+        }
+        let corto = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
+        (corto != ruta).then_some(corto)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn una_carpeta_vista_por_su_nombre_corto_es_la_misma_y_contiene_lo_que_hay_dentro() {
+        let c = Carpeta::nueva();
+        let real = c.fichero("una-instalacion-con-nombre-largo");
+        fabricar(&real, "4.0.0");
+        let ajena = c.fichero("ajena");
+        std::fs::create_dir_all(&ajena).unwrap();
+        let Some(corto) = nombre_corto(&real) else {
+            eprintln!("AVISO: el volumen no genera nombres 8.3; prueba omitida");
+            return;
+        };
+        comprobar_alias(&real, &corto, &ajena);
+    }
+
+    #[test]
+    fn la_entrada_de_un_cliente_senala_una_raiz_y_una_ajena_se_ignora_sin_ruido() {
+        let c = Carpeta::nueva();
+        let nodo = c.fichero("nodo");
+        fabricar(&nodo, "4.20.0");
+        let ajena = c.fichero("ajena");
+        std::fs::create_dir_all(&ajena).unwrap();
+        let h = buscar(&Pistas {
+            entradas_de_cliente: vec![nodo.clone(), ajena, c.fichero("no-existe")],
+            ..Pistas::default()
+        });
+        assert_eq!(h.encontradas.len(), 1);
+        assert!(h.encontradas[0].es_la_misma(&nodo));
+        assert_eq!(h.encontradas[0].evidencias(), [Evidencia::EntradaDeCliente]);
+        assert!(h.descartadas.is_empty(), "{:?}", h.descartadas);
+    }
+
+    #[test]
+    fn una_carpeta_indicada_manda_las_demas_quedan_aparte_y_si_no_vale_no_se_sustituye() {
+        let c = Carpeta::nueva();
+        let (a, b, mala, quinta) = (
+            c.fichero("a"),
+            c.fichero("b"),
+            c.fichero("mala"),
+            c.fichero("quinta"),
+        );
+        fabricar(&a, "4.23.0");
+        fabricar(&b, "4.23.0");
+        fabricar(&mala, "5.0.0");
+        fabricar(&quinta, "5.1.0");
+        // Las mismas pistas que el relevo y la propuesta: todas las señales a la vez.
+        let con = |indicada: Option<&Path>| {
+            buscar(&Pistas {
+                indicada: indicada.map(Path::to_path_buf),
+                directorios: vec![b.clone()],
+                entrada_de_arranque: None,
+                entradas_de_cliente: vec![b.clone(), quinta.clone()],
+            })
+        };
+        let h = con(Some(&a));
+        assert_eq!(h.encontradas.len(), 1);
+        assert!(h.encontradas[0].es_la_misma(&a));
+        assert_eq!(h.otras.len(), 1, "la otra 4.x visible se devuelve aparte");
+        assert!(h.otras[0].es_la_misma(&b));
+        assert!(h.descartadas.is_empty(), "{:?}", h.descartadas);
+        // La indicada también señalada por otra pista sigue siendo una sola, la indicada.
+        let h = con(Some(&b));
+        assert_eq!(h.encontradas.len(), 1);
+        assert!(h.otras.is_empty());
+        // Una indicada que no vale se descarta con su motivo y NO se cuela la otra.
+        let h = con(Some(&mala));
+        assert!(h.encontradas.is_empty());
+        assert_eq!(h.descartadas.len(), 1);
+        assert!(h.descartadas[0].1.contains("5.0.0"));
+        // Sin indicada valen todas las señales y no hay «otras».
+        let h = con(None);
+        assert_eq!(h.encontradas.len(), 1);
+        assert!(h.otras.is_empty());
+        assert_eq!(h.descartadas.len(), 1, "la 5.1 señalada se descarta");
+    }
+}

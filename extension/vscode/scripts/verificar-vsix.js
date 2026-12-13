@@ -1,0 +1,74 @@
+'use strict';
+// Verificación previa a publicar (spec 2.6): abre la VSIX como lo que es, un zip, y comprueba que
+// lo que va a bajar un usuario es coherente. No confía en el empaquetador: lee el resultado.
+//  1. el nombre del fichero es el canónico que fija Rust (`Objetivo::vsix`);
+//  2. lleva el motor (`extension/motor/engram[.exe]`) y es BYTE A BYTE el ejecutable dado;
+//  3. lleva dist-core/ y NO lleva test/ ni scripts/;
+//  4. la versión del package.json empaquetado == la del ejecutable == la del nombre.
+// Uso: node scripts/verificar-vsix.js <vsix> --exe <ejecutable>
+const fs = require('fs');
+const path = require('path');
+const { listar, leer } = require('./lib/zip');
+const { versionDelEjecutable, nombresDeRust } = require('./lib/motor');
+
+/**
+ * Comprueba una VSIX ya leída. Pura: no toca disco ni lanza procesos (así se prueba con un zip
+ * fabricado). Devuelve TODOS los fallos, no el primero, para arreglar de una vez.
+ * @param {{zip:Buffer, nombreFichero:string, ejecutable:Buffer, version:string, nombres:{vsix:string, ejecutable:string}}} d
+ *   `version` es la del ejecutable; `nombres` sale de Rust.
+ * @returns {string[]} Fallos; vacío = correcta.
+ */
+function verificarVsix({ zip, nombreFichero, ejecutable, version, nombres }) {
+  const fallos = [];
+  if (nombreFichero !== nombres.vsix) {
+    fallos.push('nombre «' + nombreFichero + '» distinto del canónico «' + nombres.vsix + '»');
+  }
+  let entradas;
+  try { entradas = listar(zip); } catch (e) { return fallos.concat('no se puede leer como zip: ' + e.message); }
+  const porNombre = new Map(entradas.map((e) => [e.nombre, e]));
+
+  const motor = 'extension/motor/' + (nombres.ejecutable.endsWith('.exe') ? 'engram.exe' : 'engram');
+  const eMotor = porNombre.get(motor);
+  if (!eMotor) fallos.push('falta ' + motor);
+  else if (!leer(zip, eMotor).equals(ejecutable)) fallos.push(motor + ' no es el ejecutable indicado');
+
+  if (!porNombre.has('extension/dist-core/index.js')) fallos.push('falta extension/dist-core/index.js');
+  for (const n of porNombre.keys()) {
+    if (n.startsWith('extension/test/') || n.startsWith('extension/scripts/')) fallos.push('no debería llevar ' + n);
+  }
+
+  const ePkg = porNombre.get('extension/package.json');
+  if (!ePkg) fallos.push('falta extension/package.json');
+  else {
+    const v = JSON.parse(leer(zip, ePkg).toString('utf8')).version;
+    if (v !== version) fallos.push('versión del package.json empaquetado ' + v + ' != versión del ejecutable ' + version);
+  }
+  return fallos;
+}
+
+module.exports = { verificarVsix };
+
+if (require.main === module) {
+  const [vsix] = process.argv.slice(2);
+  const i = process.argv.indexOf('--exe');
+  if (!vsix || i < 0 || !process.argv[i + 1]) {
+    console.error('uso: verificar-vsix.js <vsix> --exe <ejecutable>');
+    process.exit(2);
+  }
+  try {
+    const exe = process.argv[i + 1];
+    const version = versionDelEjecutable(exe);
+    const fallos = verificarVsix({
+      zip: fs.readFileSync(vsix), nombreFichero: path.basename(vsix),
+      ejecutable: fs.readFileSync(exe), version, nombres: nombresDeRust(version),
+    });
+    if (fallos.length) {
+      for (const f of fallos) console.error('[verificar-vsix] ' + f);
+      process.exit(1);
+    }
+    console.log('[verificar-vsix] correcta: ' + path.basename(vsix) + ' (versión ' + version + ')');
+  } catch (e) {
+    console.error('[verificar-vsix] ' + e.message);
+    process.exit(1);
+  }
+}

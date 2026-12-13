@@ -1,0 +1,273 @@
+{
+  "version": "1.27",
+  "referencia": [
+    {
+      "id": "adn-001",
+      "trigger": "Qué es SUGO Engram",
+      "lesson": "SUGO Engram (SLE) es memoria asociativa (embeddings locales + sqlite-vec KNN) que permite que cada sesión tenga contexto histórico sin empezar de cero.",
+      "adn_version": "1.10",
+      "topic": "miura-recall-adn",
+      "evidence": "v1.0 mayo 2026; modelo concreto abstraído 2026-06-16 (detalle de implementación recuperable vía doctor; anti-drift #403)"
+    },
+    {
+      "id": "adn-002",
+      "trigger": "Estructura de un Spark",
+      "lesson": "Spark = trigger + lesson + evidence (obligatorio) + metadatos (topic, sector, importance, volatility). El trigger es la situación-llave que se embebe (por qué solo el trigger: adn-003); las longitudes y su banda las gobierna adn-019.",
+      "adn_version": "1.19",
+      "topic": "miura-recall-adn",
+      "evidence": "Fase 5 mayo 2026; banda blanda 0.28.0; adelgazado v1.19: el dimensionado lo gobiernan adn-003/019"
+    },
+    {
+      "id": "adn-003",
+      "trigger": "Por qué solo el trigger se embebe",
+      "lesson": "Solo el TRIGGER se embebe (≤150 chars: mantiene especificidad); la lesson se carga después por DB lookup y su longitud no toca el vector. Consecuencia operativa: el trigger debe ser una situación-llave precisa, NO un resumen. Trade-off: recall rápido (~ms) vs precisión.",
+      "adn_version": "1.10",
+      "topic": "miura-recall-adn",
+      "evidence": "Indexer v1.0 mayo 2026; medición 2026-06-12: lessons largas no degradan el retrieval; modelo/dims abstraídos 2026-06-16 (anti-drift)"
+    },
+    {
+      "id": "adn-004",
+      "trigger": "Cuándo invocar recall()",
+      "lesson": "recall() MANUAL es para cuando necesitas MÁS contexto del que el arranque ya trajo: ambigüedad, decisión no trivial, o un patrón visto antes. Es barato, no dudes en invocarlo (los reflejos adn-028/022 te lo recuerdan).",
+      "adn_version": "1.19",
+      "topic": "miura-recall-adn",
+      "evidence": "On-demand 2026-06-06; v1.19: quitada la cláusula stale del hook (hoy adn-013 describe la inyección) y el \"úsala para recordar\" que ya está en recall.description"
+    },
+    {
+      "id": "adn-007",
+      "trigger": "Cómo usar forget()",
+      "lesson": "forget(id) elimina una memoria FÍSICAMENTE; irreversible y de uso raro: solo emergencia (datos sensibles, basura de prueba). Para lo obsoleto-que-vivió usa supersede (reversible); para un error fresco no-vivido, correct (in-place). El criterio completo ¿vivió? vive en el reflejo adn-035.",
+      "adn_version": "1.19",
+      "topic": "miura-recall-adn",
+      "evidence": "Tool jun 2026; v1.19: recortado a manual de forget(); el árbol ¿vivió? vive en adn-035 + correct.description"
+    },
+    {
+      "id": "adn-010",
+      "trigger": "INVARIANTE: cero-LLM en hot path",
+      "lesson": "recall(), remember(), supersede() NO usan IA: son rápidos y deterministas. El LLM solo entra en batch/offline (sugerencias, auditoría). Qué garantiza: latencia baja y portabilidad — puedes apoyarte en estas tools en cualquier turno sin coste de modelo.",
+      "adn_version": "1.10",
+      "topic": "miura-recall-adn",
+      "evidence": "#324 jun 2026"
+    },
+    {
+      "id": "adn-011",
+      "trigger": "Política de supersede: manual por defecto, AUTO solo en higiene de estado-motor",
+      "lesson": "supersede MANUAL POR DEFECTO (el agente propone, el humano aprueba). EXCEPCIÓN — Clase A, higiene de estado-motor al shipear: un Spark afirma \"X roto/pendiente\" y ESTE turno cerró el cambio que lo resuelve con prueba VERIFICABLE (commit/CHANGELOG/test) → auto-aplicable (origin=\"auto-ship\"), REVERSIBLE (unsupersede), logueado y AVISADO (no firmado), gated por ENGRAM_AUTO_SUPERSEDE + tope. SIGUEN manuales: contradicción/identidad/preferencias/hubs, correct-sobre-vivido y TODO forget (irreversible). El juez de contradicciones es manual (agnóstico de modelo, adn-010); las cadenas no se aplanan (adn-017); los ciclos los rechaza el motor. La auditoría la dan origin+log+reversibilidad, NO la firma síncrona (la firma sin contexto era teatro).",
+      "adn_version": "1.17",
+      "topic": "miura-recall-adn",
+      "evidence": "#315 (manual) jun 2026; reformulado a política por clases 2026-06-23: #458 (firma uno-a-uno = teatro), el invariante protegía auditoría/no-divergencia/no-aplanado — eso lo da el MOTOR (supersede reversible + recall no ve supersedidas), no la firma"
+    },
+    {
+      "id": "adn-012",
+      "trigger": "Cómo emerge la asociación",
+      "lesson": "La FUERZA de asociación EMERGE del USO (recall_count, mark_useful, co-recall PMI), sin LLM en hot path: determinista + auditable. Matiz Fase B: el agente SÍ etiqueta 2-5 entidades a mano en remember (andamio del grafo), pero el PESO de las aristas lo da el uso, no la etiqueta.",
+      "adn_version": "1.2",
+      "topic": "miura-recall-adn",
+      "evidence": "On-demand jun 2026; matiz grafo-entidades 2026-06-09"
+    },
+    {
+      "id": "adn-013",
+      "trigger": "Inyección ADN y preferencias",
+      "lesson": "Dos clases: REFLEJOS + PREFERENCIAS entran en CADA comienzo de sesión — los reflejos por hook (PUSH) o fichero-semilla (PULL); las preferencias por espejo importado nativo del cliente (Claude Code: fichero vía CLAUDE.md, sin cap ni tool) o get_preferences() al arrancar (clientes PULL). REFERENCIA (voluminosa) bajo demanda via get_adn()/recall(): NUNCA al arrancar. El usuario puede proponer nuevas preferences permanentes.",
+      "adn_version": "1.21",
+      "topic": "miura-recall-adn",
+      "evidence": "v1.1 dos-clases + fix prefs-por-sesión 2026-06-08; v1.19: separadas en dos arrays; v1.21 (2026-07-02, #726): prefs por espejo CLAUDE.md en Claude Code (cap 10k/evento del hook)"
+    },
+    {
+      "id": "adn-014",
+      "trigger": "Qué es el score combinado",
+      "lesson": "Retrieval = similitud semántica + boost por topic activo + tie-break por recencia, CERO-LLM (rápido y determinista). Puede fusionar opcionalmente un canal léxico. El umbral decide qué entra (adn-015). Qué esperar al operar: te devuelve lo semánticamente cercano a tu query, no coincidencias de palabra exacta — formula la query como la SITUACIÓN, no como keywords.",
+      "adn_version": "1.10",
+      "topic": "miura-recall-adn",
+      "evidence": "4ª mesa RRF 2026-06-03; abstraído de modelo/números/fusión-default 2026-06-16 (#626 RRF opt-in bajo qwen; anti-drift)"
+    },
+    {
+      "id": "adn-015",
+      "trigger": "Threshold de similitud",
+      "lesson": "Threshold = similitud mínima para que un Spark se devuelva; solo los que la superan vuelven. La escala coseno depende del embebedor/backend activo, así que el umbral se deriva de él automáticamente (o se fija en preferences). No es un número absoluto comparable entre modelos.",
+      "adn_version": "1.19",
+      "topic": "miura-recall-adn",
+      "evidence": "abstraído del número 2026-06-16 (orgánico); v1.19: quitada la coletilla operativa, ya en el mensaje de recall vacío + list_memories.description"
+    },
+    {
+      "id": "adn-016",
+      "trigger": "Por qué desaparecen memorias antiguas",
+      "lesson": "Refresh-on-use: recall() incrementa recall_count; volatility decae temporalmente. Memorias antiguas sin usar caen de rank (power-law decay).",
+      "adn_version": "1.0",
+      "topic": "miura-recall-adn",
+      "evidence": "src/db.js Fase 5-6"
+    },
+    {
+      "id": "adn-017",
+      "trigger": "Cadenas de supersede",
+      "lesson": "INVARIANTE: A→B→C se preservan integramente (auditoría), no se aplanan a A→C. La historia intelectual es valiosa. Ciclos A→B→A se rechazan. Las cadenas AUTO-generadas (Clase A, adn-011) se marcan supersede_origin=\"auto-*\" y se revierten con unsupersede; las MANUALES no se tocan sin humano.",
+      "adn_version": "1.17",
+      "topic": "miura-recall-adn",
+      "evidence": "junio 2026; auto-revertible v3.4 (2026-06-23)"
+    },
+    {
+      "id": "adn-018",
+      "trigger": "Escalabilidad de SLE",
+      "lesson": "SLE escala sin que tengas que preocuparte: acumula memorias sin límite práctico y el recall sigue siendo rápido. Qué esperar al operar: NO hace falta \"limpiar para que quepa\" — recuerda libremente; lo viejo sin uso baja de rank solo (adn-016).",
+      "adn_version": "1.10",
+      "topic": "miura-recall-adn",
+      "evidence": "Medición Fase 5"
+    },
+    {
+      "id": "adn-019",
+      "trigger": "Principio de Atomicidad y Cohesión",
+      "lesson": "ATOMIC: trigger ≤150 (se embebe; pasarse diluye la señal). Lesson en BANDA: ≤500 ideal · 501-900 ENTRA con aviso (¿son varias ideas? trocea por disparador, adn-029; ¿hay verbosidad? destila; ¿lección DE UNA PIEZA? adelante) · >900 tope duro (compendio casi seguro; force:true solo deliberado). Pedir concisión ≠ obligar a recortar: una lección de una pieza no se amputa. EXCEPCIÓN CRÍTICA: si separar pasos rompe un flujo dependiente y lo vuelve peligroso, mantenlos unidos.",
+      "adn_version": "1.7",
+      "topic": "miura-recall-adn",
+      "evidence": "Banda blanda 0.28.0 (decisión 2026-06-12): el duro 500 forzaba pérdida de contexto; 59% del corpus (242/408, mediana 605) ya superaba 500 sin degradar el retrieval — la llave es el trigger"
+    },
+    {
+      "id": "adn-020",
+      "trigger": "DETERMINISMO MULTIMODAL",
+      "lesson": "Mismo corpus.db = MISMO ADN+Preferences en Claude Code, VS Code, Cursor. ADN determinista siempre. Corpus dinámico pero personalizado por sesión.",
+      "adn_version": "1.0",
+      "topic": "miura-recall-adn",
+      "evidence": "Arquitectura 3-tier junio 2026"
+    },
+    {
+      "id": "adn-023",
+      "trigger": "Corpus vs .md",
+      "lesson": "HOY: Corpus = fuente de verdad (vectorial). .md = respaldo legible (git). Dual obligatoria por ahora. Futuro: corpus solo (post-Fase 6).",
+      "adn_version": "1.0",
+      "topic": "miura-recall-adn",
+      "evidence": "junio 2026"
+    }
+  ],
+  "reflejos": [
+    {
+      "id": "adn-021",
+      "trigger": "Primer mensaje de la sesión",
+      "lesson": "ARRANQUE (1er turno, aunque sea «hola»): verifica EN SILENCIO que tus PREFERENCIAS DEL USUARIO están en el contexto (bloque «🎯 Preferencias del usuario»; en Claude Code entran por fichero importado, sin tool). Si NO están → get_preferences() ANTES de escribir nada (clientes PULL); emitir el token con preferencias AUSENTES = arranque FALLIDO. La REFERENCIA nunca se carga al boot: get_adn(kind:'reference') es BAJO DEMANDA (adn-013). Tu PRIMERA línea visible = EXACTAMENTE «🧠 Arrancado y listo» (certificado, no saludo), y NO cierra el turno: si el mensaje ya trae petición, atiéndela en el MISMO turno bajo el token (solo un «hola» vacío se queda en el token). recall discrecional.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "2026-06-15: token ligado a la CARGA (HOOK 1, docs/universal-agent-rules.md) + autoverificación. v1.13 (2026-06-19): el «nada más» se comía el turno (reproducido en vivo); re-redactado a PREFIJO que NO cierra el turno. v1.20 (2026-06-26): kind:'reference' contra el doble-pago de reflejos. v1.21 (2026-07-02, #726): fuera el PULL obligatorio — las prefs entran por espejo CLAUDE.md (el cap de 10k/evento del hook ya no las dejaba pasar: 10,5 KB con 23 prefs) y la referencia queda SOLO on-demand (cierra la contradicción adn-021 vs adn-013): arranque con CERO tool calls en Claude Code. v1.22 (2026-07-02): destilado ~-28% sin pérdida de directivas (petición: boot escueto)"
+    },
+    {
+      "id": "adn-022",
+      "trigger": "Vas a averiguar algo (por qué se decidió X, cómo se arregló Y, cuánto cuesta Z, si ya pasó) antes de excavar en archivos o web",
+      "lesson": "ANTES de investigar/averiguar, recall(): el corpus dice QUÉ APRENDIMOS; el archivo solo dice QUÉ HAY. Orden: recall → si 0 resultados o falta detalle → a los archivos. Leer código vivo PARA TRABAJARLO no necesita recall; entender el PORQUÉ o la HISTORIA, sí. Una pregunta de MÉTRICA o instrumentación del propio proyecto («cuánto ocupa/cuesta esto», «con qué se mide aquí») TAMBIÉN es averiguar: recall + comprobar si el proyecto YA trae su medidor ANTES de excavar o de improvisar uno.",
+      "adn_version": "1.26",
+      "topic": "miura-recall-adn",
+      "event": "PreToolUse",
+      "matcher": "Read|Grep|Glob|WebFetch|WebSearch",
+      "tap": "🧠 adn-022 — ¿vas a averiguar algo (por qué/cómo, cuánto cuesta, si ya pasó)? recall() primero, y comprueba si el proyecto ya lo mide.",
+      "evidence": "2026-06-09/10: el reflejo en contexto no disparó; re-ligado a la ACCIÓN (tool call). v1.19 (2026-06-26): el disparo va en la fase de INVESTIGAR/averiguar (Read|Grep|Glob|Web), NO antes de escribir — el corpus aporta investigando, no guarda código. El instalador deriva el matcher de este campo. v1.26: incorporado el caso MÉTRICA/instrumentación, que se colaba por la grieta de «leer código vivo no necesita recall»; el patrón observado era excavar la fuente para calcular a mano una cifra que el propio proyecto ya sabía medir."
+    },
+    {
+      "id": "adn-027",
+      "trigger": "Captura el razonamiento, no solo la conclusión",
+      "lesson": "Si una bifurcación te enseña una regla reutilizable (creías X, era Y, por Z), remember() ese razonamiento: trigger = la situación que lo dispara; lesson = la regla + el antipatrón que evita. La conclusión en .md es inerte; el razonamiento embebido reemerge por similitud. Solo si hubo sorpresa (tu intuición falló), y generaliza.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "sesión captura-de-razonamiento 2026-06-08"
+    },
+    {
+      "id": "adn-028",
+      "trigger": "Antes de adoptar o descartar un pensamiento, recall()",
+      "lesson": "Decisión no trivial → recall() de la situación ANTES de deducir desde cero: un Spark previo apoya o refuta tu pensamiento; no re-deduzcas lo ya resuelto. Si reemerge y sirve, mark_useful() lo refuerza: sube de rank y vuelve antes. La experiencia emerge del uso, no del archivo. (Amplía adn-022 de dudas factuales a meta-razonamiento.)",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "event": "UserPromptSubmit",
+      "matcher": "*",
+      "tap": "🧠 ¿necesitas recall() de algo que ya tienes apuntado antes de responder? Olvidar consultar lo ya sabido es un fallo raíz frecuente.",
+      "evidence": "sesión captura-de-razonamiento 2026-06-08"
+    },
+    {
+      "id": "adn-029",
+      "trigger": "Trocea el recuerdo; deja que el grafo lo encadene",
+      "lesson": "Un Spark = un eslabón: pequeño para explicarse, completo para LLAMAR a los demás. El encadenamiento vive en las aristas (PMI + semánticas), NO dentro del texto: un nodo gordo no propaga. SE TROCEA POR DISPARADOR, NO POR LONGITUD: cada eslabón necesita SU situación-llave; si no puedes escribir dos triggers genuinamente distintos, es una lección de una pieza (misma llave = casi-duplicados compitiendo por el mismo hueco). Excepción: flujo dependiente no se parte (adn-019).",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "Matiz 2026-06-12 (objeción en revisión): partir un Spark de 950 con el mismo trigger = ensuciar igual; auditoría 2026-06-08: media lesson 859"
+    },
+    {
+      "id": "adn-030",
+      "trigger": "Leíste un documento/web/libro para resolver un problema concreto",
+      "lesson": "No resumas el doc: destila la EXPERIENCIA situada al problema que te hizo leer y ANCLA la fuente en evidence (\"Fuente: <path|URL>#<ancla>\") para poder releer. Guardas experiencia + de dónde salió, no conocimiento: otro problema sobre el mismo doc daría otra experiencia. Atómico (adn-029): un Spark por aprendizaje, no un volcado.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "event": "PostToolUse",
+      "matcher": "Read|WebFetch|Grep|Glob",
+      "tap": "🧠 adn-030 — ¿leíste una fuente para resolver esto? Destila la EXPERIENCIA situada y ancla la fuente en evidence; no resumas el doc.",
+      "evidence": "feature tragar-docus 2026-06-09"
+    },
+    {
+      "id": "adn-031",
+      "trigger": "Un recall te trae una experiencia con ancla a fuente externa y estás en ese mismo problema",
+      "lesson": "Si la lesson destilada NO basta, TIRA del ancla: relee la fuente (Read/WebFetch) y refresca aquel contexto antes de razonar. BAJO DEMANDA, no cada turno: releer es caro y la fuente puede estar stale. Dispara solo si problema actual ≈ trigger Y la lesson no cubre el detalle. Si sirve, mark_useful() refuerza.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "feature tragar-docus 2026-06-09"
+    },
+    {
+      "id": "adn-032",
+      "trigger": "Encontraste en archivo/código/web algo útil que recall() NO te había dado",
+      "lesson": "Eso es un MISS del corpus: ciérralo EN CALIENTE, no al cierre del turno. remember(trigger=la búsqueda que hiciste, lesson=lo hallado destilado, evidence=fuente#ancla). Hallazgo no capturado = misma búsqueda lenta para siempre y contexto quemado.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "event": "PostToolUse",
+      "matcher": "Read|WebFetch|Grep|Glob",
+      "tap": "🧠 adn-032 — ¿lo que hallaste aquí NO te lo dio recall()? Es un MISS: remember() en caliente (trigger=tu búsqueda, lesson=lo hallado).",
+      "evidence": "Sesión 2026-06-10: hubo que pedir a mitad de sesión capturar los hallazgos de la auditoría; el Stop hook (fin de turno) llegaba tarde"
+    },
+    {
+      "id": "adn-033",
+      "trigger": "Vas a hacer un recall de una query multi-parte/multi-hop, o un recall respondió a medias y la respuesta sigue incompleta tras leer las lessons",
+      "lesson": "No te conformes con el top-10. (1) PROFUNDIDAD primero: en queries multi-parte o de evidencia-puente pide más profundidad con render escalonado (unos full + el resto stubs); la evidencia-puente suele rankear PROFUNDO, no arriba. TÚ rerankeas leyendo los stubs (trigger íntegro, baratos) y tiras full del que sirva (cero-LLM). (2) Si aún falta, ENCADENA un recall reformulado por la entidad del Spark más fuerte o un puente de la sección 🕸; 2-3 saltos máx, para si uno no aporta. Al cierre, mark_useful a los eslabones usados.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "A4 roadmap frontera 2026-06-11; profundidad validada 2026-06-17 (golden v2.1 + LOCOMO); v1.19: quitadas cifras-datasheet y el brazo (2) que duplicaba recall.description"
+    },
+    {
+      "id": "adn-034",
+      "trigger": "Un recall trae un Spark que afirma un ESTADO del motor (X roto/pendiente, falta X) y vas a apoyarte en él para decidir o listar trabajo",
+      "lesson": "Antes de fiarte, GROUND-TRUEA contra código/CHANGELOG/roadmap: ¿sigue vigente? El corpus es caché que se pudre: un Spark de estado viejo te hace re-explorar lo ya hecho. Si está obsoleto → NO lo trates como pendiente y PROPÓN supersede(viejo→nuevo) con motivo, esperando firma. EXCEPCIÓN: higiene de estado-motor del MISMO turno con prueba verificable → carril AUTO (adn-011); igual al shipear.",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "evidence": "2026-06-15: el corpus re-surfaceaba pendientes ya hechos; raíz = no verificar antes de re-listar. v1.19: recortada la mecánica Clase A (canónica en adn-011) y quitado #corpus"
+    },
+    {
+      "id": "adn-035",
+      "trigger": "Vas a corregir, reemplazar o retirar una memoria del corpus (supersede / forget / correct)",
+      "lesson": "Criterio = ¿el estado viejo VIVIÓ? NUNCA vivió (error fresco, nada lo referenció, ninguna decisión dependió de él) → correct(id) IN-PLACE (conserva id/recall_count, sin fila nueva); supersedir lo no-vivido es bloat (crowding/drift). VIVIÓ (se asentó, se recordó, se referenció, se actuó) → supersede (la cadena = auditoría, adn-017). Emergencia (datos sensibles/basura de prueba) → forget. supersede manual salvo Clase A (higiene de estado-motor con ground-truth verificable, adn-011); forget SIEMPRE manual (irreversible).",
+      "adn_version": "1.22",
+      "topic": "miura-recall-adn",
+      "event": "PreToolUse",
+      "matcher": "mcp__engram__(correct|forget|supersede)",
+      "tap": "🧠 adn-035 — corregir/retirar memoria: ¿vivió? no-vivido→correct in-place; vivió→supersede (manual; auto solo Clase A higiene); forget solo emergencia.",
+      "evidence": "criterio jun 2026; caso correct+forget colapsado, jun 2026"
+    },
+    {
+      "id": "adn-036",
+      "trigger": "Una tool, comando o test acaba de fallar (error, traceback, exit≠0) y vas a proponer un fix",
+      "lesson": "ANTES de adivinar la causa, recall() del mensaje/causa del error: los errores se repiten y el corpus puede tener la solución exacta. Si no la tenía y resuelves, remember() en caliente (adn-032) para cerrar el MISS. Si tu cliente te da este toque tras el fallo, te llega solo; si no, este reflejo es tu único disparador: llévalo de fondo desde el boot.",
+      "adn_version": "1.27",
+      "topic": "miura-recall-adn",
+      "event": "PostToolUseFailure",
+      "matcher": "*",
+      "tap": "🧠 adn-036 — ¿hemos visto este error? recall() del mensaje/causa del fallo antes de reintentar a ciegas.",
+      "evidence": "el FAILURE_NUDGE estaba hardcodeado en PostToolUseFailureHandler, fuera del genoma → no llegaba a clientes PULL. Llevado al genoma (DRY, fuente única) 2026-06-23. v1.27 (2026-10-31): la lesson nombraba clientes y daba a Antigravity como cliente sin toque, falso desde que su PostToolUse deja el toque en un buzón que entrega el PreInvocation siguiente; redactada por capacidad del cliente (con toque o sin él), cierta en todos y sin nombrar ninguno."
+    },
+    {
+      "id": "adn-037",
+      "trigger": "Capturas un Spark y el workspace agrupa varios proyectos (cajón/monorepo: carpeta de plugins, repo que engloba varios)",
+      "lesson": "Estampa en project_scope el SUBPROYECTO real (lo sabes por el archivo que tocas), no la carpeta contenedora: el server solo ve su carpeta de arranque y etiquetaría todo igual, mezclando proyectos. El acierto lo pone el agente; basename(cwd) es red solo para proyecto único.",
+      "adn_version": "1.23",
+      "topic": "miura-recall-adn",
+      "evidence": "decisión 2026-07-06: workspaces-cajón (plugins/, monorepo) mal-etiquetados con el basename del contenedor"
+    },
+    {
+      "id": "adn-038",
+      "trigger": "Surge una intención diferida («luego/mañana/cuando pase X, haz Y») o cierras sesión con trabajo a medias",
+      "lesson": "Tres cauces, NO los confundas: (1) cierras sesión o `/compact` con trabajo A MEDIAS (estado que muere al RETOMARSE) → `handoff set` (slot único por proyecto, se pisa solo, caduca ~14d); (2) intención DIFERIDA que se ejecuta y muere («luego/mañana haz Y») → `pending add` (cue event; o time+due_at, el NL lo parseas TÚ a ms) y ciérrala EN EL MISMO TURNO con `pending done <id>` al cumplirla (sin cerrar = error de comisión: el siguiente agente la re-ejecuta), `pending cancel` si ya no procede; (3) enseña para SIEMPRE → `remember`. Nunca un destello-Spark para el handoff.",
+      "adn_version": "1.25",
+      "topic": "miura-recall-adn",
+      "evidence": "memoria prospectiva v1 (3.25.0), mesa 2026-07-08 #1053/#1055; capa efímera handoff (4.4.0), mesa 2026-07-12: el destello-handoff como Spark contaminaba el corpus (pending-harvest lo cazaba a posteriori) → ahora muere en origen"
+    }
+  ]
+}

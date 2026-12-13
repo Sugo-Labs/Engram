@@ -1,0 +1,1910 @@
+{
+ "descripcion": "PeerAuth real de Node con carnets sintéticos, reloj fijo y refetch simulado",
+ "ahora_s": 1780000000,
+ "jwks": {
+  "vacio": {
+   "keys": []
+  },
+  "viejo": {
+   "keys": [
+    {
+     "crv": "Ed25519",
+     "x": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+     "kty": "OKP",
+     "kid": "kid-viejo",
+     "use": "sig",
+     "alg": "EdDSA"
+    }
+   ]
+  },
+  "nuevo": {
+   "keys": [
+    {
+     "crv": "Ed25519",
+     "x": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+     "kty": "OKP",
+     "kid": "kid-nuevo",
+     "use": "sig",
+     "alg": "EdDSA"
+    }
+   ]
+  },
+  "ambos": {
+   "keys": [
+    {
+     "crv": "Ed25519",
+     "x": "iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w",
+     "kty": "OKP",
+     "kid": "kid-viejo",
+     "use": "sig",
+     "alg": "EdDSA"
+    },
+    {
+     "crv": "Ed25519",
+     "x": "gTl3Dqh9F19Wo1Rmw0x-zMuNipG07jeiXfYPW4_Js5Q",
+     "kty": "OKP",
+     "kid": "kid-nuevo",
+     "use": "sig",
+     "alg": "EdDSA"
+    }
+   ]
+  }
+ },
+ "escenarios": [
+  {
+   "nombre": "valido",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "grupos_ausente_es_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.Amf6hSqfJMVCEy-YFM_fxZMHm8vd6cFMkKshJGGkxVPWKxJJpyFNOxrf5WWhm7POALFWHZrmucBnoBYkOYpSAw",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "grupos_no_lista_es_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjoieCIsImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.vE2DzLAo21g4Cf7_ftxuMGurzOe8IhdfFi6bdI-lNwaQww0qFQz8nNV9MKYH48pEIiPDmF0d_gRGrui-RggABg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "grupos_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbXSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.MFkZ_5FFoCO10uVVmF21C0L-OBur_hwMh0IbQFK0_zFEftKP4qBeX678IsKP8a4tzPGnIkEzts6o8gGFLbyFAw",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aud_lista_que_lo_incluye",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjpbIm90cmEiLCJjb2xtZW5hLWJyb2tlciJdLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.OG8u8OeAU3TSIIlyqUX17IGGRbPspccxLun0QrtzQHi8pGu0g1IEkfC72028_P_HHaBmJnd-NYAj0Pax5LpUCg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sin_iat",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImV4cCI6MTc4MDAwMTgwMH0.ciQdAnMs-N6bstgL-oCF7A4OhD78LlZBPefuovHwAOO_Dy6HU_w2k0VOy8zxXjfIASzCth2Pl4dspKBt_2-ACg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "reclamaciones_de_mas",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwLCJleHRyYSI6eyJhIjoxfSwianRpIjoieCJ9.iGP2riv29I4a7mH8mAUhS68j9icuA51_yR-MeEhA56na3NPwkeEw4yiv9-AvKcmuBkD-CErCe3MTgvAR8FpoBA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": {
+    "id": "D-315",
+    "rust": "otro"
+   },
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMH0.4YmCdUEITQP6GFodPkeyTeezqjgIhX6-4fLd0D-IxUJyLZwHMvg71gwAaDbph06RmN6sotpNvoto2bf7WIcdCQ",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "owner_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": {
+    "id": "D-316",
+    "rust": "otro"
+   },
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJ0ZW5hbnQiOiJ0ZW5hbnQtMSIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.7V7q_TQVPIOrLo5wl3pmtLe9cv6yaZViohQxb1i4W9X42ONWoP-KPqEn3txr5NPZ1cs-jM6l7kpAF7Ewjr7oAA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": null,
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "grupos_con_elementos_no_enteros",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": {
+    "id": "D-317",
+    "rust": "otro"
+   },
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMywiYSIsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.cSQiP0KlzHkFyTH70QRY2qg3BS1Pd-y6Mnbz_uR-aA5EcXLySWdSOLwE5UBlFp43-MGJz7pdrnmA0PQdqGP0Dw",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       "a",
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "pem_con_crlf",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": {
+    "id": "D-318",
+    "rust": "otro"
+   },
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXHJcbk1Db3dCUVlESzJWd0F5RUFYSnh0OG1ISnk0UUVkWGRxcnZ6WlJMUUZNbytyS1BtenFWNzBCSkRUM29RPVxyXG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cclxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.h50MZKZhFZlK_PcQV87RjuFxSWaWEDSs3vAKIQsgWWiVnW-lMBSKHjs3mf31yYIruUh_47eUhcB2CBtP59viBA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sin_kid_con_una_clave",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": {
+    "id": "D-319",
+    "rust": "otro"
+   },
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1dLMtSo_Sf3uECmmpzveUx5r3zVoNSuny7Uzwkg7wmsTlTBiQOZPZx1Az8Ku5yKT0eW9HkHYvju4Ib_6czT7BQ",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_mas_1800",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_mas_1",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAwMDAxfQ.fsaNowBl9EUICBKITZjhJjGDfWdMgjFioZf07srojQ-TcxEnT7SucrOlwk1iIJxsdKLiO7kDCTNWdJXusQg7Cw",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_mas_0",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAwMDAwfQ.FiJobakxFhKWUIStrJMgJ1-nIoQvNNGzVZv989wQ3BE-ScEZl96qfpgPyCbFRY4q_cX1qceQPZlf-G8-QlzWCg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_menos_1",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTk5fQ.A7cNXTI8q9qS-bebUEu_KzSN9JN9WNKg-0xZYx6QF8uTr71pv9eW3yg4CtDVdqOqe0D3MjznIVgMMBL027NlAg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_menos_59",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTQxfQ.Paw9TPq1xRWnTRu1kimjLcSEzak-t9uKRh4QARkVnMfa5FVqmTi80okTbinSNIcyTl2v1XcSLpaVbEqjzOK2BA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_menos_60",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTQwfQ.WXVvGVZqaLBnXsGBSxSAeXsgs8cXyIy_T827JJGTebuyMqwdLLEmzXtVXamoEhU9m-Yc8OvLENKyyOG7mpLfCw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_menos_61",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTM5fQ.WVX55uHKKQ8eiw9efk7cgD3EsDgqWQt724cDpOiRX9oPNBffdsAQQkLJonBs2Dibw4JdvBaqk34QRBNL3_12Dg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_menos_3600",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk2NDAwfQ.EawbpQEU0oWMb0xu5AcTYlG47or6NobMzN4QCxw8jFWmbZ_AW1vkTWKMOrFb5vBd4LAWfbL-WX_RXz1uyU4LBw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_limite_con_milisegundos",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000999,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTQxfQ.Paw9TPq1xRWnTRu1kimjLcSEzak-t9uKRh4QARkVnMfa5FVqmTi80okTbinSNIcyTl2v1XcSLpaVbEqjzOK2BA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_justo_caducado_con_milisegundos",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000999,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTQwfQ.WXVvGVZqaLBnXsGBSxSAeXsgs8cXyIy_T827JJGTebuyMqwdLLEmzXtVXamoEhU9m-Yc8OvLENKyyOG7mpLfCw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_fraccionario_dentro",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTQwLjV9.ComJW7iYISW7wCZWjxTq16w4S-tNTc_Pt4guoTxyNCNGXLDIfApoAzvDyHhBNEtRB4jrbRG0Tvw_Dp_zOYHgDg",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_fraccionario_fuera",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk5OTM5LjV9.FRc9MpjHt6iGZzsbzFixt2w16xo_J88_2io85Zj1CPXEqPF6K4GdbsTOKpp-7NLEQOON_eqG4Evj1Sn1cIIkAg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_no_numero",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoiMTc4MDAwMDEwMCJ9.gkpHY7K4Tg5a0SKWu_XKDG9sagKnzJolYHXF5IfE8BhbNzd7cOP3XJiID6hhwACbD348h0sygkRQN7DJq-oSDg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "exp_nulo",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjpudWxsfQ.3461Lxl4LXbip9kzj0xWEbik9R3313iDTI-QpQD8RHo_-Y0LLJtF4nYtbjHY4569NqhVyWZEvuQ8b8sj8Uu2Bw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "nbf_dentro_de_la_tolerancia",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwLCJuYmYiOjE3ODAwMDAwNjB9.PFr-L01FL9IpaYsxo_c2418MyPLBFQIXWrUk2aVoC43wdlT7lu0TQ1cLQsqNw9lFL02B-R1HQJj7KXFqcS-1CA",
+     "refresco": null,
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "nbf_futuro",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwLCJuYmYiOjE3ODAwMDAwNjF9.2ANGH_lxieU26EZnaA_c-R2PDcHqtWj--9-6Vg_L5VtF2Yt634raIoOy_qDf61P3zqKqxahj3ZbNvjZRpw7xAA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "nbf_no_numero",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwLCJuYmYiOiJ5YSJ9.cNIkkzqCIUCm4WuKMCdDkgvrKvhLb73FWKt6PymFxA6tntpberDTznxXpuT5Yhx4mg785v1vwOW2trMCNcbIAw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "iat_no_numero",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6ImF5ZXIiLCJleHAiOjE3ODAwMDE4MDB9._6OODZuRF-_hwHmavsZhZK1Rp0QOFFP8VGM2mCTC0EcP_wpvnrIELuoioSD7den7McTGr4WNLZwuzD4V4pZBCg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "caducado_con_emisor_malo",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJvdHJvIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk2NDAwfQ.0s5mNj0ZiGlPfmi9JTkfenAPcv9JcHp68h5ssKms7NJGTbcppB9DX6DTnM0ukmwsxUeGTgfOB37T3HQnuPJdCA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "caducado_con_firma_rota",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk2NDAwfQ.EKwbpQEU0oWMb0xu5AcTYlG47or6NobMzN4QCxw8jFWmbZ_AW1vkTWKMOrFb5vBd4LAWfbL-WX_RXz1uyU4LBw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "iss_otro",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJvdHJvLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.vHZXMluGOLZVUsOJ681SCPdXSg_wO5O8Ll2t-SOnaqjJjB0RohHVMt0EaThmm9kV8UsuC5iB_JilS5-5efDnAw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "iss_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJhdWQiOiJjb2xtZW5hLWJyb2tlciIsInN1YiI6Im5vZG8tYiIsIm93bmVyIjoiYkBlamVtcGxvLmVzIiwidGVuYW50IjoidGVuYW50LTEiLCJncnVwb3MiOlszLDVdLCJjbmYiOnsicGVtIjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUFYSnh0OG1ISnk0UUVkWGRxcnZ6WlJMUUZNbytyS1BtenFWNzBCSkRUM29RPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tXG4ifSwiaWF0IjoxNzgwMDAwMDAwLCJleHAiOjE3ODAwMDE4MDB9.WkPClvD295_RwmTETbrxMjWfCvU6Zf83yo4U59b8pnQ04_yPH8AMirWYWsg4oHf0H335vv9ZpshP4jfLZ1bIAw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "iss_no_texto",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOjcsImF1ZCI6ImNvbG1lbmEtYnJva2VyIiwic3ViIjoibm9kby1iIiwib3duZXIiOiJiQGVqZW1wbG8uZXMiLCJ0ZW5hbnQiOiJ0ZW5hbnQtMSIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.h5zXpKzT5yCbI10nUnxIkHSb8sWzelvvRK-e-E20TQU62QrfkvMngRRIgcstk8aXos4N10oNcJ4UReuL1DmKDA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aud_otra",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoib3RyYS1yZWQiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.E7IBosearoTdztsTDkS3flEFoVvkGBwBQw8ov2NO4cYrYY8JLyf1XJ0iVNiOp6D--ug5nczcvFvo0BphCBgRAg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aud_lista_sin_ella",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjpbImEiLCJiIl0sInN1YiI6Im5vZG8tYiIsIm93bmVyIjoiYkBlamVtcGxvLmVzIiwidGVuYW50IjoidGVuYW50LTEiLCJncnVwb3MiOlszLDVdLCJjbmYiOnsicGVtIjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Db3dCUVlESzJWd0F5RUFYSnh0OG1ISnk0UUVkWGRxcnZ6WlJMUUZNbytyS1BtenFWNzBCSkRUM29RPVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tXG4ifSwiaWF0IjoxNzgwMDAwMDAwLCJleHAiOjE3ODAwMDE4MDB9.FoJFQfKjCpDZjUlUtB9ezgwPTi9LXW2hRW7qjy3SUZPPCoZP0gAT2JEzBkO1qFu-c1YcBeFRNbLhln9ghjaCCw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aud_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwic3ViIjoibm9kby1iIiwib3duZXIiOiJiQGVqZW1wbG8uZXMiLCJ0ZW5hbnQiOiJ0ZW5hbnQtMSIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.mVzXs9Bk1R4ek2OXddRDAUTYt6GMMmQcouqdnyC82P35qEirQD1MLW26h63Hwi8FTv58OUD4IThDo0eH0pXMBw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "aud_lista_vacia",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjpbXSwic3ViIjoibm9kby1iIiwib3duZXIiOiJiQGVqZW1wbG8uZXMiLCJ0ZW5hbnQiOiJ0ZW5hbnQtMSIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.KfzjH8rPSgla4HxCWkDZugDAIB_0c_tY42t1aGMWdz6wpg5G7FtU06U54u1UPOEXfYX_m9Al3M9o6UEjzE01CA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "tenant_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.maTPLf_XR6zQRLyv6PbDir54GRELl0OskokJpNN5dIzkhCN1s_ci0CY42mxkVAB1Utzp6oKo_Tvdw8hj8NrDDw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "tenant_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6IiIsImdydXBvcyI6WzMsNV0sImNuZiI6eyJwZW0iOiItLS0tLUJFR0lOIFBVQkxJQyBLRVktLS0tLVxuTUNvd0JRWURLMlZ3QXlFQVhKeHQ4bUhKeTRRRWRYZHFydnpaUkxRRk1vK3JLUG16cVY3MEJKRFQzb1E9XG4tLS0tLUVORCBQVUJMSUMgS0VZLS0tLS1cbiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.Oxjcudx79yR-IICwUJlxUMvA7PAFclOHvzJ-Sq_m7oe8nBa1J-ItDkQV1JFlLvQGK3bDvw8wqP1AHihRtwhaDw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "tenant_numero",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6NywiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.DrIRS7oSohZ9MnZ1M7tnmLHErHqSQHnrzCoYgdz7OpdOF1BK8or_vGAMGkGHGzr03ZPBO2u9p1EXzY-xQXqGCA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sub_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.gCL4nKfKEpyhtxjcEWkw33IgxkUnpH1lBtKIrL37JWkPHqV5l81OJyJeAKNmKIo3Ho7UUHmmqYFUOHvqsfIBBg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sub_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.3wEL1p9jBIp66nwb8bE07hhZOkwcbmfxOUYBprXulyDlF_ISnC6QDrjZMBPcvhVXi3mNEG_D-U7Mq_XsJNX7DQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_ausente",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiaWF0IjoxNzgwMDAwMDAwLCJleHAiOjE3ODAwMDE4MDB9.cxiQtQgvQ7evpVNoF30STwokbI4pZEd_Vn8i5B89UDSx3VuhuJjW2Gsz6zj3VrwI9bphaaqlSUSgzUdVMGBMCQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_sin_pem",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7fSwiaWF0IjoxNzgwMDAwMDAwLCJleHAiOjE3ODAwMDE4MDB9.CONPp_KII5a2HBUlroPG6GJ7ZJWwmkC2o66nfJ9AkEY2GGxKfqTHIXUpukIFJ1N-8A8amtcyYSDz0Z3eYHJECw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_pem_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6IiJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.xZVFPUkhNoOKMu2ccvFQjNLob3rOvYLeHVnq6i6H_SNhtmFmCXq4lIFNnWIZjuIToscbPXnXYnIXGU_Y6WrGBw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_pem_no_texto",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6NX0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.I2vjVrT8EveUjYr6_PVD4OI4RqnqIRwet4alsWRwcNbgk0-r2wUv53OWZX36VwpDdA9OxDqW0Lg4NnHNATroBQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_pem_basura",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Im5vIGVzIHVuIHBlbSJ9LCJpYXQiOjE3ODAwMDAwMDAsImV4cCI6MTc4MDAwMTgwMH0.SkaRrKP1F85vffQKWug7bjBPSjhogP8RQD4jnO0wsHVpP1EAn0TUl2Db8JUV_mAN4lYyPBbQucd7T8bflN_lDw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_pem_de_otra_curva",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVnVBeUVBZTA2UW03NS8va1RFWmFJZ0EzMWdqdU5ZbDlNZStYTHdmM1NKTExEM1B4TT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.lSUUIgF3zLdMZljf1779wK1-hNgMfT5-ZZ5HDVq5uivw26UMGMd0q2bb65FPnPWtvCEfcI2Az_nVDsjkQyK-Cg",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "cnf_pem_privada",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFJJVkFURSBLRVktLS0tLVxuQUFBQVxuLS0tLS1FTkQgUFJJVkFURSBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.q2zO8gMhaC7CaBe6vOCLBMZoDd0N3Lrd0ZPZJ3gvGm7T1Bl4QH0IE52ms2qqHGklHMuxKA7m4X1SqVV1pgiUAw",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "firma_rota",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-nCLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "firmado_por_el_ajeno_con_kid_conocido",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.tlhChxNnsxHt2PM7wiXizncg0Cx1dzDZGJgF__jiZ_l4vFa_So0qDjtDWeL_3eImdFuRg3BLB9XAl2TJdDEMAA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "alg_none",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJub25lIiwia2lkIjoia2lkLXZpZWpvIn0.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "alg_otro",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJIUzI1NiIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.53mrQZd_IKlGfnHA-n_3Pc4ZPMIOWY8f9DtdFF6Cl2e54Tq-tlbAO0KFUpW0B6AOVIwUnpDSquKgb82ZR2WMCA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "token_vacio",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "token_dos_partes",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "token_basura",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "a.b.c",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "reclamaciones_no_objeto",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.WzEsMl0.phRm8vLAL35kbUzYoHujhxw68WhAxSDQVdtCi4mWqxn6EMPCaPIpfO2skxUXpFj3ZabB7yaNriFZsJa-lGHFAQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "kid_desconocido_sin_via_de_refresco",
+   "jwks": "viejo",
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "kid_desconocido_un_refetch_y_reintento",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "tras_la_rotacion_verifica_sin_red",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000001000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000002000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "refetch_fallido_consume_la_ventana",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "fallo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000010000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000020000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "el_enfriamiento_vence_a_los_60_s_exactos",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000059999,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000060000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "refetch_que_no_trae_la_clave_no_se_repite",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000005000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000065000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "rafaga_de_kids_ajenos_un_solo_refetch",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000000500,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000001000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000001500,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000002000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000002500,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000003000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000003500,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1hamVubyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.1W850AeRb3Wdv8EvFnpz2vSbrkZdTrdaAvfHxICMrRij_1UH2aBtgIPuZmh3A-QaXIgoVhtwiSSspV39VvFPAw",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "firma_rota_con_kid_conocido_no_refetchea",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-nCLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000000100,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sin_jwks_y_con_via_de_refresco",
+   "jwks": null,
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "sin_jwks_y_sin_via_de_refresco",
+   "jwks": null,
+   "con_origen": false,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": null,
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "sin_jwks_refetch_fallido_y_luego_espera",
+   "jwks": null,
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "fallo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000010000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000060000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "sin_jwks_y_el_refetch_trae_otra_clave",
+   "jwks": null,
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "nuevo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000060000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "jwks_vacio_y_refetch",
+   "jwks": "vacio",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC12aWVqbyJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.-3CLBqU9Xcerl771XzrrokJzdIfPT8saqWc7Rrw8hBQrfzNVKhTY0xfInkW8ojQdWWcWPHjaypv03LcN2Ug0AQ",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "caducado_tras_el_refetch",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzc5OTk2NDAwfQ.mNfMukteDB2fC6lFp27LyyQYnUm-euFJIqyd6fP5p0LRFtYIazvXNaxYKjWIgn7WqS8_bP7s1J0SFpVPbFm7CQ",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "caducado",
+      "codigo": "carnet_caducado"
+     },
+     "refetches": 1
+    }
+   ]
+  },
+  {
+   "nombre": "carnet_vacio_no_toca_la_red",
+   "jwks": null,
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000000000,
+     "carnet": "",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 0
+    }
+   ]
+  },
+  {
+   "nombre": "reloj_hacia_atras_entre_refetch",
+   "jwks": "viejo",
+   "con_origen": true,
+   "diverge": null,
+   "pasos": [
+    {
+     "t": 1780000600000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "viejo",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": null
+     },
+     "refetches": 1
+    },
+    {
+     "t": 1780000000000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "err",
+      "clase": "otro",
+      "codigo": "kid_desconocido"
+     },
+     "refetches": 0
+    },
+    {
+     "t": 1780000660000,
+     "carnet": "eyJhbGciOiJFZERTQSIsImtpZCI6ImtpZC1udWV2byJ9.eyJpc3MiOiJjb2xtZW5hLXBhbmVsIiwiYXVkIjoiY29sbWVuYS1icm9rZXIiLCJzdWIiOiJub2RvLWIiLCJvd25lciI6ImJAZWplbXBsby5lcyIsInRlbmFudCI6InRlbmFudC0xIiwiZ3J1cG9zIjpbMyw1XSwiY25mIjp7InBlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NQ293QlFZREsyVndBeUVBWEp4dDhtSEp5NFFFZFhkcXJ2elpSTFFGTW8rcktQbXpxVjcwQkpEVDNvUT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn0sImlhdCI6MTc4MDAwMDAwMCwiZXhwIjoxNzgwMDAxODAwfQ.ralUuHjE-WeAvqG0lLrW7MJ63aQnQLJzhTb7buBWMllbP6jrs5Lh5CtB5RmDyLllIOhTp5Qr2jnLRdZjY44_CA",
+     "refresco": "ambos",
+     "esperado": {
+      "res": "ok",
+      "node_id": "nodo-b",
+      "owner": "b@ejemplo.es",
+      "tenant": "tenant-1",
+      "grupos": [
+       3,
+       5
+      ],
+      "pubkey": "5c9c6df261c9cb840475776aaefcd944b405328fab28f9b3a95ef40490d3de84"
+     },
+     "refetches": 1
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,15 @@
+# Normalización de fin de línea (fix falso positivo CRLF en Windows, 2026-06-25).
+# Todo el repo trackeado es texto (JS/JSON/MD); LF canónico en el blob y autocrlf
+# decide el working tree de cada máquina. Mata el "modified" fantasma (git status
+# marca modified pero git diff sale vacío) que bloqueaba el pre-flight de upgrade.
+* text=auto
+
+# Librerias ADOPTADAS (terceros, sin tocar): fuera del diff y de las estadisticas de lenguaje.
+# `-text` es imprescindible: el `* text=auto` de arriba, con autocrlf, reescribiria los finales
+# de linea de sqlite3.c al sacarlo y su huella (comprobada por una prueba) dejaria de coincidir.
+motor/adoptadas/** -text -diff linguist-vendored
+
+# Copias del PTX emitido (motor/tests/datos/ptx): la prueba exige igualdad byte a byte con lo que
+# emite el emisor, que escribe LF. Sin `-text`, autocrlf las sacaría con CRLF en Windows y la
+# prueba fallaría en una máquina limpia.
+motor/tests/datos/ptx/** -text

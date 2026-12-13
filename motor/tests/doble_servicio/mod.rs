@@ -1,0 +1,186 @@
+#![expect(
+    clippy::panic,
+    reason = "código de pruebas: un pánico es el fallo de la prueba"
+)]
+//! Doble de la frontera `Sistema` del servicio de arranque: anota lo que se le pide y contesta lo
+//! que dicta el escenario. NO toca el disco, el registro, `systemctl`/`launchctl` ni el demonio.
+//!
+//! Lo usan `servicio_secuencias.rs` (expectativas fijas) y `servicio_diferencial.rs` (contra Node).
+//! Es la razón de que ninguna prueba de esta pieza registre, pare o arranque el servicio real.
+#![expect(
+    dead_code,
+    reason = "andamiaje de pruebas: cada prueba usa solo parte de sus ayudantes"
+)]
+
+use engram_motor::error::ErrorServicio;
+use engram_motor::json::Valor;
+use engram_motor::servicio::{Ejecucion, Sistema};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
+/// Respuesta fijada para los programas cuya línea (`programa arg arg ...`) empieza por `prefijo`.
+#[derive(Debug, Clone)]
+pub struct RespuestaPrograma {
+    pub prefijo: String,
+    pub ejecucion: Ejecucion,
+}
+
+/// Lo que el mundo contesta en una prueba.
+#[derive(Debug, Clone, Default)]
+pub struct Escenario {
+    /// Ruta del artefacto del servicio: `existe` solo es cierto para ella y solo si `existe_artefacto`.
+    pub artefacto: PathBuf,
+    /// ¿Existe el artefacto?
+    pub existe_artefacto: bool,
+    /// Contenido de ficheros que `leer_fichero` devuelve (la unidad o el plist ya registrados).
+    pub contenidos: Vec<(PathBuf, String)>,
+    /// Respuestas de los programas, la primera que case; sin ninguna, sale 0 sin texto.
+    pub programas: Vec<RespuestaPrograma>,
+    /// `admin.status` del demonio; `None` = no responde.
+    pub demonio: Option<Valor>,
+    /// ¿Acepta el apagado limpio?
+    pub apagado_ok: bool,
+}
+
+/// Doble que anota cada petición como una lista de textos (`["ejecutar", "reg", "add", ...]`), el
+/// mismo formato que anota el oráculo de Node.
+pub struct SistemaDoble {
+    escenario: Escenario,
+    anotaciones: RefCell<Vec<Vec<String>>>,
+}
+
+impl SistemaDoble {
+    pub fn nuevo(escenario: Escenario) -> Self {
+        Self {
+            escenario,
+            anotaciones: RefCell::new(Vec::new()),
+        }
+    }
+
+    /// Lo anotado hasta ahora.
+    pub fn anotaciones(&self) -> Vec<Vec<String>> {
+        self.anotaciones.borrow().clone()
+    }
+
+    fn anotar(&self, partes: Vec<String>) {
+        self.anotaciones.borrow_mut().push(partes);
+    }
+}
+
+fn texto(p: &Path) -> String {
+    p.to_string_lossy().into_owned()
+}
+
+impl Sistema for SistemaDoble {
+    fn ejecutar(&self, programa: &str, args: &[String]) -> Ejecucion {
+        let mut nota = vec!["ejecutar".to_string(), programa.to_string()];
+        nota.extend(args.iter().cloned());
+        let linea = nota[1..].join(" ");
+        self.anotar(nota);
+        self.escenario
+            .programas
+            .iter()
+            .find(|r| linea.starts_with(&r.prefijo))
+            .map(|r| r.ejecucion.clone())
+            .unwrap_or(Ejecucion {
+                status: Some(0),
+                ..Default::default()
+            })
+    }
+
+    fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
+        self.anotar(vec!["escribir".into(), texto(ruta), contenido.to_string()]);
+        Ok(())
+    }
+
+    fn crear_carpetas(&self, ruta: &Path) -> Result<(), ErrorServicio> {
+        self.anotar(vec!["crear_carpetas".into(), texto(ruta)]);
+        Ok(())
+    }
+
+    fn borrar_fichero(&self, ruta: &Path) -> Result<(), ErrorServicio> {
+        self.anotar(vec!["borrar".into(), texto(ruta)]);
+        Ok(())
+    }
+
+    fn existe(&self, ruta: &Path) -> bool {
+        self.anotar(vec!["existe".into(), texto(ruta)]);
+        self.escenario.existe_artefacto && ruta == self.escenario.artefacto
+    }
+
+    fn leer_fichero(&self, ruta: &Path) -> Option<String> {
+        // Sin anotar: es una consulta que Node no hace y las secuencias se comparan con las suyas.
+        self.escenario
+            .contenidos
+            .iter()
+            .find(|(r, _)| r == ruta)
+            .map(|(_, c)| c.clone())
+    }
+
+    fn uid(&self) -> Result<u32, ErrorServicio> {
+        self.anotar(vec!["uid".into()]);
+        Ok(501)
+    }
+
+    fn consultar_demonio(&self) -> Option<Valor> {
+        self.anotar(vec!["consultar_demonio".into()]);
+        self.escenario.demonio.clone()
+    }
+
+    fn apagar_demonio(&self, motivo: &str) -> bool {
+        self.anotar(vec!["apagar_demonio".into(), motivo.to_string()]);
+        self.escenario.apagado_ok
+    }
+}
+
+use engram_motor::colores::Paleta;
+use engram_motor::servicio::informe::pintar_estado;
+use engram_motor::servicio::{Definicion, Mensaje, OrdenLanzada, Servicio};
+
+/// Definición de prueba con rutas y orden dadas (home siempre presente).
+pub fn definicion(
+    raiz: &str,
+    home: &str,
+    xdg: Option<&str>,
+    orden: OrdenLanzada,
+    log: &str,
+) -> Definicion {
+    Definicion {
+        raiz: raiz.to_string(),
+        orden,
+        home: Some(home.to_string()),
+        xdg_config: xdg.map(str::to_string),
+        log_demonio: log.to_string(),
+    }
+}
+
+/// Ejecuta `orden` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) y devuelve lo que
+/// habría impreso (sin color) y el error, si lo hubo.
+pub fn correr(
+    servicio: &dyn Servicio,
+    orden: &str,
+    doble: &SistemaDoble,
+) -> (String, Option<String>) {
+    let p = Paleta::SIN_COLOR;
+    let mut salida = String::new();
+    let mut emitir = |m: Mensaje| salida.push_str(&m.pintar(&p));
+    let resultado = match orden {
+        "install" => servicio.instalar(doble, &mut emitir),
+        "uninstall" => servicio.desinstalar(doble, &mut emitir),
+        "start" => servicio.arrancar(doble, &mut emitir),
+        "stop" => servicio.parar(doble, &mut emitir),
+        "restart" => servicio.reiniciar(doble, &mut emitir),
+        "status" => {
+            let estado = servicio.estado(doble);
+            let texto = pintar_estado(
+                &p,
+                servicio.plataforma(),
+                &estado,
+                servicio.recordatorio_estado(),
+            );
+            return (texto, None);
+        }
+        otro => panic!("orden desconocida en la prueba: {otro}"),
+    };
+    (salida, resultado.err().map(|e| e.to_string()))
+}

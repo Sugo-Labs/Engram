@@ -1,0 +1,5 @@
+# Artefactos de empaquetado (los colocan scripts/preparar-vsix.js y scripts/construir-vsix.js)
+dist-core/
+motor/
+*.vsix
+node_modules/

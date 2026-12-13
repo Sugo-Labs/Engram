@@ -1,0 +1,554 @@
+//! Órdenes de hook y de servidor MCP que se cablean en los clientes, y su reconocimiento
+//! (porte de `src/hooks-cableado.js`).
+//!
+//! FUENTE ÚNICA de tres cosas:
+//! 1. la tabla «guion viejo de Node → orden del ejecutable» ([`ORDENES_RUST`]);
+//! 2. cómo se escribe la orden de un hook en cada cliente ([`orden_de_script`]) y la entrada del
+//!    servidor MCP ([`servidor_mcp`]);
+//! 3. cómo se RECONOCE una orden como nuestra, en forma vieja (`node …/bin/hook-x.js`,
+//!    `node …/src/server.js`) y nueva (`…/bin/engram[.exe] hook x`, `… mcp`):
+//!    [`reconocer_hook_propio`] y [`reconocer_servidor_mcp`].
+//!
+//! Por qué un solo reconocedor: el instalador lo usa para retirar y sustituir órdenes propias; con
+//! dos copias, una forma reconocida en una y no en la otra dejaría órdenes viejas apuntando a
+//! guiones que ya no existen o duplicaría hooks al reinstalar. Se reconoce por SUFIJO estable
+//! (`bin/hook-*.js`, `bin/engram… hook <x>`) y no por la carpeta de instalación: el usuario la elige
+//! libremente y depender de ella rompía la auto-limpieza tras mover o renombrar el repositorio.
+//!
+//! Todos los hooks que el instalador cablea están en la tabla: no hay ya un segundo camino que
+//! componga `node <guion>` a mano. La rama de [`orden_de_script`] para un guion AJENO a la tabla
+//! solo existe para no inventar una orden de ejecutable que no existe; ningún llamador del
+//! instalador la usa hoy (lo fija `los_eventos_gestionados_son_los_del_cableado_con_toque`, de hooks_claude).
+//!
+//! Puerta pública: [`ORDENES_RUST`], [`CLAVE_SERVIDOR_MCP`], [`GUION_LINEA_ESTADO`],
+//! [`orden_de_script`], [`nombre_de_orden`], [`reconocer_hook_propio`], [`es_orden_pendiente`], [`servidor_mcp`],
+//! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`],
+//! [`HookPropio`], [`Forma`].
+
+use super::entorno::nombre_ejecutable;
+use super::estilo_ruta::{norm_path, unir};
+use crate::compat_js::{a_minusculas, colapsar_espacios_js};
+use crate::json::Valor;
+use crate::regex::Regex;
+use crate::tuberia::Plataforma;
+use std::sync::OnceLock;
+
+/// Guion viejo de Node → argumentos que recibe el ejecutable. Un hook entra aquí cuando su cáscara
+/// de Rust tiene paridad demostrada contra el guion real (`engram/tests/paridad_*.rs`);
+/// `session-start`, `vscode` y los tres de Antigravity se demuestran en `paridad_antigravity.rs`.
+/// `server.js` no es un hook sino el servidor MCP: vive en la misma tabla para que el
+/// reconocedor y el migrador sean UNO solo.
+pub const ORDENES_RUST: &[(&str, &[&str])] = &[
+    ("hook-pretooluse.js", &["hook", "pretooluse"]),
+    ("hook-posttooluse.js", &["hook", "posttooluse"]),
+    (
+        "hook-posttoolusefailure.js",
+        &["hook", "posttoolusefailure"],
+    ),
+    ("hook-stop.js", &["hook", "stop"]),
+    ("hook-subagent-stop.js", &["hook", "subagent-stop"]),
+    ("hook-precompact.js", &["hook", "precompact"]),
+    ("hook-session-end.js", &["hook", "session-end"]),
+    ("hook-antigravity-tool.js", &["hook", "antigravity-tool"]),
+    ("hook-oido.js", &["hook", "oido"]),
+    ("hook-stopfailure.js", &["hook", "stopfailure"]),
+    ("hook-user-prompt.js", &["hook", "user-prompt"]),
+    ("hook-subagent-start.js", &["hook", "subagent-start"]),
+    ("hook-postmodelswitch.js", &["hook", "postmodelswitch"]),
+    ("hook-session-start.js", &["hook", "session-start"]),
+    ("hook-vscode.js", &["hook", "vscode"]),
+    (
+        "hook-antigravity-session.js",
+        &["hook", "antigravity-session"],
+    ),
+    ("hook-antigravity-pre.js", &["hook", "antigravity-pre"]),
+    ("hook-antigravity-stop.js", &["hook", "antigravity-stop"]),
+    ("statusline-engram.js", &["statusline"]),
+    ("server.js", &["mcp"]),
+];
+
+/// Clave bajo la que se registra el servidor MCP en los clientes (`mcpServers.engram`).
+pub const CLAVE_SERVIDOR_MCP: &str = "engram";
+
+/// Guion de la línea de estado (va en `statusLine`, no en `hooks`).
+pub const GUION_LINEA_ESTADO: &str = "statusline-engram.js";
+
+fn args_de(guion: &str) -> Option<&'static [&'static str]> {
+    ORDENES_RUST
+        .iter()
+        .find(|(g, _)| *g == guion)
+        .map(|(_, a)| *a)
+}
+
+/// Nombre de la orden de `engram` que atiende un guion viejo, para los textos que el instalador
+/// MUESTRA (`engram hook session-start`). Dueño único de ese nombre legible: los textos no deben
+/// citar el guion de Node (`hook-session-start.js`), que ya no existe en Rust. Un guion sin orden
+/// propia (no está en [`ORDENES_RUST`]) se cita tal cual: es lo único que ocupa ese lugar.
+pub fn nombre_de_orden(guion: &str) -> String {
+    match args_de(guion) {
+        Some(a) => format!("engram {}", a.join(" ")),
+        None => guion.to_owned(),
+    }
+}
+
+/// Escribe la orden de un hook para un cliente.
+///
+/// `guion` es el nombre del fichero de Node que ocupaba ese lugar (`hook-stop.js`): la clave
+/// estable del instalador; la tabla decide si hoy lo atiende el ejecutable. `plano` es el estilo
+/// del host de Antigravity: barras `/` y SIN comillas (su host tokeniza el comando por su cuenta y
+/// pasa las comillas literales al programa); el resto de clientes admiten comillas y rutas
+/// nativas. El separador lo fija la plataforma de DESTINO, no la del proceso.
+pub fn orden_de_script(plataforma: Plataforma, bin_dir: &str, guion: &str, plano: bool) -> String {
+    let args = args_de(guion);
+    let programa = match args {
+        Some(_) => unir(plataforma, &[bin_dir, nombre_ejecutable(plataforma)]),
+        None => unir(plataforma, &[bin_dir, guion]),
+    };
+    let ruta = if plano {
+        programa.replace('\\', "/")
+    } else {
+        programa
+    };
+    let entre = if plano { ruta } else { format!("\"{ruta}\"") };
+    match args {
+        Some(a) => format!("{entre} {}", a.join(" ")),
+        None => format!("node {entre}"),
+    }
+}
+
+/// Forma en que está escrita una orden propia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Forma {
+    /// Vieja: `node …/bin/hook-x.js`.
+    Node,
+    /// Nueva: `…/bin/engram[.exe] hook x`.
+    Ejecutable,
+}
+
+/// Una orden reconocida como propia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HookPropio {
+    /// Forma de la orden.
+    pub forma: Forma,
+    /// Guion viejo equivalente; `None` si es una orden del ejecutable con un hook que la tabla no
+    /// conoce.
+    pub guion: Option<String>,
+}
+
+/// Forma vieja de un hook: `…/bin/hook-<x>.js` o `…/bin/statusline-engram.js`.
+fn forma_node() -> Option<&'static Regex> {
+    static R: OnceLock<Option<Regex>> = OnceLock::new();
+    Regex::constante(
+        &R,
+        "[\\\\/]bin[\\\\/](hook-[\\w-]+\\.js|statusline-engram\\.js)",
+        "i",
+    )
+}
+
+/// Forma vieja del servidor MCP: `…/src/server.js`. NO se mezcla con la de los hooks a propósito:
+/// `src/server.js` es un nombre genérico (podría ser el servidor de OTRO proyecto) y, usado como
+/// criterio de hook, haría que el instalador retirase hooks ajenos. Solo se aplica a la entrada
+/// registrada bajo [`CLAVE_SERVIDOR_MCP`], cuya identidad ya es nuestra.
+fn forma_node_servidor() -> Option<&'static Regex> {
+    static R: OnceLock<Option<Regex>> = OnceLock::new();
+    Regex::constante(&R, "[\\\\/]src[\\\\/]server\\.js(?=[\"'\\s]|$)", "i")
+}
+
+/// Forma nueva: `…/bin/engram[.exe]` (con o sin comillas) seguido de `hook <nombre>`,
+/// `statusline` o `mcp`. Se exige el resto de la orden para no reconocer cualquier `bin/engram`
+/// ajeno.
+fn forma_ejecutable() -> Option<&'static Regex> {
+    static R: OnceLock<Option<Regex>> = OnceLock::new();
+    Regex::constante(
+        &R,
+        "[\\\\/]bin[\\\\/]engram(?:\\.exe)?[\"']?\\s+(hook\\s+[\\w-]+|statusline|mcp)(?=\\s|$)",
+        "i",
+    )
+}
+
+/// Reconoce una orden de hook (o de `statusLine`) como propia de Engram.
+///
+/// `None` si no es nuestra. La orden puede venir ya unida (`command` + `args`).
+pub fn reconocer_hook_propio(orden: &str) -> Option<HookPropio> {
+    if let Ok(Some(c)) = forma_node()?.buscar(orden) {
+        let guion = a_minusculas(c.grupo(1)?);
+        return Some(HookPropio {
+            forma: Forma::Node,
+            guion: Some(guion),
+        });
+    }
+    let c = forma_ejecutable()?.buscar(orden).ok()??;
+    let args = colapsar_espacios_js(&a_minusculas(c.grupo(1)?));
+    let guion = ORDENES_RUST
+        .iter()
+        .find(|(_, a)| a.join(" ") == args)
+        .map(|(g, _)| (*g).to_string());
+    Some(HookPropio {
+        forma: Forma::Ejecutable,
+        guion,
+    })
+}
+
+/// ¿Es `orden` una orden propia en forma VIEJA cuyo guion ya atiende el ejecutable
+/// (`esOrdenPendienteDeMigrar`)? Sigue funcionando mientras el guion exista, pero reinstalar la
+/// migra. Las de un guion que la tabla no conoce no cuentan: no hay a qué migrarlas.
+pub fn es_orden_pendiente(orden: &str) -> bool {
+    reconocer_hook_propio(orden)
+        .is_some_and(|h| h.forma == Forma::Node && h.guion.as_deref().and_then(args_de).is_some())
+}
+
+/// Entrada de `mcpServers` para el servidor MCP, con programa y argumentos SEPARADOS (como los
+/// piden `.mcp.json` y los demás clientes). La ruta es la nativa de la plataforma de destino y SIN
+/// comillas: al ir en un campo propio de un JSON, el cliente la pasa tal cual al sistema
+/// operativo y entrecomillarla la rompería.
+pub fn servidor_mcp(plataforma: Plataforma, bin_dir: &str) -> (String, Vec<String>) {
+    let args = args_de("server.js").unwrap_or(&["mcp"]);
+    (
+        unir(plataforma, &[bin_dir, nombre_ejecutable(plataforma)]),
+        args.iter().map(|a| (*a).to_string()).collect(),
+    )
+}
+
+/// Reconoce la entrada `engram` de un `mcpServers` como nuestra, en forma vieja
+/// (`node …/src/server.js`) o nueva (`…/bin/engram[.exe] mcp`). `None` si es ajena o ilegible.
+pub fn reconocer_servidor_mcp(entrada: &Valor) -> Option<Forma> {
+    let comando = entrada.campo("command")?.como_texto()?;
+    let mut partes = vec![comando];
+    if let Some(args) = entrada.campo("args").and_then(Valor::como_lista) {
+        partes.extend(args.iter().filter_map(Valor::como_texto));
+    }
+    let orden = partes.join(" ");
+    // Forma nueva primero: exige `bin/engram[.exe]` y el argumento `mcp`.
+    if reconocer_hook_propio(&orden)
+        .and_then(|h| h.guion)
+        .as_deref()
+        == Some("server.js")
+    {
+        return Some(Forma::Ejecutable);
+    }
+    match forma_node_servidor()?.coincide(&orden) {
+        Ok(true) => Some(Forma::Node),
+        _ => None,
+    }
+}
+
+/// Lo que precede a una ruta dentro de `prefijo` (el texto antes del sufijo `bin/…` o `src/…`):
+/// la ruta empieza tras la última comilla y, si no hay comillas, tras el último espacio.
+///
+/// Por qué así: la orden de un hook es UNA cadena (`node "C:\Mis Cosas\x\bin\hook-stop.js"`) y la
+/// raíz puede tener espacios, pero entonces va entrecomillada; sin comillas el último espacio es
+/// la frontera con `node`. Una ruta con espacios y sin comillas sale mal cortada, y no pasa nada:
+/// quien recibe la candidata la valida contra el disco (`relevo::hallazgo`).
+fn raiz_en_la_cadena(prefijo: &str) -> Option<String> {
+    let inicio = prefijo
+        .rfind(['"', '\''])
+        .or_else(|| prefijo.rfind(char::is_whitespace))
+        .map_or(0, |i| i + 1);
+    raiz_no_vacia(&prefijo[inicio..])
+}
+
+/// La raíz sin comillas ni espacios sobrantes; `None` si no queda nada (ruta relativa a la raíz).
+fn raiz_no_vacia(texto: &str) -> Option<String> {
+    let t = texto.trim_matches(|c: char| c == '"' || c == '\'' || c.is_whitespace());
+    (!t.is_empty()).then(|| t.to_string())
+}
+
+/// Raíz de la instalación de Node a la que apunta la orden de un hook (o de la línea de estado):
+/// lo que hay ANTES de `bin/hook-<x>.js` o `bin/statusline-engram.js`. `None` si la orden no es
+/// nuestra, si ya es de la forma nueva (`…/bin/engram hook x`: eso no es Node) o si no lleva ruta
+/// completa.
+///
+/// Dueño de «de qué carpeta es esta orden vieja»: reutiliza el reconocedor de la forma vieja
+/// ([`reconocer_hook_propio`] y su expresión), no tiene otra. Lo usa el rastro que deja Node en la
+/// configuración de los clientes para ofrecer el traslado.
+pub fn raiz_node_de_orden(orden: &str) -> Option<String> {
+    let propio = reconocer_hook_propio(orden)?;
+    if propio.forma != Forma::Node {
+        return None;
+    }
+    let c = forma_node()?.buscar(orden).ok()??;
+    raiz_en_la_cadena(c.antes())
+}
+
+/// Raíz de la instalación de Node a la que apunta la entrada `engram` de un `mcpServers`
+/// (`node …/src/server.js`): lo que hay ANTES de `src/server.js`. `None` si es ajena, ya es de la
+/// forma nueva o no lleva ruta completa.
+///
+/// A diferencia de la orden de un hook, aquí `command` y cada elemento de `args` son campos
+/// separados: la ruta del guion es un elemento entero y puede tener espacios sin comillas, así que
+/// solo en `command` (donde una orden suelta puede traer `node` delante) se corta por espacios.
+pub fn raiz_node_de_servidor(entrada: &Valor) -> Option<String> {
+    if reconocer_servidor_mcp(entrada) != Some(Forma::Node) {
+        return None;
+    }
+    let regex = forma_node_servidor()?;
+    let comando = entrada.campo("command")?.como_texto()?;
+    if let Ok(Some(c)) = regex.buscar(comando) {
+        return raiz_en_la_cadena(c.antes());
+    }
+    entrada
+        .campo("args")?
+        .como_lista()?
+        .iter()
+        .filter_map(Valor::como_texto)
+        .find_map(|a| {
+            let c = regex.buscar(a).ok()??;
+            raiz_no_vacia(c.antes())
+        })
+}
+
+/// ¿Es `orden` una orden propia que apunta a ESTA instalación (su `bin/` es `bin_dir`)?
+///
+/// Reconocer una orden como de Engram ([`reconocer_hook_propio`]) es por sufijo y NO dice de qué
+/// carpeta es: al instalar vale así a propósito (una sola instalación gobierna los clientes y se
+/// sustituyen las de otra carpeta), pero al DESINSTALAR, quitar la de otra instalación (la de Node,
+/// por ejemplo) la dejaría sin cablear. Este es el único sitio que decide «de esta instalación»:
+/// la orden contiene la carpeta `bin/` normalizada, con la barra final para que `…/Engram` no case
+/// con `…/Engram2`.
+pub fn es_orden_de_la_instalacion(orden: &str, bin_dir: &str) -> bool {
+    reconocer_hook_propio(orden).is_some()
+        && norm_path(orden).contains(&format!("{}/", norm_path(bin_dir)))
+}
+
+/// ¿Es la entrada del servidor MCP una nuestra en forma VIEJA (hay que migrarla al ejecutable)?
+pub fn es_servidor_mcp_pendiente(entrada: &Valor) -> bool {
+    reconocer_servidor_mcp(entrada) == Some(Forma::Node)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::json::leer;
+
+    const WIN: Plataforma = Plataforma::Windows;
+    const POSIX: Plataforma = Plataforma::Posix;
+
+    #[test]
+    fn el_nombre_de_orden_es_el_de_engram_y_no_cita_el_guion_de_node() {
+        assert_eq!(
+            nombre_de_orden("hook-session-start.js"),
+            "engram hook session-start"
+        );
+        assert_eq!(nombre_de_orden("server.js"), "engram mcp");
+        // Un guion que no tiene orden propia se cita como es: no se inventa una orden.
+        assert_eq!(nombre_de_orden("hook-inventado.js"), "hook-inventado.js");
+        for (guion, _) in ORDENES_RUST {
+            assert!(!nombre_de_orden(guion).contains(".js"), "{guion}");
+        }
+    }
+
+    #[test]
+    fn escritura_vectores_12_6() {
+        assert_eq!(
+            orden_de_script(WIN, "C:\\x\\bin", "hook-stop.js", false),
+            "\"C:\\x\\bin\\engram.exe\" hook stop"
+        );
+        assert_eq!(
+            orden_de_script(POSIX, "/x/bin", "hook-stop.js", false),
+            "\"/x/bin/engram\" hook stop"
+        );
+        assert_eq!(
+            orden_de_script(WIN, "C:\\x\\bin", "hook-antigravity-tool.js", true),
+            "C:/x/bin/engram.exe hook antigravity-tool"
+        );
+        assert_eq!(
+            orden_de_script(WIN, "C:\\x\\bin", "hook-session-start.js", false),
+            "\"C:\\x\\bin\\engram.exe\" hook session-start"
+        );
+        // Un guion ajeno a la tabla conserva la forma de Node (rama defensiva, ver cabecera).
+        assert_eq!(
+            orden_de_script(WIN, "C:\\x\\bin", "hook-inventado.js", false),
+            "node \"C:\\x\\bin\\hook-inventado.js\""
+        );
+        assert_eq!(
+            orden_de_script(POSIX, "/x/bin", "statusline-engram.js", false),
+            "\"/x/bin/engram\" statusline"
+        );
+        assert_eq!(
+            orden_de_script(WIN, "C:\\x\\bin", "hook-antigravity-pre.js", true),
+            "C:/x/bin/engram.exe hook antigravity-pre"
+        );
+    }
+
+    /// Los cinco hooks con base de datos: orden de Rust en las dos plataformas, ida y vuelta, y
+    /// la forma vieja de Node de cada uno se reconoce como pendiente de migrar.
+    #[test]
+    fn los_cinco_hooks_con_base_de_datos() {
+        const CINCO: [(&str, &str); 5] = [
+            ("hook-session-start.js", "session-start"),
+            ("hook-vscode.js", "vscode"),
+            ("hook-antigravity-session.js", "antigravity-session"),
+            ("hook-antigravity-pre.js", "antigravity-pre"),
+            ("hook-antigravity-stop.js", "antigravity-stop"),
+        ];
+        for (guion, nombre) in CINCO {
+            assert_eq!(args_de(guion), Some(&["hook", nombre][..]), "{guion}");
+            assert_eq!(
+                orden_de_script(POSIX, "/x/bin", guion, false),
+                format!("\"/x/bin/engram\" hook {nombre}")
+            );
+            assert_eq!(
+                orden_de_script(WIN, "C:\\x\\bin", guion, true),
+                format!("C:/x/bin/engram.exe hook {nombre}")
+            );
+            let vieja = format!("node \"C:\\x\\bin\\{guion}\"");
+            assert!(es_orden_pendiente(&vieja), "{vieja}");
+            assert!(!es_orden_pendiente(&orden_de_script(
+                WIN,
+                "C:\\x\\bin",
+                guion,
+                false
+            )));
+        }
+    }
+
+    #[test]
+    fn ida_y_vuelta() {
+        for (plat, bin) in [
+            (WIN, "C:\\Users\\u\\Engram\\bin"),
+            (POSIX, "/home/u/engram/bin"),
+            (WIN, "D:\\Mis Programas\\Engram\\bin"),
+        ] {
+            for (guion, _) in ORDENES_RUST.iter().filter(|(g, _)| *g != "server.js") {
+                for plano in [false, true] {
+                    let orden = orden_de_script(plat, bin, guion, plano);
+                    let r = reconocer_hook_propio(&orden);
+                    assert_eq!(r.and_then(|h| h.guion).as_deref(), Some(*guion), "{orden}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reconocimiento_vectores_12_6() {
+        let g = |o: &str| reconocer_hook_propio(o).map(|h| (h.forma, h.guion));
+        assert_eq!(
+            g("node \"C:\\x\\bin\\hook-stop.js\""),
+            Some((Forma::Node, Some("hook-stop.js".into())))
+        );
+        assert_eq!(
+            g("NODE \"C:\\X\\BIN\\HOOK-STOP.JS\""),
+            Some((Forma::Node, Some("hook-stop.js".into())))
+        );
+        assert_eq!(
+            g("\"C:\\x\\bin\\engram.exe\" hook oido"),
+            Some((Forma::Ejecutable, Some("hook-oido.js".into())))
+        );
+        assert_eq!(
+            g("\"/x/bin/engram\" statusline"),
+            Some((Forma::Ejecutable, Some("statusline-engram.js".into())))
+        );
+        assert_eq!(
+            g("\"/x/bin/engram\" hook session-start"),
+            Some((Forma::Ejecutable, Some("hook-session-start.js".into())))
+        );
+        assert_eq!(
+            g("\"/x/bin/engram\" hook no-existe"),
+            Some((Forma::Ejecutable, None))
+        );
+        assert_eq!(
+            g("\"/x/bin/engram\"   hook   stop"),
+            Some((Forma::Ejecutable, Some("hook-stop.js".into())))
+        );
+        for ajeno in [
+            "node \"C:\\tools\\otro\\notify.js\"",
+            "\"/x/bin/otro\" hook stop",
+            "\"/x/bin/engram\" daemon",
+            "node /x/bin/stats.js",
+            "",
+        ] {
+            assert_eq!(g(ajeno), None, "{ajeno}");
+        }
+    }
+
+    #[test]
+    fn servidor_mcp_y_reconocimiento() {
+        assert_eq!(
+            servidor_mcp(WIN, "C:\\x\\bin"),
+            (
+                "C:\\x\\bin\\engram.exe".to_string(),
+                vec!["mcp".to_string()]
+            )
+        );
+        let nueva = leer(r#"{"command":"/x/bin/engram","args":["mcp"]}"#).unwrap();
+        assert_eq!(reconocer_servidor_mcp(&nueva), Some(Forma::Ejecutable));
+        let vieja = leer(r#"{"command":"node","args":["/r/src/server.js"]}"#).unwrap();
+        assert_eq!(reconocer_servidor_mcp(&vieja), Some(Forma::Node));
+        assert!(es_servidor_mcp_pendiente(&vieja) && !es_servidor_mcp_pendiente(&nueva));
+        let ajena = leer(r#"{"command":"otro-programa","args":["--serve"]}"#).unwrap();
+        assert_eq!(reconocer_servidor_mcp(&ajena), None);
+        assert_eq!(reconocer_servidor_mcp(&leer("null").unwrap()), None);
+        assert_eq!(
+            reconocer_servidor_mcp(&leer(r#"{"command":5}"#).unwrap()),
+            None
+        );
+        // `src/server.js` solo cuenta como servidor, nunca como hook.
+        assert_eq!(reconocer_hook_propio("node /r/src/server.js"), None);
+    }
+
+    #[test]
+    fn la_raiz_de_node_sale_de_la_orden_de_un_hook() {
+        let r = |o: &str| raiz_node_de_orden(o);
+        // Comillas, barras de Windows, espacios y acentos.
+        assert_eq!(
+            r("node \"C:\\Users\\Ana María\\Mi Engram\\bin\\hook-stop.js\""),
+            Some("C:\\Users\\Ana María\\Mi Engram".to_string())
+        );
+        // Barras de Unix, sin comillas, y comillas simples.
+        assert_eq!(
+            r("node /home/u/engram/bin/hook-session-start.js"),
+            Some("/home/u/engram".to_string())
+        );
+        assert_eq!(
+            r("node '/home/u/mi engram/bin/statusline-engram.js'"),
+            Some("/home/u/mi engram".to_string())
+        );
+        // Mayúsculas en el guion (el reconocedor no distingue) y ejecutable directo.
+        assert_eq!(
+            r("NODE \"C:\\E\\BIN\\HOOK-STOP.JS\""),
+            Some("C:\\E".to_string())
+        );
+        assert_eq!(
+            r("/opt/engram/bin/hook-stop.js"),
+            Some("/opt/engram".to_string())
+        );
+        // Nada: forma nueva, ajeno, vacío y sin ruta antes de bin/.
+        for no in [
+            "\"/x/bin/engram\" hook stop",
+            "node \"C:\\tools\\otro\\notify.js\"",
+            "node /r/src/server.js",
+            "",
+            "node \"bin/hook-stop.js\"",
+        ] {
+            assert_eq!(r(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn la_raiz_de_node_sale_de_la_entrada_del_servidor_mcp() {
+        let r = |j: &str| raiz_node_de_servidor(&leer(j).unwrap());
+        // Ruta del guion en `args`, con espacios y sin comillas (campo propio).
+        assert_eq!(
+            r(r#"{"command":"node","args":["C:\\Program Files\\Engram é\\src\\server.js"]}"#),
+            Some(r"C:\Program Files\Engram é".to_string())
+        );
+        assert_eq!(
+            r(r#"{"command":"node","args":["/r/engram/src/server.js"]}"#),
+            Some("/r/engram".to_string())
+        );
+        // Orden suelta en `command`, entrecomillada.
+        assert_eq!(
+            r(r#"{"command":"node \"/mi r/engram/src/server.js\""}"#),
+            Some("/mi r/engram".to_string())
+        );
+        for no in [
+            r#"{"command":"/x/bin/engram","args":["mcp"]}"#,
+            r#"{"command":"otro","args":["--serve"]}"#,
+            r#"{"command":"node","args":["src/server.js"]}"#,
+            r#"{"command":5}"#,
+            "null",
+        ] {
+            assert_eq!(r(no), None, "{no}");
+        }
+    }
+}

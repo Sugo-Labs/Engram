@@ -1,0 +1,38 @@
+LIBRERIA ADOPTADA: SQLite (amalgama oficial)
+
+Esta NO es codigo propio de Engram: es una libreria de terceros ADOPTADA a proposito
+(decision del equipo, 29/11/2026, 11:36; especificacion del almacen aprobada a las 12:16).
+Se lleva entera y SIN TOCAR: ni una linea de `sqlite3.c` ni de `sqlite3.h` se ha modificado.
+La compila `motor/build.rs` dentro de `cargo build` y se enlaza de forma estatica.
+
+version: 3.54.1 (numero 3054001)
+identificador_de_fuente: 2026-10-16 14:45:20 555e07ef33f69a0957d24d8e555b702464a131d6f1607f4c3c1e4551e8e6ca76
+fecha_de_incorporacion: 2026-11-29
+procedencia: pagina oficial de descargas del proyecto SQLite (https://www.sqlite.org/download.html), fichero sqlite-amalgamation-3540100.zip, descargado de https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip
+licencia: dominio publico (la «bendicion» de la cabecera de sqlite3.c); compatible con la AGPL de Engram
+ficheros_adoptados: sqlite3.c, sqlite3.h (no se adoptan shell.c ni sqlite3ext.h: no hay shell y las extensiones se compilan fuera)
+
+Huellas (las comprueba `motor/tests/sqlite_adoptada.rs`; el formato de las dos lineas siguientes es parte del contrato de esa prueba):
+sha256_sqlite3.c: 0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52
+sha256_sqlite3.h: d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c
+sha3_256_zip_oficial: 92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30 (2.990.966 bytes)
+
+Verificacion de la amalgama (29/11/2026): se descargo el zip del sitio oficial del proyecto, se
+calculo su SHA3-256 y coincide con el publicado en la pagina de descargas para esa version;
+las SHA-256 de sqlite3.c y sqlite3.h extraidas del zip recien descargado coinciden con las de
+una copia previa usada en las pruebas de medida. Los ficheros de esta carpeta son byte a byte
+los del zip oficial. Un cambio accidental lo detecta la prueba de la huella.
+
+Opciones de compilacion (lista unica en `motor/build.rs`, constante OPCIONES):
+  SQLITE_THREADSAFE=2  SQLITE_ENABLE_FTS5  SQLITE_DQS=0  SQLITE_DEFAULT_MEMSTATUS=0
+  SQLITE_OMIT_LOAD_EXTENSION=1  SQLITE_OMIT_DEPRECATED  SQLITE_OMIT_SHARED_CACHE
+  SQLITE_OMIT_PROGRESS_CALLBACK  SQLITE_DEFAULT_FOREIGN_KEYS=1
+  SQLITE_DEFAULT_RECURSIVE_TRIGGERS=1  SQLITE_LIKE_DOESNT_MATCH_BLOBS
+  SQLITE_TEMP_STORE=3  SQLITE_ENABLE_API_ARMOR
+Se quitan a proposito (las trae better-sqlite3 y Engram no las usa): FTS3/FTS4, RTREE, GEOPOLY,
+MATH_FUNCTIONS, STAT4, DBSTAT_VTAB, COLUMN_METADATA, PERCENTILE, SOUNDEX, UPDATE_DELETE_LIMIT,
+DESERIALIZE. JSON viene incluido por defecto (lo usa json_each).
+
+Subir de version es una decision explicita: se sustituyen sqlite3.c y sqlite3.h, se actualizan
+este fichero, `SQLITE_VERSION_NUMBER` en las pruebas y `ffi.rs` si cambian constantes, se repasan
+las pruebas diferenciales y se anota en MIGRACION.md.

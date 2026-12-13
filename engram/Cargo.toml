@@ -1,0 +1,22 @@
+[package]
+name = "engram"
+description = "Ejecutable único de Engram: cáscara fina sobre engram-motor (hooks, línea de estado y, más adelante, el servidor MCP)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# CERO dependencias de terceros (decisión del dueño): solo la biblioteca estándar y el motor.
+[dependencies]
+engram-motor = { path = "../motor" }
+
+# Solo para las pruebas: `canal-de-pruebas` para las órdenes que lanzan el ejecutable contra un servidor
+# local (canal del actualizador) y `volcados-de-pruebas` porque el andamiaje común (`motor/tests/comun`,
+# que estas pruebas montan con `#[path]`) reconstruye bases desde volcados congelados. Sin la segunda,
+# `cargo test -p engram` no compilaba solo: dependía de que `--workspace` unificara las características
+# con las dev-dependencias del motor. Ver ambas en `motor/Cargo.toml`; ninguna entra en el producto.
+[dev-dependencies]
+engram-motor = { path = "../motor", features = ["canal-de-pruebas", "volcados-de-pruebas"] }

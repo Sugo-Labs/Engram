@@ -1,0 +1,3 @@
+[
+{"nombre":"agota_30s","stderr":"exacto","sin_tmp":false,"previos":[],"llamadas":[{"stdin":"{\"session_id\":\"s1\",\"transcript_path\":\"x\",\"cwd\":\"c\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"hola, ¿qué tal?\"}","env":{},"stdout":"","codigo":0,"stderr":"[engram hook] timeout, omitiendo inyección\n"}],"ficheros":{"peticiones.jsonl":"{\"metodo\":\"hook.event\",\"params\":{\"hook\":\"user-prompt\",\"payload\":{\"session_id\":\"s1\",\"transcript_path\":\"x\",\"cwd\":\"c\",\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"hola, ¿qué tal?\"},\"session_id\":\"s1\",\"client_id\":\"claude-code\"}}\n"},"demonio":{"tipo":"falso","config":"{\"hook_event\":{\"modo\":\"mudo\"}}"},"tope_s":60}
+]

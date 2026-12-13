@@ -1,0 +1,63 @@
+//! `oido.registrar`: alta de un oído y paso de la conexión a PASIVA.
+//!
+//! El scope VIAJA por el canal (`client_scope`, como en `tool.call`), no se deduce aquí: el proceso
+//! del oído lo calcula con el mismo núcleo que el cliente usa para el `project_scope` de las
+//! pendientes, así el toque casa con ellas por construcción. Deducirlo en el demonio desde un `cwd`
+//! discreparía (su `cwd` es su instalación, no el workspace).
+//!
+//! La conexión pasa a pasiva SOLO si el oído quedó registrado: un duplicado termina enseguida y,
+//! mientras vive, se comporta como un cliente normal. Si era el único cliente, la entrada de la
+//! conexión canceló la descarga de modelos y ahora procede rearmarla (un oído no va a pedir nada).
+//! Tras el alta se pide disparar el reloj de toques una vez enviada la respuesta.
+//!
+//! Puerta pública: [`registrar`].
+
+use super::texto_recortado;
+use crate::demonio::oidos::EstadoAlta;
+use crate::demonio::reparto::{Peticion, Resultado};
+use crate::error::ErrorTuberia;
+use crate::json::{objeto, Valor};
+
+/// `oido.registrar`: `{estado: "registrado" | "duplicado", scope}`.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::BadRequest`] si falta `params.session_id`.
+pub fn registrar(p: &Peticion) -> Resultado {
+    let scope = texto_recortado(p.params.campo("client_scope"));
+    let session_id = match p.params.campo("session_id") {
+        Some(Valor::Texto(s)) if !s.is_empty() => s,
+        _ => {
+            return Err(ErrorTuberia::BadRequest(
+                "falta params.session_id".to_string(),
+            ))
+        }
+    };
+    let estado = p.estado.oidos.registrar(
+        session_id,
+        scope.clone(),
+        p.conexion_id,
+        std::sync::Arc::clone(p.conexion),
+    );
+    if estado == EstadoAlta::Registrado {
+        p.estado.conexiones.marcar_pasiva(p.conexion_id);
+        if p.estado.conexiones.activas() == 0 {
+            p.estado.armar_descarga(None);
+        }
+        // Un oído que llega DESPUÉS del vencimiento recibe lo que le tocaba (`alAlta` de Node).
+        p.pedir_toques();
+    }
+    Ok(objeto([
+        (
+            "estado",
+            Valor::Texto(
+                match estado {
+                    EstadoAlta::Registrado => "registrado",
+                    EstadoAlta::Duplicado => "duplicado",
+                }
+                .to_string(),
+            ),
+        ),
+        ("scope", scope.map_or(Valor::Nulo, Valor::Texto)),
+    ]))
+}

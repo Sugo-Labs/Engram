@@ -1,0 +1,69 @@
+//! Las rutas del REST: ruta y método exactos hacia su función. Cada familia vive en su módulo y
+//! solo TRADUCE (cuerpo JSON ⇄ llamada al dueño ⇄ código HTTP); la lógica de datos es del dueño
+//! al que llama, el mismo que usa el método de la tubería equivalente.
+//!
+//! - [`colmena`]: `POST /mcp/share`, `/mcp/unshare` y `GET /api/hive/status`.
+//! - [`memoria`]: `GET /mcp/stats`, `/mcp/list_memories`, `/mcp/get_preferences` y los `POST` de
+//!   preferencias.
+//! - [`entorno`]: `GET`/`PUT /api/env`.
+//! - [`demonio`]: `GET /api/daemon/status`.
+//! - [`salud`]: `GET /mcp/health` y `GET /api/doctor`.
+
+mod colmena;
+mod demonio;
+mod entorno;
+mod memoria;
+mod salud;
+
+use super::doctor::ServicioDoctor;
+use super::respuesta::error_json;
+use crate::compat_js::es_verdadero_js;
+use crate::demonio::estado::Estado;
+use crate::json::{leer, objeto, Valor};
+use crate::red::http::servidor::{MetodoHttp, PeticionHttp, RespuestaHttp};
+
+/// La respuesta de la ruta, o `None` si ninguna casa (el enrutador sigue con el estático y el 404).
+pub(super) fn despachar(
+    estado: &Estado,
+    doctor: &ServicioDoctor,
+    p: &PeticionHttp,
+) -> Option<RespuestaHttp> {
+    // Cadenas de ruta: no hay un enum que enumerar, así que el comodín es inevitable y solo
+    // significa «no es una ruta de la API».
+    match (&p.metodo, p.ruta.as_str()) {
+        (MetodoHttp::Get, "/mcp/health") => Some(salud::salud(estado, p)),
+        (MetodoHttp::Post, "/mcp/share") => Some(colmena::cambiar(estado, p, "team")),
+        (MetodoHttp::Post, "/mcp/unshare") => Some(colmena::cambiar(estado, p, "private")),
+        (MetodoHttp::Get, "/api/hive/status") => Some(colmena::estado_de_la_colmena(estado)),
+        (MetodoHttp::Get, "/mcp/stats") => Some(memoria::estadisticas(estado, p)),
+        (MetodoHttp::Get, "/mcp/list_memories") => Some(memoria::memorias(estado, p)),
+        (MetodoHttp::Get, "/mcp/get_preferences") => Some(memoria::preferencias(estado)),
+        (MetodoHttp::Post, "/mcp/set_preference") => Some(memoria::guardar_preferencia(estado, p)),
+        (MetodoHttp::Post, "/mcp/edit_preference") => Some(memoria::editar_preferencia(estado, p)),
+        (MetodoHttp::Post, "/mcp/delete_preference") => {
+            Some(memoria::eliminar_preferencia(estado, p))
+        }
+        (MetodoHttp::Get, "/api/daemon/status") => Some(demonio::estado_del_demonio(estado)),
+        (MetodoHttp::Get, "/api/doctor") => Some(salud::doctor(doctor)),
+        (MetodoHttp::Get, "/api/env") => Some(entorno::leer(estado)),
+        (MetodoHttp::Put, "/api/env") => Some(entorno::escribir(estado, p)),
+        _ => None,
+    }
+}
+
+/// El cuerpo de un `POST`/`PUT` como lo lee el REST de Node: `JSON.parse` y, si falla o el valor es
+/// falso (`null`, `0`, `false`, `""`), `{}` (`payload || {}`). Un cuerpo vacío o inválido NO es un
+/// 400 por sí mismo: cada ruta valida lo que necesita y se queja con su mensaje.
+pub(super) fn cuerpo_o_vacio(p: &PeticionHttp) -> Valor {
+    // `body += chunk.toString()`: UTF-8 con sustitución de lo inválido.
+    let texto = String::from_utf8_lossy(&p.cuerpo);
+    match leer(&texto) {
+        Ok(v) if es_verdadero_js(&v) => v,
+        _ => objeto([]),
+    }
+}
+
+/// Un rechazo `{error, isError}` con el estado dado, para que las rutas no repitan el nombre.
+pub(super) fn rechazo(estado: u16, mensaje: &str) -> RespuestaHttp {
+    error_json(estado, mensaje)
+}

@@ -1,0 +1,485 @@
+{
+ "receta": "src/reranker.js real (rerankOrPassthrough), node-llama-cpp en CPU, bge-reranker-v2-m3 Q8_0; datos sintéticos",
+ "consulta": "¿Cómo se libera la memoria de los modelos cuando el demonio se queda sin clientes?",
+ "candidatos": [
+  {
+   "trigger": "Rutas de instalación (0)",
+   "lesson": "El instalador escribe los ganchos en la configuración del cliente y siembra las variables de entorno; reinstalar debe heredar siempre los arreglos sin tocar la máquina del dueño. Se probó en un portátil de ocho núcleos con resultados estables. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Esquema de la base de datos (1)",
+   "lesson": "La base de datos guarda recuerdos, vectores y entidades. Toda migración de esquema debe ser idempotente y ejecutarse sola al abrir la base, sin pasos manuales. La versión anterior tardaba el doble en el mismo equipo."
+  },
+  {
+   "trigger": "Descarga de modelos por inactividad",
+   "lesson": "Cuando el demonio se queda sin clientes arranca un temporizador; si nadie se conecta antes de que venza, descarga el embebedor y el reranker y libera la memoria que ocupaban los modelos."
+  },
+  {
+   "trigger": "Receta de tortilla (3)",
+   "lesson": "Se pochan las patatas con cebolla en aceite suave, se mezclan con el huevo batido y se cuajan por ambos lados dejando el centro jugoso. El informe quedó guardado en la carpeta de pendientes."
+  },
+  {
+   "trigger": "Canción de cuna (4)",
+   "lesson": "Duérmete niño, duérmete ya, que viene el coco y te comerá. 🙂 Una nana tradicional con acentos y eñes: cañón, año, ñandú, corazón. Conviene revisarlo antes de publicar la siguiente entrega. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "  Solo trigger con espacios  ",
+   "lesson": ""
+  },
+  {
+   "trigger": "Versionado semántico (6)",
+   "lesson": "Un arreglo sube el parche, una funcionalidad el menor y una ruptura el mayor; cada versión lleva su entrada en el registro de cambios antes de etiquetarse. La lluvia retrasó la reunión de los jueves por la tarde."
+  },
+  {
+   "trigger": "Nombre del fichero principal (7)",
+   "lesson": "El fichero principal de un plugin se llama exactamente como su carpeta, respetando las mayúsculas, porque el servidor de producción distingue entre mayúsculas y minúsculas. Hay una discusión abierta sobre el nombre de la carpeta."
+  },
+  {
+   "trigger": "Cómo se escribe el changelog (8)",
+   "lesson": "El changelog se redacta para usuarios finales: entradas escuetas, tono positivo y sin jerga interna. El detalle técnico vive en los comentarios del código y no en las notas de versión. El cliente pidió una captura de pantalla de la pantalla de inicio. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Watchdog de cero clientes",
+   "lesson": "El vigilante cuenta las conexiones abiertas. Al llegar a cero programa la liberación de los modelos de lenguaje, y una conexión nueva cancela el temporizador antes de que descargue nada."
+  },
+  {
+   "trigger": "Rutas de instalación (10)",
+   "lesson": "El instalador escribe los ganchos en la configuración del cliente y siembra las variables de entorno; reinstalar debe heredar siempre los arreglos sin tocar la máquina del dueño. Se descartó la alternativa por su coste de mantenimiento."
+  },
+  {
+   "trigger": "Esquema de la base de datos (11)",
+   "lesson": "La base de datos guarda recuerdos, vectores y entidades. Toda migración de esquema debe ser idempotente y ejecutarse sola al abrir la base, sin pasos manuales. Falta medir el consumo con el ordenador en reposo."
+  },
+  {
+   "trigger": "Rutas de instalación (12)",
+   "lesson": "El instalador escribe los ganchos en la configuración del cliente y siembra las variables de entorno; reinstalar debe heredar siempre los arreglos sin tocar la máquina del dueño. El resultado depende del orden de las operaciones. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Lesson con blancos",
+   "lesson": "   \n  Memoria de los modelos y clientes del demonio.  \t "
+  },
+  {
+   "trigger": "Versionado semántico (14)",
+   "lesson": "Un arreglo sube el parche, una funcionalidad el menor y una ruptura el mayor; cada versión lleva su entrada en el registro de cambios antes de etiquetarse. Un compañero propuso automatizar este paso con un guion."
+  },
+  {
+   "trigger": "Atención causal (15)",
+   "lesson": "La atención causal enmascara las posiciones futuras; el codificador del reranker no lleva máscara y cada token ve toda la pareja de consulta y documento. El equipo prefiere las soluciones sencillas y legibles."
+  },
+  {
+   "trigger": "Liberar el reranker sin carreras",
+   "lesson": "Al descargar el reranker se anula primero la referencia compartida y después se libera el contexto, para que un recall concurrente cargue una instancia nueva en vez de puntuar sobre una que se está liberando."
+  },
+  {
+   "trigger": "Rutas de instalación (17)",
+   "lesson": "El instalador escribe los ganchos en la configuración del cliente y siembra las variables de entorno; reinstalar debe heredar siempre los arreglos sin tocar la máquina del dueño. Se midió tres veces y se anotó el valor mínimo."
+  },
+  {
+   "trigger": "Paneles de control (18)",
+   "lesson": "El panel web muestra las estadísticas de uso del corpus y no expone ninguna operación destructiva sin confirmación explícita del usuario. La tarea se cerró tras la revisión del lunes."
+  },
+  {
+   "trigger": "Atención causal (19)",
+   "lesson": "La atención causal enmascara las posiciones futuras; el codificador del reranker no lleva máscara y cada token ve toda la pareja de consulta y documento. El mismo fallo apareció dos semanas después con otro disfraz."
+  },
+  {
+   "trigger": "Pruebas diferenciales contra Node (20)",
+   "lesson": "Las pruebas diferenciales lanzan Node como oráculo y comparan miles de casos al azar con semilla fija; si el programa no está en el PATH la prueba falla con un mensaje claro. Hay que avisar a quien mantiene la extensión del editor. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Canción de cuna (21)",
+   "lesson": "Duérmete niño, duérmete ya, que viene el coco y te comerá. 🙂 Una nana tradicional con acentos y eñes: cañón, año, ñandú, corazón. El archivo de configuración viaja junto al ejecutable."
+  },
+  {
+   "trigger": "Tokenizador Unigram (22)",
+   "lesson": "El tokenizador del reranker usa una tabla de normalización precompilada y un árbol de prefijos compacto; segmenta cada palabra buscando la partición de mayor puntuación. Las cifras de rendimiento se comparan siempre en la misma máquina."
+  },
+  {
+   "trigger": "Receta de tortilla (23)",
+   "lesson": "Se pochan las patatas con cebolla en aceite suave, se mezclan con el huevo batido y se cuajan por ambos lados dejando el centro jugoso. La memoria compartida entre procesos quedó fuera del alcance."
+  },
+  {
+   "trigger": "Memoria residente del demonio",
+   "lesson": "Con los dos modelos cargados el demonio ronda los dos gigas de memoria residente; tras la descarga por cero clientes vuelve a unos pocos cientos de megas hasta el siguiente recall."
+  },
+  {
+   "trigger": "Cómo se escribe el changelog (25)",
+   "lesson": "El changelog se redacta para usuarios finales: entradas escuetas, tono positivo y sin jerga interna. El detalle técnico vive en los comentarios del código y no en las notas de versión. No se tocó el esquema de la base de datos en esta ronda."
+  },
+  {
+   "trigger": "Paneles de control (26)",
+   "lesson": "El panel web muestra las estadísticas de uso del corpus y no expone ninguna operación destructiva sin confirmación explícita del usuario. La sección de preguntas frecuentes se actualizará después."
+  },
+  {
+   "trigger": "Receta de tortilla (27)",
+   "lesson": "Se pochan las patatas con cebolla en aceite suave, se mezclan con el huevo batido y se cuajan por ambos lados dejando el centro jugoso. El panel muestra los datos con un retraso de pocos segundos."
+  },
+  {
+   "trigger": "Paneles de control (28)",
+   "lesson": "El panel web muestra las estadísticas de uso del corpus y no expone ninguna operación destructiva sin confirmación explícita del usuario. Se acordó revisar el asunto en la próxima mesa de trabajo. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Esquema de la base de datos (29)",
+   "lesson": "La base de datos guarda recuerdos, vectores y entidades. Toda migración de esquema debe ser idempotente y ejecutarse sola al abrir la base, sin pasos manuales. El nombre definitivo del módulo se decidirá al final."
+  },
+  {
+   "trigger": "Nombre del fichero principal (30)",
+   "lesson": "El fichero principal de un plugin se llama exactamente como su carpeta, respetando las mayúsculas, porque el servidor de producción distingue entre mayúsculas y minúsculas. Una prueba lenta se marcó para ejecutarse solo en la integración."
+  },
+  {
+   "trigger": "Receta de tortilla (31)",
+   "lesson": "Se pochan las patatas con cebolla en aceite suave, se mezclan con el huevo batido y se cuajan por ambos lados dejando el centro jugoso. Se probó en un portátil de ocho núcleos con resultados estables."
+  },
+  {
+   "trigger": "Versionado semántico (32)",
+   "lesson": "Un arreglo sube el parche, una funcionalidad el menor y una ruptura el mayor; cada versión lleva su entrada en el registro de cambios antes de etiquetarse. La versión anterior tardaba el doble en el mismo equipo. Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento.  Además conviene recordar que esta nota se escribió para comprobar el recorte del texto que se puntúa: la lesson llega hasta los novecientos caracteres y lo que sobra se descarta antes de tokenizar, de modo que una cola larguísima no puede cambiar la puntuación del documento. "
+  },
+  {
+   "trigger": "Reintento de carga tras fallo",
+   "lesson": "Si la carga de un modelo falla no se guarda nada, de modo que el siguiente recall vuelve a intentarlo. Mientras tanto la búsqueda sigue con el orden denso y deja constancia del aviso."
+  },
+  {
+   "trigger": "Atención causal (34)",
+   "lesson": "La atención causal enmascara las posiciones futuras; el codificador del reranker no lleva máscara y cada token ve toda la pareja de consulta y documento. El informe quedó guardado en la carpeta de pendientes."
+  },
+  {
+   "trigger": "Receta de tortilla (35)",
+   "lesson": "Se pochan las patatas con cebolla en aceite suave, se mezclan con el huevo batido y se cuajan por ambos lados dejando el centro jugoso. Conviene revisarlo antes de publicar la siguiente entrega."
+  }
+ ],
+ "escenarios": [
+  {
+   "nombre": "defecto",
+   "env": {},
+   "aplicado": true,
+   "orden": [
+    2,
+    24,
+    13,
+    9,
+    23,
+    16,
+    0,
+    12,
+    10,
+    17,
+    11,
+    29,
+    8,
+    1,
+    19,
+    14,
+    25,
+    28,
+    6,
+    20,
+    15,
+    18,
+    22,
+    26,
+    4,
+    21,
+    5,
+    7,
+    3,
+    27,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "puntuaciones": [
+    0.9996838414193524,
+    0.9347873211634641,
+    0.5886896546156583,
+    0.048530824229451444,
+    0.00013420075914523185,
+    0.00011766692238325743,
+    0.00011137480360847731,
+    0.00006799435749854288,
+    0.00004233549599620316,
+    0.000040616571479191184,
+    0.000039229218084985915,
+    0.000036512575598832004,
+    0.00003501447040865852,
+    0.0000330679915560157,
+    0.000021312630939052908,
+    0.000020776212879966742,
+    0.00001993006442363406,
+    0.00001962965533317471,
+    0.000019493214145358457,
+    0.000018224518145594176,
+    0.000018215413333069425,
+    0.000016543172582923644,
+    0.00001639054879791089,
+    0.000016388516895266596,
+    0.00001636992887314093,
+    0.000016253943669826863,
+    0.000016246752928328402,
+    0.00001624072693486704,
+    0.000016061043971237293,
+    0.000016013448876694106,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "nombre": "rrf",
+   "env": {
+    "ENGRAM_RERANK_MODE": "rrf"
+   },
+   "aplicado": true,
+   "orden": [
+    2,
+    0,
+    9,
+    1,
+    13,
+    10,
+    12,
+    8,
+    16,
+    11,
+    24,
+    6,
+    23,
+    4,
+    17,
+    3,
+    5,
+    14,
+    7,
+    19,
+    15,
+    29,
+    18,
+    20,
+    25,
+    22,
+    28,
+    21,
+    26,
+    27,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "puntuaciones": [
+    0.9996838414193524,
+    0.00011137480360847731,
+    0.048530824229451444,
+    0.0000330679915560157,
+    0.5886896546156583,
+    0.00004233549599620316,
+    0.00006799435749854288,
+    0.00003501447040865852,
+    0.00011766692238325743,
+    0.000039229218084985915,
+    0.9347873211634641,
+    0.000019493214145358457,
+    0.00013420075914523185,
+    0.00001636992887314093,
+    0.000040616571479191184,
+    0.000016061043971237293,
+    0.000016246752928328402,
+    0.000020776212879966742,
+    0.00001624072693486704,
+    0.000021312630939052908,
+    0.000018215413333069425,
+    0.000036512575598832004,
+    0.000016543172582923644,
+    0.000018224518145594176,
+    0.00001993006442363406,
+    0.00001639054879791089,
+    0.00001962965533317471,
+    0.000016253943669826863,
+    0.000016388516895266596,
+    0.000016013448876694106,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "nombre": "tramo10_recorte200",
+   "env": {
+    "ENGRAM_RERANK_POOL": "10",
+    "ENGRAM_RERANK_TRUNC": "200"
+   },
+   "aplicado": true,
+   "orden": [
+    2,
+    9,
+    0,
+    1,
+    8,
+    6,
+    5,
+    7,
+    4,
+    3,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "puntuaciones": [
+    0.9996838414193524,
+    0.048530824229451444,
+    0.00004929926948329571,
+    0.000034834089707198964,
+    0.000024728329096796775,
+    0.000017426727154728197,
+    0.000016246752928328402,
+    0.00001618042005281702,
+    0.000016069976124599585,
+    0.000016061043971237293,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "nombre": "rrf_tramo12_basura",
+   "env": {
+    "ENGRAM_RERANK_MODE": "rrf",
+    "ENGRAM_RERANK_POOL": "12abc",
+    "ENGRAM_RERANK_TRUNC": "-3"
+   },
+   "aplicado": true,
+   "orden": [
+    0,
+    2,
+    1,
+    9,
+    4,
+    10,
+    8,
+    6,
+    3,
+    5,
+    11,
+    7,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35
+   ],
+   "puntuaciones": [
+    0.00011137480360847731,
+    0.9996838414193524,
+    0.0000330679915560157,
+    0.048530824229451444,
+    0.00001636992887314093,
+    0.00004233549599620316,
+    0.00003501447040865852,
+    0.000019493214145358457,
+    0.000016061043971237293,
+    0.000016246752928328402,
+    0.000039229218084985915,
+    0.00001624072693486704,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ ]
+}
