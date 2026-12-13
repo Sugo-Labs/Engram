@@ -1,4 +1,4 @@
-# Workspace de Cargo de Engram (migración a Rust, etapa 1). Ver MIGRACION.md.
+# Workspace de Cargo de Engram (migración a Rust, etapa 1).
 # La versión se hereda de aquí y un test de la suite JS (tests/cargo-version.test.js)
 # la ata a la de package.json: mientras convivan Node y Rust, un solo número de versión.
 [workspace]
@@ -6,7 +6,7 @@ members = ["motor", "engram"]
 resolver = "2"
 
 [workspace.package]
-version = "4.22.1"
+version = "5.0.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 
@@ -45,7 +45,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(engram_sin_simd)'] }
 [profile.release]
 # Un desbordamiento entero silencioso en un contador, una longitud o un desplazamiento corrompe
 # datos sin dejar rastro; un pánico es capturado en la cima de cada hilo (rust.md B.5/B.6, política
-# en `motor/src/demonio/proceso.rs`). Coste medido: indistinguible del ruido (D-710, MIGRACION.md).
+# en `motor/src/demonio/proceso.rs`). Coste medido: indistinguible del ruido (D-710).
 # Es el único perfil de producto: no hay otro que derive de él.
 overflow-checks = true
 lto = "fat"

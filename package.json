@@ -1,6 +1,6 @@
 {
   "name": "sugo-labs-engram",
-  "version": "4.22.1",
+  "version": "5.0.0",
   "description": "Guardián de SUGO Engram 5.0: el producto es un ejecutable de Rust y ya no se instala con npm. Su único guion frena el `npm run upgrade` de una 4.x y explica que la 5 se descarga como instalador aparte (ver guardian.cjs).",
   "license": "AGPL-3.0-or-later",
   "private": true,
