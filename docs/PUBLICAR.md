@@ -71,7 +71,7 @@ La semilla vive en el soporte fuera de línea (por ejemplo `E:\semilla.txt`). Nu
 
 ## 7. Comprobar con un cliente real
 
-Desde una máquina con una 4.x instalada, baja el instalador de la 5.0 de la página de versiones y ejecuta `engram instalar --en <carpeta>`: debe detectar la 4.x y ofrecer trasladar las memorias. Si la 4.x intenta `npm run upgrade`, el guardián (`guardian.cjs`) le explica que descargue el instalador y la 4.x queda como estaba.
+Desde una máquina con una 4.x instalada, baja el instalador de la 5.0 de la página de versiones y ejecuta `engram instalar --en <carpeta>`: debe detectar la 4.x y ofrecer trasladar las memorias. La 4.x no se actualiza sola a la 5.0 con `npm run upgrade`: el paso se hace con ese instalador, y mientras tanto la 4.x sigue funcionando.
 
 Cuando exista una 5.x posterior a la que actualizar, desde una máquina con la anterior:
 

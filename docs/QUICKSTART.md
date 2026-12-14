@@ -22,7 +22,7 @@ engram instalar --en <carpeta> --apply  # crea la instalación, cablea los clien
 
 Sin `--apply` solo se enseña el plan y no se escribe nada. Con `--en`, el ejecutable se copia a `<carpeta>/bin/`, cablea los clientes que encuentra, crea la base de datos y descarga el modelo (`--sin-modelo` lo salta; después se puede bajar con `engram preparar`). Repetirla no rompe nada.
 
-Si vienes de una instalación 4.x (cualquier versión), `engram instalar --en` la detecta y te pregunta si traslada tu corpus, tus modelos y tu configuración a la instalación nueva sin tocar la de Node (`--trasladar`, `--trasladar-desde <carpeta>` y `--sin-trasladar` responden de antemano). Si respondes que no, puedes hacerlo después a mano con `engram relevo` mientras la instalación nueva siga sin memorias; mira `engram relevo --help`.
+Si vienes de una instalación 4.x (cualquier versión), `engram instalar --en` la detecta y te pregunta si traslada tu corpus, tus modelos y tu configuración a la instalación nueva sin tocar la de Node (`--trasladar`, `--trasladar-desde <carpeta>` y `--sin-trasladar` responden de antemano). Si respondes que no, puedes hacerlo después a mano con `engram relevo --desde <carpeta de la 4.x>` (más `--en <carpeta de la 5.0>` si no está en la ruta por defecto) mientras la instalación nueva siga sin memorias; mira `engram relevo --help`. La carpeta de la 4.x queda intacta como vuelta atrás: tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Para ver antes el plan completo del traslado, ejecuta `engram relevo` sin `--apply`.
 
 ---
 

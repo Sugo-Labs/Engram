@@ -77,14 +77,14 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 ## Si vienes de la 4.x
 
-Al instalar la 5.0 por primera vez (`engram instalar --en <carpeta> --apply`, o la extensión de VS Code con sus botones) el instalador **detecta tu 4.x y te pregunta** si traslada tus memorias, modelos y configuración. Para no preguntar: `--trasladar`, `--trasladar-desde <carpeta>` o `--sin-trasladar`; `engram relevo --hallar` solo muestra qué 4.x encuentra. Responder que no, no cierra la puerta: mientras la instalación nueva siga sin memorias, `engram relevo` te las trae después (la base vacía que creó la instalación se aparta junto a ella, no se borra). Lo que sigue describe el traslado a mano (`engram relevo`), que hace lo mismo con más control.
+Al instalar la 5.0 por primera vez (`engram instalar --en <carpeta> --apply`, o la extensión de VS Code con sus botones) el instalador **detecta tu 4.x y te pregunta** si traslada tus memorias, modelos y configuración. Para no preguntar: `--trasladar`, `--trasladar-desde <carpeta>` o `--sin-trasladar`; `engram relevo --hallar` solo muestra qué 4.x encuentra. Responder que no, no cierra la puerta: mientras la instalación nueva siga sin memorias, `engram relevo --desde <carpeta de la 4.x>` te las trae después (añade `--en <carpeta de la 5.0>` si no está en la ruta por defecto; la base vacía que creó la instalación se aparta junto a ella, no se borra). Lo que sigue describe el traslado a mano (`engram relevo`), que hace lo mismo con más control.
 
 1. Sirve **cualquier 4.x**, sin pasos intermedios: descarga el ejecutable de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases).
-2. Con él a mano, ejecuta `engram relevo`. **Sin `--apply` solo simula** y te enseña el plan; con `--apply` copia tu corpus, tus modelos y tu configuración a la instalación nueva.
-3. La carpeta de la 4.x **no se modifica**: es tu vuelta atrás. Si su demonio está en marcha, `relevo --apply` le pide un cierre limpio antes de copiar (nunca lo mata). Si todo queda hecho pero falta bajar un modelo, sale con código 4 y basta con `engram preparar`.
+2. Con él a mano, ejecuta `engram relevo`. **Sin `--apply` solo simula** y te enseña el plan completo del traslado; con `--apply` copia tu corpus, tus modelos y tu configuración a la instalación nueva.
+3. La carpeta de la 4.x **no se modifica**: es tu vuelta atrás. Tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Si su demonio está en marcha, `relevo --apply` le pide un cierre limpio antes de copiar (nunca lo mata). Si todo queda hecho pero falta bajar un modelo, sale con código 4 y basta con `engram preparar`.
 4. Si trabajas con una base ya existente, Engram hace antes de migrarla una **copia verificada** en una carpeta `pre-5.0.0/` junto a ella, que no se borra nunca sola.
 
-Una 4.x que intente pasar a la 5.0 con `npm run upgrade` se detiene con un mensaje que explica este camino (descargar el instalador de la 5.0) y sigue funcionando como estaba. Ayuda de la orden: `engram relevo --help`.
+Una 4.x no se actualiza sola a la 5.0: el paso se hace descargando el instalador de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases). Mientras tanto, la 4.x sigue funcionando como siempre. Ayuda de la orden: `engram relevo --help`.
 
 ---
 
@@ -176,7 +176,7 @@ cargo build --release        # el ejecutable queda en target/release/engram
 cargo test --workspace       # suite completa
 ```
 
-La integración continua exige además `cargo fmt --all --check` y `cargo clippy --all-targets -- -D warnings`. Qué prueba cada suite y cómo lanzar las lentas (las que cargan los modelos reales): [TESTING.md](TESTING.md) y [docs/TESTING.md](docs/TESTING.md). Cómo aportar código (firma DCO): [CONTRIBUTING.md](CONTRIBUTING.md). Lo único de JavaScript que queda en el repositorio es la extensión de VS Code, el panel web y un `package.json` mínimo que avisa a quien intente actualizar una 4.x con `npm`.
+La integración continua exige además `cargo fmt --all --check` y `cargo clippy --all-targets -- -D warnings`. Qué prueba cada suite y cómo lanzar las lentas (las que cargan los modelos reales): [TESTING.md](TESTING.md) y [docs/TESTING.md](docs/TESTING.md). Cómo aportar código (firma DCO): [CONTRIBUTING.md](CONTRIBUTING.md). Lo único de JavaScript que queda en el repositorio es la extensión de VS Code, el panel web y un `package.json` mínimo que explica el camino a quien ejecute `npm install` en un clon nuevo.
 
 ---
 
