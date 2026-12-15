@@ -31,6 +31,19 @@ impl Instalacion {
         })
     }
 
+    /// La instalación con esa raíz (la usan el cableado de producción y las pruebas).
+    pub fn de_raiz(raiz: &Path) -> Instalacion {
+        Instalacion {
+            raiz: raiz.to_path_buf(),
+        }
+    }
+
+    /// La instalación de este ejecutable (la raíz que localiza [`Rutas::detectar`]), o `None` si no se
+    /// encuentra. Es la fuente que usa el cableado de producción antes de que exista un [`Entorno`].
+    pub fn detectar() -> Option<Instalacion> {
+        Some(Instalacion::de_raiz(Rutas::detectar().ok()?.raiz()))
+    }
+
     /// Raíz de la instalación.
     pub fn raiz(&self) -> &Path {
         &self.raiz
@@ -56,6 +69,28 @@ impl Instalacion {
         c.cargar_env(&self.archivo_env())?;
         Ok(c)
     }
+}
+
+/// La configuración de consola: `base` (el entorno del proceso) con el `.env` de la instalación
+/// cargado, como lo hace el demonio. Dueño único de esa regla para toda orden de consola.
+///
+/// Causa raíz que evita: las órdenes leían solo el entorno del proceso, así que un ajuste que vive
+/// únicamente en el `.env` (dispositivo del reranker, modelo del embebedor, parámetros del recall)
+/// lo veía el demonio y no la consola: `doctor` describía un motor distinto del que corre y
+/// `almacen`, `importar` o `buscar` trabajaban con otra configuración. El entorno del proceso manda
+/// sobre el `.env`; un `.env` ausente no cambia nada y uno ilegible se avisa por `err` y se sigue.
+pub fn config_de_consola(
+    base: Config,
+    instalacion: Option<&Instalacion>,
+    err: &mut dyn std::io::Write,
+) -> Config {
+    let Some(instalacion) = instalacion else {
+        return base;
+    };
+    instalacion.config_con_env(&base).unwrap_or_else(|e| {
+        let _ = writeln!(err, "aviso: {e}");
+        base
+    })
 }
 
 #[cfg(test)]
@@ -86,5 +121,30 @@ mod pruebas {
         std::fs::remove_file(carpeta.join(".env")).unwrap();
         assert!(i.config_con_env(&base).is_ok());
         std::fs::remove_dir(&carpeta).unwrap();
+    }
+
+    /// Causa raíz: la consola ignoraba el `.env`. Un ajuste solo del `.env` (aquí el modelo del
+    /// embebedor) llega a la configuración de consola, el proceso manda sobre el `.env` y sin
+    /// `.env` o sin instalación no cambia nada.
+    #[test]
+    fn la_config_de_consola_ve_el_env_y_el_proceso_manda() {
+        let carpeta =
+            std::env::temp_dir().join(format!("engram-cfg-consola-{}", std::process::id()));
+        std::fs::create_dir_all(&carpeta).unwrap();
+        let i = Instalacion::de_raiz(&carpeta);
+        let mut err = Vec::new();
+        let vacia = || Config::desde_pares::<[(&str, &str); 0], &str, &str>([]);
+        let sin = config_de_consola(vacia(), Some(&i), &mut err);
+        assert_eq!(sin.texto("ENGRAM_QWEN_GGUF"), None);
+        std::fs::write(carpeta.join(".env"), "ENGRAM_QWEN_GGUF=del-env.gguf\n").unwrap();
+        let con = config_de_consola(vacia(), Some(&i), &mut err);
+        assert_eq!(con.texto("ENGRAM_QWEN_GGUF"), Some("del-env.gguf"));
+        let proceso = Config::desde_pares([("ENGRAM_QWEN_GGUF", "del-proceso.gguf")]);
+        let manda = config_de_consola(proceso, Some(&i), &mut err);
+        assert_eq!(manda.texto("ENGRAM_QWEN_GGUF"), Some("del-proceso.gguf"));
+        let sin_instalacion = config_de_consola(vacia(), None, &mut err);
+        assert_eq!(sin_instalacion.texto("ENGRAM_QWEN_GGUF"), None);
+        assert!(err.is_empty());
+        std::fs::remove_dir_all(&carpeta).unwrap();
     }
 }

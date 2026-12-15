@@ -9,8 +9,9 @@ use std::path::Path;
 
 use super::diagnostico::{diagnosticar, Maquina};
 use super::ejecutar;
-use crate::almacen::consola::banco::{con_entorno_de_prueba, Banco};
+use crate::almacen::consola::banco::{con_config_de_prueba, con_entorno_de_prueba, Banco};
 use crate::config::Config;
+use crate::consola::instalacion::{config_de_consola, Instalacion};
 use crate::herramientas::SinEmbebedor;
 use crate::inferencia::dispositivo::{DispositivoCuda, Plataforma, Sondeo};
 use crate::json::{leer, Valor};
@@ -309,43 +310,30 @@ fn una_base_sin_migrar_pide_migrarla() {
     );
 }
 
-/// Corre la entrada del proceso (con `.env` de la instalación) sobre una raíz temporal y devuelve
-/// el JSON del plan del acelerador. `config_proceso` hace de entorno del proceso.
-fn plan_con_env(env: Option<&str>, config_proceso: &[(&str, &str)], etiqueta: &str) -> Valor {
-    let raiz = std::env::temp_dir().join(format!(
-        "engram-doctor-env-{etiqueta}-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(raiz.join("data")).unwrap();
-    if let Some(texto) = env {
-        std::fs::write(raiz.join(".env"), texto).unwrap();
-    }
-    let args = vec!["--json".to_owned()];
-    let (codigo, out, err) = crate::almacen::consola::banco::con_raiz_de_prueba(
-        &config(config_proceso),
-        &raiz,
+/// Causa raíz: el diagnóstico decía «vía default» aunque el `.env` de la instalación pidiera la
+/// gráfica y el demonio (que sí lo lee) la usara. La configuración de consola ya trae el `.env`
+/// (`config_de_consola`); el doctor solo diagnostica con ella.
+#[test]
+fn con_el_env_de_la_instalacion_el_plan_nombra_la_variable() {
+    let raiz = std::env::temp_dir().join(format!("engram-doctor-env-{}", std::process::id()));
+    std::fs::create_dir_all(&raiz).unwrap();
+    std::fs::write(raiz.join(".env"), "ENGRAM_GPU=cuda\n").unwrap();
+    let instalacion = Instalacion::de_raiz(&raiz);
+    let efectiva = config_de_consola(config(&[]), Some(&instalacion), &mut Vec::new());
+    let (codigo, out, err) = con_config_de_prueba(
+        &efectiva,
         0,
         &SinEmbebedor,
         &SinEmbebedor,
         |entorno, o, e| {
-            super::ejecutar_con_instalacion(&args, entorno, &|| maquina(&raiz, con_gpu()), o, e)
+            let args = vec!["--json".to_owned()];
+            ejecutar(&args, entorno, &|| maquina(&raiz, con_gpu()), o, e)
         },
     );
     std::fs::remove_dir_all(&raiz).unwrap();
     assert_eq!(codigo, 0, "stderr: {err}");
     let v = leer(&out).unwrap();
-    v.campo("accelerators")
-        .unwrap()
-        .campo("plan")
-        .unwrap()
-        .clone()
-}
-
-/// Causa raíz: el diagnóstico ignoraba el `.env` de la instalación y decía «vía default» aunque el
-/// demonio, que sí lo lee, usara la gráfica.
-#[test]
-fn el_env_de_la_instalacion_cuenta_en_el_diagnostico() {
-    let plan = plan_con_env(Some("ENGRAM_GPU=cuda\n"), &[], "gpu");
+    let plan = v.campo("accelerators").unwrap().campo("plan").unwrap();
     assert_eq!(
         plan.campo("effective").and_then(Valor::como_texto),
         Some("gpu")
@@ -353,21 +341,5 @@ fn el_env_de_la_instalacion_cuenta_en_el_diagnostico() {
     assert_eq!(
         plan.campo("source").and_then(Valor::como_texto),
         Some("ENGRAM_GPU")
-    );
-    // Sin `.env`, el comportamiento de siempre.
-    let sin = plan_con_env(None, &[], "sin");
-    assert_eq!(
-        sin.campo("effective").and_then(Valor::como_texto),
-        Some("cpu")
-    );
-    assert_eq!(
-        sin.campo("source").and_then(Valor::como_texto),
-        Some("default")
-    );
-    // El entorno del proceso manda sobre el `.env`, como en el demonio.
-    let manda = plan_con_env(Some("ENGRAM_GPU=cuda\n"), &[("ENGRAM_GPU", "cpu")], "manda");
-    assert_eq!(
-        manda.campo("effective").and_then(Valor::como_texto),
-        Some("cpu")
     );
 }

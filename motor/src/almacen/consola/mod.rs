@@ -498,7 +498,13 @@ pub fn con_entorno_de_proceso(
 pub fn con_entorno_y_modelos_de_proceso(
     orden: impl FnOnce(&Entorno<'_>, &Proveedores, &mut dyn Write, &mut dyn Write) -> i32,
 ) -> i32 {
-    let config = Config::desde_proceso();
+    // El `.env` de la instalación se carga aquí, en el único cableado del entorno de producción
+    // de la consola (el porqué, en `config_de_consola`).
+    let config = crate::consola::instalacion::config_de_consola(
+        Config::desde_proceso(),
+        crate::consola::instalacion::Instalacion::detectar().as_ref(),
+        &mut std::io::stderr(),
+    );
     let por_defecto = || Rutas::base_de_la_instalacion(&config).map_err(|e| e.to_string());
     let modelos = Proveedores::de_consola(&config);
     let entorno = Entorno {
