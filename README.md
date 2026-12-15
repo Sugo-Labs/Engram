@@ -65,11 +65,13 @@ Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpe
 
 | Componente | Requisito |
 |---|---|
-| Sistema | Windows x64, Linux x64 o ARM64 (glibc), macOS Apple Silicon o Intel |
+| Sistema | Windows x64, Linux x64 o ARM64 (glibc), macOS Apple Silicon o Intel (macOS: ver nota) |
 | Node, npm, compiladores | Ninguno |
 | Disco | El motor, la base y dos modelos GGUF (embeddings y reranker; solo el reranker pesa unos 650 MB) |
 | Red | Solo para descargar los modelos y para actualizar |
 | Cuentas o claves | Ninguna |
+
+**macOS, en pruebas.** Los ejecutables de macOS se compilan y pasan la batería automática en cada versión, pero todavía no los hemos instalado en un Mac real. Si lo usas en Mac y algo no va, cuéntanoslo en las [incidencias](https://github.com/Sugo-Labs/Engram/issues).
 
 El motor corre en el procesador. El reordenado de resultados se acelera en una gráfica NVIDIA si la hay (el instalador deja `ENGRAM_GPU=cuda` en el `.env` cuando la detecta y tú no has elegido) y, si no, trabaja sobre un tramo reducido de resultados. La aceleración en GPU integrada, Vulkan o NPU no existe todavía. `engram doctor` dice qué ha detectado.
 
