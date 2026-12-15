@@ -1,6 +1,6 @@
 # Workspace de Cargo de Engram (migración a Rust, etapa 1).
-# La versión se hereda de aquí y un test de la suite JS (tests/cargo-version.test.js)
-# la ata a la de package.json: mientras convivan Node y Rust, un solo número de versión.
+# La versión se hereda de aquí. La ata a la de package.json la prueba de Rust
+# motor/tests/guardian_npm.rs: mientras convivan Node y Rust, un solo número de versión.
 [workspace]
 members = ["motor", "engram"]
 resolver = "2"

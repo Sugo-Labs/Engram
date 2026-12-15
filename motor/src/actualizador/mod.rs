@@ -1,7 +1,6 @@
 //! Actualizador de Engram 5.0 (`engram actualizar`): en 5.0 se actualiza descargando un
 //! ejecutable publicado, no por git ni con Node. Este módulo es la carpeta del actualizador, con
-//! un fichero por cometido y un dueño por regla (especificación en
-//! `_local/engram-rust-notas/actualizador-spec.md`).
+//! un fichero por cometido y un dueño por regla.
 //!
 //! Piezas P1 a P7 de esa especificación:
 //! - [`version`]: qué es una versión y cómo se comparan; de dónde sale la del ejecutable en marcha.

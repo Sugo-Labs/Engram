@@ -18,7 +18,7 @@ La versión 5.0 traspasa el motor entero de Node.js a **Rust**. Para ti, que usa
 - **Tu memoria sigue siendo tu memoria.** Mismo corpus SQLite, mismas 19 herramientas MCP, mismos hooks y mismo panel local.
 - **Las órdenes `npm run X` pasan a ser `engram X`**: `npm run doctor` es `engram doctor`, `npm run service` es `engram servicio`, `npm run upgrade` es `engram actualizar`.
 - **Actualizaciones firmadas.** `engram actualizar` comprueba la firma y la huella de cada versión, conserva la anterior para volver con `--volver` y vuelve sola a ella si algo falla a mitad.
-- **Colmena:** si tu equipo usa la Colmena, la 5.0 necesita el bróker 0.8.0 o superior.
+- **Colmena:** si tu equipo usa la Colmena, la 5.0 necesita el bróker 0.8.0 o superior (si no lo administras tú, consulta con quien lleve tu Colmena).
 - **Hay rupturas** para quien llama al REST local desde sus propios scripts o venía de una 4.x: están al principio de la entrada 5.0.0 del [CHANGELOG](CHANGELOG.md).
 
 ---
@@ -79,9 +79,9 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 Al instalar la 5.0 por primera vez (`engram instalar --en <carpeta> --apply`, o la extensión de VS Code con sus botones) el instalador **detecta tu 4.x y te pregunta** si traslada tus memorias, modelos y configuración. Para no preguntar: `--trasladar`, `--trasladar-desde <carpeta>` o `--sin-trasladar`; `engram relevo --hallar` solo muestra qué 4.x encuentra. Responder que no, no cierra la puerta: mientras la instalación nueva siga sin memorias, `engram relevo --desde <carpeta de la 4.x>` te las trae después (añade `--en <carpeta de la 5.0>` si no está en la ruta por defecto; la base vacía que creó la instalación se aparta junto a ella, no se borra). Lo que sigue describe el traslado a mano (`engram relevo`), que hace lo mismo con más control.
 
-1. Sirve **cualquier 4.x**, sin pasos intermedios: descarga el ejecutable de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases).
+1. Sirve **cualquier 4.x**, sin pasos intermedios: descarga el instalador de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases).
 2. Con él a mano, ejecuta `engram relevo`. **Sin `--apply` solo simula** y te enseña el plan completo del traslado; con `--apply` copia tu corpus, tus modelos y tu configuración a la instalación nueva.
-3. La carpeta de la 4.x **no se modifica**: es tu vuelta atrás. Tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Si su demonio está en marcha, `relevo --apply` le pide un cierre limpio antes de copiar (nunca lo mata). Si todo queda hecho pero falta bajar un modelo, sale con código 4 y basta con `engram preparar`.
+3. El traslado copia y no escribe en la carpeta de la 4.x, que es tu vuelta atrás; lo único que cambia en ella es lo que su propio demonio hace al cerrarse, como en cualquier apagado. Tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Si su demonio está en marcha, `relevo --apply` le pide un cierre limpio antes de copiar (nunca lo mata). Si todo queda hecho pero falta bajar un modelo, sale con código 4 y basta con `engram preparar`.
 4. Si trabajas con una base ya existente, Engram hace antes de migrarla una **copia verificada** en una carpeta `pre-5.0.0/` junto a ella, que no se borra nunca sola.
 
 Una 4.x no se actualiza sola a la 5.0: el paso se hace descargando el instalador de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases). Mientras tanto, la 4.x sigue funcionando como siempre. Ayuda de la orden: `engram relevo --help`.
@@ -161,7 +161,7 @@ Cada paso queda anotado en un diario, de modo que un corte a mitad se recupera s
 - **Grafo de memoria** que emerge del uso: lo que se recuerda junto queda enlazado, y puede traer memorias vecinas por entidad compartida o por cercanía semántica.
 - **Cero LLM en el camino caliente.** Recordar es embedding, ranking y reordenado locales; no se llama a ningún modelo de lenguaje.
 - **Seguridad del canal local**: el demonio y sus clientes se reconocen con un saludo mutuo en el que el token nunca viaja.
-- **Colmena federada (experimental)**: un nodo puede preguntar a los corpus de tu equipo sin compartir el corpus; por el bróker viaja el vector de la duda, nunca el texto. Solo los Sparks que marcas como compartibles pueden recibirse; las preferencias y los Sparks sustituidos nunca se federan. Requiere `ENGRAM_HIVE=1` y se gestiona con `engram colmena`. La 5.0 necesita el bróker 0.8.0 o superior.
+- **Colmena federada (experimental)**: un nodo puede preguntar a los corpus de tu equipo sin compartir el corpus; por el bróker viaja el vector de la duda, nunca el texto. Solo los Sparks que marcas como compartibles pueden recibirse; las preferencias y los Sparks sustituidos nunca se federan. Requiere `ENGRAM_HIVE=1` y se gestiona con `engram colmena`. La 5.0 necesita el bróker 0.8.0 o superior (si no lo administras tú, consulta con quien lleve tu Colmena).
 
 Más a fondo: [Whitepaper](docs/SUGO-ENGRAM-WHITEPAPER.md), [protocolo de hooks](docs/HOOK-CONFIG-PROTOCOL.md) y [resolución de problemas MCP](docs/MCP-TROUBLESHOOTING.md).
 

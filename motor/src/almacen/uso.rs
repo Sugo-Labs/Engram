@@ -1,7 +1,7 @@
 //! Uso real de las memorias (`Usage.js` y el refresco por exposición de `ScoringPipeline.js`) y
 //! la fórmula de riqueza de interacción (`embedding-helpers.js:115-145`).
 //!
-//! Dos señales distintas que no deben mezclarse (fix 0.17.1 de Node, corpus #460):
+//! Dos señales distintas que no deben mezclarse (fix 0.17.1 de Node):
 //! - EXPOSICIÓN (`recall_count`, `last_seen_at`): el recall o el hook sirvió la memoria.
 //!   [`refrescar_por_exposicion`].
 //! - UTILIDAD (`useful_sum`, `importance`, `last_useful_at`): el agente declara que moldeó su

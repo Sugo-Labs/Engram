@@ -22,7 +22,7 @@ engram instalar --en <carpeta> --apply  # crea la instalación, cablea los clien
 
 Sin `--apply` solo se enseña el plan y no se escribe nada. Con `--en`, el ejecutable se copia a `<carpeta>/bin/`, cablea los clientes que encuentra, crea la base de datos y descarga el modelo (`--sin-modelo` lo salta; después se puede bajar con `engram preparar`). Repetirla no rompe nada.
 
-Si vienes de una instalación 4.x (cualquier versión), `engram instalar --en` la detecta y te pregunta si traslada tu corpus, tus modelos y tu configuración a la instalación nueva sin tocar la de Node (`--trasladar`, `--trasladar-desde <carpeta>` y `--sin-trasladar` responden de antemano). Si respondes que no, puedes hacerlo después a mano con `engram relevo --desde <carpeta de la 4.x>` (más `--en <carpeta de la 5.0>` si no está en la ruta por defecto) mientras la instalación nueva siga sin memorias; mira `engram relevo --help`. La carpeta de la 4.x queda intacta como vuelta atrás: tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Para ver antes el plan completo del traslado, ejecuta `engram relevo` sin `--apply`.
+Si vienes de una instalación 4.x (cualquier versión), `engram instalar --en` la detecta y te pregunta si traslada tu corpus, tus modelos y tu configuración a la instalación nueva sin escribir en la de Node (`--trasladar`, `--trasladar-desde <carpeta>` y `--sin-trasladar` responden de antemano). Si respondes que no, puedes hacerlo después a mano con `engram relevo --desde <carpeta de la 4.x>` (más `--en <carpeta de la 5.0>` si no está en la ruta por defecto) mientras la instalación nueva siga sin memorias; mira `engram relevo --help`. El traslado copia y no escribe en la carpeta de la 4.x, que es tu vuelta atrás; lo único que cambia en ella es lo que su propio demonio hace al cerrarse, como en cualquier apagado: tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Para ver antes el plan completo del traslado, ejecuta `engram relevo` sin `--apply`.
 
 ---
 
@@ -82,10 +82,10 @@ Si funciona, el asistente responde con lo que recuerda de sesiones anteriores. S
 
 | Cliente | Carril | Qué hay que hacer |
 |---------|--------|-------------------|
-| Claude Code | PUSH | `engram instalar --apply` y reiniciar |
-| Antigravity | PUSH | `engram instalar --apply` y reiniciar |
-| VS Code | PUSH | `engram instalar --apply` + `engram preparar-vscode` + plantilla de hooks |
-| Cursor, Gemini CLI, otros MCP | PULL | `engram instalar --apply` + registrar `bin/engram mcp` a mano |
+| Claude Code | PUSH | `engram instalar --en <carpeta> --apply` y reiniciar |
+| Antigravity | PUSH | `engram instalar --en <carpeta> --apply` y reiniciar |
+| VS Code | PUSH | `engram instalar --en <carpeta> --apply` + `engram preparar-vscode` + plantilla de hooks |
+| Cursor, Gemini CLI, otros MCP | PULL | `engram instalar --en <carpeta> --apply` + registrar `bin/engram mcp` a mano |
 
 ---
 

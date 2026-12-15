@@ -54,7 +54,7 @@ data/pulse-journal.jsonl
 # Anclajes orgánicos: se MIDEN del corpus de cada máquina (`engram medir-anclajes`), escala
 # propia de su embebedor. Cada máquina genera los suyos; no se confirman.
 data/anchors-*.json
-# EXCEPCIÓN (corpus #642): el SEED canónico `.default.json` SÍ se commitea. Da la
+# EXCEPCIÓN: el SEED canónico `.default.json` SÍ se commitea. Da la
 # escala del MODELO a un clon limpio (corpus vacío → no puede medir aún); el medido
 # de arriba lo pisa en cuanto exista. Evita el fail-safe "a la escala VIEJA" tras swap.
 !data/anchors-*.default.json

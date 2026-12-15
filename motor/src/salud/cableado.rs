@@ -174,7 +174,7 @@ impl Propias {
     ///
     /// Por la ruta real y NO por el nombre de la carpeta del repositorio: un clon puede llamarse
     /// como quiera, y depender del nombre daba un «no cableado» permanente en un clon renombrado
-    /// (y encadenaba reversiones en actualizaciones sanas, corpus #455).
+    /// (y encadenaba reversiones en actualizaciones sanas).
     pub(super) fn de(raiz: &Path) -> Propias {
         Propias {
             prefijo_bin: format!("{}/", norm_path(&raiz.join("bin").to_string_lossy())),

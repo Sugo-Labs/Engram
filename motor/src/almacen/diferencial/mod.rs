@@ -1,4 +1,4 @@
-//! Arnés DIFERENCIAL del almacén contra Node (especificación `almacen-sqlite-spec.md` §10, paso 6).
+//! Arnés DIFERENCIAL del almacén contra Node (paso 6 del traspaso del almacén SQLite).
 //!
 //! Para qué: el método del traspaso es porte, prueba diferencial con 0 diferencias salvo un
 //! catálogo de divergencias aprobadas, y borrado de lo viejo. Este módulo es la mitad de Rust de

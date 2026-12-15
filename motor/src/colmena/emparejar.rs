@@ -94,7 +94,7 @@ fn tope_de_entrega(pedido: f64) -> usize {
 }
 
 /// Un Spark propio ofrecido a otro nodo: SOLO experiencia y metadatos de tránsito. `topic`,
-/// `sector` y `project_scope` no salen del nodo (decisión del dueño, Spark #1018).
+/// `sector` y `project_scope` no salen del nodo (decisión del dueño).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparkCompartido {
     /// Id local. NO viaja (contrato 0.6.0): al receptor no le sirve y delataría el tamaño y la edad

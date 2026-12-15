@@ -9,7 +9,7 @@
 //! 2026-07-07); la audiencia la delimita el bróker, no este gate.
 //!
 //! Solo se leen las columnas que viajan en la entrega: `topic`, `sector` y `project_scope` son
-//! etiquetas internas sin gobierno que NO salen del nodo (decisión del dueño, Spark #1018).
+//! etiquetas internas sin gobierno que NO salen del nodo (decisión del dueño).
 //!
 //! Los filtros caen DESPUÉS de los `k` vecinos (paridad con Node, F-9): el llamador pide de más
 //! para no quedarse corto si los más próximos no son compartibles.

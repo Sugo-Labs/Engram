@@ -6,13 +6,15 @@ Las órdenes son para `cmd` de Windows, desde la carpeta del repositorio. Sustit
 
 ## 0. Antes de empezar
 
-- La **clave pública real** está pegada en `motor/src/actualizador/llavero.rs` (la línea te la da `firmar_release publica < semilla.txt`) Con el llavero vacío, ninguna firma sirve.
+- La **clave pública real** está pegada en `motor/src/actualizador/llavero.rs` (la línea te la da `firmar_release publica < semilla.txt`). Con el llavero vacío, ninguna firma sirve.
 - La versión está subida (`Cargo.toml`, sección `[workspace.package]`) y `engram --version` dirá lo mismo que la etiqueta.
 - `CHANGELOG.md` tiene la sección `## [5.0.0] — <fecha>` (de ahí salen las notas de la release; sin ella la CI no crea el borrador) y el `README.md` refleja el estado real.
 - No hay ninguna 4.23 que publicar antes: quien viene de una 4.x descarga el instalador de la 5.0 a mano y este le traslada las memorias (decisión D-739).
 - Todo está guardado en la rama que se publica (`master`) y subido a GitHub.
 
 ## 1. Ensayo (no publica nada)
+
+Los nombres de remoto (`origin`) y de rama (`master`) de esta guía son los de un clon limpio del repositorio público. Si en tu copia se llaman de otra forma, sustitúyelos en cada orden `git push`, `git checkout` y `git pull`.
 
 Sube el commit a la rama `ensayo-publicacion` (`git push origin HEAD:ensayo-publicacion`, con `--force` si ya existía de otro ensayo). Eso lanza la ejecución en la pestaña **Actions** → **Publicación**. Si el fichero ya está en la rama por defecto, también sirve **Run workflow** (`workflow_dispatch`); GitHub no lo ofrece mientras el fichero esté solo en otra rama. Compila y empaqueta las cinco plataformas y emite el manifiesto como artefactos de esa ejecución, pero **no crea ninguna release**. Si algo falla aquí, arréglalo antes de seguir. Mira también que el resumen de la ejecución muestre la versión, los diez activos y el SHA-256 del manifiesto.
 
