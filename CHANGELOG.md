@@ -56,6 +56,7 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 ### Arreglado
 - **Un `.claude/CLAUDE.md` ya no se pierde al desinstalar**, y `engram coste` encuentra las sesiones de proyectos con espacios o acentos en la ruta.
 - **Los avisos del instalador dicen la verdad**: no anuncia «configurado» si la validación final falla y distingue un JSON vacío de uno corrupto.
+- **`engram doctor` tiene en cuenta el `.env` de la instalación** al informar del dispositivo del reranker, y su informe coincide con lo que usa el motor.
 
 ## 4.22.1 — 2026-11-29
 - **Arreglo en el reordenado del recall con memorias de sobra**: el pool de candidatos de la búsqueda sube de 2000 a 4096 (el máximo de la base), de modo que un corpus de más de 2000 memorias ya no deja fuera de juego a las más lejanas aunque casen bien por texto.

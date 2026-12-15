@@ -29,6 +29,7 @@ use crate::almacen::memorias::{cobertura_leccion, Cobertura};
 use crate::almacen::{ModoAlmacen, OrigenCarga};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::config::Config;
+use crate::consola::instalacion::Instalacion;
 use crate::inferencia::dispositivo::Plataforma;
 use crate::json::escribir_sangrado;
 use crate::rutas::Rutas;
@@ -85,6 +86,19 @@ pub fn ejecutar(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
+    ejecutar_con_config(args, entorno, entorno.config, maquina, out, err)
+}
+
+/// [`ejecutar`] diagnosticando con `config` en vez de la del entorno: es la que lleva el `.env` de la
+/// instalación ya cargado (ver [`ejecutar_con_instalacion`]).
+fn ejecutar_con_config(
+    args: &[String],
+    entorno: &Entorno<'_>,
+    config: &Config,
+    maquina: &dyn Fn() -> Maquina,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
     let p = &entorno.paleta;
     let a = match GRAMATICA.leer(args, out, err) {
         Ok(l) => argumentos(&l),
@@ -112,7 +126,7 @@ pub fn ejecutar(
         Ok(ruta) => leer_corpus(&ruta, entorno),
         Err(m) => Err(m),
     };
-    let d = diagnosticar(entorno.config, &maquina(), corpus);
+    let d = diagnosticar(config, &maquina(), corpus);
     if a.json {
         let _ = writeln!(
             out,
@@ -151,9 +165,35 @@ pub fn diagnostico_del_proceso(
     diagnosticar(config, &maquina_del_proceso(), corpus)
 }
 
+/// [`ejecutar`] con el `.env` de la instalación cargado sobre la configuración del entorno.
+///
+/// Causa raíz que evita: la consola construye su configuración solo con el entorno del proceso,
+/// pero el demonio lee además el `.env`; un ajuste que vive solo en el `.env` (p. ej. el dispositivo
+/// del reranker) hacía que el diagnóstico describiera un motor distinto del que corre. Precedencia
+/// igual que en el demonio: lo definido en el entorno del proceso manda sobre el `.env`. Un `.env`
+/// ausente no cambia nada; uno ilegible se avisa y se sigue con el entorno que hay.
+fn ejecutar_con_instalacion(
+    args: &[String],
+    entorno: &Entorno<'_>,
+    maquina: &dyn Fn() -> Maquina,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> i32 {
+    let config = match Instalacion::del_entorno(entorno) {
+        Some(instalacion) => instalacion
+            .config_con_env(entorno.config)
+            .unwrap_or_else(|e| {
+                let _ = writeln!(err, "[doctor] aviso: {e}");
+                entorno.config.clone()
+            }),
+        None => entorno.config.clone(),
+    };
+    ejecutar_con_config(args, entorno, &config, maquina, out, err)
+}
+
 /// Punto de entrada del ejecutable: el entorno real y los flujos del proceso.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
     con_entorno_de_proceso(|entorno, out, err| {
-        ejecutar(args, entorno, &maquina_del_proceso, out, err)
+        ejecutar_con_instalacion(args, entorno, &maquina_del_proceso, out, err)
     })
 }

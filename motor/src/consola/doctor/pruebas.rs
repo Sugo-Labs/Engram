@@ -308,3 +308,66 @@ fn una_base_sin_migrar_pide_migrarla() {
         "{out}"
     );
 }
+
+/// Corre la entrada del proceso (con `.env` de la instalación) sobre una raíz temporal y devuelve
+/// el JSON del plan del acelerador. `config_proceso` hace de entorno del proceso.
+fn plan_con_env(env: Option<&str>, config_proceso: &[(&str, &str)], etiqueta: &str) -> Valor {
+    let raiz = std::env::temp_dir().join(format!(
+        "engram-doctor-env-{etiqueta}-{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(raiz.join("data")).unwrap();
+    if let Some(texto) = env {
+        std::fs::write(raiz.join(".env"), texto).unwrap();
+    }
+    let args = vec!["--json".to_owned()];
+    let (codigo, out, err) = crate::almacen::consola::banco::con_raiz_de_prueba(
+        &config(config_proceso),
+        &raiz,
+        0,
+        &SinEmbebedor,
+        &SinEmbebedor,
+        |entorno, o, e| {
+            super::ejecutar_con_instalacion(&args, entorno, &|| maquina(&raiz, con_gpu()), o, e)
+        },
+    );
+    std::fs::remove_dir_all(&raiz).unwrap();
+    assert_eq!(codigo, 0, "stderr: {err}");
+    let v = leer(&out).unwrap();
+    v.campo("accelerators")
+        .unwrap()
+        .campo("plan")
+        .unwrap()
+        .clone()
+}
+
+/// Causa raíz: el diagnóstico ignoraba el `.env` de la instalación y decía «vía default» aunque el
+/// demonio, que sí lo lee, usara la gráfica.
+#[test]
+fn el_env_de_la_instalacion_cuenta_en_el_diagnostico() {
+    let plan = plan_con_env(Some("ENGRAM_GPU=cuda\n"), &[], "gpu");
+    assert_eq!(
+        plan.campo("effective").and_then(Valor::como_texto),
+        Some("gpu")
+    );
+    assert_eq!(
+        plan.campo("source").and_then(Valor::como_texto),
+        Some("ENGRAM_GPU")
+    );
+    // Sin `.env`, el comportamiento de siempre.
+    let sin = plan_con_env(None, &[], "sin");
+    assert_eq!(
+        sin.campo("effective").and_then(Valor::como_texto),
+        Some("cpu")
+    );
+    assert_eq!(
+        sin.campo("source").and_then(Valor::como_texto),
+        Some("default")
+    );
+    // El entorno del proceso manda sobre el `.env`, como en el demonio.
+    let manda = plan_con_env(Some("ENGRAM_GPU=cuda\n"), &[("ENGRAM_GPU", "cpu")], "manda");
+    assert_eq!(
+        manda.campo("effective").and_then(Valor::como_texto),
+        Some("cpu")
+    );
+}
