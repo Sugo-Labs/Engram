@@ -9,7 +9,7 @@
 //! Puerta pública: [`ejecutar_proceso`], [`ejecutar_real`], [`hallar_del_proceso`], [`GRAMATICA`],
 //! [`opciones_de`].
 
-use super::flujo::{self, Demonio, Mundo, Opciones, Tiempos};
+use super::flujo::{self, Demonio, Mundo, Opciones, Procesos, Tiempos};
 use super::hallazgo::{buscar, Hallazgo, Pistas};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::ahora_ms;
@@ -18,7 +18,7 @@ use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::entorno::Entorno;
 use crate::instalador::rastro_node::raices_candidatas;
 use crate::json::{escribir, objeto, Valor};
-use crate::proceso::sigue_vivo;
+use crate::proceso::{sigue_vivo, Proceso, ProcesoConOrden};
 use crate::rutas::instalacion;
 use crate::servicio::{Sistema, SistemaReal};
 use std::cell::Cell;
@@ -32,7 +32,9 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
 )
 .con_detalle(
     "La carpeta de Node no se modifica: el corpus y los modelos se copian y se verifican. Con --apply,
-si el demonio de Node está en marcha se le pide un cierre limpio antes de copiar (nunca se mata);
+primero se cierran los procesos de escucha de la 4.x (uno por sesión abierta de un cliente; no
+guardan datos) y, si el demonio de Node está en marcha, se le pide un cierre limpio antes de
+copiar (nunca se mata);
 si vuelve a responder durante la copia, se descarta y se sale con 3. Sale con 4 si todo quedó hecho
 pero falta bajar el modelo (engram preparar).",
 )
@@ -113,6 +115,22 @@ impl Demonio for DemonioReal {
 
     fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool {
         Self::sistema(raiz, base).apagar_demonio("relevo a Engram 5")
+    }
+}
+
+/// Los procesos reales del sistema, por su dueño único ([`crate::proceso`]).
+struct ProcesosReales;
+
+/// Tope para confirmar que un proceso de escucha terminado ha muerto.
+const TOPE_TERMINAR: std::time::Duration = std::time::Duration::from_secs(10);
+
+impl Procesos for ProcesosReales {
+    fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+        crate::proceso::listar()
+    }
+
+    fn terminar(&self, proceso: Proceso) -> bool {
+        crate::proceso::terminar(proceso, TOPE_TERMINAR)
     }
 }
 
@@ -204,6 +222,7 @@ pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
         ahora_ms: ahora_ms(),
         demonio_node: &DemonioReal::nuevo(),
         demonio_destino: &DemonioReal::nuevo(),
+        procesos: &ProcesosReales,
         tiempos: Tiempos::REALES,
         arranque: &crate::servicio::entorno::montaje_para,
         instalar_raiz: &flujo::instalar_raiz_real,

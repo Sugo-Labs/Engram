@@ -20,7 +20,7 @@
 //! solo existe para no inventar una orden de ejecutable que no existe; ningún llamador del
 //! instalador la usa hoy (lo fija `los_eventos_gestionados_son_los_del_cableado_con_toque`, de hooks_claude).
 //!
-//! Puerta pública: [`ORDENES_RUST`], [`CLAVE_SERVIDOR_MCP`], [`GUION_LINEA_ESTADO`],
+//! Puerta pública: [`ORDENES_RUST`], [`GUION_OIDO`], [`CLAVE_SERVIDOR_MCP`], [`GUION_LINEA_ESTADO`],
 //! [`orden_de_script`], [`nombre_de_orden`], [`reconocer_hook_propio`], [`es_orden_pendiente`], [`servidor_mcp`],
 //! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`],
 //! [`HookPropio`], [`Forma`].
@@ -32,6 +32,10 @@ use crate::json::Valor;
 use crate::regex::Regex;
 use crate::tuberia::Plataforma;
 use std::sync::OnceLock;
+
+/// Guion del oído de la 4.x (`bin/hook-oido.js`): además de su fila en [`ORDENES_RUST`], lo usa el
+/// relevo para reconocer los procesos de escucha de una instalación de Node por su línea de órdenes.
+pub const GUION_OIDO: &str = "hook-oido.js";
 
 /// Guion viejo de Node → argumentos que recibe el ejecutable. Un hook entra aquí cuando su cáscara
 /// de Rust tiene paridad demostrada contra el guion real (`engram/tests/paridad_*.rs`);
@@ -50,7 +54,7 @@ pub const ORDENES_RUST: &[(&str, &[&str])] = &[
     ("hook-precompact.js", &["hook", "precompact"]),
     ("hook-session-end.js", &["hook", "session-end"]),
     ("hook-antigravity-tool.js", &["hook", "antigravity-tool"]),
-    ("hook-oido.js", &["hook", "oido"]),
+    (GUION_OIDO, &["hook", "oido"]),
     ("hook-stopfailure.js", &["hook", "stopfailure"]),
     ("hook-user-prompt.js", &["hook", "user-prompt"]),
     ("hook-subagent-start.js", &["hook", "subagent-start"]),

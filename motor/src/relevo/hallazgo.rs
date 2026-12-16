@@ -1,7 +1,8 @@
 //! Qué es una instalación de Node 4.x de Engram y cuál es la del usuario. Solo LEE.
 //!
 //! Dueño de dos reglas: el criterio de «esto es una instalación de Node» y la comparación de rutas
-//! de esa instalación (qué hay dentro de ella, si una entrada de arranque apunta a ella). Nadie más
+//! de esa instalación (qué hay dentro de ella, si una entrada de arranque apunta a ella, si un
+//! argumento de una línea de órdenes es su guion del oído). Nadie más
 //! las recalcula.
 //!
 //! Criterio de reconocimiento: `package.json` con el nombre de Engram Y `src/server.js` Y
@@ -26,6 +27,7 @@
 
 use crate::actualizador::version::Version;
 use crate::config::Config;
+use crate::instalador::ordenes_propias::GUION_OIDO;
 use crate::modelos::descarga::Modelo;
 use crate::rutas::Rutas;
 use std::path::{Path, PathBuf};
@@ -151,8 +153,29 @@ impl InstalacionNode {
     /// canonicalizada (`buscar`) y `ruta` puede llegar por un enlace (`/var` → `/private/var` en
     /// macOS) o con nombre corto de Windows (`RUNNER~1`); comparar textos las daba por distintas.
     pub fn es_la_misma(&self, ruta: &Path) -> bool {
-        clave(&canonica(ruta).to_string_lossy()) == clave(&canonica(&self.raiz).to_string_lossy())
+        misma_ruta(ruta, &self.raiz)
     }
+
+    /// ¿Es `argumento` (uno de la línea de órdenes de un proceso) el guion del oído de ESTA
+    /// instalación, `<raíz>/bin/hook-oido.js`? Es lo que reconoce a sus procesos de escucha para
+    /// cerrarlos antes del traslado, así que la regla es estricta: ruta absoluta y la MISMA (con la
+    /// identidad real de [`Self::es_la_misma`]); el guion de otra instalación, uno relativo (no se
+    /// sabe contra qué carpeta) o un argumento que solo lo contiene (`node "<guion>"` de un
+    /// intérprete de órdenes intermedio, que muere solo al morir el oído) no lo son.
+    pub fn es_su_guion_de_oido(&self, argumento: &str) -> bool {
+        let ruta = Path::new(argumento.trim());
+        // Filtro barato antes de tocar el disco: solo se canonicaliza lo que se llama como el guion.
+        let nombre = ruta.file_name().map(|n| clave(&n.to_string_lossy()));
+        ruta.is_absolute()
+            && nombre.as_deref() == Some(clave(GUION_OIDO).as_str())
+            && misma_ruta(ruta, &self.raiz.join("bin").join(GUION_OIDO))
+    }
+}
+
+/// ¿Son `a` y `b` la misma ruta? Compara identidades reales (enlaces, nombres cortos y prefijo
+/// literal resueltos; mayúsculas solo donde el sistema las distingue): la regla única del relevo.
+fn misma_ruta(a: &Path, b: &Path) -> bool {
+    clave(&canonica(a).to_string_lossy()) == clave(&canonica(b).to_string_lossy())
 }
 
 /// Forma comparable de una ruta: barras normales, sin el prefijo «literal» de Windows (`\\?\`),
@@ -358,6 +381,35 @@ pub(crate) mod pruebas {
             format!("{{\"name\":\"{NOMBRE_PAQUETE}\",\"version\":\"{version}\"}}"),
         )
         .unwrap();
+    }
+
+    /// Solo el guion de ESTA instalación, por ruta absoluta y como argumento entero; en Windows, sin
+    /// distinguir mayúsculas (el sistema de ficheros no las distingue).
+    #[test]
+    fn el_guion_del_oido_es_el_de_esta_instalacion_y_nada_mas() {
+        let c = Carpeta::nueva();
+        let (raiz, otra) = (c.fichero("nodo"), c.fichero("nodo2"));
+        fabricar(&raiz, "4.22.0");
+        fabricar(&otra, "4.22.0");
+        let nodo = buscar(&Pistas {
+            indicada: Some(raiz.clone()),
+            ..Pistas::default()
+        })
+        .encontradas
+        .remove(0);
+        let guion = raiz.join("bin").join(GUION_OIDO);
+        let texto = guion.to_string_lossy().into_owned();
+        assert!(nodo.es_su_guion_de_oido(&texto));
+        assert!(nodo.es_su_guion_de_oido(&format!(" {texto}\n")));
+        assert!(!nodo.es_su_guion_de_oido(&format!("node \"{texto}\"")));
+        assert!(!nodo.es_su_guion_de_oido(&otra.join("bin").join(GUION_OIDO).to_string_lossy()));
+        assert!(!nodo.es_su_guion_de_oido(&raiz.join("bin").join("engramd.js").to_string_lossy()));
+        assert!(!nodo.es_su_guion_de_oido("bin/hook-oido.js"));
+        assert!(!nodo.es_su_guion_de_oido(""));
+        assert_eq!(
+            nodo.es_su_guion_de_oido(&texto.to_uppercase()),
+            cfg!(windows)
+        );
     }
 
     #[test]

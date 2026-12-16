@@ -6,12 +6,18 @@
 //! 2. Solo con `--apply`: se pone la marca «traslado en curso» ([`marca`]; una ya presente y válida
 //!    se respeta) para que un Node que la conozca no reabra su base durante la copia.
 //!    Quien la pone la retira si el relevo no termina bien (nadie más lo hace); una ya presente no
-//!    es suya y no la retira salvo al confirmar. Después se PARA el demonio de Node por su cauce propio (`admin.shutdown` por su
-//!    tubería, la orden que usa su `service stop`) y se espera, con tope, a que deje de responder.
-//!    Va antes de leer el corpus para que la copia no sea en caliente. Jamás se mata por PID ni por
-//!    nombre de proceso. Si un gestor de arranque (o un cliente que lo lanza a demanda) lo relanza,
-//!    se detecta en una ventana de vigilancia y se sale sin copiar: copiar con él vivo es lo que
-//!    esta parada existe para evitar.
+//!    es suya y no la retira salvo al confirmar. Después se cierran los procesos de escucha («oídos»)
+//!    de ESA instalación de Node: uno por sesión de cliente abierta, conectado a su demonio y que lo
+//!    vuelve a arrancar a los pocos segundos de pararlo (la 4.x no ofrece ningún cauce para pedirles
+//!    que salgan ni respeta la marca). No guardan datos, así que se terminan por PID y se confirma
+//!    que han muerto ([`Procesos`]; se reconocen por su guion, `<raíz>/bin/hook-oido.js`, con la
+//!    regla de rutas de [`super::hallazgo`]). Si alguno no muere, código 3 sin copiar nada. Y solo
+//!    entonces se PARA el demonio de Node por su cauce propio (`admin.shutdown` por su tubería, la
+//!    orden que usa su `service stop`) y se espera, con tope, a que deje de responder. Va antes de
+//!    leer el corpus para que la copia no sea en caliente. Al DEMONIO jamás se le mata por PID ni
+//!    por nombre de proceso (tiene la base abierta). Si un gestor de arranque (o una sesión de un
+//!    cliente que lo lanza a demanda) lo relanza, se detecta en una ventana de vigilancia y se sale
+//!    sin copiar: copiar con él vivo es lo que esta parada existe para evitar.
 //! 3. Raíz nueva con su marcador y el cerrojo de la instalación (el mismo del actualizador).
 //! 4. `.env` con las rutas puestas al día; es lo primero porque dice dónde van el corpus y los
 //!    modelos de la nueva.
@@ -39,14 +45,15 @@
 //!
 //! Códigos de salida: 0 hecho o simulación; 1 falló un paso (lo hecho es consistente y repetir el
 //! relevo lo completa); 2 no hay una instalación de Node que relevar, hay varias o el uso es
-//! erróneo; 3 una precondición no se cumple (Node o el demonio de la instalación nueva no se dejan
-//! parar, o Node vuelve a responder durante la copia) y no se ha copiado nada;
+//! erróneo; 3 una precondición no se cumple (un proceso de escucha de Node no se deja cerrar, Node
+//! o el demonio de la instalación nueva no se dejan parar, o Node vuelve a responder durante la
+//! copia) y no se ha copiado nada;
 //! 4 hecho, pero falta bajar el modelo (el código de la primera instalación, que el relevo propaga:
 //! [`primera::SALIDA_SIN_MODELO`]).
 //!
 //! Todo lo que toca el mundo entra por [`Mundo`] para probarlo sin sistema real.
 //!
-//! Puerta pública: [`ejecutar`], [`Opciones`], [`Mundo`], [`Demonio`], [`Tiempos`].
+//! Puerta pública: [`ejecutar`], [`Opciones`], [`Mundo`], [`Demonio`], [`Procesos`], [`Tiempos`].
 
 use super::base::{self, Destino, Resultado as ResultadoBase};
 use super::config::{self, Informe};
@@ -62,6 +69,7 @@ use crate::instalador::opciones::Opciones as InstalarOpciones;
 use crate::instalador::primera;
 use crate::modelos::descarga::Modelo;
 use crate::plazos::limite_tras;
+use crate::proceso::{Proceso, ProcesoConOrden};
 use crate::rutas::{instalacion, Rutas};
 use crate::servicio::{consola::Montaje, Mensaje};
 use std::path::{Path, PathBuf};
@@ -94,6 +102,17 @@ pub trait Demonio {
     /// Le pide el cierre limpio (`admin.shutdown`). `false` si no había nadie que lo oyera. Nunca
     /// mata nada: si no obedece, lo detecta [`Tiempos::parada`].
     fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool;
+}
+
+/// Los procesos del sistema vistos desde el relevo: solo para localizar y cerrar los procesos de
+/// escucha de la 4.x (ver la cabecera del módulo). Qué procesos son de ESA instalación lo decide
+/// el relevo con [`InstalacionNode::es_su_guion_de_oido`], no quien implementa esto.
+pub trait Procesos {
+    /// Los procesos en marcha con su línea de órdenes; `None` si no se pudieron enumerar.
+    fn listar(&self) -> Option<Vec<ProcesoConOrden>>;
+
+    /// Termina `proceso` y confirma que ya no vive. `false` si sigue vivo.
+    fn terminar(&self, proceso: Proceso) -> bool;
 }
 
 /// Plazos de la parada de Node.
@@ -137,6 +156,8 @@ pub struct Mundo<'a> {
     /// El demonio de la 5.0 de la instalación nueva (solo importa si su corpus está vacío y se va a
     /// sustituir).
     pub demonio_destino: &'a dyn Demonio,
+    /// Los procesos del sistema (los de escucha de la 4.x se cierran antes de parar su demonio).
+    pub procesos: &'a dyn Procesos,
     /// Plazos de su parada.
     pub tiempos: Tiempos,
     /// Monta el servicio de arranque de la instalación nueva (`None` si el sistema no lo admite).
@@ -203,14 +224,19 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         return 3;
     }
     let en_marcha = mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
+    // Se buscan una vez (solo lectura): el plan los cuenta y la parada cierra esos mismos.
+    let oidos = oidos_de_node(&nodo, mundo);
     let corpus = CorpusNuevo::examinar(&destino, mundo);
     imprimir_plan(
         consola,
-        &nodo,
-        &destino,
-        corpus.as_ref(),
-        tenia_arranque,
-        en_marcha,
+        &Previo {
+            nodo: &nodo,
+            destino: &destino,
+            corpus: corpus.as_ref(),
+            tenia_arranque,
+            en_marcha,
+            oidos: oidos.as_deref(),
+        },
         opciones,
     );
     if !opciones.aplicar {
@@ -233,11 +259,15 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             return 1;
         }
     };
-    let parada = if en_marcha {
-        parar_node(mundo, &nodo, tenia_arranque, consola)
-    } else {
-        Ok(())
-    };
+    // Los oídos, antes que el demonio: con ellos vivos, lo relanzarían a los pocos segundos de
+    // pararlo (y también, sin demonio en marcha, durante la copia).
+    let parada = cerrar_oidos(mundo, oidos.as_deref(), consola).and_then(|()| {
+        if en_marcha {
+            parar_node(mundo, &nodo, tenia_arranque, consola)
+        } else {
+            Ok(())
+        }
+    });
     let codigo = match parada {
         Err(codigo) => codigo,
         Ok(()) => copiar_e_instalar(
@@ -283,6 +313,60 @@ fn soltar_marca_propia(nodo: &InstalacionNode, propia: bool, consola: &mut Conso
 /// Cómo volver a arrancar el demonio de Node que el relevo ha parado.
 const VOLVER_A_ARRANCAR_NODE: &str = "El demonio de Node sigue parado: el relevo no lo relanza. Para volver a arrancarlo, en su carpeta: `node bin/service.js start` si lo tenías como servicio; si no, se arranca solo al abrir un cliente que lo use.";
 
+/// Qué hacer cuando algo vuelve a arrancar el demonio de Node: la causa habitual son las sesiones
+/// abiertas de los clientes que lo usan (cada una lo relanza a demanda). Una sola redacción para
+/// todos los mensajes que lo aconsejan.
+const CIERRA_LAS_SESIONES: &str = "Cierra las sesiones de los clientes que usan la 4.x (Claude Code, tu editor), o no las uses durante el traslado";
+
+/// Los procesos de escucha de ESTA instalación de Node: los que llevan su guion del oído como
+/// argumento. `None` si no se pudieron enumerar los procesos.
+fn oidos_de_node(nodo: &InstalacionNode, mundo: &Mundo<'_>) -> Option<Vec<Proceso>> {
+    let procesos = mundo.procesos.listar()?;
+    Some(
+        procesos
+            .into_iter()
+            .filter(|p| p.argumentos.iter().any(|a| nodo.es_su_guion_de_oido(a)))
+            .map(|p| p.proceso)
+            .collect(),
+    )
+}
+
+/// Cierra los procesos de escucha de la 4.x y confirma que han muerto. `Err(3)` (ya explicado) si
+/// alguno sigue vivo: con él, el demonio de Node volvería a arrancar durante la copia. Sin oídos (o
+/// sin poder buscarlos, ya avisado en el plan) no hace nada.
+fn cerrar_oidos(
+    mundo: &Mundo<'_>,
+    oidos: Option<&[Proceso]>,
+    consola: &mut Consola,
+) -> Result<(), i32> {
+    let Some(oidos) = oidos.filter(|o| !o.is_empty()) else {
+        return Ok(());
+    };
+    consola.seccion("Procesos de escucha de la 4.x");
+    let vivos: Vec<String> = oidos
+        .iter()
+        .filter(|p| !mundo.procesos.terminar(**p))
+        .map(|p| p.pid.to_string())
+        .collect();
+    if !vivos.is_empty() {
+        consola.log(
+            Nivel::Error,
+            &format!(
+                "No se han podido cerrar {} de los {} procesos de escucha de la 4.x (PID {}): mientras sigan vivos volverían a arrancar su demonio durante la copia. {CIERRA_LAS_SESIONES}, y repite este comando. No se ha copiado nada.",
+                vivos.len(),
+                oidos.len(),
+                vivos.join(", ")
+            ),
+        );
+        return Err(3);
+    }
+    consola.log(
+        Nivel::Exito,
+        &format!("{} proceso(s) de escucha de la 4.x cerrados.", oidos.len()),
+    );
+    Ok(())
+}
+
 /// Pide a Node el cierre limpio y comprueba que termina y que nadie lo relanza. `Err(3)` (ya
 /// explicado) si no para en plazo o vuelve a responder: en ambos casos no se ha copiado nada.
 fn parar_node(
@@ -299,10 +383,13 @@ fn parar_node(
     let t = mundo.tiempos;
     let (raiz, base) = (nodo.raiz(), nodo.base());
     if !pedir_y_esperar_parada(mundo.demonio_node, raiz, &base, t) {
+        // Lo que de verdad ocurre casi siempre: el demonio obedece, pero una sesión abierta de un
+        // cliente lo vuelve a arrancar a demanda antes de que venza el plazo, y la consulta ve al
+        // nuevo. Decir solo «sigue en marcha» mandaba a pararlo a mano, que no sirve de nada.
         consola.log(
             Nivel::Error,
             &format!(
-                "El demonio de Node sigue en marcha tras {} s y tiene el corpus abierto: no lo mato. Páralo con las herramientas de esa instalación (en su carpeta, `node bin/service.js stop` si lo registraste como servicio, o cierra los clientes que lo usan) y repite este comando. No se ha copiado nada.",
+                "El demonio de Node sigue respondiendo {} s después de pedirle el cierre: o no lo ha atendido o, lo más habitual, una sesión abierta de un cliente lo ha vuelto a arrancar al verlo parado. Tiene el corpus abierto y no lo mato. {CIERRA_LAS_SESIONES}, y repite este comando; si lo registraste como servicio, páralo también en su carpeta con `node bin/service.js stop`. No se ha copiado nada.",
                 t.parada.as_secs()
             ),
         );
@@ -318,7 +405,9 @@ fn parar_node(
         if mundo.demonio_node.sigue_vivo(raiz, &base) {
             consola.log(
                 Nivel::Error,
-                "El demonio de Node ha vuelto a arrancar tras pararlo (su gestor de arranque o un cliente que lo lanza a demanda lo relanza): copiar el corpus con él vivo lo dejaría desfasado. Cierra los clientes que lo usan o desactiva su arranque (en su carpeta, `node bin/service.js uninstall`) y repite este comando. No se ha copiado nada.",
+                &format!(
+                    "El demonio de Node ha vuelto a arrancar tras pararlo (lo relanza su gestor de arranque o una sesión abierta de un cliente que lo usa): copiar el corpus con él vivo lo dejaría desfasado. {CIERRA_LAS_SESIONES}, o desactiva su arranque (en su carpeta, `node bin/service.js uninstall`), y repite este comando. No se ha copiado nada."
+                ),
             );
             return Err(3);
         }
@@ -413,7 +502,9 @@ fn copiar_e_instalar(
         Ok(Copia::NodeVolvio) => {
             consola.log(
                 Nivel::Error,
-                "El demonio de Node ha vuelto a responder mientras se copiaba el corpus (un cliente que lo lanza a demanda, o su gestor de arranque): la copia pudo ser en caliente y se ha descartado. Cierra los clientes que lo usan o desactiva su arranque y repite este comando. El corpus no se ha copiado.",
+                &format!(
+                    "El demonio de Node ha vuelto a responder mientras se copiaba el corpus (lo relanza una sesión abierta de un cliente que lo usa, o su gestor de arranque): la copia pudo ser en caliente y se ha descartado. {CIERRA_LAS_SESIONES}, o desactiva su arranque, y repite este comando. El corpus no se ha copiado."
+                ),
             );
             return 3;
         }
@@ -571,15 +662,27 @@ fn tamano(ruta: &Path) -> String {
         .map_or("no existe".to_string(), |m| formatear_bytes(m.len() as f64))
 }
 
-fn imprimir_plan(
-    consola: &mut Consola,
-    nodo: &InstalacionNode,
-    destino: &Path,
-    corpus: Option<&CorpusNuevo>,
+/// Lo que se sabe antes de empezar y enseña el plan (todo de solo lectura).
+#[derive(Clone, Copy)]
+struct Previo<'a> {
+    nodo: &'a InstalacionNode,
+    destino: &'a Path,
+    corpus: Option<&'a CorpusNuevo>,
     tenia_arranque: bool,
     en_marcha: bool,
-    opciones: &Opciones,
-) {
+    /// Los procesos de escucha de la 4.x; `None` si no se pudieron buscar.
+    oidos: Option<&'a [Proceso]>,
+}
+
+fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones) {
+    let Previo {
+        nodo,
+        destino,
+        corpus,
+        tenia_arranque,
+        en_marcha,
+        oidos,
+    } = *previo;
     consola.seccion("Plan");
     consola.log(
         Nivel::Info,
@@ -597,6 +700,22 @@ fn imprimir_plan(
         Nivel::Plan,
         "La carpeta de Node NO se modifica: ni se borra ni se mueve nada; el corpus y los modelos se COPIAN.",
     );
+    match oidos {
+        Some([]) => {}
+        Some(o) => consola.log(
+            Nivel::Aviso,
+            &format!(
+                "Se cerrarán {} proceso(s) de escucha de la 4.x (uno por sesión abierta de un cliente que la usa); no guardan datos. Se cierran antes que su demonio porque, si no, lo vuelven a arrancar a los pocos segundos.",
+                o.len()
+            ),
+        ),
+        None => consola.log(
+            Nivel::Aviso,
+            &format!(
+                "No se han podido buscar los procesos de escucha de la 4.x: si queda abierta alguna sesión de un cliente que la usa, puede volver a arrancar su demonio durante el traslado. {CIERRA_LAS_SESIONES}."
+            ),
+        ),
+    }
     if en_marcha {
         consola.log(
             Nivel::Aviso,
@@ -954,6 +1073,9 @@ mod pruebas {
         revive_con: Option<PathBuf>,
         /// ¿Estaba la marca puesta cuando se le pidió el cierre (antes de copiar nada)?
         marca_al_cerrar: Cell<bool>,
+        /// Diario compartido con [`ProcesosFalsos`]: anota «cierre» al pedírselo, para comprobar
+        /// el orden respecto a los procesos de escucha terminados.
+        diario: Option<Rc<RefCell<Vec<String>>>>,
     }
 
     impl DemonioFalso {
@@ -966,7 +1088,62 @@ mod pruebas {
                 consultas_tras_cierre: Cell::new(0),
                 revive_con: None,
                 marca_al_cerrar: Cell::new(false),
+                diario: None,
             }
+        }
+    }
+
+    /// Procesos de juguete: no toca ningún proceso real. Lista lo que se le da y «termina» a todos
+    /// salvo a los `tercos`, anotándolo en su diario.
+    struct ProcesosFalsos {
+        /// `None` = no se pueden enumerar.
+        lista: Option<Vec<ProcesoConOrden>>,
+        tercos: Vec<u32>,
+        diario: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl ProcesosFalsos {
+        fn con(lista: Option<Vec<ProcesoConOrden>>) -> Self {
+            ProcesosFalsos {
+                lista,
+                tercos: Vec::new(),
+                diario: Rc::default(),
+            }
+        }
+
+        /// Sin ningún proceso de escucha: el relevo de siempre.
+        fn ninguno() -> Self {
+            Self::con(Some(Vec::new()))
+        }
+
+        fn terminados(&self) -> Vec<String> {
+            self.diario
+                .borrow()
+                .iter()
+                .filter(|n| n.starts_with("terminar"))
+                .cloned()
+                .collect()
+        }
+    }
+
+    impl Procesos for ProcesosFalsos {
+        fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+            self.lista.clone()
+        }
+        fn terminar(&self, p: Proceso) -> bool {
+            self.diario.borrow_mut().push(format!("terminar {}", p.pid));
+            !self.tercos.contains(&p.pid)
+        }
+    }
+
+    /// Un proceso de la lista de juguete.
+    fn proceso(pid: u32, argumentos: &[&str]) -> ProcesoConOrden {
+        ProcesoConOrden {
+            proceso: Proceso {
+                pid,
+                arranque: None,
+            },
+            argumentos: argumentos.iter().map(|a| (*a).to_string()).collect(),
         }
     }
 
@@ -986,6 +1163,9 @@ mod pruebas {
         }
         fn pedir_cierre(&self, raiz: &Path, _base: &Path) -> bool {
             self.marca_al_cerrar.set(marca::ruta_en(raiz).exists());
+            if let Some(d) = &self.diario {
+                d.borrow_mut().push("cierre".to_string());
+            }
             self.cierres.set(self.cierres.get() + 1);
             if self.obedece {
                 self.vivo.set(false);
@@ -1071,6 +1251,8 @@ ENGRAM_QWEN_GGUF={}
         destino: PathBuf,
         llamadas: Rc<RefCell<Vec<bool>>>,
         notas: Rc<RefCell<Vec<String>>>,
+        /// Los procesos del sistema de juguete (por defecto, ningún proceso de escucha).
+        procesos: ProcesosFalsos,
     }
 
     impl Banco {
@@ -1084,6 +1266,7 @@ ENGRAM_QWEN_GGUF={}
                 destino,
                 llamadas: Rc::default(),
                 notas: Rc::default(),
+                procesos: ProcesosFalsos::ninguno(),
             }
         }
 
@@ -1159,6 +1342,7 @@ ENGRAM_QWEN_GGUF={}
                 ahora_ms: 0,
                 demonio_node: node,
                 demonio_destino: destino,
+                procesos: &self.procesos,
                 tiempos: TIEMPOS,
                 arranque: &arranque,
                 instalar_raiz: &instalar,
@@ -1311,6 +1495,7 @@ ENGRAM_QWEN_GGUF={}
             ahora_ms: 4321,
             demonio_node: &DemonioFalso::nuevo(false, true, None),
             demonio_destino: &DemonioFalso::nuevo(false, true, None),
+            procesos: &ProcesosFalsos::ninguno(),
             tiempos: TIEMPOS,
             arranque: &|_: &Path| None,
             instalar_raiz: &instalar,
@@ -1558,11 +1743,136 @@ ENGRAM_QWEN_GGUF={}
         let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
         assert_eq!(codigo, 3, "{texto}");
         assert_eq!(node.cierres.get(), 1);
-        assert!(texto.contains("sigue en marcha"), "{texto}");
+        assert!(texto.contains("sigue respondiendo"), "{texto}");
+        assert!(texto.contains("sesión abierta de un cliente"), "{texto}");
         assert!(texto.contains("No se ha copiado nada"), "{texto}");
         assert!(!b.destino.exists(), "con el demonio vivo no se copia nada");
         assert!(b.llamadas.borrow().is_empty());
         assert_eq!(arbol(&b.nodo), antes);
+    }
+
+    /// Ruta del guion del oído de una carpeta, como texto de una línea de órdenes.
+    fn guion_oido(raiz: &Path) -> String {
+        raiz.join("bin")
+            .join("hook-oido.js")
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// Procesos de la máquina de juguete: dos oídos de ESTA 4.x (11 y 16) y todo lo que se le parece
+    /// y no lo es: el intérprete de órdenes que lanzó un oído, el oído de otra instalación, el
+    /// demonio de esta (jamás se termina) y un guion relativo.
+    fn maquina_con_oidos(b: &Banco) -> Vec<ProcesoConOrden> {
+        let g = guion_oido(&b.nodo);
+        let otra = guion_oido(&b.c.fichero("otra"));
+        let demonio = b
+            .nodo
+            .join("bin")
+            .join("engramd.js")
+            .to_string_lossy()
+            .into_owned();
+        vec![
+            proceso(11, &["node", &g]),
+            proceso(12, &["bash", "-c", &format!("node \"{g}\"")]),
+            proceso(13, &["node", &otra]),
+            proceso(14, &["node", &demonio]),
+            proceso(15, &["node", "bin/hook-oido.js"]),
+            proceso(16, &["C:\\node.exe", &format!("  {g} ")]),
+        ]
+    }
+
+    #[test]
+    fn los_oidos_de_la_4x_se_cierran_antes_de_pedir_el_cierre_a_su_demonio_y_el_relevo_sigue() {
+        let mut b = Banco::nuevo();
+        b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+        let mut node = DemonioFalso::nuevo(true, true, None);
+        node.diario = Some(b.procesos.diario.clone());
+        let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        // Solo los dos oídos de esta instalación, y antes del `admin.shutdown`.
+        assert_eq!(
+            *b.procesos.diario.borrow(),
+            ["terminar 11", "terminar 16", "cierre"]
+        );
+        assert!(
+            texto.contains("Se cerrarán 2 proceso(s) de escucha de la 4.x"),
+            "{texto}"
+        );
+        assert!(texto.contains("no guardan datos"), "{texto}");
+        assert!(
+            texto.contains("2 proceso(s) de escucha de la 4.x cerrados"),
+            "{texto}"
+        );
+        assert_eq!(contar(&b.base_nueva()), 4);
+
+        // Con el demonio de Node parado también se cierran (reconectarían y lo arrancarían).
+        let mut b = Banco::nuevo();
+        b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+        let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        assert_eq!(b.procesos.terminados(), ["terminar 11", "terminar 16"]);
+    }
+
+    #[test]
+    fn la_simulacion_anuncia_los_oidos_de_la_4x_y_no_cierra_ninguno() {
+        let mut b = Banco::nuevo();
+        b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+        let (codigo, texto) = b.correr(&b.opciones(false), None, true, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(
+            texto.contains("Se cerrarán 2 proceso(s) de escucha de la 4.x"),
+            "{texto}"
+        );
+        assert!(b.procesos.diario.borrow().is_empty(), "no se termina nada");
+        assert!(!b.destino.exists());
+    }
+
+    #[test]
+    fn si_un_oido_no_muere_sale_con_3_sin_copiar_nada_ni_parar_a_node() {
+        let mut b = Banco::nuevo();
+        let antes = arbol(&b.nodo);
+        b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+        b.procesos.tercos = vec![16];
+        let node = DemonioFalso::nuevo(true, true, None);
+        let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+        assert_eq!(codigo, 3, "{texto}");
+        assert!(
+            texto.contains("No se han podido cerrar 1 de los 2 procesos de escucha"),
+            "{texto}"
+        );
+        assert!(texto.contains("PID 16"), "{texto}");
+        assert!(texto.contains("No se ha copiado nada"), "{texto}");
+        assert_eq!(node.cierres.get(), 0, "su demonio no se para en balde");
+        assert!(!b.destino.exists());
+        assert!(b.llamadas.borrow().is_empty());
+        // La marca que puso el relevo se retira: Node queda como estaba.
+        assert_eq!(arbol(&b.nodo), antes);
+    }
+
+    #[test]
+    fn sin_oidos_el_relevo_es_el_de_siempre_y_si_no_se_pueden_buscar_se_avisa_y_sigue() {
+        let b = Banco::nuevo();
+        let node = DemonioFalso::nuevo(true, true, None);
+        let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(!texto.contains("procesos de escucha"), "{texto}");
+        assert!(!texto.contains("proceso(s) de escucha"), "{texto}");
+        assert!(b.procesos.diario.borrow().is_empty());
+        assert_eq!(node.cierres.get(), 1);
+
+        let mut b = Banco::nuevo();
+        b.procesos = ProcesosFalsos::con(None);
+        let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(
+            texto.contains("No se han podido buscar los procesos de escucha de la 4.x"),
+            "{texto}"
+        );
+        assert!(
+            texto.contains("o no las uses durante el traslado"),
+            "{texto}"
+        );
+        assert_eq!(contar(&b.base_nueva()), 4);
     }
 
     #[test]
@@ -1727,6 +2037,7 @@ ENGRAM_QWEN_GGUF={}
             destino: PathBuf::new(),
             llamadas: Rc::default(),
             notas: Rc::default(),
+            procesos: ProcesosFalsos::ninguno(),
         };
         let o = Opciones {
             desde: None,
