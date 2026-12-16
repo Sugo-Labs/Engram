@@ -31,7 +31,7 @@ mod vida;
 mod vigia;
 
 #[cfg(test)]
-mod pruebas_hijos;
+pub(crate) mod pruebas_hijos;
 
 pub use ancestros::ancestros;
 #[cfg(windows)]

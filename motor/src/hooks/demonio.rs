@@ -1,8 +1,9 @@
 //! Pieza común de los hooks que hablan con el demonio por la tubería (porte de
 //! `src/daemon/hook-fachada.js`, sin su camino «directo»).
 //!
-//! La usan `oido`, `stopfailure` y los relés (`rele`, `antigravity_rele`): conecta como cliente
-//! `hook` con la base y el entorno del contexto, arranca el demonio si nadie escucha (qué demonio
+//! La usan `oido`, `session_end`, `stopfailure` y los relés (`rele`, `antigravity_rele`): conecta como cliente
+//! `hook` con la base y el entorno del contexto, arranca el demonio si nadie escucha (salvo
+//! [`conectar_sin_arrancar`], que nunca lo arranca; qué demonio
 //! lo decide `rutas::demonio`, resuelto dentro de `tuberia`: D-722) y
 //! pide `hook.event`. Decisiones del traspaso que concentra:
 //!
@@ -17,7 +18,7 @@
 //! hasta que éste lo mate.
 //!
 //! Puerta pública: [`Peticion`], [`Respuesta`], [`Desenlace`], [`permitido`], [`opciones`],
-//! [`conectar`], [`pedir_hook`], [`aviso_inalcanzable`], [`con_limite`].
+//! [`conectar`], [`conectar_sin_arrancar`], [`pedir_hook`], [`aviso_inalcanzable`], [`con_limite`].
 
 use super::Contexto;
 use crate::error::ErrorTuberia;
@@ -106,6 +107,19 @@ pub fn opciones(ctx: &Contexto) -> Opciones {
 /// Los de [`Cliente::conectar`] (`sin_daemon` si no llega a haber demonio dentro del presupuesto).
 pub fn conectar(ctx: &Contexto) -> Result<Cliente, ErrorTuberia> {
     Cliente::conectar(opciones(ctx))
+}
+
+/// Conecta con el demonio SOLO si ya hay uno escuchando: jamás lo arranca. Para quien avisa de
+/// algo que solo importa a un demonio vivo (el fin de sesión despide al oído de esa sesión): sin
+/// demonio no hay oído que despedir, y levantar uno para eso sería absurdo.
+///
+/// # Errors
+///
+/// Los de [`Cliente::conectar`]; `sin_daemon` en cuanto se ve que nadie escucha (un solo intento).
+pub fn conectar_sin_arrancar(ctx: &Contexto) -> Result<Cliente, ErrorTuberia> {
+    let mut o = opciones(ctx);
+    o.arrancar_demonio = false;
+    Cliente::conectar(o)
 }
 
 /// Parámetros de `hook.event` en el orden de claves de Node (`hook`, `payload`,
