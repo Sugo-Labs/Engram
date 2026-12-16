@@ -140,12 +140,12 @@ fn windows_parar_si_no_acepta_el_apagado_mata_por_pid() {
         [
             "apagar_demonio service stop",
             "consultar_demonio",
-            "ejecutar taskkill /pid 42 /f"
+            "terminar_proceso 42"
         ]
     );
     assert_eq!(
         salida,
-        "⚠ daemon terminado por PID 42 (taskkill; no respondió al apagado limpio).\n"
+        "⚠ daemon terminado por PID 42 (no respondió al apagado limpio).\n"
     );
 }
 
@@ -166,7 +166,7 @@ fn windows_parar_con_demonio_muerto_avisa_sin_matar_nada() {
 }
 
 #[test]
-fn windows_parar_sin_pid_entero_no_lanza_taskkill() {
+fn windows_parar_sin_pid_entero_no_termina_ningun_proceso() {
     let s = servicio(PlataformaServicio::Windows);
     for estado in [r#"{"pid":1.5}"#, r#"{"pid":"7"}"#, r#"{}"#] {
         let mut e = escenario(PlataformaServicio::Windows);
@@ -174,7 +174,7 @@ fn windows_parar_sin_pid_entero_no_lanza_taskkill() {
         let d = SistemaDoble::nuevo(e);
         correr(s.as_ref(), "stop", &d);
         assert!(
-            !resumen(&d).iter().any(|l| l.contains("taskkill")),
+            !resumen(&d).iter().any(|l| l.contains("terminar_proceso")),
             "{estado}"
         );
     }

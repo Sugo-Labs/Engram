@@ -353,6 +353,9 @@ mod pruebas_camino {
         fn apagar_demonio(&self, _: &str) -> bool {
             false
         }
+        fn terminar_proceso(&self, _: u32) -> bool {
+            false
+        }
     }
 
     fn servicio() -> Box<dyn Servicio> {

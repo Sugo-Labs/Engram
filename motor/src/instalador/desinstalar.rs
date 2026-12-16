@@ -458,9 +458,12 @@ mod pruebas {
             .borrow()
             .iter()
             .any(|n| n.starts_with("apagar_demonio desinstalar")));
-        // Sin matar nada por PID: el doble no ve ningún `taskkill`.
+        // Sin matar nada por PID: el doble no ve ninguna terminación de proceso.
         assert!(
-            !notas.borrow().iter().any(|n| n.contains("taskkill")),
+            !notas
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("terminar_proceso")),
             "{:?}",
             notas.borrow()
         );
@@ -501,7 +504,10 @@ mod pruebas {
         assert_eq!(codigo, 3, "{texto}");
         assert!(texto.contains("sigue vivo"), "{texto}");
         assert!(
-            !notas.borrow().iter().any(|n| n.contains("taskkill")),
+            !notas
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("terminar_proceso")),
             "el desinstalador nunca mata por PID: {:?}",
             notas.borrow()
         );

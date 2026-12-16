@@ -126,4 +126,10 @@ impl Sistema for SistemaFalso {
         }
         true
     }
+    fn terminar_proceso(&self, pid: u32) -> bool {
+        self.notas
+            .borrow_mut()
+            .push(format!("terminar_proceso {pid}"));
+        true
+    }
 }

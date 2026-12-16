@@ -8,7 +8,7 @@
 
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya
 /// sustituido no debe volver a casar con una fila posterior.
-pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 41] = [
+pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 42] = [
     // D-732: los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las
     // filas sueltas de D-585 dicen lo mismo, pero quien aplica solo las de D-732 las necesita).
     (
@@ -97,6 +97,13 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 41] = [
         "Windows=clave Run de HKCU",
     ),
     ("D-76", "engram service", "engram servicio"),
+    // D-741: el demonio que no atiende el apagado limpio ya no se termina con `taskkill` sino por el
+    // dueño único de los procesos; el aviso deja de nombrar la herramienta.
+    (
+        "D-741",
+        "(taskkill; no respondió al apagado limpio)",
+        "(no respondió al apagado limpio)",
+    ),
     // D-726: el aviso de higiene de contexto manda guardar el estado de la sesión con `handoff
     // set` (Node decía `remember()`, que lo guardaba como lección).
     (

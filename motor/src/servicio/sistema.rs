@@ -102,6 +102,11 @@ pub trait Sistema {
     /// apagar o cerró la conexión antes de responder (en ambos casos no hay proceso limpio que
     /// apagar; el llamador decide el respaldo).
     fn apagar_demonio(&self, motivo: &str) -> bool;
+
+    /// Termina el proceso `pid` (el demonio que no atendió el apagado limpio y declaró su PID) y
+    /// confirma que ha muerto. `false` si no había tal proceso o no se pudo terminar. El dueño de
+    /// cómo se termina un proceso es `crate::proceso::terminar`; aquí solo se cruza la frontera.
+    fn terminar_proceso(&self, pid: u32) -> bool;
 }
 
 #[cfg(test)]

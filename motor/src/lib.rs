@@ -64,7 +64,7 @@
 //! - [`herramientas`]: las herramientas MCP del motor (`recall`, `remember`, `pending`...).
 //! - [`plazos`]: aritmética de duraciones e instantes que no entra en pánico.
 //! - [`preparacion`]: `engram preparar`, orquestador del corpus en una máquina nueva.
-//! - [`proceso`]: lanzar un programa con tope de tiempo y recoger su salida.
+//! - [`proceso`]: lanzar programas con tope de tiempo y conocer, vigilar y terminar procesos.
 //! - [`salud`]: autodiagnóstico de integración (`health`).
 //! - [`saneado`]: neutralización del texto ajeno antes de enseñarlo.
 

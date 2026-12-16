@@ -18,7 +18,8 @@
 //! (progreso largo, preguntas escritas): el hijo hereda entrada, salida y error del proceso
 //! padre. Comparte con [`lanzar`] el arranque y la espera con tope; nada se captura.
 //!
-//! Puerta pública: [`lanzar`], [`lanzar_linea_cmd`] (solo Windows), [`lanzar_visible`], [`Resultado`], [`Desenlace`], [`sigue_vivo`].
+//! Puerta pública (la reexporta [`super`]): [`lanzar`], [`lanzar_linea_cmd`] (solo Windows),
+//! [`lanzar_visible`], [`Resultado`], [`Desenlace`].
 
 use std::ffi::OsStr;
 use std::io::Read;
@@ -306,70 +307,6 @@ fn esperar(hijo: &mut Child, tope: Duration) -> Result<Desenlace, Resultado> {
     }
 }
 
-/// Tope de la consulta de [`sigue_vivo`].
-const TOPE_CONSULTA_PID: Duration = Duration::from_secs(10);
-
-/// ¿Sigue vivo el proceso `pid`? `None` si no se pudo saber. Se pregunta al sistema con sus
-/// propias herramientas (`tasklist` en Windows, `kill -0` en POSIX) y no con una llamada nativa:
-/// así no hace falta código inseguro, y la pregunta es rara (esperar a que un demonio termine).
-///
-/// En POSIX, `kill -0` también falla con un proceso vivo de OTRO usuario; quien pregunta aquí
-/// pregunta por un demonio propio, así que un fallo se lee como «terminó».
-///
-/// En Linux, además, un proceso zombi (`Z`) o muerto (`X`) cuenta como TERMINADO: `kill -0` tiene
-/// éxito con un zombi (su entrada sigue en la tabla hasta que alguien le hace `wait`) y un demonio
-/// desacoplado cuyo padre ya no está lo deja zombi cuando el proceso 1 no recoge huérfanos (visto en
-/// contenedores de CI); sin esto, quien espera su fin agotaba el tope. Si `/proc` no se puede leer
-/// se mantiene la respuesta de `kill -0`. En macOS no hay `/proc` y no hace falta: el sistema
-/// recoge a los huérfanos, así que el comportamiento es el de siempre.
-pub fn sigue_vivo(pid: u32) -> Option<bool> {
-    let texto = pid.to_string();
-    if cfg!(windows) {
-        let filtro = format!("PID eq {pid}");
-        let r = lanzar(
-            "tasklist",
-            ["/FI", filtro.as_str(), "/NH", "/FO", "CSV"],
-            None,
-            TOPE_CONSULTA_PID,
-        );
-        // Con coincidencia, una línea CSV con el PID entre comillas como segundo campo; sin ella,
-        // un aviso traducido al idioma del sistema (no se lee: basta con que no esté el PID).
-        r.exito()
-            .then(|| r.stdout.contains(&format!(",\"{texto}\",")))
-    } else {
-        let r = lanzar("kill", ["-0", texto.as_str()], None, TOPE_CONSULTA_PID);
-        match r.desenlace {
-            Desenlace::Termino(Some(0)) => Some(!es_zombi_o_muerto(pid)),
-            Desenlace::Termino(_) => Some(false),
-            Desenlace::NoEncontrado | Desenlace::Vencio | Desenlace::Fallo => None,
-        }
-    }
-}
-
-/// Letra de estado (`R`, `S`, `Z`, `X`...) de un `/proc/<pid>/stat`. El nombre del proceso va entre
-/// paréntesis y puede llevar espacios y paréntesis, así que el estado es el primer campo tras el
-/// ÚLTIMO `)`; partir por espacios desde el principio lo confundiría con el nombre.
-#[cfg(any(target_os = "linux", test))]
-fn estado_en_stat(texto: &str) -> Option<char> {
-    let resto = texto.get(texto.rfind(')')? + 1..)?;
-    resto.split_whitespace().next()?.chars().next()
-}
-
-/// ¿Está `pid` en estado zombi o muerto según `/proc`? `false` si no se puede saber.
-#[cfg(target_os = "linux")]
-fn es_zombi_o_muerto(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .ok()
-        .and_then(|t| estado_en_stat(&t))
-        .is_some_and(|e| matches!(e, 'Z' | 'X'))
-}
-
-/// Sin `/proc` (macOS y otros POSIX) no hay forma barata de saberlo: vale `kill -0`.
-#[cfg(not(target_os = "linux"))]
-fn es_zombi_o_muerto(_pid: u32) -> bool {
-    false
-}
-
 /// Sin ventana de consola (`windowsHide: true` de Node). En Unix no hay nada que hacer.
 #[cfg(windows)]
 fn sin_ventana(orden: &mut Command) {
@@ -383,13 +320,11 @@ fn sin_ventana(_orden: &mut Command) {}
 
 #[cfg(test)]
 mod pruebas {
+    use super::super::pruebas_hijos::{argumentos_de_hijo, es_hijo, MARCA};
     use super::*;
     use crate::almacen::pruebas_comunes::Carpeta;
     use std::io::Write;
 
-    /// Marca que la prueba-hijo busca en su directorio de trabajo: sin ella no hace nada, así un
-    /// `cargo test -- --ignored` suelto no ejecuta de verdad a los hijos (uno sale con `exit`).
-    const MARCA: &str = "es-hijo";
     /// Tope de seguridad amplio para lo que NO debe vencer.
     const AMPLIO: Duration = Duration::from_secs(120);
 
@@ -408,8 +343,7 @@ mod pruebas {
     ) -> Resultado {
         std::fs::write(carpeta.fichero(MARCA), "").unwrap();
         let yo = std::env::current_exe().unwrap();
-        let prueba = format!("proceso::pruebas::{nombre}");
-        let args = ["--ignored", "--exact", &prueba, "--nocapture"];
+        let args = argumentos_de_hijo(&format!("proceso::lanzador::pruebas::{nombre}"));
         let donde = carpeta.fichero("");
         let programa = yo.to_string_lossy();
         if visible {
@@ -417,10 +351,6 @@ mod pruebas {
         } else {
             lanzar(&programa, args, Some(&donde), tope)
         }
-    }
-
-    fn es_hijo() -> bool {
-        Path::new(MARCA).exists()
     }
 
     #[test]
@@ -460,53 +390,6 @@ mod pruebas {
             }
             std::process::exit(0);
         }
-    }
-
-    /// Este proceso vive; un hijo ya recogido, no. (Con la herramienta del sistema ausente la
-    /// respuesta es «no se sabe», nunca un sí falso.)
-    #[test]
-    fn sigue_vivo_distingue_un_proceso_vivo_de_uno_terminado() {
-        assert_ne!(sigue_vivo(std::process::id()), Some(false));
-        let c = Carpeta::nueva();
-        let yo = std::env::current_exe().unwrap();
-        let mut hijo = Command::new(yo)
-            .args(["--list"])
-            .current_dir(c.ruta())
-            .stdout(Stdio::null())
-            .spawn()
-            .unwrap();
-        let pid = hijo.id();
-        hijo.wait().unwrap();
-        assert_ne!(sigue_vivo(pid), Some(true));
-    }
-
-    #[test]
-    fn el_estado_se_lee_tras_el_ultimo_parentesis() {
-        assert_eq!(estado_en_stat("42 (engram) S 1 42 42 0"), Some('S'));
-        assert_eq!(estado_en_stat("42 (a b) (c) Z 1 42"), Some('Z'));
-        assert_eq!(estado_en_stat("42 (x) ) X 1"), Some('X'));
-        assert_eq!(estado_en_stat("42 (sin cierre"), None);
-        assert_eq!(estado_en_stat("42 (vacio)"), None);
-    }
-
-    /// Un hijo que terminó y no se ha recogido es zombi: no vive. Tras recogerlo, tampoco.
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn un_zombi_no_cuenta_como_vivo() {
-        let mut hijo = Command::new("true").spawn().unwrap();
-        let pid = hijo.id();
-        // Sin `wait`: el hijo queda zombi en cuanto termina; se espera ese instante con tope.
-        let inicio = Instant::now();
-        let mut vivo = sigue_vivo(pid);
-        while vivo == Some(true) && inicio.elapsed() < Duration::from_secs(10) {
-            std::thread::sleep(SONDEO);
-            vivo = sigue_vivo(pid);
-        }
-        let zombi = es_zombi_o_muerto(pid);
-        hijo.wait().unwrap();
-        assert!(zombi, "el hijo sin recoger debía verse como zombi");
-        assert_eq!(vivo, Some(false));
-        assert_eq!(sigue_vivo(pid), Some(false));
     }
 
     #[test]

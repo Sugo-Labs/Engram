@@ -273,21 +273,19 @@ impl Servicio for ServicioWindows {
             ));
             return Ok(());
         }
-        // Si no respondió al apagado pero `admin.status` da su PID, se mata por PID. (Node lo
+        // Si no respondió al apagado pero `admin.status` da su PID, se termina por PID. (Node lo
         // dejaba como defensivo porque creía que `admin.status` no traía pid: R-10, hoy lo trae.)
+        // Cómo se termina un proceso lo decide `crate::proceso` (antes había aquí un `taskkill`
+        // propio: D-741); un PID que no cabe en un `u32` no es de ningún proceso.
         let pid = sistema
             .consultar_demonio()
             .and_then(|s| s.campo("pid").and_then(|p| p.como_numero()))
-            .filter(|p| crate::compat_js::es_entero_js(*p));
+            .filter(|p| crate::compat_js::es_entero_js(*p) && *p > 0.0)
+            .and_then(|p| u32::try_from(p as u64).ok());
         if let Some(pid) = pid {
-            let pid = crate::json::numero_a_texto(pid);
-            let r = sistema.ejecutar(
-                "taskkill",
-                &["/pid".to_string(), pid.clone(), "/f".to_string()],
-            );
-            if r.ok() {
+            if sistema.terminar_proceso(pid) {
                 emitir(Mensaje::aviso(format!(
-                    "daemon terminado por PID {pid} (taskkill; no respondió al apagado limpio)."
+                    "daemon terminado por PID {pid} (no respondió al apagado limpio)."
                 )));
                 return Ok(());
             }

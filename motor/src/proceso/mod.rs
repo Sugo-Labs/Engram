@@ -1,0 +1,43 @@
+//! Procesos del sistema: lanzar programas con tope de tiempo y conocer, vigilar y terminar procesos
+//! por su identidad. Dueño ÚNICO de todo lo que toca procesos: los demás módulos lo piden aquí y
+//! solo traducen el resultado a sus tipos (antes había un `taskkill` suelto en el servicio y la
+//! pregunta «¿vive?» se resolvía lanzando `tasklist` o `kill`).
+//!
+//! Troceado por responsabilidad, con una sola puerta (esta):
+//!
+//! - `lanzador`: lanzar un programa con tope y recoger su salida.
+//! - `vida`: [`Proceso`] (PID más instante de arranque, la identidad que sobrevive a la reutilización
+//!   de PID) y la pregunta «¿sigue vivo?».
+//! - `ancestros`: la cadena padre, abuelo… del proceso actual.
+//! - `vigia`: un hilo que avisa cuando muere alguno de unos procesos, sin espera activa.
+//! - `listado`: los procesos en marcha con su línea de órdenes.
+//! - `terminar`: terminar un proceso y confirmar que ha muerto.
+//! - `sistema_windows` / `sistema_unix`: la frontera con el sistema (FFI escrita a mano, sin
+//!   crates); es lo único de este módulo con `unsafe`.
+//!
+//! Puerta pública: [`lanzar`], [`lanzar_linea_cmd`] (solo Windows), [`lanzar_visible`],
+//! [`Resultado`], [`Desenlace`], [`Proceso`], [`identificar`], [`sigue_vivo`], [`ancestros`],
+//! [`Vigia`], [`ProcesoConOrden`], [`listar`], [`terminar`].
+
+mod ancestros;
+mod lanzador;
+mod listado;
+#[cfg(unix)]
+mod sistema_unix;
+#[cfg(windows)]
+mod sistema_windows;
+mod terminar;
+mod vida;
+mod vigia;
+
+#[cfg(test)]
+mod pruebas_hijos;
+
+pub use ancestros::ancestros;
+#[cfg(windows)]
+pub use lanzador::lanzar_linea_cmd;
+pub use lanzador::{lanzar, lanzar_visible, Desenlace, Resultado};
+pub use listado::{listar, ProcesoConOrden};
+pub use terminar::terminar;
+pub use vida::{identificar, sigue_vivo, Proceso};
+pub use vigia::Vigia;

@@ -131,6 +131,17 @@ impl Sistema for SistemaDoble {
         self.anotar(vec!["apagar_demonio".into(), motivo.to_string()]);
         self.escenario.apagado_ok
     }
+
+    /// Node terminaba el proceso con `taskkill` y sus escenarios declaran ese fallo como el de ese
+    /// programa: un `taskkill` que falla en el escenario es una terminación que falla (D-741).
+    fn terminar_proceso(&self, pid: u32) -> bool {
+        self.anotar(vec!["terminar_proceso".into(), pid.to_string()]);
+        !self
+            .escenario
+            .programas
+            .iter()
+            .any(|r| r.prefijo.starts_with("taskkill") && !r.ejecucion.ok())
+    }
 }
 
 use engram_motor::colores::Paleta;

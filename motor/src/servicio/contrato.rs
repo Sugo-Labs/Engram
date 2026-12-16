@@ -101,7 +101,7 @@ pub trait Servicio {
     /// Quita SOLO la entrada de arranque: no para el demonio ni lo mata jamás (ni por PID ni por
     /// nombre). Es lo que usa el desinstalador del producto, que ya lo paró por su cauce limpio y
     /// comprueba después si sigue vivo: [`Servicio::desinstalar`] puede matarlo, y un cliente que
-    /// lo relanzó entre la parada y la retirada habría muerto a `taskkill` sin aviso.
+    /// lo relanzó entre la parada y la retirada habría muerto terminado por PID sin aviso.
     ///
     /// # Errors
     ///

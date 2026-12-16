@@ -120,6 +120,14 @@ impl Sistema for SistemaReal {
         cliente.cerrar();
         ok
     }
+
+    fn terminar_proceso(&self, pid: u32) -> bool {
+        /// Tope para confirmar que murió.
+        const TOPE_TERMINAR: std::time::Duration = std::time::Duration::from_secs(10);
+        // Un PID que ya no existe no se ha terminado aquí: `false`, para que el mensaje diga que no
+        // había demonio que detener y no que se terminó.
+        crate::proceso::identificar(pid).is_some_and(|p| crate::proceso::terminar(p, TOPE_TERMINAR))
+    }
 }
 
 #[cfg(test)]

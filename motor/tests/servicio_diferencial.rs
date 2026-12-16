@@ -667,6 +667,17 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
                 if *p == LIN && llamada.len() == 3 && llamada[0] == "escribir" {
                     llamada[2] = unidad_de_node_con_escapado_de_rust(&llamada[2], &def);
                 }
+                // Divergencia D-741: Node terminaba el demonio con `taskkill /pid <pid> /f`; Rust
+                // pide al dueño único de los procesos que lo termine (y confirme su muerte).
+                if let [orden, programa, opcion, pid, forzar] = llamada.as_slice() {
+                    if orden == "ejecutar"
+                        && programa == "taskkill"
+                        && opcion == "/pid"
+                        && forzar == "/f"
+                    {
+                        return vec!["terminar_proceso".to_string(), pid.clone()];
+                    }
+                }
                 llamada
             })
             .collect();

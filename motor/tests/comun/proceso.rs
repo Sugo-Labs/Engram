@@ -298,20 +298,11 @@ pub fn ejecutar_con_plazo(orden: &mut Command, entrada: Option<&[u8]>, plazo: Du
 }
 
 /// Mata por PID un proceso que no obedeció al apagado limpio (el demonio autoarrancado por un
-/// cliente nace desligado y no hay manejador). `taskkill` solo existe en Windows y `kill` en el
-/// resto: sin elegir bien, la orden fallaba en silencio y el demonio retenía el cajón.
+/// cliente nace desligado y no hay manejador). Lo hace el dueño único de terminar procesos
+/// (`engram_motor::proceso::terminar`, D-741), que además confirma la muerte: antes cada sistema
+/// tenía aquí su orden y, sin elegir bien, fallaba en silencio y el demonio retenía el cajón.
 pub fn matar_pid(pid: u32) {
-    let _ = if cfg!(windows) {
-        Command::new("taskkill")
-            .args(["/F", "/PID", &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-    } else {
-        Command::new("kill")
-            .args(["-9", &pid.to_string()])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-    };
+    if let Some(p) = engram_motor::proceso::identificar(pid) {
+        let _ = engram_motor::proceso::terminar(p, std::time::Duration::from_secs(10));
+    }
 }

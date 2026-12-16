@@ -7,7 +7,7 @@
 //!
 //! Reglas, cada una con su porqué:
 //! - El demonio se para ANTES de tocar nada más, por el cauce limpio y NUNCA por PID ni por nombre:
-//!   `Servicio::desinstalar` cae a `taskkill` en Windows si no responde, así que aquí solo se usa la
+//!   `Servicio::desinstalar` termina el proceso por PID en Windows si no responde, así que aquí solo se usa la
 //!   retirada de la entrada sin parada y, si el demonio reaparece, se detiene el plan (código 3). Si no se deja parar
 //!   en plazo, el plan se detiene sin haber tocado nada (acción [`Tipo::Parar`]).
 //! - Se para aunque el arranque automático no esté registrado: un cliente que lo lanza a demanda
