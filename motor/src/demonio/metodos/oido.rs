@@ -25,14 +25,7 @@ use crate::json::{objeto, Valor};
 /// [`ErrorTuberia::BadRequest`] si falta `params.session_id`.
 pub fn registrar(p: &Peticion) -> Resultado {
     let scope = texto_recortado(p.params.campo("client_scope"));
-    let session_id = match p.params.campo("session_id") {
-        Some(Valor::Texto(s)) if !s.is_empty() => s,
-        _ => {
-            return Err(ErrorTuberia::BadRequest(
-                "falta params.session_id".to_string(),
-            ))
-        }
-    };
+    let session_id = sesion_de(p)?;
     let estado = p.estado.oidos.registrar(
         session_id,
         scope.clone(),
@@ -60,4 +53,30 @@ pub fn registrar(p: &Peticion) -> Resultado {
         ),
         ("scope", scope.map_or(Valor::Nulo, Valor::Texto)),
     ]))
+}
+
+/// `params.session_id` como texto no vacío: la misma validación para el alta y la despedida (un
+/// oído se identifica igual al entrar que al salir).
+fn sesion_de<'a>(p: &Peticion<'a>) -> Result<&'a str, ErrorTuberia> {
+    match p.params.campo("session_id") {
+        Some(Valor::Texto(s)) if !s.is_empty() => Ok(s),
+        _ => Err(ErrorTuberia::BadRequest(
+            "falta params.session_id".to_string(),
+        )),
+    }
+}
+
+/// `oido.despedir`: `{despedido: bool}`. Despide al oído de `params.session_id` (y lo da de baja);
+/// `false` si esa sesión no tenía oído o su conexión ya no admitía escritura.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::BadRequest`] si falta `params.session_id`.
+pub fn despedir(p: &Peticion) -> Resultado {
+    let session_id = sesion_de(p)?;
+    let oidos = &p.estado.oidos;
+    let despedido = oidos
+        .de_sesion(session_id)
+        .is_some_and(|oido| oidos.despedir(&oido, p.estado.opciones.limites.tiempo_escritura));
+    Ok(objeto([("despedido", Valor::Booleano(despedido))]))
 }

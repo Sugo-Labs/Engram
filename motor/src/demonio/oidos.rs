@@ -19,8 +19,14 @@
 //!   y el de la pendiente lo tecleó una persona o un agente, y «Mi-Web» y «mi-web» son el mismo.
 //! - `entregar` da de baja el oído tras el empuje: el proceso termina al recibirlo y mantenerlo
 //!   registrado dejaría un destinatario muerto.
+//! - `despedir` (propio de Rust, sin gemelo en Node): al terminar una sesión su oído recibe
+//!   [`EMPUJE_DESPEDIDA`] y sale sin despertar a nadie. Solo el oído EXACTO de la sesión: caer al
+//!   del proyecto, como hace `buscar`, despediría al oído de otra sesión viva.
 //!
-//! Puerta pública: [`RegistroOidos`], [`Oido`], [`EstadoAlta`].
+//! Los nombres de los dos empujes son de este módulo ([`EMPUJE_TOQUE`], [`EMPUJE_DESPEDIDA`]): el
+//! hook del oído los compara con estas constantes, así que emisor y receptor no pueden divergir.
+//!
+//! Puerta pública: [`RegistroOidos`], [`Oido`], [`EstadoAlta`], [`EMPUJE_TOQUE`], [`EMPUJE_DESPEDIDA`].
 
 use crate::compat_js::ahora_ms;
 use crate::json::{objeto, Valor};
@@ -32,6 +38,11 @@ use crate::vocabulario::clave::clave_de_ambito;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+/// Método del empuje que despierta a la sesión (`{texto, pendingId}`): el oído sale con código 2.
+pub const EMPUJE_TOQUE: &str = "oido.toque";
+/// Método del empuje que despide al oído al terminar su sesión (`{}`): el oído sale con 0, mudo.
+pub const EMPUJE_DESPEDIDA: &str = "oido.despedida";
 
 /// Resultado de un alta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,15 +142,12 @@ impl RegistroOidos {
     /// A quién despertar: el oído de esa sesión si existe; si no (o sin sesión), el de alta más
     /// reciente cuya clave de proyecto iguale la de `scope` (`None` casa con oídos sin proyecto).
     pub fn buscar(&self, session_id: Option<&str>, scope: Option<&str>) -> Option<Oido> {
-        let d = bloquear(&self.datos);
-        if let Some(exacto) = session_id
-            .filter(|s| !s.is_empty())
-            .and_then(|s| d.oidos.get(s))
-        {
-            return Some(exacto.clone());
+        if let Some(exacto) = session_id.and_then(|s| self.de_sesion(s)) {
+            return Some(exacto);
         }
         let clave = clave_de_ambito(scope);
-        d.oidos
+        bloquear(&self.datos)
+            .oidos
             .values()
             .filter(|o| o.clave == clave)
             // `>=` de Node: en empate de milisegundos gana el insertado después.
@@ -147,20 +155,39 @@ impl RegistroOidos {
             .cloned()
     }
 
+    /// El oído de EXACTAMENTE esa sesión, sin caer al del proyecto. La sesión vacía no tiene oído.
+    pub fn de_sesion(&self, session_id: &str) -> Option<Oido> {
+        if session_id.is_empty() {
+            return None;
+        }
+        bloquear(&self.datos).oidos.get(session_id).cloned()
+    }
+
     /// Empuja `{method: "oido.toque", params: {texto, pendingId}}` (SIN `id`: no es una respuesta)
     /// por la conexión del oído y lo da de baja. Devuelve si pudo escribir; `false` si su
     /// conexión ya no admite escritura. `limite` acota la escritura: un oído que no lee no puede
     /// bloquear a quien entrega.
     pub fn entregar(&self, oido: &Oido, texto: &str, pending_id: Valor, limite: Duration) -> bool {
+        let params = objeto([
+            ("texto", Valor::Texto(texto.to_string())),
+            ("pendingId", pending_id),
+        ]);
+        self.empujar(oido, EMPUJE_TOQUE, params, limite)
+    }
+
+    /// Empuja `{method: "oido.despedida", params: {}}` al oído (su sesión terminó: sale sin despertar
+    /// a nadie) y lo da de baja. Devuelve si pudo escribir; con la misma cota que
+    /// [`RegistroOidos::entregar`].
+    pub fn despedir(&self, oido: &Oido, limite: Duration) -> bool {
+        self.empujar(oido, EMPUJE_DESPEDIDA, objeto([]), limite)
+    }
+
+    /// Escribe el aviso `{method, params}` (sin `id`) por la conexión del oído, con `limite`, y lo da
+    /// de baja: es la regla común de los dos empujes (tras cualquiera de ellos el oído termina).
+    fn empujar(&self, oido: &Oido, metodo: &str, params: Valor, limite: Duration) -> bool {
         let mensaje = objeto([
-            ("method", Valor::Texto("oido.toque".to_string())),
-            (
-                "params",
-                objeto([
-                    ("texto", Valor::Texto(texto.to_string())),
-                    ("pendingId", pending_id),
-                ]),
-            ),
+            ("method", Valor::Texto(metodo.to_string())),
+            ("params", params),
         ]);
         let ok = match codificar_linea(&mensaje) {
             Ok(linea) => oido

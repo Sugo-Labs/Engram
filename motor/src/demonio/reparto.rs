@@ -11,6 +11,7 @@
 //! |---|---|
 //! | `auth` | implementado (saludo mutuo: lo resuelve la propia conexión; ya autenticado, `bad_request`) |
 //! | `oido.registrar` | implementado |
+//! | `oido.despedir` | propio de Rust (lo pide el hook de fin de sesión: despide al oído de esa sesión; Node no lo tiene) |
 //! | `admin.ping`, `admin.version`, `admin.reload`, `admin.shutdown`, `admin.tools` | implementados |
 //! | `admin.status` | implementado (el bloque `hive` es el del puente con la Colmena; el puerto REST solo se dice si el panel está en marcha) |
 //! | `admin.env`, `admin.envSet` | implementados |
@@ -121,6 +122,10 @@ pub const METODOS: &[Metodo] = &[
         ejecutar: oido::registrar,
     },
     Metodo {
+        nombre: "oido.despedir",
+        ejecutar: oido::despedir,
+    },
+    Metodo {
         nombre: "admin.ping",
         ejecutar: admin::ping,
     },
@@ -192,8 +197,8 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn la_tabla_tiene_los_diecinueve_metodos_sin_repetir() {
-        assert_eq!(METODOS.len(), 19);
+    fn la_tabla_tiene_los_veinte_metodos_sin_repetir() {
+        assert_eq!(METODOS.len(), 20);
         for (i, m) in METODOS.iter().enumerate() {
             assert!(
                 METODOS[i + 1..].iter().all(|o| o.nombre != m.nombre),

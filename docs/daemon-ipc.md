@@ -108,7 +108,7 @@ result:  { output: <JSON que el bin debe emitir por stdout>, exitCode?: <int, de
 | `admin.shutdown` | `{ reason?: "<string>" }` | `{ ok: true }`: responde y luego hace el cierre limpio (el mismo que ante SIGTERM). Lo usan `engram servicio stop` y los pasos que necesitan la base libre |
 | `admin.version` | `{}` | `{ version, proto, node }` (`node` es un campo heredado que lleva `rust-<versión>`) |
 
-### 4.4 `oido.registrar` y `oido.toque` - toque en el hombro (enmienda 2026-11-27)
+### 4.4 `oido.registrar`, `oido.toque`, `oido.despedir` y `oido.despedida` - toque en el hombro (enmiendas 2026-11-27 y 2026-12-16)
 
 Un «oído» es el proceso de larga vida de una sesión de IDE (hook con `asyncRewake`): se conecta, se registra y se queda dormido; cuando vence un toque el demonio le EMPUJA `oido.toque` y el oído termina con código 2, lo que despierta a la sesión.
 
@@ -116,6 +116,9 @@ Un «oído» es el proceso de larga vida de una sesión de IDE (hook con `asyncR
 oido.registrar   params: { session_id: "<string no vacío>", client_scope?: "<string>|null" }
                  result: { estado: "registrado" | "duplicado", scope: <string|null> }
 oido.toque       (empujado, sin id)  { "method": "oido.toque", "params": { texto: "<string>", pendingId: <id> } }
+oido.despedir    params: { session_id: "<string no vacío>" }
+                 result: { despedido: <bool> }
+oido.despedida   (empujado, sin id)  { "method": "oido.despedida", "params": {} }
 ```
 
 - `scope` es el `client_scope` que manda el oído (el mismo que el cliente envía en `tool.call`, calculado en el proceso del oído): el demonio NO lo deduce, para que no pueda discrepar del `project_scope` con que el cliente crea las pendientes. Ausente o vacío ⇒ `null` («sin proyecto»).
@@ -123,6 +126,8 @@ oido.toque       (empujado, sin id)  { "method": "oido.toque", "params": { texto
 - `oido.toque` se envía una sola vez por la conexión del oído y lo da de baja: el oído termina al recibirlo.
 - **Conexión pasiva**: tras un `registrado` la conexión pasa a PASIVA. Sigue autenticada y recibe empujes, pero NO cuenta como cliente para la descarga de modelos por cero-clientes (un oído por sesión abierta, conectado horas, impediría para siempre liberar los GGUF). Las conexiones normales no cambian. Siguen contando contra el tope de 64 conexiones.
 - Al cerrarse el socket el oído se da de baja.
+- `oido.despedir` (solo Rust, enmienda 2026-12-16) lo pide el hook de fin de sesión: el demonio empuja `oido.despedida` al oído de EXACTAMENTE esa sesión (nunca al del proyecto, que sería de otra sesión viva) y lo da de baja; el oído termina con código 0, sin escribir nada. `despedido: false` si la sesión no tenía oído. Quien lo pide no arranca el demonio si no está.
+- El oído también termina con código 0, por su cuenta, si muere cualquiera de los procesos que lo lanzaron (el cliente y su intérprete de órdenes): sin eso, un cliente que se cierra sin avisar dejaba al oído vivo para siempre.
 
 ## 5. Errores
 

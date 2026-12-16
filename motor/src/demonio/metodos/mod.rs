@@ -6,7 +6,7 @@
 //! - `status`: `admin.status`.
 //! - `colmena`: `admin.colmena.preguntar`, `admin.colmena.avalar` y `admin.colmena.reconectar`.
 //! - `entorno`: `admin.env` y `admin.envSet`.
-//! - `oido`: `oido.registrar`.
+//! - `oido`: `oido.registrar` y `oido.despedir`.
 //! - `panel`: `admin.snapshot`, `admin.list`, `admin.share` y `admin.serves`.
 //! - `herramienta`: `tool.call`.
 //! - `evento`: `hook.event`.

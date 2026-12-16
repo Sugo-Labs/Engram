@@ -1105,6 +1105,58 @@ fn o5_o6_o7_baja_al_cerrar_empuje_sin_id_y_busqueda_por_sesion_y_proyecto() {
     ));
 }
 
+/// `oido.despedir` (fin de sesión): empuja la despedida SOLO al oído de esa sesión (nunca cae al del
+/// proyecto, que es de otra sesión viva) y lo da de baja; una sesión sin oído no hace nada.
+#[test]
+fn o11_la_despedida_va_solo_al_oido_de_su_sesion_y_lo_da_de_baja() {
+    let _x = serie();
+    let mut a = Armado::nuevo("dp-despedida");
+    a.arrancar();
+    let mut oido = a.cruda_autenticada();
+    let mut vecino = a.cruda_autenticada();
+    let mut fin = a.cruda_autenticada();
+    oido.llamar(
+        1.0,
+        "oido.registrar",
+        json(r#"{"session_id":"se-1","client_scope":"p"}"#),
+    );
+    vecino.llamar(
+        1.0,
+        "oido.registrar",
+        json(r#"{"session_id":"se-2","client_scope":"p"}"#),
+    );
+    assert_eq!(a.d().estado().oidos.total(), 2);
+    // Una sesión sin oído del mismo proyecto: sin efecto (no cae al del proyecto).
+    assert_eq!(
+        texto(&fin.llamar(1.0, "oido.despedir", json(r#"{"session_id":"se-x"}"#))),
+        r#"{"id":1,"result":{"despedido":false}}"#
+    );
+    assert_eq!(a.d().estado().oidos.total(), 2);
+    assert_eq!(
+        texto(&fin.llamar(2.0, "oido.despedir", json(r#"{"session_id":"se-1"}"#))),
+        r#"{"id":2,"result":{"despedido":true}}"#
+    );
+    assert_eq!(
+        texto(&oido.mensaje()),
+        r#"{"method":"oido.despedida","params":{}}"#
+    );
+    assert_eq!(a.d().estado().oidos.total(), 1);
+    assert!(a.d().estado().oidos.de_sesion("se-2").is_some());
+    // Repetir la despedida ya no encuentra oído; sin sesión es una petición mal formada.
+    assert_eq!(
+        texto(&fin.llamar(3.0, "oido.despedir", json(r#"{"session_id":"se-1"}"#))),
+        r#"{"id":3,"result":{"despedido":false}}"#
+    );
+    assert_eq!(
+        error_de(&fin.llamar(4.0, "oido.despedir", json(r#"{"session_id":""}"#))).0,
+        "bad_request"
+    );
+    assert_eq!(
+        error_de(&fin.llamar(5.0, "oido.despedir", json("{}"))).0,
+        "bad_request"
+    );
+}
+
 #[test]
 fn el_cliente_de_rust_recibe_el_empuje_como_aviso_sin_confundirlo_con_una_respuesta() {
     let _x = serie();
