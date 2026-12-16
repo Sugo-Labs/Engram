@@ -334,11 +334,14 @@ jobs:
       - name: Notas de la versión (sección del CHANGELOG)
         run: |
           version="${GITHUB_REF_NAME#v}"
-          # Desde `## [<versión>]` hasta el siguiente `## [` o hasta los enlaces de comparación del
-          # pie (`[x]: url`). Sin sección, no hay borrador: el CHANGELOG es obligatorio por release.
+          # Desde `## [<versión>]` hasta el siguiente título de versión (`## `, con corchetes o sin
+          # ellos) o hasta los enlaces de comparación del pie (`[x]: url`). El corte no exige
+          # corchetes: las versiones antiguas no los llevan y, si los exigiera, las notas arrastrarían
+          # el fichero entero y GitHub las rechazaría por largas. Sin sección, no hay borrador: el
+          # CHANGELOG es obligatorio por release.
           awk -v cabecera="## [$version]" '
             index($0, cabecera) == 1 { dentro = 1; next }
-            /^## \[/ || /^\[[^]]+\]: / { dentro = 0 }
+            /^## / || /^\[[^]]+\]: / { dentro = 0 }
             dentro
           ' CHANGELOG.md > notas.md
           if ! grep -q '[^[:space:]]' notas.md; then
