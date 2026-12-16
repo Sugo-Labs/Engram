@@ -42,6 +42,8 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **`engram importar --aplicar` sale con código 3 si alguna inserción falla**, y `almacen cosecha` y `colmena compartir`/`ocultar` rechazan ids que no sean enteros positivos.
 - **Sin aceleración en GPU integrada, Vulkan ni NPU por ahora**: `ENGRAM_DEVICE=igpu` o `npu` y `ENGRAM_GPU=vulkan` se aceptan, pero el motor se queda en el procesador (en ARM usa el camino escalar, sin núcleos NEON).
 - **Mensaje de higiene de contexto**: ahora manda guardar el estado de la sesión con `handoff set`.
+- **Los procesos de escucha del toque en el hombro terminan al cerrarse su sesión**, también cuando el cliente se cierra sin avisar.
+- **El traslado desde la 4.x cierra los procesos de escucha de la versión anterior antes de copiar** (no guardan datos), para que las sesiones abiertas no vuelvan a arrancar su demonio; aun así, conviene cerrar los clientes mientras dura.
 
 ### Retirado
 - **Extensión de VS Code**: se retira la orden de recarga en caliente (`sugoEngram.reload`), que ya no hace falta.
