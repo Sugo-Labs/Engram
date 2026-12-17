@@ -8,17 +8,21 @@
 //! el cableado, y una fuente caída tampoco.
 //!
 //! 1. `claude --version` en el PATH (con tope de 4 s).
-//! 2. La extensión de editor `anthropic.claude-code-X.Y.Z[-plataforma]` en `~/.vscode/extensions`.
+//! 2. La extensión de editor `anthropic.claude-code-X.Y.Z[-plataforma]` en las carpetas de
+//!    extensiones de los editores de la familia VS Code (la lista es de
+//!    [`super::ubicacion_claude`]).
 //! 3. La versión del transcript más reciente de `~/.claude/projects`.
 //!
 //! Ninguna fuente lanza: un fallo es «sin respuesta».
 //!
-//! Dueño también de CÓMO se lanza `claude` (ver [`ejecutor_claude_real`]).
+//! Dueño también de CÓMO se lanza `claude` (ver [`ejecutor_claude_real`]); DÓNDE está su
+//! ejecutable lo decide [`super::ubicacion_claude`].
 //!
 //! Puerta pública: [`detectar_version_claude`], [`version_claude_en_disco`], [`ejecutor_claude_real`].
 
+use super::editores::{extensiones_con_prefijo, version_en};
 use super::entorno::{EjecutorClaude, Entorno};
-use crate::compat_js::{a_minusculas, nombres_de_carpeta};
+use super::ubicacion_claude::{del_proceso, Ubicacion, PREFIJO_EXTENSION};
 use crate::hooks::transcript::{compara_version, version_claude_code};
 use crate::transcripts::{carpetas_de_workspace, raiz_de_proyectos, transcripts_en};
 use std::cmp::Ordering;
@@ -42,7 +46,7 @@ pub fn ejecutor_claude_real() -> EjecutorClaude {
         } else {
             TOPE_ORDEN
         };
-        let salida = lanzar_claude(args, tope)?;
+        let salida = lanzar_el_claude_que_hay(args, tope)?;
         salida.exito().then_some(salida.stdout)
     })
 }
@@ -82,24 +86,21 @@ fn lanzar_claude(args: &[&str], tope: Duration) -> Option<crate::proceso::Result
     Some(crate::proceso::lanzar("claude", args, None, tope))
 }
 
-/// Longitud en bytes del `\d+\.\d+\.\d+` que EMPIEZA en `inicio`, si lo hay.
-fn version_en(b: &[u8], inicio: usize) -> Option<usize> {
-    let digitos = |desde: usize| b[desde..].iter().take_while(|c| c.is_ascii_digit()).count();
-    let mut pos = inicio;
-    for lleva_punto in [true, true, false] {
-        let n = digitos(pos);
-        if n == 0 {
-            return None;
-        }
-        pos += n;
-        if lleva_punto {
-            if b.get(pos) != Some(&b'.') {
-                return None;
-            }
-            pos += 1;
-        }
+/// Lanza `claude` con el ejecutable que decide [`del_proceso`]. Un fichero hallado fuera del PATH
+/// se lanza directo (es un `.exe` o un binario nativo: no necesita `cmd`, y así su ruta no pasa por
+/// el entrecomillado de `cmd`). Con el programa en el PATH, o sin hallarlo en ningún sitio, se
+/// lanza por nombre como siempre: si la búsqueda se equivoca en un caso raro (alias del sistema),
+/// no se pierde lo que ya funcionaba.
+fn lanzar_el_claude_que_hay(args: &[&str], tope: Duration) -> Option<crate::proceso::Resultado> {
+    match del_proceso() {
+        Ubicacion::Fichero(ruta) => Some(crate::proceso::lanzar(
+            &ruta.to_string_lossy(),
+            args,
+            None,
+            tope,
+        )),
+        Ubicacion::EnPath | Ubicacion::Ninguna => lanzar_claude(args, tope),
     }
-    Some(pos - inicio)
 }
 
 /// Primer `X.Y.Z` de un texto (`match(/\d+\.\d+\.\d+/)`).
@@ -112,22 +113,13 @@ fn extraer_version(texto: &str) -> Option<String> {
 
 /// Mayor versión entre las carpetas `anthropic.claude-code-X.Y.Z*` de las extensiones de editor.
 fn version_extension(home: &str) -> Option<String> {
-    let dir = Path::new(home).join(".vscode").join("extensions");
     let mut mayor: Option<String> = None;
-    for nombre in nombres_de_carpeta(&dir).ok()? {
-        let minus = a_minusculas(&nombre);
-        let Some(resto) = minus.strip_prefix("anthropic.claude-code-") else {
-            continue;
-        };
-        let Some(n) = version_en(resto.as_bytes(), 0) else {
-            continue;
-        };
-        let v = &resto[..n];
+    for e in extensiones_con_prefijo(home, PREFIJO_EXTENSION) {
         if mayor
             .as_deref()
-            .is_none_or(|m| compara_version(v, m) == Ordering::Greater)
+            .is_none_or(|m| compara_version(&e.version, m) == Ordering::Greater)
         {
-            mayor = Some(v.to_string());
+            mayor = Some(e.version);
         }
     }
     mayor

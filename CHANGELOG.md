@@ -23,6 +23,8 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **El reranker se acelera en GPU NVIDIA** (CUDA) con vuelta automática al procesador si algo falla; si el instalador detecta una GPU utilizable y no has elegido nada, deja `ENGRAM_GPU=cuda` en el `.env` (`ENGRAM_GPU=off` lo apaga). Sin GPU, el reordenado trabaja sobre un tramo reducido de resultados (como mucho 5, dentro de `ENGRAM_RERANK_CPU_MS`).
 - **`engram preparar` e `instalar` descargan también el reranker**, y `instalar --en` sale con 4 si todo quedó instalado pero falta bajar el modelo (la extensión de VS Code lo muestra con un botón).
 - **Claude Code recibe el servidor MCP registrado a nivel de usuario** (`claude mcp add --scope user`); si falla al sustituir uno existente, se repone el anterior en vez de dejarte sin servidor.
+- **El instalador encuentra Claude Code aunque solo lo tengas como extensión de tu editor (sin `claude` en el PATH)** y, si no lo encuentra en ningún sitio, te dice que el servidor MCP sigue en la instalación antigua y cómo terminar el paso.
+- **Al trasladar desde una 4.x también se actualiza el servidor MCP de Antigravity (`~/.gemini/config/mcp_config.json`), y la verificación final avisa si algún cliente sigue lanzando Node.**
 - **`admin.status` y `doctor --json` informan del dispositivo del reranker** (efectivo, pedido, motivo y caídas al procesador).
 
 ### Cambiado

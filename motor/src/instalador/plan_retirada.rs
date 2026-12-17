@@ -17,7 +17,7 @@ use super::arranque;
 use super::entorno::Entorno;
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, ficheros_md, hooks_antigravity, hooks_claude,
-    mcp, skills, vscode,
+    mcp, mcp_antigravity, skills, vscode,
 };
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
@@ -47,6 +47,7 @@ pub fn planificar(
     a.extend(espejo::planificar_retirada(entorno));
     a.extend(skills::planificar_retirada(entorno, workspace));
     a.extend(hooks_antigravity::planificar_retirada(entorno));
+    a.extend(mcp_antigravity::planificar_retirada(entorno));
     a.extend(vscode::planificar_retirada(entorno));
     if !sin_arranque {
         a.extend(arranque::planificar_retirada(montaje));

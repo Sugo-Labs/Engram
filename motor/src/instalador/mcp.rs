@@ -12,7 +12,7 @@
 //! Idempotente: si el `engram` de usuario ya es el de esta instalación no se ejecuta nada; si es
 //! nuestro pero con otra ruta o en la forma vieja (`node …/src/server.js`) se sustituye con
 //! `claude mcp remove` + `claude mcp add`; si es AJENO se deja intacto (el instalador de Node lo
-//! sobrescribía a ciegas). Sin `claude` en el PATH, o si la orden falla, se enseña al usuario la
+//! sobrescribía a ciegas). Sin `claude` localizable (ver [`super::ubicacion_claude`]), o si la orden falla, se enseña al usuario la
 //! orden exacta y, para no dejarlo sin servidor, se mantiene el registro en el `.mcp.json` del
 //! workspace (formato de Claude Code), que se fusiona conservando el `env` del usuario y renombra la
 //! clave del nombre anterior (`miura-recall`).
@@ -40,11 +40,24 @@ use super::respaldo::{
     aplicar_retirada_json, calcular_retirada, escribir_json_con_formato, examinar_json,
     leer_objeto_json, leer_texto, sin_bom, Calculo, Examen,
 };
+use super::ubicacion_claude::{de_entorno, Ubicacion, SIN_EJECUTABLE};
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
 use crate::json::{escribir, leer, Objeto, Valor};
 
 /// Clave del nombre anterior del producto.
-const CLAVE_ANTIGUA: &str = "miura-recall";
+pub(super) const CLAVE_ANTIGUA: &str = "miura-recall";
+
+/// Migración de marca: renombra la clave vieja a la nueva conservando command, args y env, salvo
+/// que ya haya una entrada con la clave nueva. Dueño ÚNICO del renombrado: el `.mcp.json` y el
+/// `mcp_config.json` de Antigravity lo comparten.
+pub(super) fn renombrar_clave_antigua(servidores: &mut Objeto) {
+    let verdadero = |o: &Objeto, k: &str| o.obtener(k).is_some_and(es_verdadero_js);
+    if verdadero(servidores, CLAVE_ANTIGUA) && !verdadero(servidores, CLAVE_SERVIDOR_MCP) {
+        if let Some(v) = servidores.eliminar(CLAVE_ANTIGUA) {
+            servidores.insertar(CLAVE_SERVIDOR_MCP, v);
+        }
+    }
+}
 
 /// Ruta del `.mcp.json` de `workspace`: único dueño del nombre (planificar, retirar y el rastro de
 /// Node lo piden aquí).
@@ -58,7 +71,7 @@ pub fn planificar(entorno: &Entorno, workspace: &str) -> Accion {
     Accion {
         titulo: "Servidor MCP de Claude Code".to_string(),
         tipo: Tipo::Fusionar,
-        descripcion: "registrar el servidor \"engram\" a nivel usuario con `claude mcp add --scope user engram -- <raíz>/bin/engram mcp` (idempotente: no repite si ya es el de esta instalación y sustituye el de otra ruta o forma vieja; si `claude` no está en el PATH o falla, enseña la orden y deja el registro en el .mcp.json del proyecto; limpia el residuo \"miura-recall\" del proyecto)".to_string(),
+        descripcion: "registrar el servidor \"engram\" a nivel usuario con `claude mcp add --scope user engram -- <raíz>/bin/engram mcp` (idempotente: no repite si ya es el de esta instalación y sustituye el de otra ruta o forma vieja; si no se encuentra `claude` (PATH, instalación nativa o extensión del editor) o falla, enseña la orden y deja el registro en el .mcp.json del proyecto; limpia el residuo \"miura-recall\" del proyecto)".to_string(),
         efecto: Efecto::Mcp { ruta: ruta.clone() },
         ruta,
     }
@@ -186,13 +199,7 @@ pub fn fusionar_servidor(
 ) -> Result<bool, ErrorInstalador> {
     let (command, args) = servidor_mcp(entorno.plataforma, &entorno.bin());
     let servidores = objeto_servidores(ruta, mcp)?;
-    // Migración de marca: renombra la clave vieja a la nueva conservando command, args y env.
-    let verdadero = |o: &Objeto, k: &str| o.obtener(k).is_some_and(es_verdadero_js);
-    if verdadero(servidores, CLAVE_ANTIGUA) && !verdadero(servidores, CLAVE_SERVIDOR_MCP) {
-        if let Some(v) = servidores.eliminar(CLAVE_ANTIGUA) {
-            servidores.insertar(CLAVE_SERVIDOR_MCP, v);
-        }
-    }
+    renombrar_clave_antigua(servidores);
     Ok(
         match registrar_en_servidores(servidores, command, args, None) {
             Registro::Escrito => true,
@@ -282,6 +289,13 @@ fn texto_orden(args: &[String]) -> String {
     t
 }
 
+/// ¿Es imposible lanzar `claude` porque no se encuentra en ningún sitio? Distingue «no hay
+/// programa» (el usuario tiene que abrir un terminal con `claude` o instalarlo) de «el programa
+/// falló». Lo decide el dueño de la búsqueda, con el PATH y el `home` del entorno.
+fn sin_ejecutable(entorno: &Entorno) -> bool {
+    de_entorno(entorno) == Ubicacion::Ninguna
+}
+
 /// Ejecuta una orden de `claude` por la costura del entorno.
 fn lanzar_claude(entorno: &Entorno, args: &[String]) -> Option<String> {
     let referencias: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -314,10 +328,15 @@ fn registrar_en_usuario(cx: &mut Contexto) -> bool {
     if alta_en_usuario(cx, &alta) {
         return true;
     }
+    let causa = if sin_ejecutable(cx.entorno) {
+        format!("{SIN_EJECUTABLE}:")
+    } else {
+        "No se pudo registrar el MCP a nivel usuario con `claude`:".to_string()
+    };
     cx.consola.log(
         Nivel::Aviso,
         &format!(
-            "No se pudo registrar el MCP a nivel usuario con `claude` (¿está en el PATH?): el instalador no escribe ~/.claude.json a mano. Para tener recall/remember en todos tus proyectos, ejecuta `{}`.",
+            "{causa} el instalador no escribe ~/.claude.json a mano. Para tener recall/remember en todos tus proyectos, ejecuta `{}` en un terminal donde `claude` funcione.",
             texto_orden(&alta)
         ),
     );
@@ -372,11 +391,24 @@ fn sustituir_registro_de_usuario(
     let alta = args_registro(&command, &args);
     let retirada = args_retirada();
     if lanzar_claude(cx.entorno, &retirada).is_none() {
-        return Err(ErrorInstalador::Externo(format!(
-            "No se pudo retirar el registro anterior del MCP con `claude` (¿está en el PATH?): sigue como estaba. Para sustituirlo, ejecuta `{}` y luego `{}`.",
+        // Causa raíz (traslado desde Node con Claude Code solo como extensión de editor): sin
+        // `claude` localizable el servidor MCP SIGUE lanzando la instalación antigua mientras los
+        // hooks ya van a esta, y el remedio «ejecuta claude mcp…» no le sirve a quien no tiene
+        // `claude` en un terminal. Se dice qué pasa, por qué y qué hacer, y sigue siendo un error.
+        let manual = format!(
+            "`{}` y luego `{}`",
             texto_orden(&retirada),
             texto_orden(&alta)
-        )));
+        );
+        return Err(ErrorInstalador::Externo(if sin_ejecutable(cx.entorno) {
+            format!(
+                "El servidor MCP de Claude Code SIGUE apuntando a la instalación antigua. {SIN_EJECUTABLE}. Abre un terminal donde `claude` funcione (o instálalo) y repite el instalador, que es idempotente; o sustitúyelo a mano con {manual}."
+            )
+        } else {
+            format!(
+                "No se pudo retirar el registro anterior del MCP con `claude`: sigue como estaba. Para sustituirlo, ejecuta {manual}."
+            )
+        }));
     }
     if alta_en_usuario(cx, &alta) {
         return Ok(());
@@ -692,7 +724,12 @@ pub fn aplicar_retirada_usuario(cx: &mut Contexto) -> Result<(), ErrorInstalador
     match lanzar_claude(cx.entorno, &retirada) {
         Some(_) => Ok(()),
         None => Err(ErrorInstalador::Externo(format!(
-            "No se pudo retirar el registro MCP de nivel usuario con `claude` (¿está en el PATH?). Ejecuta `{}` a mano.",
+            "{} el registro MCP de nivel usuario sigue ahí. Ejecuta `{}` a mano en un terminal donde `claude` funcione.",
+            if sin_ejecutable(cx.entorno) {
+                format!("{SIN_EJECUTABLE}:")
+            } else {
+                "No se pudo retirar con `claude`:".to_string()
+            },
             texto_orden(&retirada)
         ))),
     }
@@ -775,6 +812,19 @@ mod pruebas {
         (mem.texto(), std::path::Path::new(&ruta).exists())
     }
 
+    /// Un `claude` (fichero vacío) en la instalación nativa de usuario del `home` de pruebas: lo
+    /// justo para que el localizador lo encuentre; la ejecución la hace el ejecutor de mentira.
+    fn poner_claude_nativo(base: &std::path::Path) {
+        let bin = base.join("home").join(".local").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        let nombre = if cfg!(windows) {
+            "claude.exe"
+        } else {
+            "claude"
+        };
+        std::fs::write(bin.join(nombre), b"x").unwrap();
+    }
+
     fn registrar_usuario(base: &std::path::Path, entrada: &str) {
         std::fs::write(
             base.join("home").join(".claude.json"),
@@ -809,13 +859,33 @@ mod pruebas {
         let (e, base) = entorno("sin-claude", ejecutor);
         let (salida, hay_mcp_json) = aplicar_en(&e, &base);
         assert_eq!(llamadas.borrow().len(), 1);
-        assert!(salida.contains("No se pudo registrar"), "{salida}");
+        assert!(
+            salida.contains("No se ha encontrado el ejecutable de Claude Code"),
+            "{salida}"
+        );
+        assert!(!salida.contains("¿está en el PATH?"), "{salida}");
         assert!(
             salida.contains("claude mcp add --scope user engram --"),
             "{salida}"
         );
         assert!(hay_mcp_json);
         assert!(!base.join("home").join(".claude.json").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Con `claude` localizable (aquí, la instalación nativa de usuario) un fallo de la orden se
+    /// cuenta como fallo de la orden y NO como «no hay Claude Code».
+    #[test]
+    fn con_claude_localizable_un_fallo_no_dice_que_no_se_encuentra() {
+        let (ejecutor, _) = falso(None);
+        let (e, base) = entorno("claude-falla", ejecutor);
+        poner_claude_nativo(&base);
+        let (salida, _) = aplicar_en(&e, &base);
+        assert!(
+            salida.contains("No se pudo registrar el MCP a nivel usuario con `claude`:"),
+            "{salida}"
+        );
+        assert!(!salida.contains("No se ha encontrado"), "{salida}");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -934,7 +1004,34 @@ mod pruebas {
         registrar_usuario(&base, REGISTRO_VIEJO);
         let mensaje = aplicar_fallando(&e, &base);
         assert_eq!(*llamadas.borrow(), ["mcp remove engram --scope user"]);
+        // Sin `claude` en ningún sitio: se dice que SIGUE en la instalación antigua, por qué y qué
+        // hacer, sin el «¿está en el PATH?» a secas (que no le sirve a quien solo tiene la
+        // extensión del editor).
+        assert!(
+            mensaje.contains("SIGUE apuntando a la instalación antigua"),
+            "{mensaje}"
+        );
+        assert!(
+            mensaje.contains("ni en el PATH ni en la extensión de tu editor"),
+            "{mensaje}"
+        );
+        assert!(mensaje.contains("repite el instalador"), "{mensaje}");
+        assert!(!mensaje.contains("¿está en el PATH?"), "{mensaje}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Con `claude` localizable que falla al retirar: el registro sigue como estaba y el mensaje
+    /// es el de siempre, sin acusar de que no se encuentra el programa.
+    #[test]
+    fn si_el_remove_falla_con_claude_localizable_sigue_como_estaba() {
+        let (ejecutor, llamadas) = guionado(vec![None]);
+        let (e, base) = entorno("remove-falla-con-claude", ejecutor);
+        poner_claude_nativo(&base);
+        registrar_usuario(&base, REGISTRO_VIEJO);
+        let mensaje = aplicar_fallando(&e, &base);
+        assert_eq!(llamadas.borrow().len(), 1);
         assert!(mensaje.contains("sigue como estaba"), "{mensaje}");
+        assert!(!mensaje.contains("No se ha encontrado"), "{mensaje}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

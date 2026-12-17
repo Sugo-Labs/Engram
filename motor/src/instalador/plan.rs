@@ -31,7 +31,7 @@ use super::ficheros_md::{
 use super::hooks_claude::{decidir_toque, hooks_claude_code, ruta_settings};
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, hooks_antigravity, hooks_claude, mcp,
-    permisos, poda, skills,
+    mcp_antigravity, permisos, poda, skills,
 };
 use std::path::Path;
 
@@ -88,6 +88,7 @@ pub fn planificar(
         // El PostToolUse de Antigravity ya lo atiende el ejecutable de Rust.
         ejecutable_exigido = true;
         plan.acciones.push(hooks_antigravity::planificar(entorno));
+        plan.acciones.extend(mcp_antigravity::planificar(entorno));
     }
 
     // 6) Enlace global de los skills del workspace.
@@ -256,6 +257,38 @@ mod pruebas {
         assert_eq!(espejo.tipo, Tipo::Crear);
         assert!(matches!(espejo.efecto, Efecto::Espejo));
         assert!(plan.acciones[0].descripcion.starts_with("copiar "));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// El servidor MCP de Antigravity entra en el plan SOLO si su `mcp_config.json` ya tiene una
+    /// entrada de Engram (crearlo o añadirla sería otra decisión de producto), justo tras los hooks.
+    #[test]
+    fn el_mcp_de_antigravity_solo_entra_si_ya_hay_entrada_de_engram() {
+        let (entorno, base) = maquina("mcp-antigravity", false);
+        let config = Path::new(&entorno.home).join(".gemini").join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        let titulos = |entorno: &Entorno| -> Vec<String> {
+            planificar(entorno, &detectar(entorno), &entradas(entorno))
+                .unwrap()
+                .acciones
+                .iter()
+                .map(|a| a.titulo.clone())
+                .collect()
+        };
+        assert!(!titulos(&entorno)
+            .iter()
+            .any(|t| t.contains("MCP de Antigravity")));
+        std::fs::write(
+            config.join("mcp_config.json"),
+            r#"{"mcpServers":{"engram":{"command":"node","args":["/v/src/server.js"]}}}"#,
+        )
+        .unwrap();
+        let t = titulos(&entorno);
+        let hooks = t
+            .iter()
+            .position(|t| t.starts_with("Hooks de Antigravity"))
+            .unwrap();
+        assert!(t[hooks + 1].contains("MCP de Antigravity"), "{t:?}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

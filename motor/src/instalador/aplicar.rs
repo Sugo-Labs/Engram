@@ -16,7 +16,7 @@ use super::contexto::Contexto;
 use super::error::ErrorInstalador;
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, ficheros_md, hooks_antigravity, hooks_claude,
-    mcp, permisos, poda, skills, vscode,
+    mcp, mcp_antigravity, permisos, poda, skills, vscode,
 };
 
 /// Resultado de aplicar el plan.
@@ -54,6 +54,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             ficheros_md::aplicar_restaurar_claude_md(ruta, respaldo)
         }
         Efecto::HooksAntigravity { ruta } => hooks_antigravity::aplicar(cx, ruta),
+        Efecto::McpAntigravity { ruta } => mcp_antigravity::aplicar(cx, ruta),
         Efecto::Skills { origen, destino } => skills::aplicar(cx, origen, destino),
         Efecto::HooksClaude { ruta, hooks, toque } => hooks_claude::aplicar(cx, ruta, hooks, toque),
         Efecto::Mcp { ruta } => mcp::aplicar(cx, ruta),
@@ -66,6 +67,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
         Efecto::RetirarMcp { ruta } => mcp::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcpUsuario => mcp::aplicar_retirada_usuario(cx),
         Efecto::RetirarHooksAntigravity { ruta } => hooks_antigravity::aplicar_retirada(cx, ruta),
+        Efecto::RetirarMcpAntigravity { ruta } => mcp_antigravity::aplicar_retirada(cx, ruta),
         Efecto::RetirarSkills { origen, destino } => skills::aplicar_retirada(cx, origen, destino),
         Efecto::RetirarVscode { ruta } => vscode::aplicar_retirada(cx, ruta),
         Efecto::RetirarMotor => ejecutable::aplicar_retirada(cx),

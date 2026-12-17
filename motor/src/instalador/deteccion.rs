@@ -15,6 +15,7 @@
 //! Puerta pública: [`Cliente`], [`Deteccion`], [`detectar`], [`claude_code_instalado`],
 //! [`antigravity_instalado`].
 
+use super::editores::carpetas_de_extensiones;
 use super::entorno::{variable_verdadera, Entorno};
 use crate::compat_js::{a_minusculas, nombres_de_carpeta};
 use std::path::Path;
@@ -118,10 +119,12 @@ pub fn antigravity_instalado(entorno: &Entorno) -> bool {
     if hay(entorno.unir(&[&entorno.home, ".gemini", "bin"]), &es_agy) {
         return true;
     }
-    hay(
-        entorno.unir(&[&entorno.home, ".vscode", "extensions"]),
-        &|n| a_minusculas(n).starts_with("google.google-antigravity-"),
-    )
+    // Las extensiones de TODOS los editores de la familia (lista en `editores`), no solo VS Code.
+    carpetas_de_extensiones(&entorno.home).iter().any(|dir| {
+        hay(dir.to_string_lossy().into_owned(), &|n| {
+            a_minusculas(n).starts_with("google.google-antigravity-")
+        })
+    })
 }
 
 /// ¿Corre ESTE proceso dentro de Antigravity? Solo cuentan las variables `ANTIGRAVITY_*` que

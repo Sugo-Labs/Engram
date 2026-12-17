@@ -124,6 +124,11 @@ pub enum Efecto {
         /// Ruta del fichero.
         ruta: String,
     },
+    /// Poner al día la entrada de Engram del `mcp_config.json` de Antigravity (solo si ya existe).
+    McpAntigravity {
+        /// Ruta del fichero.
+        ruta: String,
+    },
     /// Enlazar los skills del workspace en `~/.claude/skills`.
     Skills {
         /// Carpeta de origen (`<workspace>/.claude/skills`).
@@ -169,6 +174,11 @@ pub enum Efecto {
     RetirarMcpUsuario,
     /// Desinstalación: quitar el bloque `engram-bootloader` del `hooks.json` de Antigravity.
     RetirarHooksAntigravity {
+        /// Ruta del fichero.
+        ruta: String,
+    },
+    /// Desinstalación: quitar nuestra entrada del `mcp_config.json` de Antigravity.
+    RetirarMcpAntigravity {
         /// Ruta del fichero.
         ruta: String,
     },

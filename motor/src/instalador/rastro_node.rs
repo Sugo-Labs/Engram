@@ -10,8 +10,8 @@
 //!
 //! Qué se mira (lo que el instalador ya sabe escribir y retirar), tolerando que falte o sea
 //! ilegible: el `.mcp.json` y los ajustes de VS Code (`claude.mcp.servers`) del proyecto, los
-//! `settings.json` de Claude Code (hooks y línea de estado), el `~/.claude.json` de usuario y el
-//! `hooks.json` de Antigravity. «Proyecto» son el directorio de trabajo y el desde el que se lanzó
+//! `settings.json` de Claude Code (hooks y línea de estado), el `~/.claude.json` de usuario, y el
+//! `hooks.json` y el `mcp_config.json` de Antigravity. «Proyecto» son el directorio de trabajo y el desde el que se lanzó
 //! la instalación. No se escribe nada ni se escanea el disco.
 //!
 //! Puerta pública: [`raices_candidatas`].
@@ -21,6 +21,7 @@ use super::estilo_ruta::norm_path;
 use super::hooks_antigravity::{recoger_ordenes, ruta_hooks, CLAVE_BLOQUE};
 use super::hooks_claude::rutas_de_ajustes;
 use super::mcp::{leer_servidores_de_usuario, ruta_mcp_json};
+use super::mcp_antigravity::ruta_mcp_config;
 use super::ordenes_propias::{raiz_node_de_orden, raiz_node_de_servidor, CLAVE_SERVIDOR_MCP};
 use super::respaldo::{examinar_json, Examen};
 use super::vscode::{ajustes_en, CLAVE_SERVIDORES};
@@ -103,6 +104,11 @@ pub fn raices_candidatas(entorno: &Entorno) -> Vec<PathBuf> {
     // `~/.claude.json` es estado propio de Claude Code: solo se lee, como en todo el instalador.
     if let Ok(servidores) = leer_servidores_de_usuario(entorno) {
         desde_servidores(&mut raices, Some(&servidores));
+    }
+    // El servidor MCP de Antigravity guarda la misma entrada `node …/src/server.js` que el resto de
+    // clientes: es una pista de dónde está la 4.x aunque nada más la delate.
+    if let Some(o) = objeto_de(&ruta_mcp_config(entorno)) {
+        desde_servidores(&mut raices, o.obtener("mcpServers"));
     }
     if let Some(o) = objeto_de(&ruta_hooks(entorno)) {
         desde_ordenes(&mut raices, o.obtener(CLAVE_BLOQUE));

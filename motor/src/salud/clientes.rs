@@ -15,6 +15,7 @@ use crate::compat_js::a_minusculas;
 use crate::config::interpretar_bool;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
 use crate::instalador::hooks_antigravity::{estado_de, EstadoHook, HOOKS_ANTIGRAVITY};
+use crate::instalador::mcp_antigravity::RUTA_BAJO_HOME;
 use crate::instalador::ordenes_propias::{
     es_orden_pendiente, reconocer_hook_propio, reconocer_servidor_mcp, Forma, GUION_LINEA_ESTADO,
 };
@@ -293,18 +294,27 @@ pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
     }
     // El servidor MCP registrado cuenta como una orden más: forma vieja (`node …/src/server.js`)
     // = pendiente; nueva (`…/bin/engram mcp`) = orden al día que exige el ejecutable.
-    let mcp_global = en_hogar(&[".claude.json"]);
-    for ruta in [Some(mundo.cwd.join(".mcp.json")), mcp_global]
-        .into_iter()
-        .flatten()
-    {
+    // Antigravity guarda su servidor MCP en su propio fichero: sin mirarlo, una instalación
+    // trasladada con ese cliente aún en Node salía «todo en verde» (el rótulo nombra cliente y
+    // fichero, porque `mcp_config.json` a secas no dice de quién es).
+    let servidores = [
+        (
+            Some(mundo.cwd.join(".mcp.json")),
+            "servidor MCP (.mcp.json)".to_string(),
+        ),
+        (
+            en_hogar(&[".claude.json"]),
+            "servidor MCP (.claude.json)".to_string(),
+        ),
+        (
+            en_hogar(&RUTA_BAJO_HOME),
+            "servidor MCP (Antigravity, mcp_config.json)".to_string(),
+        ),
+    ];
+    for (ruta, rotulo) in servidores {
+        let Some(ruta) = ruta else { continue };
         match entrada_mcp(&ruta).as_ref().and_then(reconocer_servidor_mcp) {
-            Some(Forma::Node) => recuento.pendientes.push(format!(
-                "servidor MCP ({})",
-                ruta.file_name()
-                    .map(|n| n.to_string_lossy())
-                    .unwrap_or_default()
-            )),
+            Some(Forma::Node) => recuento.pendientes.push(rotulo),
             Some(Forma::Ejecutable) => recuento.nuevas += 1,
             None => {}
         }
@@ -499,6 +509,73 @@ mod pruebas {
         assert!(!r && d.contains("Claude Code 2.1.331 es anterior a 2.1.332"));
         let (_, d, r) = estado_toque(false, true, Some("2.1.332"));
         assert!(r && d.contains("falta ejecutar el instalador"));
+    }
+
+    /// Mundo de pruebas en `base`: hogar, proyecto y raíz temporales, sin tocar nada real.
+    fn mundo_en(base: &std::path::Path) -> Mundo {
+        let (hogar, cwd, raiz) = (base.join("home"), base.join("ws"), base.join("raiz"));
+        std::fs::create_dir_all(&hogar).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        Mundo {
+            config: crate::config::Config::desde_pares(Vec::<(String, String)>::new()),
+            ejecutable: raiz.join("bin").join("engram"),
+            raiz,
+            hogar: Some(hogar),
+            cwd,
+            corpus: None,
+            version_esperada: None,
+            version_de: std::sync::Arc::new(|_| None),
+        }
+    }
+
+    /// Escribe el `mcp_config.json` de Antigravity del `hogar` del mundo.
+    fn escribir_mcp_config(mundo: &Mundo, texto: &str) {
+        let ruta = RUTA_BAJO_HOME
+            .iter()
+            .fold(mundo.hogar.clone().unwrap(), |r, p| r.join(p));
+        std::fs::create_dir_all(ruta.parent().unwrap()).unwrap();
+        std::fs::write(ruta, texto).unwrap();
+    }
+
+    fn migracion_de(mundo: &Mundo) -> (Estado, String) {
+        let mut informe = Informe::default();
+        clientes(mundo, &mut informe);
+        let c = informe
+            .comprobaciones
+            .iter()
+            .find(|c| c.id == "hooks_migrar")
+            .unwrap();
+        (c.estado, c.detalle.clone())
+    }
+
+    /// Un servidor MCP de Antigravity que sigue lanzando Node tras un traslado NO sale en verde y
+    /// el aviso nombra el cliente y el fichero; ya migrado, vuelve a verde.
+    #[test]
+    fn el_mcp_de_antigravity_en_node_no_sale_en_verde() {
+        let base = std::env::temp_dir().join(format!("engram-salud-ag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mundo = mundo_en(&base);
+        assert_eq!(
+            migracion_de(&mundo).0,
+            Estado::Ok,
+            "sin fichero, todo en verde"
+        );
+        escribir_mcp_config(
+            &mundo,
+            r#"{"mcpServers":{"engram":{"command":"node","args":["C:\\viejo\\src\\server.js"]}}}"#,
+        );
+        let (estado, detalle) = migracion_de(&mundo);
+        assert_eq!(estado, Estado::Aviso);
+        assert!(
+            detalle.contains("servidor MCP (Antigravity, mcp_config.json)"),
+            "{detalle}"
+        );
+        escribir_mcp_config(
+            &mundo,
+            r#"{"mcpServers":{"engram":{"command":"C:\\Engram\\bin\\engram.exe","args":["mcp"]}}}"#,
+        );
+        assert_eq!(migracion_de(&mundo).0, Estado::Ok);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
