@@ -21,10 +21,15 @@
 //!   origen creadas desde entonces: lo que la 5.0 BORRA después de la copia no debe aparecer como
 //!   «sin trasladar» para siempre. Sin sello (una 5.0 instalada sin trasladar) se cuentan todas.
 //!
-//! Puerta pública: [`contar`], [`Recuento`].
+//! Sin sello, [`origen_como_al_copiar`] da la cuenta exacta cuando el origen no ha cambiado desde la
+//! copia (huella de `memories` anotada por la migración del destino).
+//!
+//! Puerta pública: [`contar`], [`Recuento`], [`origen_como_al_copiar`].
 
 use super::base;
 use super::error::ErrorRelevo;
+use crate::almacen::esquema::huella::huella_tabla;
+use crate::almacen::esquema::huella_antes_de_migrar;
 use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
 use std::collections::HashSet;
 use std::path::Path;
@@ -89,6 +94,28 @@ pub fn contar(
         en_destino,
         sin_trasladar,
     })
+}
+
+/// ¿Siguen las memorias del origen EXACTAMENTE como cuando se copiaron a `destino`? Para un destino
+/// sin sello que viene de un relevo anterior: la migración de su primera apertura anotó la huella
+/// de `memories` de la copia ANTES de migrarla (`almacen::esquema::huella_antes_de_migrar`), que es
+/// la del origen en el instante de la copia; se compara con la del origen hoy, calculada por el
+/// mismo dueño (`almacen::esquema::huella::huella_tabla`) y leída en solo lectura. Si coinciden, a
+/// la 4.x no le queda nada: lo que falte en el destino se borró allí (visto en real: una pendiente
+/// cumplida contaba como «sin trasladar»). Cualquier duda (sin informe, otra base, error) es `false`
+/// y manda la regla de [`contar`].
+pub fn origen_como_al_copiar(origen: &Path, destino: &Path, cuaderno: &Path) -> bool {
+    let Some(anotada) = huella_antes_de_migrar(destino, "memories") else {
+        return false;
+    };
+    base::leer_origen(origen, cuaderno, |c| {
+        huella_tabla(c, "memories").map_err(|e| ErrorRelevo::Base {
+            detalle: e.to_string(),
+        })
+    })
+    .ok()
+    .flatten()
+    .is_some_and(|hoy| hoy == anotada)
 }
 
 fn filas(c: &Conexion) -> Result<Vec<Fila>, crate::error::ErrorSqlite> {

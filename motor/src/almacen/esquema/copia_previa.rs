@@ -28,7 +28,7 @@
 //! grafo dependen de ese orden; si cambiara se AVISA (en las pruebas no cambió).
 //!
 //! Puerta pública: [`hacer_copia_previa`] (el actualizador), [`CopiaPrevia`] y
-//! [`CierreMigracion`]; para el resto del almacén, [`copiar`] y [`cerrar`] (la migración 2),
+//! [`CierreMigracion`], [`huella_antes_de_migrar`] (el relevo); para el resto del almacén, [`copiar`] y [`cerrar`] (la migración 2),
 //! [`copia_verificada`] (también la usa `Almacen::copia`) y [`carpeta_previa`].
 
 use std::fs;
@@ -426,6 +426,53 @@ fn num(n: u64) -> Valor {
 
 fn texto(s: &str) -> Valor {
     Valor::Texto(s.to_owned())
+}
+
+/// Nombre del informe de la migración 2 dentro de `pre-5.0.0/` (el primero: los siguientes llevan
+/// marca de tiempo, ver `nombre_libre`).
+const INFORME: &str = "migracion.json";
+
+/// La huella de `tabla` que el informe de la migración 2 de `base` anotó ANTES de migrar
+/// (`huellas_antes` de `<carpeta de la base>/pre-5.0.0/migracion.json`): es la de la base tal como
+/// llegó, por ejemplo la copia que dejó el relevo desde una 4.x. `None` si no hay informe, si es de
+/// otro fichero de base o si no se entiende. Única puerta de lectura de ese dato: su formato es de
+/// este módulo, que lo escribe ([`escribir_informe`]).
+pub fn huella_antes_de_migrar(base: &Path, tabla: &str) -> Option<HuellaTabla> {
+    let ruta = carpeta_previa(base, VERSION_DE_LA_MIGRACION_2).join(INFORME);
+    let texto = crate::lectura_acotada::leer_texto_estricto(
+        &ruta,
+        crate::lectura_acotada::TOPE_CONFIGURACION,
+    )
+    .ok()?;
+    let v = json::leer(&texto).ok()?;
+    // El informe dice de qué base es; en la misma carpeta solo vale el del mismo fichero.
+    let de = v.campo("base").and_then(Valor::como_texto)?;
+    if Path::new(de).file_name() != base.file_name() {
+        return None;
+    }
+    let tabla = super::huella::TABLAS_DE_DATOS
+        .iter()
+        .copied()
+        .find(|t| *t == tabla)?;
+    let anotada = v
+        .campo("huellas_antes")
+        .and_then(Valor::como_lista)?
+        .iter()
+        .find(|h| h.campo("tabla").and_then(Valor::como_texto) == Some(tabla))?;
+    let filas = anotada
+        .campo("filas")
+        .and_then(Valor::como_numero)
+        .filter(|n| n.is_finite() && *n >= 0.0 && n.fract() == 0.0)?;
+    let huella =
+        crate::cifra::hex_decodificar(anotada.campo("huella").and_then(Valor::como_texto)?)
+            .ok()?
+            .try_into()
+            .ok()?;
+    Some(HuellaTabla {
+        tabla,
+        filas: filas as u64,
+        huella,
+    })
 }
 
 fn huellas_json(huellas: &[HuellaTabla]) -> Valor {

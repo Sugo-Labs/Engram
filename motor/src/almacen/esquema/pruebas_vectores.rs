@@ -442,6 +442,19 @@ fn la_copia_previa_el_cierre_y_el_informe_dicen_la_verdad() {
         cierre.ruta_informe,
         dir.fichero("pre-5.0.0").join("migracion.json")
     );
+    // Su puerta de lectura devuelve la huella anotada ANTES de migrar, y solo para esa base.
+    assert_eq!(
+        crate::almacen::esquema::huella_antes_de_migrar(&dir.fichero("t.db"), "memories").as_ref(),
+        copia.huellas.iter().find(|h| h.tabla == "memories")
+    );
+    assert!(
+        crate::almacen::esquema::huella_antes_de_migrar(&dir.fichero("otra.db"), "memories")
+            .is_none()
+    );
+    assert!(
+        crate::almacen::esquema::huella_antes_de_migrar(&dir.fichero("t.db"), "no-es-tabla")
+            .is_none()
+    );
     // El informe es JSON y repite lo esencial.
     let informe =
         crate::json::leer(&std::fs::read_to_string(&cierre.ruta_informe).unwrap()).unwrap();
