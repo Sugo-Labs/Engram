@@ -484,7 +484,10 @@ mod pruebas {
 
     impl Banco {
         fn nuevo() -> Banco {
-            let c = Carpeta::nueva();
+            // Carpeta corta: el socket del demonio cuelga de aquí y en macOS la temporal del
+            // sistema ya agota `sun_path` (104 bytes).
+            let c = Carpeta::corta("oido");
+            c.ruta_socket_cabe();
             let tmp = c.fichero("tmp");
             std::fs::create_dir_all(&tmp).unwrap();
             let bd = c.fichero("memorias.db");

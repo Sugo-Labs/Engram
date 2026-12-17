@@ -14,6 +14,12 @@ use crate::json::{self, Valor as Json};
 
 static CONTADOR: AtomicUsize = AtomicUsize::new(0);
 
+/// Tope en bytes de la ruta de un socket Unix que las pruebas aceptan (límite real 104, con margen).
+const TOPE_RUTA_SOCKET: usize = 100;
+
+/// Lo que añade el producto al `TMPDIR` (`<carpeta>/tmp`) para dejar el socket del demonio.
+const COLA_RUTA_SOCKET: &str = "/tmp/sugo-engram/sugo-engram-0123456789ab.sock";
+
 /// Carpeta temporal propia de una prueba; se borra al soltarla (también si la prueba falla).
 pub(crate) struct Carpeta(PathBuf);
 
@@ -26,6 +32,53 @@ impl Carpeta {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         Carpeta(d)
+    }
+
+    /// Carpeta nueva con ruta CORTA para pruebas que levantan un demonio real: su socket Unix
+    /// cuelga de ella y `sun_path` admite 104 bytes en macOS (108 en Linux), mientras que el
+    /// `TMPDIR` de macOS (`/var/folders/xx/…/T/`) ya ocupa ~50. En Unix cuelga de `/tmp` con el
+    /// nombre recortado, privada (0700); en Windows no hay ese límite y se usa la temporal del
+    /// sistema. Misma idea que `dir_temporal` de `motor/tests/comun/mod.rs` (ese vive en otro
+    /// crate de pruebas y no es alcanzable desde `src`; si cambia la regla, cambia en los dos).
+    ///
+    /// Se prueba con [`Carpeta::ruta_socket_cabe`] por quien levanta el demonio.
+    pub(crate) fn corta(nombre: &str) -> Carpeta {
+        let n = CONTADOR.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let d = if cfg!(unix) && Path::new("/tmp").is_dir() {
+            let corto: String = nombre.chars().take(16).collect();
+            PathBuf::from("/tmp").join(format!("em-{corto}-{pid}-{n}"))
+        } else {
+            std::env::temp_dir().join(format!("engram-motor-{nombre}-{pid}-{n}"))
+        };
+        let _ = std::fs::remove_dir_all(&d);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&d)
+                .unwrap();
+        }
+        #[cfg(not(unix))]
+        std::fs::create_dir_all(&d).unwrap();
+        Carpeta(d)
+    }
+
+    /// Falla con la ruta y su longitud si el socket de un demonio cuyo `TMPDIR` es
+    /// `<esta carpeta>/tmp` no cabe en [`TOPE_RUTA_SOCKET`] bytes (solo Unix): se ve en cualquier
+    /// sistema y no solo en macOS, con un mensaje que dice qué ruta era.
+    pub(crate) fn ruta_socket_cabe(&self) {
+        if cfg!(unix) {
+            let previsible = self.0.to_string_lossy().len() + COLA_RUTA_SOCKET.len();
+            assert!(
+                previsible <= TOPE_RUTA_SOCKET,
+                "la ruta del socket de {} medirá {previsible} bytes y el tope es {TOPE_RUTA_SOCKET} \
+                 (sun_path: 104 en macOS, 108 en Linux): acorta el nombre de la prueba",
+                self.0.display()
+            );
+        }
     }
 
     /// Ruta de la propia carpeta (la raíz de una instalación de prueba, por ejemplo).
