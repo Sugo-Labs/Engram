@@ -312,6 +312,26 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&b);
     }
 
+    /// Al pasar de la 4.x a la 5.0 el `env` pierde la base y las rutas de la carpeta vieja
+    /// (`env_heredado`), pero conserva `disabled` y el resto del `env`.
+    #[test]
+    fn el_env_heredado_de_la_4x_se_depura_y_lo_demas_se_conserva() {
+        let b = base("envviejo");
+        let ruta = escribir_config(
+            &b,
+            r#"{"mcpServers":{"engram":{"command":"node","args":["/v/src/server.js"],"disabled":true,"env":{"K":"1","MCP_MEMORY_DB":"/v/d.db","ENGRAM_QWEN_GGUF":"/v/m.gguf"}}}}"#,
+        );
+        aplicar_en(&b);
+        let v = leido(&ruta);
+        let entrada = v.campo("mcpServers").unwrap().campo("engram").unwrap();
+        assert_eq!(entrada.campo("disabled"), Some(&Valor::Booleano(true)));
+        let env = entrada.campo("env").unwrap();
+        assert!(env.campo("K").is_some());
+        assert!(env.campo("MCP_MEMORY_DB").is_none());
+        assert!(env.campo("ENGRAM_QWEN_GGUF").is_none());
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
     /// La entrada con el nombre anterior del producto se migra a la clave actual.
     #[test]
     fn el_nombre_anterior_se_renombra_si_era_de_engram() {

@@ -192,6 +192,22 @@ pub fn buscar_entrada(clave: &str) -> Option<&'static Entrada> {
     catalogo().ok()?.entradas.iter().find(|e| e.clave == clave)
 }
 
+/// Variables del catálogo que son una ruta del sistema de ficheros (`Tipo::Ruta`), en orden de
+/// catálogo. Dueño único de «qué variables guardan una ruta»: el traslado del `.env` y la depuración
+/// del `env` heredado de un cliente la consultan aquí y no llevan cada uno su lista, porque una
+/// variable de ruta nueva tiene que tratarse igual en los dos sitios.
+pub fn claves_de_ruta() -> Vec<&'static str> {
+    catalogo()
+        .map(|c| {
+            c.entradas
+                .iter()
+                .filter(|e| e.tipo == Tipo::Ruta)
+                .map(|e| e.clave.as_str())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Entradas que el instalador siembra en el `.env`, en orden de catálogo.
 pub fn entradas_sembradas() -> Vec<&'static Entrada> {
     catalogo()

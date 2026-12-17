@@ -35,7 +35,9 @@ use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::norm_path;
-use super::ordenes_propias::{reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP};
+use super::ordenes_propias::{
+    raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, Forma, CLAVE_SERVIDOR_MCP,
+};
 use super::respaldo::{
     aplicar_retirada_json, calcular_retirada, escribir_json_con_formato, examinar_json,
     leer_objeto_json, leer_texto, sin_bom, Calculo, Examen,
@@ -163,7 +165,8 @@ pub fn registrar_en_servidores(
     }
     // Crea o ACTUALIZA (repetible: tras mover el repositorio o subir de versión corrige command y
     // args), conservando el `env` que el usuario hubiera añadido a mano si no se impone uno.
-    let env = env_fijo.map_or_else(
+    let impone_env = env_fijo.is_some();
+    let mut env = env_fijo.map_or_else(
         || {
             actual
                 .as_ref()
@@ -174,6 +177,13 @@ pub fn registrar_en_servidores(
         },
         Valor::Objeto,
     );
+    // Pasar de la 4.x a la 5.0 no puede heredar su base ni sus rutas (`env_heredado`): la 5.0
+    // abriría la base vieja. Una entrada que ya era del ejecutable conserva su `env` íntegro.
+    if let (false, Some(cur), Valor::Objeto(e)) = (impone_env, &actual, &mut env) {
+        if reconocer_servidor_mcp(cur) == Some(Forma::Node) {
+            super::env_heredado::depurar(e, raiz_node_de_servidor(cur).as_deref());
+        }
+    }
     let mut entrada = Objeto::new();
     entrada.insertar("command", Valor::Texto(command));
     entrada.insertar(

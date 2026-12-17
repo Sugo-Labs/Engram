@@ -1,0 +1,166 @@
+//! Qué claves del `env` de una entrada MCP de la 4.x (Node) deben caer al pasarla a la 5.0.
+//!
+//! Causa raíz de que exista: al sustituir una entrada `engram` en forma Node por la del ejecutable,
+//! el instalador conservaba el `env` que el usuario hubiera añadido (`MCP_MEMORY_DB`, rutas de
+//! modelos de la 4.x…). Con `MCP_MEMORY_DB` heredada la 5.0 abría la base vieja de Node en lugar de
+//! la suya, y una ruta a un modelo dentro de la carpeta 4.x ataba la instalación nueva a una carpeta
+//! que el usuario puede borrar. Lo demás del `env` (claves de API, ajustes) sobrevive.
+//!
+//! Reglas, con una sola lista de «qué variables son rutas» (`catalogo::claves_de_ruta`, la misma
+//! que usa el traslado del `.env`):
+//! - `MCP_MEMORY_DB` cae siempre: la base se copia a la carpeta de datos nueva, dejarla la apuntaría
+//!   a la vieja esté donde esté;
+//! - cada variable de ruta del catálogo y `ENGRAM_ROOT` caen solo si su valor está DENTRO de la
+//!   raíz 4.x; fuera de ella (un modelo compartido) se conservan.
+//!
+//! Puerta pública (de crate): [`depurar`].
+
+use super::estilo_ruta::norm_path;
+use crate::catalogo::claves_de_ruta;
+use crate::json::{Objeto, Valor};
+use crate::rutas::VARIABLE_BD;
+
+/// Variable que el instalador de VS Code escribe con la raíz de la instalación; no es del catálogo
+/// de rutas (nadie del producto la lee) pero apunta a la carpeta 4.x igual que ellas.
+const VARIABLE_RAIZ: &str = "ENGRAM_ROOT";
+
+/// ¿Está `valor` dentro de `raiz` (o es `raiz`)? Comparación por texto normalizado y con la barra
+/// como frontera: `/v2/x` NO está dentro de `/v` (un prefijo de texto no es contención).
+fn esta_dentro(valor: &str, raiz: &str) -> bool {
+    let raiz = norm_path(raiz);
+    let valor = norm_path(valor.trim());
+    !raiz.is_empty()
+        && valor
+            .strip_prefix(&raiz)
+            .is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
+}
+
+/// Quita de `env` las claves que no deben sobrevivir al paso a la 5.0 y devuelve sus NOMBRES (nunca
+/// los valores: pueden llevar rutas de usuario o secretos).
+///
+/// `raiz_node` es la carpeta de la 4.x a la que apuntaba la entrada; `None` (no se pudo deducir)
+/// solo retira `MCP_MEMORY_DB`, que cae sin mirar su valor.
+pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> Vec<String> {
+    let mut candidatas: Vec<&str> = vec![VARIABLE_BD];
+    candidatas.extend(claves_de_ruta());
+    candidatas.push(VARIABLE_RAIZ);
+    let mut quitadas: Vec<String> = Vec::new();
+    for clave in candidatas {
+        if quitadas.iter().any(|q| q == clave) {
+            continue;
+        }
+        let cae = match env.obtener(clave) {
+            None => false,
+            Some(_) if clave == VARIABLE_BD => true,
+            Some(Valor::Texto(v)) => raiz_node.is_some_and(|r| esta_dentro(v, r)),
+            Some(_) => false,
+        };
+        if cae {
+            env.eliminar(clave);
+            quitadas.push(clave.to_string());
+        }
+    }
+    quitadas
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn env(pares: &[(&str, &str)]) -> Objeto {
+        let mut o = Objeto::new();
+        for (k, v) in pares {
+            o.insertar(*k, Valor::Texto((*v).to_string()));
+        }
+        o
+    }
+
+    fn claves(o: &Objeto) -> Vec<&str> {
+        o.iter().map(|(k, _)| k).collect()
+    }
+
+    /// Caen la base, el modelo de dentro y la raíz; queda lo ajeno y el reranker de fuera.
+    #[test]
+    fn caen_la_base_y_las_rutas_de_dentro_y_se_conserva_el_resto() {
+        let mut e = env(&[
+            ("MCP_MEMORY_DB", "/v/data/memories.db"),
+            ("A", "1"),
+            ("ENGRAM_QWEN_GGUF", "/v/m.gguf"),
+            ("ENGRAM_RERANKER_GGUF", "/m/r.gguf"),
+            ("ENGRAM_ROOT", "/v"),
+        ]);
+        let quitadas = depurar(&mut e, Some("/v"));
+        assert_eq!(claves(&e), ["A", "ENGRAM_RERANKER_GGUF"]);
+        assert_eq!(
+            quitadas,
+            ["MCP_MEMORY_DB", "ENGRAM_QWEN_GGUF", "ENGRAM_ROOT"]
+        );
+    }
+
+    /// Trampa del prefijo: `/v2/x` no está dentro de `/v`.
+    #[test]
+    fn un_prefijo_de_texto_no_es_contencion() {
+        let mut e = env(&[("ENGRAM_QWEN_GGUF", "/v2/x.gguf"), ("ENGRAM_ROOT", "/v2")]);
+        assert!(depurar(&mut e, Some("/v")).is_empty());
+        assert_eq!(e.len(), 2);
+    }
+
+    /// La base cae aunque apunte fuera de la 4.x, y también si no se supo la raíz.
+    #[test]
+    fn la_base_cae_siempre() {
+        let mut e = env(&[
+            ("MCP_MEMORY_DB", "/otro/sitio.db"),
+            ("ENGRAM_QWEN_GGUF", "/v/m"),
+        ]);
+        assert_eq!(depurar(&mut e, None), ["MCP_MEMORY_DB"]);
+        assert_eq!(claves(&e), ["ENGRAM_QWEN_GGUF"]);
+    }
+
+    fn servidores_con(entrada: &str) -> Objeto {
+        let v = crate::json::leer(&format!("{{\"engram\":{entrada}}}")).unwrap();
+        v.como_objeto().unwrap().clone()
+    }
+
+    fn env_resultante(servidores: &Objeto) -> Vec<String> {
+        servidores
+            .obtener("engram")
+            .and_then(|e| e.campo("env"))
+            .and_then(Valor::como_objeto)
+            .map(|o| o.iter().map(|(k, _)| k.to_string()).collect())
+            .unwrap_or_default()
+    }
+
+    /// La llamada real: una entrada Node con la base y las rutas heredadas sale limpia.
+    #[test]
+    fn registrar_una_entrada_de_node_depura_su_env() {
+        use crate::instalador::mcp::{registrar_en_servidores, Registro};
+        let mut s = servidores_con(
+            r#"{"command":"node","args":["/v/src/server.js"],"env":{"MCP_MEMORY_DB":"/v/d.db","A":"1","ENGRAM_QWEN_GGUF":"/v/m.gguf","ENGRAM_RERANKER_GGUF":"/m/r.gguf","ENGRAM_ROOT":"/v"}}"#,
+        );
+        let r = registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+        assert_eq!(r, Registro::Escrito);
+        assert_eq!(env_resultante(&s), ["A", "ENGRAM_RERANKER_GGUF"]);
+    }
+
+    /// Una entrada que YA es del ejecutable con otra ruta se actualiza sin tocar su `env`.
+    #[test]
+    fn una_entrada_ya_en_la_5_0_conserva_su_env() {
+        use crate::instalador::mcp::registrar_en_servidores;
+        let mut s = servidores_con(
+            r#"{"command":"/otra/bin/engram","args":["mcp"],"env":{"MCP_MEMORY_DB":"/x/d.db"}}"#,
+        );
+        registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+        assert_eq!(env_resultante(&s), ["MCP_MEMORY_DB"]);
+    }
+
+    /// Windows: mayúsculas y barras invertidas no despistan; las comillas no cambian nada.
+    #[test]
+    fn rutas_de_windows_se_comparan_normalizadas() {
+        let mut e = env(&[("ENGRAM_QWEN_GGUF", "C:\\Viejo\\Engram\\data\\m.gguf")]);
+        assert_eq!(
+            depurar(&mut e, Some("c:/viejo/engram")),
+            ["ENGRAM_QWEN_GGUF"]
+        );
+        assert!(e.is_empty());
+    }
+}
