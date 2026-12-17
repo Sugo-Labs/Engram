@@ -52,6 +52,7 @@ pub mod env_fichero;
 pub mod error;
 pub mod espejo;
 pub mod estilo_ruta;
+pub mod extension_obsoleta;
 pub mod ficheros_md;
 pub mod flujo;
 pub mod hooks_antigravity;

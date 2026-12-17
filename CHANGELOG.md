@@ -25,6 +25,7 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **Claude Code recibe el servidor MCP registrado a nivel de usuario** (`claude mcp add --scope user`); si falla al sustituir uno existente, se repone el anterior en vez de dejarte sin servidor.
 - **El instalador encuentra Claude Code aunque solo lo tengas como extensión de tu editor (sin `claude` en el PATH)** y, si no lo encuentra en ningún sitio, te dice que el servidor MCP sigue en la instalación antigua y cómo terminar el paso.
 - **Al trasladar desde una 4.x también se actualiza el servidor MCP de Antigravity (`~/.gemini/config/mcp_config.json`), y la verificación final avisa si algún cliente sigue lanzando Node.**
+- **`engram doctor` y el cierre del instalador avisan si sigue instalada la extensión de VS Code de la 4.x**, que no funciona con la 5.0, y te dicen cómo cambiarla (`engram actualizar --extension`).
 - **`admin.status` y `doctor --json` informan del dispositivo del reranker** (efectivo, pedido, motivo y caídas al procesador).
 
 ### Cambiado

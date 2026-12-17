@@ -14,6 +14,7 @@ use super::mundo::Mundo;
 use crate::compat_js::a_minusculas;
 use crate::config::interpretar_bool;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
+use crate::instalador::extension_obsoleta;
 use crate::instalador::hooks_antigravity::{estado_de, EstadoHook, HOOKS_ANTIGRAVITY};
 use crate::instalador::mcp_antigravity::RUTA_BAJO_HOME;
 use crate::instalador::ordenes_propias::{
@@ -362,6 +363,28 @@ pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
 
     antigravity(mundo, &propias, &mut recuento, informe);
     migracion(mundo, &recuento, informe);
+    extension_de_la_4x(mundo, informe);
+}
+
+/// Extensión de VS Code de la 4.x que sigue instalada tras pasar a la 5.0: no funciona con el motor
+/// nuevo y nada más lo avisaba. Solo añade comprobación si la hay (sin ella, el informe es el de
+/// siempre). Aviso y no fallo: no rompe el motor ni los demás clientes, pero el cierre no puede
+/// decir «todo en verde» con una extensión rota delante.
+fn extension_de_la_4x(mundo: &Mundo, informe: &mut Informe) {
+    let Some(hogar) = &mundo.hogar else {
+        return;
+    };
+    let viejas = extension_obsoleta::obsoletas(&hogar.to_string_lossy());
+    if viejas.is_empty() {
+        return;
+    }
+    informe.anadir(
+        "extension_vscode",
+        "Extensión de VS Code de SUGO Engram (de la 4.x)",
+        Estado::Aviso,
+        extension_obsoleta::aviso(&viejas),
+        None,
+    );
 }
 
 /// Hooks de Antigravity (`~/.gemini/config/hooks.json`, comunes a sus tres superficies). Solo si
@@ -575,6 +598,34 @@ mod pruebas {
             r#"{"mcpServers":{"engram":{"command":"C:\\Engram\\bin\\engram.exe","args":["mcp"]}}}"#,
         );
         assert_eq!(migracion_de(&mundo).0, Estado::Ok);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// La extensión de la 4.x sale como aviso (el cierre no puede decir «todo en verde»); la de la
+    /// 5.0 y la ausencia no añaden comprobación alguna. Perfil falso en carpeta temporal.
+    #[test]
+    fn la_extension_de_la_4x_sale_como_aviso() {
+        let base = std::env::temp_dir().join(format!("engram-salud-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mundo = mundo_en(&base);
+        let ext = |n: &str| {
+            std::fs::create_dir_all(base.join("home").join(".vscode").join("extensions").join(n))
+                .unwrap();
+        };
+        let busca = |m: &Mundo| {
+            let mut i = Informe::default();
+            clientes(m, &mut i);
+            i.comprobaciones
+                .into_iter()
+                .find(|c| c.id == "extension_vscode")
+        };
+        assert!(busca(&mundo).is_none());
+        ext("sugo-labs.sugo-engram-0.9.1");
+        let c = busca(&mundo).unwrap();
+        assert_eq!(c.estado, Estado::Aviso);
+        assert!(c.detalle.contains("sugo-engram-0.9.1"), "{}", c.detalle);
+        ext("sugo-labs.sugo-engram-5.0.0-win32-x64");
+        assert!(busca(&mundo).is_none());
         let _ = std::fs::remove_dir_all(&base);
     }
 
