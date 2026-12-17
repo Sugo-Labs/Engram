@@ -9,8 +9,9 @@
 //! Puerta pública: [`ejecutar_proceso`], [`ejecutar_real`], [`hallar_del_proceso`], [`GRAMATICA`],
 //! [`opciones_de`].
 
-use super::flujo::{self, Demonio, Mundo, Opciones, Procesos, Tiempos};
+use super::flujo::{self, Demonio, Mundo, Opciones, Tiempos};
 use super::hallazgo::{buscar, Hallazgo, Pistas};
+use super::procesos::Procesos;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::ahora_ms;
 use crate::config::Config;

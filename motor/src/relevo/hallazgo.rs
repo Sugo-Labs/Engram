@@ -2,8 +2,7 @@
 //!
 //! Dueño de dos reglas: el criterio de «esto es una instalación de Node» y la comparación de rutas
 //! de esa instalación (qué hay dentro de ella, si una entrada de arranque apunta a ella, si un
-//! argumento de una línea de órdenes es su guion del oído). Nadie más
-//! las recalcula.
+//! argumento de una línea de órdenes es uno de sus guiones). Nadie más las recalcula.
 //!
 //! Criterio de reconocimiento: `package.json` con el nombre de Engram Y `src/server.js` Y
 //! `bin/init-engram.js` Y una versión de la serie 4 o anterior. Un `package.json` con el nombre
@@ -27,7 +26,6 @@
 
 use crate::actualizador::version::Version;
 use crate::config::Config;
-use crate::instalador::ordenes_propias::GUION_OIDO;
 use crate::modelos::descarga::Modelo;
 use crate::rutas::Rutas;
 use std::path::{Path, PathBuf};
@@ -156,19 +154,22 @@ impl InstalacionNode {
         misma_ruta(ruta, &self.raiz)
     }
 
-    /// ¿Es `argumento` (uno de la línea de órdenes de un proceso) el guion del oído de ESTA
-    /// instalación, `<raíz>/bin/hook-oido.js`? Es lo que reconoce a sus procesos de escucha para
-    /// cerrarlos antes del traslado, así que la regla es estricta: ruta absoluta y la MISMA (con la
+    /// ¿Es `argumento` (uno de la línea de órdenes de un proceso) el guion `relativo` de ESTA
+    /// instalación (`<raíz>/<relativo>`, p. ej. `bin/hook-oido.js`)? Es lo que reconoce a sus
+    /// procesos para cerrarlos o esperar a que se cierren antes del traslado (el catálogo de guiones
+    /// es de `super::procesos`), así que la regla es estricta: ruta absoluta y la MISMA (con la
     /// identidad real de [`Self::es_la_misma`]); el guion de otra instalación, uno relativo (no se
     /// sabe contra qué carpeta) o un argumento que solo lo contiene (`node "<guion>"` de un
-    /// intérprete de órdenes intermedio, que muere solo al morir el oído) no lo son.
-    pub fn es_su_guion_de_oido(&self, argumento: &str) -> bool {
+    /// intérprete de órdenes intermedio, que muere solo al morir el proceso) no lo son.
+    pub fn es_su_guion(&self, argumento: &str, relativo: &Path) -> bool {
         let ruta = Path::new(argumento.trim());
         // Filtro barato antes de tocar el disco: solo se canonicaliza lo que se llama como el guion.
         let nombre = ruta.file_name().map(|n| clave(&n.to_string_lossy()));
+        let esperado = relativo.file_name().map(|n| clave(&n.to_string_lossy()));
         ruta.is_absolute()
-            && nombre.as_deref() == Some(clave(GUION_OIDO).as_str())
-            && misma_ruta(ruta, &self.raiz.join("bin").join(GUION_OIDO))
+            && nombre.is_some()
+            && nombre == esperado
+            && misma_ruta(ruta, &self.raiz.join(relativo))
     }
 }
 
@@ -368,6 +369,7 @@ pub fn buscar(pistas: &Pistas) -> Hallazgo {
 pub(crate) mod pruebas {
     use super::*;
     use crate::almacen::pruebas_comunes::Carpeta;
+    use crate::instalador::ordenes_propias::GUION_OIDO;
     use crate::rutas::NOMBRE_PAQUETE;
 
     /// Fabrica una carpeta que cumple el criterio de Node en `dir` con la versión `version`.
@@ -386,7 +388,7 @@ pub(crate) mod pruebas {
     /// Solo el guion de ESTA instalación, por ruta absoluta y como argumento entero; en Windows, sin
     /// distinguir mayúsculas (el sistema de ficheros no las distingue).
     #[test]
-    fn el_guion_del_oido_es_el_de_esta_instalacion_y_nada_mas() {
+    fn un_guion_es_el_de_esta_instalacion_y_nada_mas() {
         let c = Carpeta::nueva();
         let (raiz, otra) = (c.fichero("nodo"), c.fichero("nodo2"));
         fabricar(&raiz, "4.22.0");
@@ -397,19 +399,31 @@ pub(crate) mod pruebas {
         })
         .encontradas
         .remove(0);
-        let guion = raiz.join("bin").join(GUION_OIDO);
-        let texto = guion.to_string_lossy().into_owned();
-        assert!(nodo.es_su_guion_de_oido(&texto));
-        assert!(nodo.es_su_guion_de_oido(&format!(" {texto}\n")));
-        assert!(!nodo.es_su_guion_de_oido(&format!("node \"{texto}\"")));
-        assert!(!nodo.es_su_guion_de_oido(&otra.join("bin").join(GUION_OIDO).to_string_lossy()));
-        assert!(!nodo.es_su_guion_de_oido(&raiz.join("bin").join("engramd.js").to_string_lossy()));
-        assert!(!nodo.es_su_guion_de_oido("bin/hook-oido.js"));
-        assert!(!nodo.es_su_guion_de_oido(""));
+        let oido = Path::new("bin").join(GUION_OIDO);
+        let servidor = Path::new("src").join("server.js");
+        let texto = raiz.join(&oido).to_string_lossy().into_owned();
+        assert!(nodo.es_su_guion(&texto, &oido));
+        assert!(nodo.es_su_guion(&format!(" {texto}\n"), &oido));
+        assert!(!nodo.es_su_guion(&format!("node \"{texto}\""), &oido));
+        assert!(!nodo.es_su_guion(&otra.join(&oido).to_string_lossy(), &oido));
+        assert!(!nodo.es_su_guion(
+            &raiz.join("bin").join("engramd.js").to_string_lossy(),
+            &oido
+        ));
+        assert!(!nodo.es_su_guion("bin/hook-oido.js", &oido));
+        assert!(!nodo.es_su_guion("", &oido));
         assert_eq!(
-            nodo.es_su_guion_de_oido(&texto.to_uppercase()),
+            nodo.es_su_guion(&texto.to_uppercase(), &oido),
             cfg!(windows)
         );
+        // Mismo nombre en otra carpeta de la misma raíz: no es ese guion.
+        let server = raiz.join(&servidor).to_string_lossy().into_owned();
+        assert!(nodo.es_su_guion(&server, &servidor));
+        assert!(!nodo.es_su_guion(
+            &raiz.join("bin").join("server.js").to_string_lossy(),
+            &servidor
+        ));
+        assert!(!nodo.es_su_guion(&server, &oido));
     }
 
     #[test]

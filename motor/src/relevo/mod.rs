@@ -29,6 +29,7 @@
 //! - [`traslado`]: copiar UN fichero (modelo o dato reservado) con huella.
 //! - [`base`]: la instantánea consistente del corpus.
 //! - [`config`]: el `.env` y sus rutas internas.
+//! - [`procesos`]: los procesos de esa 4.x (oídos, demonio, clientes) y quién los lanzó.
 //! - [`flujo`]: la secuencia de pasos y sus textos; [`consola`]: la línea de órdenes.
 //! - [`propuesta`]: la puerta de `engram instalar`: detecta una 4.x y pregunta si se traslada.
 //!
@@ -43,5 +44,8 @@ pub mod flujo;
 pub mod hallazgo;
 pub mod inventario;
 pub mod marca;
+pub mod procesos;
 pub mod propuesta;
+#[cfg(test)]
+mod pruebas_flujo;
 pub mod traslado;

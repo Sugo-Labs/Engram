@@ -17,7 +17,7 @@
 //!
 //! Puerta pública: [`lanzar`], [`lanzar_linea_cmd`] (solo Windows), [`lanzar_visible`],
 //! [`Resultado`], [`Desenlace`], [`Proceso`], [`identificar`], [`sigue_vivo`], [`ancestros`],
-//! [`Vigia`], [`ProcesoConOrden`], [`listar`], [`terminar`].
+//! [`Vigia`], [`ProcesoConOrden`], [`listar`], [`padre_de`], [`terminar`].
 
 mod ancestros;
 mod lanzador;
@@ -37,7 +37,7 @@ pub use ancestros::ancestros;
 #[cfg(windows)]
 pub use lanzador::lanzar_linea_cmd;
 pub use lanzador::{lanzar, lanzar_visible, Desenlace, Resultado};
-pub use listado::{listar, ProcesoConOrden};
+pub use listado::{listar, padre_de, ProcesoConOrden};
 pub use terminar::terminar;
 pub use vida::{identificar, sigue_vivo, Proceso};
 pub use vigia::Vigia;

@@ -9,6 +9,8 @@
 //! - macOS: `ps -axww -o pid=,command=`, que los une con espacios: un argumento con espacios
 //!   llega partido en varios. Quien busca una ruta concreta simplemente no la encuentra (nunca la
 //!   confunde con otra), y el instante de arranque va vacío.
+//!
+//! Cada proceso trae también el PID de su padre, para poder decir QUIÉN lo lanzó ([`padre_de`]).
 
 use super::vida::Proceso;
 
@@ -20,6 +22,9 @@ pub struct ProcesoConOrden {
     /// Su línea de órdenes, ya partida en argumentos. Vacía si el sistema no la da (procesos del
     /// sistema o de otro usuario).
     pub argumentos: Vec<String>,
+    /// PID del padre según el sistema, si lo da. Ojo: en Windows no se actualiza al morir el padre
+    /// y el número puede ser ya de otro; por eso solo se interpreta con [`padre_de`].
+    pub padre: Option<u32>,
 }
 
 /// Los procesos en marcha con su línea de órdenes. `None` si no se pudieron enumerar.
@@ -27,14 +32,34 @@ pub fn listar() -> Option<Vec<ProcesoConOrden>> {
     listar_sistema()
 }
 
-/// Guion de PowerShell: una lista JSON de `{p: pid, t: "<creación en FILETIME>", c: "<línea>"}`.
+/// El padre REAL de `hijo` dentro de `lista` (un listado de [`listar`]), o `None` si no se sabe.
+///
+/// Misma regla que la cadena de ancestros: un proceso que arrancó DESPUÉS que su hijo no es su
+/// padre (el real murió y Windows, que no reasigna el padre de los huérfanos, dejó su número a
+/// otro). En Unix un huérfano pasa al proceso 1, así que el padre declarado siempre vive; sin
+/// instante de arranque en alguno de los dos no hay nada que descartar y se da por bueno.
+pub fn padre_de<'a>(
+    lista: &'a [ProcesoConOrden],
+    hijo: &ProcesoConOrden,
+) -> Option<&'a ProcesoConOrden> {
+    let pid = hijo.padre.filter(|p| *p != 0 && *p != hijo.proceso.pid)?;
+    lista.iter().find(|p| p.proceso.pid == pid).filter(|p| {
+        match (p.proceso.arranque, hijo.proceso.arranque) {
+            (Some(padre), Some(hijo)) => padre <= hijo,
+            _ => true,
+        }
+    })
+}
+
+/// Guion de PowerShell: una lista JSON de
+/// `{p: pid, q: pid del padre, t: "<creación en FILETIME>", c: "<línea>"}`.
 /// La creación va como texto porque un FILETIME no cabe en un número JSON sin perder precisión; la
 /// salida se fuerza a UTF-8 porque la consola usaría la página de códigos del sistema y rompería
 /// cualquier ruta con caracteres no ASCII.
 #[cfg(windows)]
 const GUION_LISTADO: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
 ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | ForEach-Object { \
-[pscustomobject]@{ p = [uint32]$_.ProcessId; \
+[pscustomobject]@{ p = [uint32]$_.ProcessId; q = [uint32]$_.ParentProcessId; \
 t = $(if ($_.CreationDate) { [string]$_.CreationDate.ToFileTimeUtc() } else { $null }); \
 c = $_.CommandLine } })";
 
@@ -94,9 +119,15 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
             .and_then(Valor::como_texto)
             .map(argumentos_de_linea_windows)
             .unwrap_or_default();
+        let padre = e
+            .campo("q")
+            .and_then(Valor::como_numero)
+            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX))
+            .map(|n| n as u32);
         salida.push(ProcesoConOrden {
             proceso: Proceso { pid, arranque },
             argumentos,
+            padre,
         });
     }
     Some(salida)
@@ -133,6 +164,7 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
                 arranque: Some(st.arranque),
             },
             argumentos,
+            padre: Some(st.padre),
         });
     }
     Some(salida)
@@ -140,7 +172,12 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
 
 #[cfg(all(unix, not(target_os = "linux")))]
 fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
-    let r = super::lanzar("ps", ["-axww", "-o", "pid=,command="], None, TOPE_LISTADO);
+    let r = super::lanzar(
+        "ps",
+        ["-axww", "-o", "pid=,ppid=,command="],
+        None,
+        TOPE_LISTADO,
+    );
     if !r.exito() || r.truncada {
         return None;
     }
@@ -150,12 +187,14 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
             .filter_map(|l| {
                 let mut partes = l.split_whitespace();
                 let pid = partes.next()?.parse().ok()?;
+                let padre = partes.next()?.parse().ok();
                 Some(ProcesoConOrden {
                     proceso: Proceso {
                         pid,
                         arranque: None,
                     },
                     argumentos: partes.map(str::to_string).collect(),
+                    padre,
                 })
             })
             .collect(),
@@ -295,5 +334,44 @@ mod pruebas {
             let real = super::super::vida::identificar(std::process::id()).unwrap();
             assert!(yo.proceso.coincide(real.arranque), "{yo:?} {real:?}");
         }
+        // El padre que da el listado es el de verdad (en Windows, el primer eslabón de la cadena).
+        #[cfg(unix)]
+        assert_eq!(yo.padre, Some(std::os::unix::process::parent_id()));
+        #[cfg(windows)]
+        assert_eq!(
+            yo.padre,
+            super::super::ancestros::ancestros().first().map(|p| p.pid)
+        );
+    }
+
+    fn con(pid: u32, arranque: Option<u64>, padre: Option<u32>) -> ProcesoConOrden {
+        ProcesoConOrden {
+            proceso: Proceso { pid, arranque },
+            argumentos: Vec::new(),
+            padre,
+        }
+    }
+
+    /// Un padre que arrancó después que su hijo es otro proceso con el número reutilizado; sin
+    /// instantes no hay nada que descartar; sin padre, o con uno que no está, no se inventa.
+    #[test]
+    fn el_padre_solo_vale_si_no_arranco_despues_que_su_hijo() {
+        let lista = [
+            con(10, Some(100), Some(1)),
+            con(20, Some(300), Some(10)),
+            con(30, Some(50), Some(20)),
+            con(40, None, Some(10)),
+            con(50, Some(400), Some(99)),
+            con(60, Some(500), None),
+        ];
+        assert_eq!(padre_de(&lista, &lista[1]).map(|p| p.proceso.pid), Some(10));
+        assert_eq!(
+            padre_de(&lista, &lista[2]),
+            None,
+            "padre más joven que el hijo"
+        );
+        assert_eq!(padre_de(&lista, &lista[3]).map(|p| p.proceso.pid), Some(10));
+        assert_eq!(padre_de(&lista, &lista[4]), None, "padre fuera del listado");
+        assert_eq!(padre_de(&lista, &lista[5]), None, "sin padre");
     }
 }
