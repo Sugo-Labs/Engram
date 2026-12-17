@@ -55,6 +55,7 @@ fn detectar_da_lo_mismo_que_detect_ide() {
             reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "0".into(),
         };
@@ -82,6 +83,7 @@ fn detectar_rechaza_argumentos_desconocidos() {
         reloj: Reloj::Sistema,
         ejecutor_claude: Box::new(|_| None),
         sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+        editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
         exe_actual: String::new(),
         version: "0".into(),
     };

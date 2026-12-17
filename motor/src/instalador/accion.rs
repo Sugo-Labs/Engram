@@ -33,6 +33,8 @@ pub enum Tipo {
     /// Desinstalación: algo lleva nuestro nombre pero no se puede atribuir con certeza a esta
     /// instalación; no se toca y se enseña para que lo revise el usuario.
     Manual,
+    /// Instalación de la extensión de un editor: sus fallos son avisos salvo una obsoleta que sobrevive.
+    Extension,
     /// Desinstalación: parar el demonio propio. Es precondición del resto del plan (no se borra un
     /// ejecutable ni se retira un arranque con el demonio vivo), así que su fallo detiene el plan.
     Parar,
@@ -50,6 +52,7 @@ impl Tipo {
             Tipo::Retirar => "RETIRAR",
             Tipo::Manual => "REVISAR A MANO",
             Tipo::Parar => "PARAR",
+            Tipo::Extension => "EXTENSIÓN",
             Tipo::Borrar => "borrar",
             Tipo::Enlazar => "enlazar",
             Tipo::Podar => "podar",
@@ -129,6 +132,10 @@ pub enum Efecto {
         /// Ruta del fichero.
         ruta: String,
     },
+    /// Poner la extensión de VS Code de Engram en los editores que la necesiten.
+    Extension,
+    /// Desinstalación: quitar la extensión de VS Code de Engram de los editores que la tengan.
+    RetirarExtension,
     /// Enlazar los skills del workspace en `~/.claude/skills`.
     Skills {
         /// Carpeta de origen (`<workspace>/.claude/skills`).

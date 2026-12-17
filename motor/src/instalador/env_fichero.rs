@@ -607,6 +607,7 @@ mod pruebas {
                 cuenta.set(cuenta.get() + 1);
                 sondeo.clone()
             }),
+            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "0.0.0".into(),
         };

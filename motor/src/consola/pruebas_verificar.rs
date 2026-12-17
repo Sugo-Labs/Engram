@@ -56,6 +56,7 @@ fn mundo_de(base: &Path, raiz: &Path, genoma: &str) -> Mundo {
             )),
         version_esperada: None,
         version_de: Arc::new(|_| None),
+        revisa_extension_de_editor: false,
     }
 }
 

@@ -25,6 +25,7 @@
 //! [`SIN_EJECUTABLE`].
 
 use super::editores::extensiones_con_prefijo;
+use super::ejecutables::en_path;
 use super::entorno::Entorno;
 use crate::config::Config;
 use crate::hooks::transcript::compara_version;
@@ -61,24 +62,6 @@ fn nombre_de_claude(plataforma: Plataforma) -> &'static str {
     }
 }
 
-/// ¿Hay un `claude` ejecutable en alguna carpeta del PATH? En Windows también cuentan los
-/// lanzadores `.cmd`/`.bat` que deja npm.
-fn esta_en_path(plataforma: Plataforma, path: Option<&str>) -> bool {
-    let (separador, nombres): (char, &[&str]) = match plataforma {
-        Plataforma::Windows => (
-            ';',
-            &["claude.exe", "claude.cmd", "claude.bat", "claude.com"],
-        ),
-        Plataforma::Posix => (':', &["claude"]),
-    };
-    path.is_some_and(|p| {
-        p.split(separador)
-            .map(|d| d.trim().trim_matches('"'))
-            .filter(|d| !d.is_empty())
-            .any(|d| nombres.iter().any(|n| Path::new(d).join(n).is_file()))
-    })
-}
-
 /// El binario de la extensión de versión más alta que de verdad exista. Ante un empate gana el
 /// primero en el orden de lectura.
 fn de_extension(home: &str, nombre: &str) -> Option<PathBuf> {
@@ -106,7 +89,7 @@ fn de_extension(home: &str, nombre: &str) -> Option<PathBuf> {
 /// directorio personal; sin `home` solo se mira el PATH (nunca una ruta relativa al directorio de
 /// trabajo). No lanza nada: solo consulta el disco.
 pub fn localizar(plataforma: Plataforma, path: Option<&str>, home: Option<&str>) -> Ubicacion {
-    if esta_en_path(plataforma, path) {
+    if en_path(plataforma, path, "claude").is_some() {
         return Ubicacion::EnPath;
     }
     let Some(home) = home else {

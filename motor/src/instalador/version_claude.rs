@@ -50,18 +50,22 @@ pub fn ejecutor_claude_real() -> EjecutorClaude {
         salida.exito().then_some(salida.stdout)
     })
 }
-/// Línea de `cmd` para `claude <args>`. Cada argumento con espacios o metacaracteres de `cmd` va
-/// entre comillas; uno que no se puede entrecomillar con seguridad (comillas, `%`, `^`, `!`, saltos
-/// de línea) se rechaza: dentro de comillas `cmd` aún expandiría `%VAR%`, así que es mejor no
-/// ejecutar que ejecutar otra cosa.
+
+/// Línea de `cmd` para `<programa> <args>`. Programa y argumentos con espacios o metacaracteres de
+/// `cmd` van entre comillas; uno que no se puede entrecomillar con seguridad (comillas, `%`, `^`,
+/// `!`, saltos de línea) se rechaza: dentro de comillas `cmd` aún expandiría `%VAR%`, así que es
+/// mejor no ejecutar que ejecutar otra cosa. Sirve igual para `claude` y para la orden `.cmd` de un
+/// editor.
 #[cfg(windows)]
-fn linea_cmd(args: &[&str]) -> Result<String, String> {
-    let mut linea = "claude".to_string();
-    for a in args {
+pub(super) fn linea_cmd(programa: &str, args: &[&str]) -> Result<String, String> {
+    let mut linea = String::new();
+    for (i, a) in std::iter::once(&programa).chain(args.iter()).enumerate() {
         if a.contains(['"', '%', '^', '!', '\r', '\n']) {
             return Err(format!("argumento no apto para cmd: {a}"));
         }
-        linea.push(' ');
+        if i > 0 {
+            linea.push(' ');
+        }
         if a.is_empty() || a.contains([' ', '&', '|', '<', '>', '(', ')', ',', ';', '=']) {
             linea.push('"');
             linea.push_str(a);
@@ -73,10 +77,24 @@ fn linea_cmd(args: &[&str]) -> Result<String, String> {
     Ok(linea)
 }
 
+/// Lanza `programa` (una ruta) con `args` y dice si terminó con código 0. Es el lanzador de las
+/// órdenes de consola de los editores: en Windows son `.cmd` y solo `cmd` las resuelve.
+pub(super) fn lanzar_programa(programa: &Path, args: &[&str], tope: Duration) -> bool {
+    #[cfg(windows)]
+    {
+        linea_cmd(&programa.to_string_lossy(), args)
+            .is_ok_and(|l| crate::proceso::lanzar_linea_cmd(&l, tope).exito())
+    }
+    #[cfg(not(windows))]
+    {
+        crate::proceso::lanzar(&programa.to_string_lossy(), args, None, tope).exito()
+    }
+}
+
 #[cfg(windows)]
 fn lanzar_claude(args: &[&str], tope: Duration) -> Option<crate::proceso::Resultado> {
     Some(crate::proceso::lanzar_linea_cmd(
-        &linea_cmd(args).ok()?,
+        &linea_cmd("claude", args).ok()?,
         tope,
     ))
 }
@@ -202,11 +220,15 @@ mod pruebas {
     #[test]
     fn la_linea_de_cmd_entrecomilla_y_rechaza_lo_peligroso() {
         assert_eq!(
-            linea_cmd(&["mcp", "add", "--", "C:\\Mis Cosas\\engram.exe", "mcp"]).unwrap(),
+            linea_cmd(
+                "claude",
+                &["mcp", "add", "--", "C:\\Mis Cosas\\engram.exe", "mcp"]
+            )
+            .unwrap(),
             "claude mcp add -- \"C:\\Mis Cosas\\engram.exe\" mcp"
         );
-        assert!(linea_cmd(&["--version"]).is_ok());
-        assert!(linea_cmd(&["C:\\%TEMP%\\engram.exe"]).is_err());
-        assert!(linea_cmd(&["a\"b"]).is_err());
+        assert!(linea_cmd("claude", &["--version"]).is_ok());
+        assert!(linea_cmd("claude", &["C:\\%TEMP%\\engram.exe"]).is_err());
+        assert!(linea_cmd("claude", &["a\"b"]).is_err());
     }
 }

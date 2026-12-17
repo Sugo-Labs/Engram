@@ -15,8 +15,8 @@ use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
 use super::{
-    datos_producto, ejecutable, env_fichero, espejo, ficheros_md, hooks_antigravity, hooks_claude,
-    mcp, mcp_antigravity, permisos, poda, skills, vscode,
+    datos_producto, ejecutable, env_fichero, espejo, extension_editor, ficheros_md,
+    hooks_antigravity, hooks_claude, mcp, mcp_antigravity, permisos, poda, skills, vscode,
 };
 
 /// Resultado de aplicar el plan.
@@ -54,6 +54,11 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             ficheros_md::aplicar_restaurar_claude_md(ruta, respaldo)
         }
         Efecto::HooksAntigravity { ruta } => hooks_antigravity::aplicar(cx, ruta),
+        Efecto::Extension => extension_editor::aplicar_paso(cx),
+        Efecto::RetirarExtension => {
+            extension_editor::aplicar_retirada(cx);
+            Ok(())
+        }
         Efecto::McpAntigravity { ruta } => mcp_antigravity::aplicar(cx, ruta),
         Efecto::Skills { origen, destino } => skills::aplicar(cx, origen, destino),
         Efecto::HooksClaude { ruta, hooks, toque } => hooks_claude::aplicar(cx, ruta, hooks, toque),
@@ -102,7 +107,9 @@ pub fn aplicar_plan_con(cx: &mut Contexto, plan: &Plan, propias: Propias<'_>) ->
         };
         match resultado {
             Ok(()) => match accion.tipo {
-                Tipo::Omitir => cx.consola.log(Nivel::Info, &accion.titulo),
+                // La extensión escribe sus propias líneas (éxito o aviso por editor): un ✅ final
+                // contradiría un aviso.
+                Tipo::Omitir | Tipo::Extension => cx.consola.log(Nivel::Info, &accion.titulo),
                 // No se hizo nada: no puede salir con el ✅ de lo hecho.
                 Tipo::Manual => cx.consola.log(
                     Nivel::Aviso,

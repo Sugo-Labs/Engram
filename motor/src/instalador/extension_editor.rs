@@ -1,0 +1,977 @@
+//! Poner y quitar la extensión de VS Code de SUGO Engram en los editores: dueño ÚNICO de ese paso.
+//!
+//! La extensión es parte de Engram (su centro de control: estado y parte de la aplicación), no un
+//! extra: el instalador la deja siempre en cada editor en uso, sustituye una más antigua por la de
+//! la versión del ejecutable y NUNCA retrocede una más nueva. Un editor está «en uso» si existe su
+//! carpeta `extensions` y se maneja con una orden de consola ([`super::editores`]).
+//!
+//! Regla por editor ([`Estado`]):
+//! - Ausente, anterior (5.x vieja) u obsoleta (4.x): se intenta poner la del ejecutable (el
+//!   `--install-extension --force` ya sustituye a la vieja).
+//! - Obsoleta y la nueva NO se puede poner (sin VSIX o la orden falla): se DESINSTALA igualmente,
+//!   porque la de la 4.x es dañina (puede volver a arrancar la 4.x y deshacer el relevo). Si aun así
+//!   sobrevive (sin orden de consola, o la desinstalación falla) es un paso FALLIDO de quien llama.
+//! - Ausente o anterior que no se pueden poner: aviso, nada dañino queda.
+//! - Al día o posterior: no se toca.
+//!
+//! Tras actuar se relee el estado: solo cuenta lo que queda de verdad.
+//!
+//! La descarga verificada es de [`crate::actualizador::extension`] (lo mismo que
+//! `engram actualizar --extension`) y el lanzamiento de la orden, de
+//! [`super::version_claude::lanzar_programa`]; ambos entran por [`MundoEditores`] para probar sin
+//! red ni procesos. Solo se descarga si algún editor la necesita Y se puede lanzar su orden.
+//!
+//! Puerta pública: [`MundoEditores`], [`Resumen`], [`planificar`], [`aplicar`], [`aplicar_paso`],
+//! [`avisos_de_salud`], [`planificar_retirada`], [`aplicar_retirada`], [`REMEDIO`].
+
+use super::accion::{Accion, Efecto, Tipo};
+use super::consola::Nivel;
+use super::contexto::Contexto;
+use super::editores::{editores_en_uso, localizar_orden, Editor};
+use super::entorno::Entorno;
+use super::error::ErrorInstalador;
+use super::estado_extension::{esta_instalada, situacion_en, Estado, Situacion, ID_EXTENSION};
+use super::version_claude::lanzar_programa;
+use crate::actualizador::extension::{bajar_del_proceso, DesenlaceExtension};
+use crate::actualizador::Version;
+use crate::config::Config;
+use crate::rutas::Rutas;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// Tope de una orden de editor: instalar una VSIX descomprime y registra, más lento que preguntar.
+const TOPE_ORDEN: Duration = Duration::from_secs(120);
+
+/// Remedio que acompaña a cada aviso, dicho igual en el instalador, el diagnóstico y la orden.
+pub const REMEDIO: &str = "`engram instalar-extension` (sin conexión, `engram instalar-extension --vsix <fichero>`) o «Extensiones → Instalar desde VSIX…» en el editor";
+
+/// Descarga de la VSIX verificada (versión, carpeta de descargas).
+pub type Descarga = Box<dyn Fn(Version, &Path) -> DesenlaceExtension>;
+/// Lanzamiento de una orden de editor (programa, argumentos): `true` si terminó con código 0.
+pub type Lanzamiento = Box<dyn Fn(&Path, &[&str]) -> bool>;
+
+/// El mundo exterior de este paso, inyectable como el resto del [`Entorno`].
+pub struct MundoEditores {
+    /// Baja la VSIX de la versión pedida a la carpeta dada.
+    pub descargar: Descarga,
+    /// Lanza la orden de un editor.
+    pub lanzar: Lanzamiento,
+}
+
+impl MundoEditores {
+    /// El de producción: descarga firmada de la release y procesos reales.
+    pub fn real() -> Self {
+        Self {
+            descargar: Box::new(|version, carpeta| {
+                bajar_del_proceso(&Config::desde_proceso(), version, carpeta)
+            }),
+            lanzar: Box::new(|programa, args| lanzar_programa(programa, args, TOPE_ORDEN)),
+        }
+    }
+
+    /// El de las pruebas que no son de este paso: sin red y sin procesos (nada se descarga ni se
+    /// lanza jamás por descuido).
+    #[cfg(test)]
+    pub fn de_prueba() -> Self {
+        Self {
+            descargar: Box::new(|_, _| DesenlaceExtension::SinTocar("sin red en pruebas".into())),
+            lanzar: Box::new(|_, _| false),
+        }
+    }
+}
+
+/// Resultado de [`aplicar`].
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Resumen {
+    /// Editores en uso que se quedaron SIN la extensión al día tras intentarlo.
+    pub sin_ella: usize,
+    /// Mensajes de las extensiones obsoletas (4.x) que SOBREVIVEN: son un paso fallido.
+    pub obsoletas_vivas: Vec<String>,
+    /// ¿Se instaló o desinstaló algo? Entonces el editor debe recargarse.
+    pub cambiado: bool,
+}
+
+/// Un editor en uso y la situación de su extensión.
+struct Revision {
+    editor: Editor,
+    situacion: Situacion,
+}
+
+/// Versión del propio ejecutable; `None` si no es `X.Y.Z` (no se puede decidir nada).
+fn propia(entorno: &Entorno) -> Option<Version> {
+    Version::leer(&entorno.version).ok()
+}
+
+/// Editores en uso bajo `home` con la situación de su extensión.
+fn revisar(home: &str, propia: Version) -> Vec<Revision> {
+    editores_en_uso(home)
+        .into_iter()
+        .map(|editor| Revision {
+            situacion: situacion_en(&editor.extensiones(home), propia),
+            editor,
+        })
+        .collect()
+}
+
+/// Nombre con el que se cita un editor (su orden de consola).
+fn nombre(editor: &Editor) -> &'static str {
+    editor.orden.unwrap_or(editor.carpeta)
+}
+
+/// Carpeta de descargas de la VSIX de esta instalación.
+fn carpeta_de_descargas(entorno: &Entorno) -> PathBuf {
+    Rutas::desde_raiz(&entorno.raiz).carpeta_de_extension()
+}
+
+/// Lo que se hará con un editor (el texto del plan).
+fn frase_de_plan(r: &Revision, propia: Version) -> String {
+    let editor = nombre(&r.editor);
+    match r.situacion.estado {
+        Estado::Obsoleta(v) => format!(
+            "Extensión en {editor}: se sustituirá la extensión {v} por la {propia} (si no se puede descargar la nueva, la antigua se desinstalará)"
+        ),
+        Estado::Anterior(v) => {
+            format!("Extensión en {editor}: se sustituirá la extensión {v} por la {propia}")
+        }
+        _ => format!("Extensión en {editor}: instalar {propia} (no estaba instalada)"),
+    }
+}
+
+/// Planifica el paso: `None` si ningún editor en uso necesita la extensión. NO descarga ni lanza
+/// nada: solo mira el disco.
+pub fn planificar(entorno: &Entorno) -> Option<Accion> {
+    let propia = propia(entorno)?;
+    let frases: Vec<String> = revisar(&entorno.home, propia)
+        .iter()
+        .filter(|r| r.situacion.estado.necesita_instalar())
+        .map(|r| frase_de_plan(r, propia))
+        .collect();
+    if frases.is_empty() {
+        return None;
+    }
+    Some(Accion {
+        titulo: "Extensión de VS Code de SUGO Engram".to_string(),
+        ruta: carpeta_de_descargas(entorno).to_string_lossy().into_owned(),
+        tipo: Tipo::Extension,
+        descripcion: format!("{} (VSIX verificada de la release)", frases.join("; ")),
+        efecto: Efecto::Extension,
+    })
+}
+
+/// Aviso por editor, con el remedio.
+fn avisar(cx: &mut Contexto, editor: &Editor, causa: &str) {
+    cx.consola.log(
+        Nivel::Aviso,
+        &format!(
+            "Extensión en {}: {causa}. Para ponerla: {REMEDIO}.",
+            nombre(editor)
+        ),
+    );
+}
+
+/// Mensaje de una extensión obsoleta que no se pudo quitar: qué editor y carpeta, el porqué en una
+/// línea y el remedio manual.
+fn mensaje_obsoleta_viva(editor: &Editor, version: Version, carpeta: Option<&Path>) -> String {
+    let donde = carpeta.map_or_else(String::new, |c| format!(" en {}", c.display()));
+    format!(
+        "Extensión en {}: la extensión {version} de la 4.x sigue instalada{donde} y puede volver a arrancar la 4.x y deshacer el traslado. Quítala a mano (en el editor: Extensiones → SUGO Engram → Desinstalar) y después ejecuta `engram instalar-extension`.",
+        nombre(editor)
+    )
+}
+
+/// Anota una extensión obsoleta que no se pudo tratar (sin orden de consola).
+fn anotar_si_sigue_obsoleta(resumen: &mut Resumen, r: &Revision) {
+    if let Estado::Obsoleta(v) = r.situacion.estado {
+        resumen.obsoletas_vivas.push(mensaje_obsoleta_viva(
+            &r.editor,
+            v,
+            r.situacion.carpeta.as_deref(),
+        ));
+    }
+}
+
+/// Pone la extensión en cada editor en uso que la necesite, y quita la obsoleta que no se pueda
+/// sustituir. `vsix` es el fichero dado por el usuario (entonces no se descarga nada). No devuelve
+/// error: lo que no sale se dice como aviso y se cuenta en el [`Resumen`].
+pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
+    let entorno = cx.entorno;
+    let mut resumen = Resumen::default();
+    let Some(propia) = propia(entorno) else {
+        cx.consola.log(
+            Nivel::Aviso,
+            "Extensión de VS Code: la versión de este ejecutable no se entiende; no se toca ninguna.",
+        );
+        return resumen;
+    };
+    let revisiones = revisar(&entorno.home, propia);
+    if revisiones.is_empty() {
+        cx.consola.log(
+            Nivel::Info,
+            "No hay ningún editor de la familia VS Code en uso: no hay extensión que instalar.",
+        );
+        return resumen;
+    }
+    let (pendientes, al_dia): (Vec<_>, Vec<_>) = revisiones
+        .into_iter()
+        .partition(|r| r.situacion.estado.necesita_instalar());
+    for r in &al_dia {
+        let estado = match r.situacion.estado {
+            Estado::Posterior(v) => format!("ya tiene la {v} (más nueva; no se toca)"),
+            _ => "ya está al día".to_string(),
+        };
+        cx.consola.log(
+            Nivel::Info,
+            &format!("Extensión en {}: {estado}.", nombre(&r.editor)),
+        );
+    }
+    // Solo se busca la orden de los que la necesitan; sin orden no se puede hacer nada por ellos
+    // (ni siquiera quitar una obsoleta).
+    let mut con_orden = Vec::new();
+    for r in pendientes {
+        match localizar_orden(entorno, &r.editor) {
+            Some(orden) => con_orden.push((r, orden)),
+            None => {
+                avisar(cx, &r.editor, "no se encuentra su orden de consola");
+                resumen.sin_ella += 1;
+                anotar_si_sigue_obsoleta(&mut resumen, &r);
+            }
+        }
+    }
+    if con_orden.is_empty() {
+        return resumen;
+    }
+    let fichero = conseguir_vsix(cx, vsix, propia);
+    for (r, orden) in con_orden {
+        let hecho = match &fichero {
+            Ok(f) => instalar_en(cx, &r, &orden, f, propia, &mut resumen),
+            Err(causa) => {
+                avisar(cx, &r.editor, causa);
+                false
+            }
+        };
+        if hecho {
+            continue;
+        }
+        resumen.sin_ella += 1;
+        // La de la 4.x es dañina: si no se puede sustituir, se quita. Se relee antes porque una
+        // instalación a medias pudo cambiar lo que hay.
+        let ahora = situacion_en(&r.editor.extensiones(&cx.entorno.home), propia);
+        if matches!(ahora.estado, Estado::Obsoleta(_)) {
+            desinstalar_obsoleta(cx, &r.editor, &orden, propia, &mut resumen);
+        }
+    }
+    if resumen.cambiado {
+        cx.consola.log(
+            Nivel::Info,
+            "Recarga la ventana del editor (o reinícialo): hasta entonces sigue cargada la extensión anterior.",
+        );
+    }
+    resumen
+}
+
+/// Desinstala la extensión obsoleta de un editor y relee: si sigue obsoleta, queda anotada como
+/// viva; si desaparece, queda ausente (con su aviso).
+fn desinstalar_obsoleta(
+    cx: &mut Contexto,
+    editor: &Editor,
+    orden: &Path,
+    propia: Version,
+    resumen: &mut Resumen,
+) {
+    if (cx.entorno.editores.lanzar)(orden, &["--uninstall-extension", ID_EXTENSION]) {
+        resumen.cambiado = true;
+    }
+    let ahora = situacion_en(&editor.extensiones(&cx.entorno.home), propia);
+    match ahora.estado {
+        Estado::Obsoleta(v) => resumen.obsoletas_vivas.push(mensaje_obsoleta_viva(
+            editor,
+            v,
+            ahora.carpeta.as_deref(),
+        )),
+        _ => cx.consola.log(
+            Nivel::Aviso,
+            &format!(
+                "Extensión en {}: la extensión de la 4.x se ha desinstalado porque no se pudo poner la nueva (puede volver a arrancar la 4.x).",
+                nombre(editor)
+            ),
+        ),
+    }
+}
+
+/// La VSIX a instalar: la que dio el usuario o la descarga verificada. `Err` lleva la causa.
+fn conseguir_vsix(cx: &Contexto, vsix: Option<&Path>, propia: Version) -> Result<PathBuf, String> {
+    if let Some(f) = vsix {
+        return if f.is_file() {
+            Ok(f.to_path_buf())
+        } else {
+            Err(format!("el fichero {} no existe", f.display()))
+        };
+    }
+    let carpeta = carpeta_de_descargas(cx.entorno);
+    match (cx.entorno.editores.descargar)(propia, &carpeta) {
+        DesenlaceExtension::Descargada(d) => Ok(d.ruta),
+        // Tono sereno: antes de publicarse una versión, no tener VSIX es lo normal.
+        DesenlaceExtension::SinTocar(m) => {
+            Err(format!("no hay VSIX de la {propia} que bajar ({m})"))
+        }
+        DesenlaceExtension::NoSePudo(m) => Err(format!("no se pudo bajar la VSIX ({m})")),
+    }
+}
+
+/// Instala `vsix` en un editor y comprueba que la extensión quedó al día. `true` si lo logró.
+fn instalar_en(
+    cx: &mut Contexto,
+    r: &Revision,
+    orden: &Path,
+    vsix: &Path,
+    propia: Version,
+    resumen: &mut Resumen,
+) -> bool {
+    let ruta = vsix.to_string_lossy();
+    if !(cx.entorno.editores.lanzar)(orden, &["--install-extension", &ruta, "--force"]) {
+        avisar(cx, &r.editor, "la orden del editor devolvió un error");
+        return false;
+    }
+    resumen.cambiado = true;
+    let ahora = situacion_en(&r.editor.extensiones(&cx.entorno.home), propia);
+    if ahora.estado == Estado::AlDia {
+        let cambio = match r.situacion.estado {
+            Estado::Obsoleta(v) | Estado::Anterior(v) => format!("sustituye a la {v}"),
+            _ => "antes no estaba".to_string(),
+        };
+        cx.consola.log(
+            Nivel::Exito,
+            &format!(
+                "Extensión en {}: instalada la {propia} ({cambio}).",
+                nombre(&r.editor)
+            ),
+        );
+        true
+    } else {
+        avisar(
+            cx,
+            &r.editor,
+            &format!(
+                "la orden terminó bien pero la extensión no quedó en la {propia} (¿la VSIX es de otra versión?)"
+            ),
+        );
+        false
+    }
+}
+
+/// El paso tal como lo aplica el plan del instalador: igual que [`aplicar`] sin `--vsix`, y una
+/// obsoleta que sobrevive lo convierte en un paso fallido (el único caso que cambia el código de
+/// salida: una extensión de la 4.x viva puede deshacer el relevo).
+///
+/// # Errors
+///
+/// [`ErrorInstalador::Externo`] con el mensaje de cada extensión obsoleta que sigue instalada.
+pub fn aplicar_paso(cx: &mut Contexto) -> Result<(), ErrorInstalador> {
+    let resumen = aplicar(cx, None);
+    if resumen.obsoletas_vivas.is_empty() {
+        Ok(())
+    } else {
+        Err(ErrorInstalador::Externo(resumen.obsoletas_vivas.join(" ")))
+    }
+}
+
+/// Avisos de salud: uno por editor en uso con la extensión ausente, anterior u obsoleta, como
+/// `(id, etiqueta, detalle)`. Es el dueño de los textos: la salud solo los muestra.
+pub fn avisos_de_salud(home: &str, propia: Version) -> Vec<(String, String, String)> {
+    revisar(home, propia)
+        .into_iter()
+        .filter(|r| r.situacion.estado.necesita_instalar())
+        .map(|r| {
+            let editor = nombre(&r.editor);
+            let donde = r
+                .situacion
+                .carpeta
+                .as_ref()
+                .map_or_else(String::new, |c| format!(" ({})", c.display()));
+            let detalle = match r.situacion.estado {
+                Estado::Obsoleta(v) => format!(
+                    "la extensión {v}{donde} es de la 4.x: no funciona con la 5.0 y puede volver a arrancar la 4.x y deshacer el traslado; cámbiala por la {propia} con {REMEDIO}"
+                ),
+                Estado::Anterior(v) => format!(
+                    "la extensión {v}{donde} es más vieja que el motor ({propia}); ponla al día con {REMEDIO}"
+                ),
+                _ => format!(
+                    "el editor no tiene la extensión de SUGO Engram; instálala con {REMEDIO}"
+                ),
+            };
+            (
+                format!("extension_{editor}"),
+                format!("Extensión de VS Code de SUGO Engram ({editor})"),
+                detalle,
+            )
+        })
+        .collect()
+}
+
+/// Planifica la retirada: `None` si ningún editor en uso la tiene.
+pub fn planificar_retirada(entorno: &Entorno) -> Option<Accion> {
+    let editores: Vec<&str> = editores_en_uso(&entorno.home)
+        .iter()
+        .filter(|e| esta_instalada(&e.extensiones(&entorno.home)))
+        .map(nombre)
+        .collect();
+    if editores.is_empty() {
+        return None;
+    }
+    Some(Accion {
+        titulo: "Extensión de VS Code de SUGO Engram".to_string(),
+        ruta: entorno.home.clone(),
+        tipo: Tipo::Retirar,
+        descripcion: format!(
+            "quitar la extensión de {} con la orden del editor (un fallo no detiene la desinstalación)",
+            editores.join(", ")
+        ),
+        efecto: Efecto::RetirarExtension,
+    })
+}
+
+/// Quita la extensión (cualquier versión) de cada editor en uso que la tenga. Nunca falla: lo que
+/// no sale se dice como aviso.
+pub fn aplicar_retirada(cx: &mut Contexto) {
+    let entorno = cx.entorno;
+    for editor in editores_en_uso(&entorno.home) {
+        if !esta_instalada(&editor.extensiones(&entorno.home)) {
+            continue;
+        }
+        let quitada = localizar_orden(entorno, &editor).is_some_and(|orden| {
+            (entorno.editores.lanzar)(&orden, &["--uninstall-extension", ID_EXTENSION])
+        });
+        if quitada {
+            cx.consola.log(
+                Nivel::Exito,
+                &format!("Extensión en {}: quitada.", nombre(&editor)),
+            );
+        } else {
+            cx.consola.log(
+                Nivel::Aviso,
+                &format!(
+                    "Extensión en {}: no se pudo quitar con la orden del editor; quítala desde «Extensiones» en el editor.",
+                    nombre(&editor)
+                ),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::actualizador::extension::Descargada;
+    use crate::instalador::consola::Consola;
+    use crate::instalador::editores::{extensiones_de, EDITORES};
+    use crate::instalador::entorno::Reloj;
+    use crate::tuberia::Plataforma;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    type Notas = Rc<RefCell<Vec<String>>>;
+
+    /// Perfil falso: `home` con los editores y extensiones dados, y un `PATH` con una orden de
+    /// mentira por cada editor de `con_orden`. Nada real.
+    struct Banco {
+        base: PathBuf,
+    }
+
+    impl Banco {
+        fn nuevo(nombre: &str, carpetas: &[&str], con_orden: &[&str]) -> Self {
+            let base =
+                std::env::temp_dir().join(format!("engram-exted-{nombre}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(base.join("bin")).unwrap();
+            for c in carpetas {
+                std::fs::create_dir_all(base.join("home").join(c)).unwrap();
+            }
+            for o in con_orden {
+                let f = if cfg!(windows) {
+                    format!("{o}.cmd")
+                } else {
+                    (*o).to_string()
+                };
+                std::fs::write(base.join("bin").join(f), b"x").unwrap();
+            }
+            Self { base }
+        }
+
+        fn home(&self) -> PathBuf {
+            self.base.join("home")
+        }
+
+        fn entorno(&self, mundo: MundoEditores) -> Entorno {
+            Entorno {
+                plataforma: Plataforma::actual(),
+                home: self.home().to_string_lossy().into_owned(),
+                cwd: String::new(),
+                cwd_origen: String::new(),
+                raiz: self.base.join("raiz").to_string_lossy().into_owned(),
+                variables: [(
+                    "PATH".to_string(),
+                    self.base.join("bin").to_string_lossy().into_owned(),
+                )]
+                .into(),
+                reloj: Reloj::Sistema,
+                ejecutor_claude: Box::new(|_| None),
+                sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+                editores: mundo,
+                exe_actual: String::new(),
+                version: "5.0.0".into(),
+            }
+        }
+    }
+
+    impl Drop for Banco {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.base);
+        }
+    }
+
+    /// Qué hace el editor de mentira al `--install-extension` y al `--uninstall-extension`.
+    #[derive(Clone, Copy)]
+    struct Comportamiento {
+        /// Carpeta que crea al instalar.
+        crea: Option<&'static str>,
+        /// ¿Obedece la orden de instalar?
+        instala_ok: bool,
+        /// ¿Obedece la de desinstalar? Si sí, borra las extensiones de Engram.
+        quita_ok: bool,
+    }
+
+    const OBEDIENTE: Comportamiento = Comportamiento {
+        crea: Some("sugo-labs.sugo-engram-5.0.0-win32-x64"),
+        instala_ok: true,
+        quita_ok: true,
+    };
+
+    /// Mundo que anota lo que se le pide y simula al editor y a la descarga.
+    fn mundo(
+        notas: &Notas,
+        home: &Path,
+        ed: Comportamiento,
+        descarga: fn(Version) -> DesenlaceExtension,
+    ) -> MundoEditores {
+        let (n1, n2) = (Rc::clone(notas), Rc::clone(notas));
+        let home = home.to_string_lossy().into_owned();
+        MundoEditores {
+            descargar: Box::new(move |v, _| {
+                n1.borrow_mut().push(format!("descargar {v}"));
+                descarga(v)
+            }),
+            lanzar: Box::new(move |orden, args| {
+                let nombre = orden.file_stem().unwrap().to_string_lossy().into_owned();
+                n2.borrow_mut().push(format!("{nombre} {}", args.join(" ")));
+                let editor = EDITORES
+                    .iter()
+                    .find(|e| e.orden == Some(nombre.as_str()))
+                    .unwrap();
+                let dir = editor.extensiones(&home);
+                if args[0] == "--install-extension" {
+                    if !ed.instala_ok {
+                        return false;
+                    }
+                    if let Some(c) = ed.crea {
+                        std::fs::create_dir_all(dir.join(c)).unwrap();
+                    }
+                    true
+                } else {
+                    if ed.quita_ok {
+                        for e in extensiones_de(&dir, "sugo-labs.sugo-engram-") {
+                            std::fs::remove_dir_all(e.carpeta).unwrap();
+                        }
+                    }
+                    ed.quita_ok
+                }
+            }),
+        }
+    }
+
+    fn descargada(v: Version) -> DesenlaceExtension {
+        DesenlaceExtension::Descargada(Descargada {
+            version: v,
+            ruta: std::env::temp_dir().join("engram-exted-falsa.vsix"),
+            sha256: crate::cifra::Huella::desde_bytes([0; 32]),
+            bytes: 0,
+        })
+    }
+
+    fn sin_red(_: Version) -> DesenlaceExtension {
+        DesenlaceExtension::NoSePudo("sin conexión".into())
+    }
+
+    fn correr(e: &Entorno, vsix: Option<&Path>) -> (Resumen, String) {
+        let (mut consola, mem) = Consola::en_memoria();
+        let r = aplicar(
+            &mut Contexto {
+                entorno: e,
+                consola: &mut consola,
+            },
+            vsix,
+        );
+        (r, mem.texto())
+    }
+
+    const NUEVA: &str = "sugo-labs.sugo-engram-5.0.0-win32-x64";
+    const VIEJA: &str = ".vscode/extensions/sugo-labs.sugo-engram-0.9.1";
+
+    fn entorno_con(
+        b: &Banco,
+        notas: &Notas,
+        ed: Comportamiento,
+        d: fn(Version) -> DesenlaceExtension,
+    ) -> Entorno {
+        b.entorno(mundo(notas, &b.home(), ed, d))
+    }
+
+    #[test]
+    fn sin_editores_en_uso_solo_una_linea_y_nada_se_descarga() {
+        let b = Banco::nuevo("ninguno", &[], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        assert!(planificar(&e).is_none());
+        let (r, texto) = correr(&e, None);
+        assert_eq!(r, Resumen::default());
+        assert!(texto.contains("No hay ningún editor"), "{texto}");
+        assert!(notas.borrow().is_empty());
+    }
+
+    /// Editor sin extensión: descarga una vez e instala con los argumentos exactos; el plan lo
+    /// anuncia sin tocar nada; y pide recargar el editor.
+    #[test]
+    fn editor_sin_extension_descarga_e_instala() {
+        let b = Banco::nuevo("ausente", &[".vscode/extensions"], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let a = planificar(&e).unwrap();
+        assert!(
+            a.descripcion
+                .contains("Extensión en code: instalar 5.0.0 (no estaba instalada)"),
+            "{}",
+            a.descripcion
+        );
+        assert!(notas.borrow().is_empty(), "planificar no descarga ni lanza");
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.sin_ella, r.cambiado), (0, true), "{texto}");
+        let n = notas.borrow().clone();
+        assert_eq!(n[0], "descargar 5.0.0");
+        assert!(
+            n[1].starts_with("code --install-extension ") && n[1].ends_with(" --force"),
+            "{n:?}"
+        );
+        assert!(
+            texto.contains("instalada la 5.0.0") && texto.contains("Recarga la ventana"),
+            "{texto}"
+        );
+        assert!(planificar(&e).is_none(), "ya al día");
+    }
+
+    /// Obsoleta y todo va bien: UNA instalación, ninguna desinstalación.
+    #[test]
+    fn obsoleta_con_todo_bien_se_sustituye_sin_desinstalar() {
+        let b = Banco::nuevo("obsoleta-ok", &[VIEJA], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let a = planificar(&e).unwrap();
+        assert!(
+            a.descripcion
+                .contains("se sustituirá la extensión 0.9.1 por la 5.0.0"),
+            "{}",
+            a.descripcion
+        );
+        assert!(
+            a.descripcion.contains("la antigua se desinstalará"),
+            "{}",
+            a.descripcion
+        );
+        let (r, _) = correr(&e, None);
+        assert_eq!(r.sin_ella, 0);
+        assert!(r.obsoletas_vivas.is_empty());
+        let n = notas.borrow().clone();
+        assert_eq!(
+            n.iter()
+                .filter(|x| x.contains("--install-extension"))
+                .count(),
+            1,
+            "{n:?}"
+        );
+        assert!(
+            n.iter().all(|x| !x.contains("--uninstall-extension")),
+            "{n:?}"
+        );
+    }
+
+    /// Obsoleta y la descarga falla: se desinstala igualmente; queda ausente, con aviso y SIN paso
+    /// fallido.
+    #[test]
+    fn obsoleta_sin_descarga_se_desinstala_y_queda_ausente() {
+        let b = Banco::nuevo("obsoleta-sin-red", &[VIEJA], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+        let (r, texto) = correr(&e, None);
+        assert!(r.obsoletas_vivas.is_empty(), "{texto}");
+        assert_eq!(r.sin_ella, 1);
+        assert!(notas
+            .borrow()
+            .iter()
+            .any(|x| x == "code --uninstall-extension sugo-labs.sugo-engram"));
+        assert!(texto.contains("se ha desinstalado"), "{texto}");
+    }
+
+    /// Obsoleta sin orden de consola: no se puede ni quitar → paso fallido con el mensaje completo.
+    #[test]
+    fn obsoleta_sin_orden_es_un_paso_fallido() {
+        let b = Banco::nuevo("obsoleta-sin-orden", &[VIEJA], &[]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, _) = correr(&e, None);
+        assert_eq!(r.obsoletas_vivas.len(), 1);
+        let m = &r.obsoletas_vivas[0];
+        assert!(
+            m.contains("0.9.1")
+                && m.contains("sugo-engram-0.9.1")
+                && m.contains("arrancar la 4.x")
+                && m.contains("Desinstalar")
+                && m.contains("engram instalar-extension"),
+            "{m}"
+        );
+        let mut consola = Consola::en_memoria().0;
+        let err = aplicar_paso(&mut Contexto {
+            entorno: &e,
+            consola: &mut consola,
+        });
+        assert!(matches!(err, Err(ErrorInstalador::Externo(_))));
+        assert!(notas.borrow().is_empty());
+    }
+
+    /// Obsoleta y el paso devuelve éxito cuando la desinstalación lo resuelve.
+    #[test]
+    fn el_paso_es_ok_si_la_obsoleta_se_quito() {
+        let b = Banco::nuevo("paso-ok", &[VIEJA], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+        let mut consola = Consola::en_memoria().0;
+        assert!(aplicar_paso(&mut Contexto {
+            entorno: &e,
+            consola: &mut consola
+        })
+        .is_ok());
+    }
+
+    /// Obsoleta, la orden de instalar falla y la de desinstalar también: sobrevive → fallido.
+    #[test]
+    fn obsoleta_que_no_se_deja_quitar_es_un_paso_fallido() {
+        let b = Banco::nuevo("obsoleta-viva", &[VIEJA], &["code"]);
+        let notas = Notas::default();
+        let ed = Comportamiento {
+            instala_ok: false,
+            quita_ok: false,
+            ..OBEDIENTE
+        };
+        let e = entorno_con(&b, &notas, ed, descargada);
+        let (r, _) = correr(&e, None);
+        assert_eq!(r.obsoletas_vivas.len(), 1);
+    }
+
+    /// Anterior 5.x y la descarga falla: aviso, NO se desinstala, sin paso fallido.
+    #[test]
+    fn anterior_5x_sin_descarga_avisa_y_no_se_desinstala() {
+        let b = Banco::nuevo(
+            "anterior",
+            &[".vscode/extensions/sugo-labs.sugo-engram-5.0.0"],
+            &["code"],
+        );
+        let notas = Notas::default();
+        let mut e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+        // La propia es 5.0.1 para que la 5.0.0 sea «anterior».
+        e.version = "5.0.1".into();
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.sin_ella, r.obsoletas_vivas.len()), (1, 0), "{texto}");
+        assert!(notas
+            .borrow()
+            .iter()
+            .all(|x| !x.contains("--uninstall-extension")));
+        assert!(texto.contains("engram instalar-extension"), "{texto}");
+    }
+
+    #[test]
+    fn al_dia_o_posterior_no_se_tocan() {
+        for (nombre, carpeta) in [
+            ("aldia", NUEVA),
+            ("posterior", "sugo-labs.sugo-engram-5.1.0"),
+        ] {
+            let b = Banco::nuevo(
+                nombre,
+                &[&format!(".vscode/extensions/{carpeta}")],
+                &["code"],
+            );
+            let notas = Notas::default();
+            let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+            assert!(planificar(&e).is_none());
+            let (r, texto) = correr(&e, None);
+            assert_eq!(r, Resumen::default(), "{nombre}: {texto}");
+            assert!(notas.borrow().is_empty());
+        }
+    }
+
+    #[test]
+    fn descarga_imposible_es_un_aviso_por_editor_con_el_remedio() {
+        let b = Banco::nuevo(
+            "sin-red",
+            &[".vscode/extensions", ".cursor/extensions"],
+            &["code", "cursor"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+        let (r, texto) = correr(&e, None);
+        assert_eq!(r.sin_ella, 2);
+        assert_eq!(texto.matches("Para ponerla").count(), 2, "{texto}");
+        assert_eq!(notas.borrow().len(), 1, "se intentó bajar una sola vez");
+    }
+
+    #[test]
+    fn orden_no_localizable_avisa_y_no_descarga() {
+        let b = Banco::nuevo("sin-orden", &[".vscode/extensions"], &[]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.sin_ella, r.obsoletas_vivas.len()), (1, 0));
+        assert!(
+            texto.contains("no se encuentra su orden de consola"),
+            "{texto}"
+        );
+        assert!(notas.borrow().is_empty(), "sin orden no se baja nada");
+    }
+
+    #[test]
+    fn orden_que_falla_avisa() {
+        let b = Banco::nuevo("falla", &[".vscode/extensions"], &["code"]);
+        let notas = Notas::default();
+        let ed = Comportamiento {
+            instala_ok: false,
+            ..OBEDIENTE
+        };
+        let e = entorno_con(&b, &notas, ed, descargada);
+        let (r, texto) = correr(&e, None);
+        assert_eq!(r.sin_ella, 1);
+        assert!(
+            texto.contains("la orden del editor devolvió un error"),
+            "{texto}"
+        );
+    }
+
+    /// Con `--vsix` no se descarga.
+    #[test]
+    fn con_vsix_propia_no_se_descarga() {
+        let b = Banco::nuevo("vsix", &[".vscode/extensions"], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let fichero = b.base.join("mi.vsix");
+        std::fs::write(&fichero, b"x").unwrap();
+        let (r, _) = correr(&e, Some(&fichero));
+        assert_eq!(r.sin_ella, 0);
+        assert!(
+            notas.borrow().iter().all(|n| !n.starts_with("descargar")),
+            "{:?}",
+            notas.borrow()
+        );
+    }
+
+    /// La orden termina bien pero el estado no queda al día (VSIX de otra versión): aviso.
+    #[test]
+    fn instalado_pero_sin_quedar_al_dia_es_un_aviso() {
+        let b = Banco::nuevo("otra-version", &[".vscode/extensions"], &["code"]);
+        let notas = Notas::default();
+        let ed = Comportamiento {
+            crea: Some("sugo-labs.sugo-engram-5.0.0-x"),
+            ..OBEDIENTE
+        };
+        let mut e = entorno_con(&b, &notas, ed, descargada);
+        e.version = "5.0.1".into();
+        let (r, texto) = correr(&e, None);
+        assert_eq!(r.sin_ella, 1);
+        assert!(texto.contains("no quedó en la 5.0.1"), "{texto}");
+    }
+
+    #[test]
+    fn dos_editores_con_estados_distintos() {
+        let b = Banco::nuevo(
+            "dos",
+            &[
+                ".vscode/extensions/sugo-labs.sugo-engram-5.0.0",
+                ".cursor/extensions/sugo-labs.sugo-engram-0.9.1",
+            ],
+            &["code", "cursor"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, _) = correr(&e, None);
+        assert_eq!(r.sin_ella, 0);
+        let n = notas.borrow().clone();
+        assert!(
+            n.iter()
+                .any(|x| x.starts_with("cursor --install-extension")),
+            "{n:?}"
+        );
+        assert!(n.iter().all(|x| !x.starts_with("code ")), "{n:?}");
+    }
+
+    #[test]
+    fn los_avisos_de_salud_distinguen_los_tres_casos() {
+        let b = Banco::nuevo(
+            "salud",
+            &[
+                ".vscode/extensions/sugo-labs.sugo-engram-0.9.1",
+                ".cursor/extensions",
+                ".windsurf/extensions/sugo-labs.sugo-engram-5.0.0",
+            ],
+            &[],
+        );
+        let h = b.home().to_string_lossy().into_owned();
+        let avisos = avisos_de_salud(&h, Version::nueva(5, 0, 1));
+        assert_eq!(avisos.len(), 3);
+        assert!(
+            avisos[0].2.contains("es de la 4.x") && avisos[0].2.contains("deshacer el traslado"),
+            "{avisos:?}"
+        );
+        assert!(avisos[1].2.contains("no tiene la extensión"), "{avisos:?}");
+        assert!(avisos[2].2.contains("más vieja que el motor"), "{avisos:?}");
+        assert_eq!(avisos_de_salud(&h, Version::nueva(5, 0, 0)).len(), 2);
+    }
+
+    /// Desinstalar solo llama donde la hay (cualquier versión) y avisa si no puede.
+    #[test]
+    fn desinstalar_solo_donde_esta() {
+        let b = Banco::nuevo(
+            "quitar",
+            &[
+                ".vscode/extensions/sugo-labs.sugo-engram-0.9.1",
+                ".cursor/extensions",
+                ".windsurf/extensions/sugo-labs.sugo-engram-5.0.0",
+            ],
+            &["code", "cursor"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        assert!(planificar_retirada(&e)
+            .unwrap()
+            .descripcion
+            .contains("code, windsurf"));
+        let (mut consola, mem) = Consola::en_memoria();
+        aplicar_retirada(&mut Contexto {
+            entorno: &e,
+            consola: &mut consola,
+        });
+        assert_eq!(
+            notas.borrow().clone(),
+            ["code --uninstall-extension sugo-labs.sugo-engram"]
+        );
+        assert!(
+            mem.texto()
+                .contains("Extensión en windsurf: no se pudo quitar"),
+            "{}",
+            mem.texto()
+        );
+    }
+}

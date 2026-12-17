@@ -172,6 +172,8 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
             .campo("repo")
             .and_then(Valor::como_texto)
             .map(str::to_string),
+        // Node no audita la extensión de los editores (comprobación nueva de Rust).
+        revisa_extension_de_editor: false,
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)

@@ -7,7 +7,7 @@
 //! 2. `.env` · 3. `CLAUDE.md` del workspace · 4. `AGENTS.md` · 5. purga del fósil
 //! 6. `GEMINI.md` y 7. hooks de Antigravity (con semilla global) · 8. skills
 //! 9. espejo de preferencias y 10. `CLAUDE.md` global (con `~/.claude`)
-//! 11. hooks, 12. servidor MCP y 13. permisos de Claude Code · 14. poda de copias
+//! 11. hooks, 12. servidor MCP y 13. permisos de Claude Code · 14. extensión de VS Code · 15. poda
 //!
 //! El ejecutable va PRIMERO porque los hooks cableados después apuntan a ese fichero; si no se
 //! puede asegurar, el plan falla antes de cablear nada.
@@ -30,8 +30,8 @@ use super::ficheros_md::{
 };
 use super::hooks_claude::{decidir_toque, hooks_claude_code, ruta_settings};
 use super::{
-    datos_producto, ejecutable, env_fichero, espejo, hooks_antigravity, hooks_claude, mcp,
-    mcp_antigravity, permisos, poda, skills,
+    datos_producto, ejecutable, env_fichero, espejo, extension_editor, hooks_antigravity,
+    hooks_claude, mcp, mcp_antigravity, permisos, poda, skills,
 };
 use std::path::Path;
 
@@ -122,7 +122,12 @@ pub fn planificar(
             .push(permisos::planificar(entorno, &settings, workspace));
     }
 
-    // 9) Poda de copias acumuladas.
+    // 9) La extensión de VS Code es parte de Engram: se pone (o se sustituye una más antigua) en
+    // cada editor en uso, DESPUÉS de cablear los clientes. Es un paso con fallos blandos: ver
+    // `extension_editor`.
+    plan.acciones.extend(extension_editor::planificar(entorno));
+
+    // 10) Poda de copias acumuladas.
     plan.acciones
         .extend(poda::planificar(entorno, &plan.acciones));
 
@@ -176,6 +181,7 @@ mod pruebas {
             reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| Some("2.1.400 (Claude Code)".to_string())),
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: exe,
             version: "9.9.9".into(),
         };

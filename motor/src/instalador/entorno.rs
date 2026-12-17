@@ -10,6 +10,7 @@
 //! Puerta pública: [`Entorno`], [`Reloj`].
 
 use super::error::ErrorInstalador;
+use super::extension_editor::MundoEditores;
 use crate::actualizador::Version;
 use crate::compat_js::ahora_ms;
 use crate::config::Config;
@@ -95,6 +96,8 @@ pub struct Entorno {
     pub ejecutor_claude: EjecutorClaude,
     /// Sondea la gráfica (inyectable: ver [`SondaGpu`]).
     pub sonda_gpu: SondaGpu,
+    /// Descarga de la VSIX y órdenes de los editores (inyectable: ver [`MundoEditores`]).
+    pub editores: MundoEditores,
     /// Ruta de ESTE ejecutable (`current_exe`): el instalador es el ejecutable.
     pub exe_actual: String,
     /// Versión de este ejecutable (la que imprime `engram --version`).
@@ -195,6 +198,7 @@ impl Entorno {
             reloj: Reloj::Sistema,
             ejecutor_claude,
             sonda_gpu: Box::new(sondear),
+            editores: MundoEditores::real(),
             exe_actual,
             version: Version::texto_del_ejecutable().to_string(),
         })
@@ -234,6 +238,7 @@ mod pruebas {
             reloj: Reloj::escalonado(1000, 5),
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(Sondeo::default),
+            editores: MundoEditores::de_prueba(),
             exe_actual: "/r/bin/engram".into(),
             version: "1.0.0".into(),
         }

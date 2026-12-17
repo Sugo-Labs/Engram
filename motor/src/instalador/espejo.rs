@@ -211,6 +211,7 @@ mod pruebas {
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(Default::default),
+            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "0.0.0".into(),
         };

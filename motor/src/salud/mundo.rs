@@ -42,6 +42,9 @@ pub struct Mundo {
     pub version_esperada: Option<String>,
     /// Quien interroga al ejecutable.
     pub version_de: LectorDeVersion,
+    /// ¿Audita `health` la extensión de VS Code de cada editor en uso? Sí en el producto; el
+    /// oráculo de Node no tiene esa comprobación y la diferencial la apaga para comparar el resto.
+    pub revisa_extension_de_editor: bool,
 }
 
 impl fmt::Debug for Mundo {
@@ -75,6 +78,7 @@ impl Mundo {
             // con ella la del `bin/engram` instalado.
             version_esperada: Some(Version::texto_del_ejecutable().to_string()),
             version_de: Arc::new(version_del_ejecutable),
+            revisa_extension_de_editor: true,
             config,
             raiz,
         }

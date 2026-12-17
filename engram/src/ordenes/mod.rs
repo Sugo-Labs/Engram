@@ -27,6 +27,7 @@ mod evaluar;
 mod hook;
 mod importar;
 mod instalar;
+mod instalar_extension;
 mod mcp;
 mod medir_anclajes;
 mod metamorficas;
@@ -121,6 +122,10 @@ pub const ORDENES: &[Orden] = &[
     Orden {
         gramatica: &engram_motor::instalador::opciones::GRAMATICA,
         ejecutar: instalar::ejecutar,
+    },
+    Orden {
+        gramatica: &engram_motor::instalador::orden_extension::GRAMATICA,
+        ejecutar: instalar_extension::ejecutar,
     },
     Orden {
         gramatica: &engram_motor::mcp::GRAMATICA,

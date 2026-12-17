@@ -11,10 +11,11 @@ use super::cableado::{
 };
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::Mundo;
+use crate::actualizador::Version;
 use crate::compat_js::a_minusculas;
 use crate::config::interpretar_bool;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
-use crate::instalador::extension_obsoleta;
+use crate::instalador::extension_editor;
 use crate::instalador::hooks_antigravity::{estado_de, EstadoHook, HOOKS_ANTIGRAVITY};
 use crate::instalador::mcp_antigravity::RUTA_BAJO_HOME;
 use crate::instalador::ordenes_propias::{
@@ -363,28 +364,33 @@ pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
 
     antigravity(mundo, &propias, &mut recuento, informe);
     migracion(mundo, &recuento, informe);
-    extension_de_la_4x(mundo, informe);
+    extension_de_vscode(mundo, informe);
 }
 
-/// Extensión de VS Code de la 4.x que sigue instalada tras pasar a la 5.0: no funciona con el motor
-/// nuevo y nada más lo avisaba. Solo añade comprobación si la hay (sin ella, el informe es el de
-/// siempre). Aviso y no fallo: no rompe el motor ni los demás clientes, pero el cierre no puede
-/// decir «todo en verde» con una extensión rota delante.
-fn extension_de_la_4x(mundo: &Mundo, informe: &mut Informe) {
-    let Some(hogar) = &mundo.hogar else {
-        return;
-    };
-    let viejas = extension_obsoleta::obsoletas(&hogar.to_string_lossy());
-    if viejas.is_empty() {
+/// La extensión de VS Code de Engram en cada editor en uso: aviso por editor si falta, es más vieja
+/// que el motor o es de la 4.x (esta puede volver a arrancar la 4.x y deshacer el traslado). Solo
+/// añade comprobaciones si las hay (sin ellas, el informe es el de siempre). Aviso y no fallo: no
+/// rompe el motor, pero el cierre no puede decir «todo en verde» con ella rota o ausente. Los
+/// textos son del dueño del paso (`extension_editor`).
+fn extension_de_vscode(mundo: &Mundo, informe: &mut Informe) {
+    if !mundo.revisa_extension_de_editor {
         return;
     }
-    informe.anadir(
-        "extension_vscode",
-        "Extensión de VS Code de SUGO Engram (de la 4.x)",
-        Estado::Aviso,
-        extension_obsoleta::aviso(&viejas),
-        None,
-    );
+    let (Some(hogar), Some(propia)) = (
+        &mundo.hogar,
+        mundo
+            .version_esperada
+            .as_deref()
+            .and_then(|v| Version::leer(v).ok())
+            .or_else(|| Version::del_ejecutable().ok()),
+    ) else {
+        return;
+    };
+    for (id, etiqueta, detalle) in
+        extension_editor::avisos_de_salud(&hogar.to_string_lossy(), propia)
+    {
+        informe.anadir(&id, &etiqueta, Estado::Aviso, detalle, None);
+    }
 }
 
 /// Hooks de Antigravity (`~/.gemini/config/hooks.json`, comunes a sus tres superficies). Solo si
@@ -548,6 +554,7 @@ mod pruebas {
             corpus: None,
             version_esperada: None,
             version_de: std::sync::Arc::new(|_| None),
+            revisa_extension_de_editor: true,
         }
     }
 
@@ -601,31 +608,39 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// La extensión de la 4.x sale como aviso (el cierre no puede decir «todo en verde»); la de la
-    /// 5.0 y la ausencia no añaden comprobación alguna. Perfil falso en carpeta temporal.
+    /// Un editor en uso con la extensión de la 4.x, sin ella o más vieja sale como aviso por
+    /// editor (el cierre no puede decir «todo en verde»); con la del motor, nada. Perfil falso.
     #[test]
-    fn la_extension_de_la_4x_sale_como_aviso() {
+    fn la_extension_de_vscode_sale_como_aviso_por_editor() {
         let base = std::env::temp_dir().join(format!("engram-salud-ext-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
-        let mundo = mundo_en(&base);
-        let ext = |n: &str| {
-            std::fs::create_dir_all(base.join("home").join(".vscode").join("extensions").join(n))
-                .unwrap();
+        let mut mundo = mundo_en(&base);
+        mundo.version_esperada = Some("5.0.0".into());
+        let ext = |ed: &str, n: &str| {
+            std::fs::create_dir_all(base.join("home").join(ed).join("extensions").join(n)).unwrap();
         };
-        let busca = |m: &Mundo| {
+        let ids = |m: &Mundo| {
             let mut i = Informe::default();
             clientes(m, &mut i);
             i.comprobaciones
                 .into_iter()
-                .find(|c| c.id == "extension_vscode")
+                .filter(|c| c.id.starts_with("extension_"))
+                .map(|c| (c.id, c.estado))
+                .collect::<Vec<_>>()
         };
-        assert!(busca(&mundo).is_none());
-        ext("sugo-labs.sugo-engram-0.9.1");
-        let c = busca(&mundo).unwrap();
-        assert_eq!(c.estado, Estado::Aviso);
-        assert!(c.detalle.contains("sugo-engram-0.9.1"), "{}", c.detalle);
-        ext("sugo-labs.sugo-engram-5.0.0-win32-x64");
-        assert!(busca(&mundo).is_none());
+        assert!(ids(&mundo).is_empty());
+        ext(".vscode", "sugo-labs.sugo-engram-0.9.1");
+        ext(".cursor", "otra.cosa-1.0.0");
+        assert_eq!(
+            ids(&mundo),
+            [
+                ("extension_code".to_string(), Estado::Aviso),
+                ("extension_cursor".to_string(), Estado::Aviso)
+            ]
+        );
+        ext(".vscode", "sugo-labs.sugo-engram-5.0.0-win32-x64");
+        ext(".cursor", "sugo-labs.sugo-engram-5.0.0");
+        assert!(ids(&mundo).is_empty());
         let _ = std::fs::remove_dir_all(&base);
     }
 

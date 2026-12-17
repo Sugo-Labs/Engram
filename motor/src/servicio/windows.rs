@@ -320,17 +320,6 @@ impl Servicio for ServicioWindows {
                     sin_comprobar: false,
                 },
             }
-        } else if r.status.is_none() {
-            // `reg` no llegó a ejecutarse (no se pudo lanzar o venció el tope): no es un «no».
-            Registro {
-                registrado: false,
-                detalle: format!(
-                    "no se pudo consultar el registro de Windows ({})",
-                    r.stderr.trim()
-                ),
-                ajeno: None,
-                sin_comprobar: true,
-            }
         } else {
             Registro {
                 registrado: false,
@@ -338,7 +327,10 @@ impl Servicio for ServicioWindows {
                     "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: engram servicio install)"
                 ),
                 ajeno: None,
-                sin_comprobar: false,
+                // `reg` sin código de salida = no llegó a ejecutarse (no se pudo lanzar o venció el
+                // tope): no es un «no». El texto es el de siempre (lo compara el oráculo de Node);
+                // quien decide algo según el registro mira esta marca.
+                sin_comprobar: r.status.is_none(),
             }
         }
     }
