@@ -28,7 +28,7 @@
 
 use super::error::ErrorRelevo;
 use super::hallazgo::InstalacionNode;
-use crate::catalogo::{catalogo, Tipo};
+use crate::catalogo::claves_de_ruta;
 use crate::config::{Config, TOPE_ENV};
 use crate::escritor_env::{fijar_clave, retirar_clave, valor_de_clave};
 use crate::escritura_atomica;
@@ -63,19 +63,6 @@ fn defecto_de(clave: &str, nueva: &Rutas) -> Option<PathBuf> {
         "ENGRAM_HOOK_LOG" => nueva.log_hook(None),
         _ => None,
     }
-}
-
-/// Claves de tipo ruta del catálogo.
-fn claves_de_ruta() -> Vec<&'static str> {
-    catalogo()
-        .map(|c| {
-            c.entradas
-                .iter()
-                .filter(|e| e.tipo == Tipo::Ruta)
-                .map(|e| e.clave.as_str())
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 /// Pasa el `.env` de `vieja` a `<nueva>/.env`. `ahora_ms` fecha los comentarios de las claves
