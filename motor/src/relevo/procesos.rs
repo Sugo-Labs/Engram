@@ -87,12 +87,21 @@ pub struct Hallado {
     pub guion: String,
     /// Nombre del programa que lo lanzó (`Code.exe`, `claude`…), si se sabe con certeza.
     pub padre: Option<String>,
+    /// ¿Ya no tiene quien lo lanzó? Su padre es el proceso 1, no existe o no se pudo saber. Visto en
+    /// real: el `src/server.js` de la 4.22 no termina al cerrarse su cliente y queda colgado de
+    /// `init`; decirle al usuario «cierra tus clientes» cuando ya los cerró no le deja salida.
+    pub huerfano: bool,
 }
 
 impl Hallado {
-    /// «PID 123 (src/server.js, lanzado por Code.exe)»: cómo se nombra en los mensajes.
+    /// «PID 123 (src/server.js, lanzado por Code.exe)»: cómo se nombra en los mensajes. Un cliente
+    /// huérfano lo dice en vez de nombrar a un padre que no es su cliente.
     pub fn describir(&self) -> String {
         match &self.padre {
+            _ if self.huerfano && self.clase == Clase::Cliente => format!(
+                "PID {} ({}, sin cliente: se quedó abierto al cerrarse quien lo lanzó)",
+                self.proceso.pid, self.guion
+            ),
             Some(p) => format!("PID {} ({}, lanzado por {p})", self.proceso.pid, self.guion),
             None => format!("PID {} ({})", self.proceso.pid, self.guion),
         }
@@ -113,11 +122,14 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
                 .find(|(relativo, _)| p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo)))
                 .map(|(r, c)| (r.clone(), *c))
                 .or_else(|| gancho(nodo, &p.argumentos).map(|r| (r, Clase::Cliente)))?;
+            // Huérfano: su padre es el proceso 1 (adoptado por `init`), no está o no se sabe.
+            let padre = padre_de(lista, p).filter(|q| q.proceso.pid != 1);
             Some(Hallado {
                 proceso: p.proceso,
                 clase,
                 guion: relativo.to_string_lossy().replace('\\', "/"),
-                padre: padre_de(lista, p).and_then(nombre_del_programa),
+                huerfano: padre.is_none(),
+                padre: padre.and_then(nombre_del_programa),
             })
         })
         .collect()
@@ -161,20 +173,29 @@ const VUELTAS: usize = 5;
 /// Explica que hay clientes abiertos de la 4.x y cómo seguir; `cola` dice qué se ha hecho ya. Una
 /// sola redacción para la precondición del relevo y para un cliente que aparece a mitad.
 pub fn avisar_de_clientes(clientes: &[&Hallado], cola: &str, consola: &mut Consola) {
-    consola.log(
-        Nivel::Error,
-        &format!(
+    // Todos huérfanos: el usuario ya cerró sus clientes; pedirle que los cierre no le deja salida.
+    let todos_huerfanos = clientes.iter().all(|c| c.huerfano);
+    let titular = if todos_huerfanos {
+        format!(
+            "Quedan {} proceso(s) de la 4.x que ya no pertenecen a ningún cliente abierto. Repite con --cerrar-clientes para cerrarlos (no guardan datos). {cola}",
+            clientes.len()
+        )
+    } else {
+        format!(
             "Tienes {} cliente(s) abiertos que siguen usando la 4.x: ciérralos (Claude Code, Antigravity, Cursor, VS Code…) y repite este comando. {cola}",
             clientes.len()
-        ),
-    );
+        )
+    };
+    consola.log(Nivel::Error, &titular);
     for c in clientes {
         consola.log(Nivel::Info, &c.describir());
     }
-    consola.log(
-        Nivel::Info,
-        "Si ya has cerrado tus clientes y siguen ahí (procesos huérfanos), repite con --cerrar-clientes para que el relevo los cierre.",
-    );
+    if !todos_huerfanos {
+        consola.log(
+            Nivel::Info,
+            "Si ya has cerrado tus clientes y siguen ahí (procesos huérfanos), repite con --cerrar-clientes para que el relevo los cierre.",
+        );
+    }
 }
 
 /// Una pasada de limpieza: busca los procesos de la 4.x y cierra los de escucha (y los de clientes,
@@ -293,7 +314,7 @@ pub fn anunciar(hallados: Option<&[Hallado]>, cerrar_clientes: bool, consola: &m
     consola.log(
         Nivel::Aviso,
         &format!(
-            "Hay {} cliente(s) abiertos que siguen usando la 4.x (escriben en su base sin pasar por su demonio). {que_pasara}:",
+            "Hay {} cliente(s) abiertos que siguen usando la 4.x (mientras sigan abiertos pueden volver a arrancar la 4.x y guardar en su base). {que_pasara}:",
             clientes.len()
         ),
     );
@@ -350,9 +371,9 @@ pub(crate) mod pruebas {
         let n = nodo(&raiz);
         let otra = c.fichero("otra");
         let mut cliente = proceso(5, &["node", &guion(&raiz, "src/server.js")]);
-        cliente.padre = Some(1);
+        cliente.padre = Some(100);
         let lista = vec![
-            proceso(1, &["C:\\Programas\\Code\\Code.exe", "--algo"]),
+            proceso(100, &["C:\\Programas\\Code\\Code.exe", "--algo"]),
             proceso(2, &["node", &guion(&raiz, "bin/hook-oido.js")]),
             proceso(3, &["node", &guion(&raiz, "bin/engramd.js")]),
             proceso(
@@ -397,5 +418,15 @@ pub(crate) mod pruebas {
             "PID 5 (src/server.js, lanzado por Code.exe)"
         );
         assert_eq!(h[0].describir(), "PID 2 (bin/hook-oido.js)");
+        // Un cliente cuyo padre ya no está, o es `init` (PID 1), es huérfano y lo dice.
+        assert!(h[3].huerfano && !h[2].huerfano);
+        assert_eq!(
+            h[3].describir(),
+            "PID 8 (bin/start-mcp-server.js, sin cliente: se quedó abierto al cerrarse quien lo lanzó)"
+        );
+        let mut de_init = proceso(9, &["node", &guion(&raiz, "src/server.js")]);
+        de_init.padre = Some(1);
+        let lista = [proceso(1, &["/sbin/init"]), de_init];
+        assert!(de_la_instalacion(&n, &lista)[0].huerfano);
     }
 }
