@@ -17,8 +17,10 @@
 //!   nueva y dejar la variable haría que la nueva abriera (y migrara) la base original de Node.
 //!
 //! No se pisa un `.env` que ya exista en la nueva (puede tener cambios del usuario posteriores a un
-//! primer relevo). El `.env` puede llevar claves de API: se escribe con permisos privados y su
-//! contenido no se imprime nunca; los avisos nombran claves, no valores.
+//! primer relevo): solo se le AÑADEN las claves de la 4.x que le faltan, ya filtradas, con copia
+//! previa; las que difieren se nombran y no se tocan. El `.env` puede llevar claves de API: se
+//! escribe con permisos privados y su contenido no se imprime nunca; los avisos nombran claves, no
+//! valores.
 //!
 //! Dueño también de leer la configuración de la instalación nueva ([`de_la_instalacion_nueva`]): dice
 //! dónde van su corpus y sus modelos, y el plan, la copia y la propuesta de `engram instalar` la piden
@@ -30,7 +32,7 @@ use super::error::ErrorRelevo;
 use super::hallazgo::InstalacionNode;
 use crate::catalogo::claves_de_ruta;
 use crate::config::{Config, TOPE_ENV};
-use crate::escritor_env::{fijar_clave, retirar_clave, valor_de_clave};
+use crate::escritor_env::{analizar_asignaciones, fijar_clave, retirar_clave, valor_de_clave};
 use crate::escritura_atomica;
 use crate::lectura_acotada::leer_acotado;
 use crate::rutas::Rutas;
@@ -53,6 +55,13 @@ pub struct Informe {
     pub retiradas: Vec<String>,
     /// Avisos para el usuario.
     pub avisos: Vec<String>,
+    /// Con un `.env` ya existente en la nueva: claves de la 4.x que le faltaban y se han añadido.
+    pub anadidas: Vec<String>,
+    /// Con un `.env` ya existente en la nueva: claves que están en los dos con valor distinto (no se
+    /// tocan: la nueva puede tener cambios del usuario posteriores).
+    pub difieren: Vec<String>,
+    /// Copia previa del `.env` de la nueva, si se le añadió algo.
+    pub copia_previa: Option<PathBuf>,
 }
 
 /// La ruta por defecto que tendría `clave` en la instalación `nueva`, si el producto la conoce.
@@ -78,32 +87,99 @@ pub fn trasladar_env(
 ) -> Result<Informe, ErrorRelevo> {
     let mut informe = Informe::default();
     let destino = Rutas::desde_raiz(nueva).archivo_env();
-    if destino.exists() {
-        informe.ya_existia = true;
-        return Ok(informe);
-    }
+    let ya_existia = destino.exists();
+    informe.ya_existia = ya_existia;
     let origen = vieja.rutas().archivo_env();
     if !origen.is_file() {
         return Ok(informe);
     }
-    let bytes = match leer_acotado(&origen, TOPE_ENV) {
+    let Some(texto) = leer_env(&origen, "el .env de Node", &mut informe)? else {
+        return Ok(informe);
+    };
+    let texto = filtrar(vieja, nueva, texto, ahora_ms, &mut informe);
+    if ya_existia {
+        return completar_env(&destino, &texto, ahora_ms, &mut informe).map(|()| informe);
+    }
+    escritura_atomica::escribir_privado(&destino, texto.as_bytes())
+        .map_err(|e| ErrorRelevo::io("no se pudo escribir", &destino, &e))?;
+    informe.escrito = true;
+    Ok(informe)
+}
+
+/// Lee un `.env` entero y en UTF-8 ESTRICTO. `Ok(None)` (con aviso) si es demasiado grande para ser
+/// uno. `que` lo nombra en los textos.
+fn leer_env(ruta: &Path, que: &str, informe: &mut Informe) -> Result<Option<String>, ErrorRelevo> {
+    let bytes = match leer_acotado(ruta, TOPE_ENV) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
-            informe.avisos.push(
-                "el .env de Node es demasiado grande para ser uno: no se ha traído".to_string(),
-            );
-            return Ok(informe);
+            informe.avisos.push(format!(
+                "{que} es demasiado grande para ser uno: no se ha traído"
+            ));
+            return Ok(None);
         }
-        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", &origen, &e)),
+        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", ruta, &e)),
     };
     // Estricto, no lossy: este `.env` lleva claves de API y una sustitución silenciosa de bytes
     // no UTF-8 por U+FFFD las alteraría sin avisar. Se rechaza con un error que lo dice.
-    let mut texto = String::from_utf8(bytes).map_err(|_| ErrorRelevo::Io {
-        operacion: "no se pudo leer".to_string(),
-        ruta: origen.display().to_string(),
-        detalle: "el .env no es UTF-8 válido: no se traslada para no alterar sus valores"
-            .to_string(),
-    })?;
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| ErrorRelevo::Io {
+            operacion: "no se pudo leer".to_string(),
+            ruta: ruta.display().to_string(),
+            detalle: "el .env no es UTF-8 válido: no se traslada para no alterar sus valores"
+                .to_string(),
+        })
+}
+
+/// Con un `.env` ya presente en la nueva (un traslado en dos pasos: se instaló antes, o un relevo
+/// anterior lo trajo y luego se tocó), añade SOLO las claves de la 4.x que le faltan, ya filtradas
+/// por [`filtrar`] (las que se retiran siempre siguen fuera). Las que difieren no se tocan: pueden
+/// ser cambios del usuario posteriores. Antes de escribir, copia previa `<.env>.bak-<fecha>`. Solo
+/// se anotan NOMBRES de clave, nunca valores.
+fn completar_env(
+    destino: &Path,
+    de_la_4x: &str,
+    ahora_ms: i64,
+    informe: &mut Informe,
+) -> Result<(), ErrorRelevo> {
+    let Some(actual) = leer_env(destino, "el .env de la instalación nueva", informe)? else {
+        return Ok(());
+    };
+    let presentes = analizar_asignaciones(&actual);
+    let mut texto = actual.clone();
+    for a in analizar_asignaciones(de_la_4x) {
+        match presentes.iter().find(|p| p.clave == a.clave) {
+            Some(p) if p.valor != a.valor => informe.difieren.push(a.clave),
+            Some(_) => {}
+            None => {
+                texto = fijar_clave(&texto, &a.clave, &a.valor, ahora_ms);
+                informe.anadidas.push(a.clave);
+            }
+        }
+    }
+    if informe.anadidas.is_empty() {
+        return Ok(());
+    }
+    let mut nombre = destino.as_os_str().to_owned();
+    nombre.push(format!(".bak-{}", super::base::fecha_para_nombre(ahora_ms)));
+    let copia = PathBuf::from(nombre);
+    escritura_atomica::escribir_privado(&copia, actual.as_bytes())
+        .map_err(|e| ErrorRelevo::io("no se pudo hacer la copia previa", &copia, &e))?;
+    escritura_atomica::escribir_privado(destino, texto.as_bytes())
+        .map_err(|e| ErrorRelevo::io("no se pudo escribir", destino, &e))?;
+    informe.copia_previa = Some(copia);
+    Ok(())
+}
+
+/// El texto del `.env` de la 4.x con sus rutas puestas al día para la instalación `nueva` (las
+/// reglas de la cabecera del módulo). Anota en `informe` lo traducido, lo retirado y los avisos.
+fn filtrar(
+    vieja: &InstalacionNode,
+    nueva: &Path,
+    mut texto: String,
+    ahora_ms: i64,
+    informe: &mut Informe,
+) -> String {
     let nueva_rutas = Rutas::desde_raiz(nueva);
 
     for clave in claves_de_ruta() {
@@ -138,11 +214,7 @@ pub fn trasladar_env(
             None => {}
         }
     }
-
-    escritura_atomica::escribir_privado(&destino, texto.as_bytes())
-        .map_err(|e| ErrorRelevo::io("no se pudo escribir", &destino, &e))?;
-    informe.escrito = true;
-    Ok(informe)
+    texto
 }
 
 /// La configuración de la instalación nueva en `destino`: solo su `.env` (si lo hay), nunca el del
@@ -247,17 +319,37 @@ mod pruebas {
     }
 
     #[test]
-    fn un_env_ya_existente_en_la_nueva_no_se_pisa_y_sin_env_de_origen_no_se_hace_nada() {
+    fn un_env_ya_existente_solo_recibe_las_claves_que_le_faltan_y_sin_env_de_origen_nada() {
         let c = Carpeta::nueva();
         let nueva = c.fichero("nueva");
         std::fs::create_dir_all(&nueva).unwrap();
-        std::fs::write(nueva.join(".env"), "PROPIO=1\n").unwrap();
-        let nodo = nodo_con_env(&c, "OTRA=2\n");
+        let propio = "# mio\nPROPIO=1\nCOMUN=nuevo\nIGUAL=x\n";
+        std::fs::write(nueva.join(".env"), propio).unwrap();
+        let nodo = nodo_con_env(
+            &c,
+            "OTRA=secreto-2\nCOMUN=viejo\nIGUAL=x\nMCP_MEMORY_DB=/donde/sea.db\n",
+        );
         let inf = trasladar_env(&nodo, &nueva, 0).unwrap();
         assert!(inf.ya_existia && !inf.escrito);
+        assert_eq!(inf.anadidas, ["OTRA"]);
+        assert_eq!(inf.difieren, ["COMUN"]);
+        let escrito = std::fs::read_to_string(nueva.join(".env")).unwrap();
+        assert!(escrito.starts_with(propio), "lo suyo no se toca: {escrito}");
+        assert!(escrito.contains("OTRA=secreto-2"));
+        assert!(
+            !escrito.lines().any(|l| l.starts_with("MCP_MEMORY_DB")),
+            "la base nunca viaja: {escrito}"
+        );
+        let copia = inf.copia_previa.clone().unwrap();
+        assert_eq!(std::fs::read_to_string(&copia).unwrap(), propio);
+        assert!(!format!("{inf:?}").contains("secreto"), "solo nombres");
+        // Repetir no añade nada más ni hace otra copia.
+        std::fs::remove_file(&copia).unwrap();
+        let inf = trasladar_env(&nodo, &nueva, 0).unwrap();
+        assert!(inf.anadidas.is_empty() && inf.copia_previa.is_none());
         assert_eq!(
             std::fs::read_to_string(nueva.join(".env")).unwrap(),
-            "PROPIO=1\n"
+            escrito
         );
 
         let c2 = Carpeta::nueva();
