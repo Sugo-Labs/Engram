@@ -237,14 +237,19 @@ struct Recuento {
 }
 
 impl Recuento {
-    /// Cuenta `orden` si es de esta instalación (`contarOrden`).
+    /// Cuenta `orden`: pendiente si lanza un guion de Node de Engram, sea de la carpeta que sea;
+    /// nueva solo si es de esta instalación (`contarOrden`).
+    ///
+    /// Por qué la pendiente no se filtra por carpeta: un hook que arranca la 4.x de OTRA raíz (la
+    /// trasladada) guarda en la base vieja igual que uno de esta; con el filtro de `propias.es` el
+    /// aviso de migración salía en verde con la 4.x aún cableada. Lo «nuevo» sí exige ser de esta
+    /// instalación: el ejecutable de otra no es el que este motor verifica.
     fn contar(&mut self, propias: &Propias, donde: &str, orden: &str) {
-        if !propias.es(orden) {
-            return;
-        }
         if es_orden_pendiente(orden) {
             self.pendientes.push(donde.to_string());
-        } else if reconocer_hook_propio(orden).is_some_and(|h| h.forma == Forma::Ejecutable) {
+        } else if propias.es(orden)
+            && reconocer_hook_propio(orden).is_some_and(|h| h.forma == Forma::Ejecutable)
+        {
             self.nuevas += 1;
         }
     }
@@ -604,6 +609,39 @@ mod pruebas {
             &mundo,
             r#"{"mcpServers":{"engram":{"command":"C:\\Engram\\bin\\engram.exe","args":["mcp"]}}}"#,
         );
+        assert_eq!(migracion_de(&mundo).0, Estado::Ok);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Escribe los ajustes globales de Claude Code del `hogar` del mundo con un hook `Stop`.
+    fn escribir_hook_global(mundo: &Mundo, orden: &str) {
+        let ruta = mundo.hogar.clone().unwrap().join(".claude");
+        std::fs::create_dir_all(&ruta).unwrap();
+        let orden = orden.replace('\\', "\\\\").replace('"', "\\\"");
+        std::fs::write(
+            ruta.join("settings.json"),
+            format!(
+                r#"{{"hooks":{{"Stop":[{{"hooks":[{{"type":"command","command":"{orden}"}}]}}]}}}}"#
+            ),
+        )
+        .unwrap();
+    }
+
+    /// Un hook que arranca la 4.x de OTRA carpeta (la trasladada) sale como pendiente aunque no
+    /// sea de esta instalación; uno del ejecutable de otra carpeta no cuenta ni como pendiente ni
+    /// como nuevo, y una orden ajena es verde.
+    #[test]
+    fn un_hook_de_node_de_otra_carpeta_es_pendiente() {
+        let base = std::env::temp_dir().join(format!("engram-salud-nodo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let mundo = mundo_en(&base);
+        escribir_hook_global(&mundo, "node \"C:/MiEngram/bin/hook-stop.js\"");
+        let (estado, detalle) = migracion_de(&mundo);
+        assert_eq!(estado, Estado::Aviso, "{detalle}");
+        assert!(detalle.contains("Stop"), "{detalle}");
+        escribir_hook_global(&mundo, "\"/otra/bin/engram\" hook stop");
+        assert_eq!(migracion_de(&mundo).0, Estado::Ok);
+        escribir_hook_global(&mundo, "node /x/otro/notify.js");
         assert_eq!(migracion_de(&mundo).0, Estado::Ok);
         let _ = std::fs::remove_dir_all(&base);
     }
