@@ -29,14 +29,20 @@
 //! - [`traslado`]: copiar UN fichero (modelo o dato reservado) con huella.
 //! - [`base`]: la instantánea consistente del corpus.
 //! - [`config`]: el `.env` y sus rutas internas.
-//! - [`procesos`]: los procesos de esa 4.x (oídos, demonio, clientes) y quién los lanzó.
+//! - [`procesos`]: los procesos de esa 4.x (oídos, demonio, clientes), quién los lanzó y su limpieza.
+//! - [`parada`]: parar los demonios (el de la 4.x y el de la nueva) y vigilar que no vuelven.
+//! - [`recuento`]: cuántas memorias de la 4.x no están en la nueva (solo lectura).
+//! - [`sello`]: de qué 4.x vienen las memorias de la nueva, para repetir esa cuenta después.
+//! - [`comprobacion`]: la comprobación final antes de dar el relevo por terminado.
 //! - [`flujo`]: la secuencia de pasos y sus textos; [`consola`]: la línea de órdenes.
 //! - [`propuesta`]: la puerta de `engram instalar`: detecta una 4.x y pregunta si se traslada.
 //!
 //! Puerta pública: [`consola::ejecutar_proceso`], [`propuesta::ejecutar_proceso`],
-//! [`flujo::ejecutar`], [`hallazgo::buscar`], [`hallazgo::InstalacionNode`].
+//! [`flujo::ejecutar`], [`hallazgo::buscar`], [`hallazgo::InstalacionNode`], [`sello::leer`],
+//! [`sello::memorias_sin_trasladar`].
 
 pub mod base;
+pub mod comprobacion;
 pub mod config;
 pub mod consola;
 pub mod error;
@@ -44,8 +50,11 @@ pub mod flujo;
 pub mod hallazgo;
 pub mod inventario;
 pub mod marca;
+pub mod parada;
 pub mod procesos;
 pub mod propuesta;
 #[cfg(test)]
 mod pruebas_flujo;
+pub mod recuento;
+pub mod sello;
 pub mod traslado;

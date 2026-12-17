@@ -2,79 +2,84 @@
 //!
 //! Orden de los pasos y por qué (cada uno es idempotente y ninguno toca la carpeta de Node):
 //! 1. Hallazgo y precondiciones, SIN escribir: una carpeta destino ajena detiene el relevo antes de
-//!    copiar nada. Un demonio de Node en marcha se anuncia como un paso más del plan.
-//! 2. Solo con `--apply`: se pone la marca «traslado en curso» ([`marca`]; una ya presente y válida
-//!    se respeta) para que un Node que la conozca no reabra su base durante la copia.
-//!    Quien la pone la retira si el relevo no termina bien (nadie más lo hace); una ya presente no
-//!    es suya y no la retira salvo al confirmar. Después se cierran los procesos de escucha («oídos»)
-//!    de ESA instalación de Node: uno por sesión de cliente abierta, conectado a su demonio y que lo
-//!    vuelve a arrancar a los pocos segundos de pararlo (la 4.x no ofrece ningún cauce para pedirles
-//!    que salgan ni respeta la marca). No guardan datos, así que se terminan por PID y se confirma
-//!    que han muerto ([`Procesos`]; se reconocen por su guion, `<raíz>/bin/hook-oido.js`, con la
-//!    regla de rutas de [`super::hallazgo`]). Si alguno no muere, código 3 sin copiar nada. Y solo
-//!    entonces se PARA el demonio de Node por su cauce propio (`admin.shutdown` por su tubería, la
-//!    orden que usa su `service stop`) y se espera, con tope, a que deje de responder. Va antes de
-//!    leer el corpus para que la copia no sea en caliente. Al DEMONIO jamás se le mata por PID ni
-//!    por nombre de proceso (tiene la base abierta). Si un gestor de arranque (o una sesión de un
-//!    cliente que lo lanza a demanda) lo relanza, se detecta en una ventana de vigilancia y se sale
-//!    sin copiar: copiar con él vivo es lo que esta parada existe para evitar.
-//! 3. Raíz nueva con su marcador y el cerrojo de la instalación (el mismo del actualizador).
-//! 4. `.env` con las rutas puestas al día; es lo primero porque dice dónde van el corpus y los
-//!    modelos de la nueva.
-//! 5. Corpus: instantánea consistente y verificada ([`super::base`]); nunca pisa un corpus con
-//!    memorias del destino (ni uno que no se pueda examinar). Una base SIN memorias (la que deja
-//!    `instalar --sin-trasladar`) no cuenta como corpus: se aparta junto a ella con nombre fechado
-//!    y en su sitio va el del usuario (D-737). Si el demonio de la 5.0 de ese destino está en
-//!    marcha, se le pide el cierre limpio por el mismo cauce que al de Node ANTES de tocar nada
-//!    (antes incluso de poner la marca o parar a Node); si no para, código 3. Justo antes de
-//!    apartarla se vuelve a preguntar: un cliente puede haberlo relanzado a demanda.
-//! 6. Modelos y ficheros del usuario ([`super::traslado`]); un modelo que no se pueda copiar con
+//!    copiar nada. Sin `--desde` y sin ninguna 4.x a la vista (tras un relevo hecho ningún cliente
+//!    apunta ya a ella), la de un destino sellado es la de su sello: se repasa ese traslado. El plan enseña lo que hay: demonio de Node en marcha, procesos de esa 4.x
+//!    ([`super::procesos`]), estado del corpus de la nueva y Colmena. Detienen el relevo ya en el
+//!    plan (también en simulación, porque nada lo arreglaría): `MCP_MEMORY_DB` definida en el
+//!    entorno (la 5.0 la leería igual y abriría, y migraría, la base de la 4.x) y una instalación
+//!    nueva que ya tiene memorias mientras a la 4.x le quedan otras ([`super::recuento`]; dos
+//!    corpus no se fusionan) o cuya base no se puede examinar.
+//! 2. Solo con `--apply`. Clientes abiertos de esa 4.x (servidor MCP, panel, REST…) = precondición:
+//!    escriben en la base vieja sin pasar por la tubería de su demonio, así que el relevo NO empieza
+//!    con ellos vivos, salvo con `--cerrar-clientes`. Después, el cerrojo de la instalación nueva
+//!    (el del actualizador) si ya existe su carpeta de datos: con él tomado, ni los hooks ni el oído
+//!    ni el puente de una sesión 5.0 abierta pueden relanzar su demonio mientras se para y se copia.
+//!    Se para el demonio de la nueva si su corpus vacío se va a sustituir, y se pone la marca
+//!    «traslado en curso» ([`marca`]; una ya presente y válida se respeta). Quien la pone la retira
+//!    si el relevo no termina bien; una ya presente no es suya y no la retira salvo al confirmar.
+//! 3. Limpieza de procesos de la 4.x ([`procesos::barrer`]): los de escucha se cierran por su
+//!    identidad (y los de clientes, con `--cerrar-clientes`), y se vuelve a buscar hasta que no
+//!    queda ninguno. Se hace justo antes de pedir el cierre a su demonio, después de pararlo y
+//!    después de copiar el corpus. Al demonio se le PARA por su tubería ([`super::parada`]) y se
+//!    vigila que nadie lo relance; jamás se le mata.
+//! 4. Raíz nueva con su marcador, `.env` (con las rutas puestas al día; dice dónde van el corpus y
+//!    los modelos) y corpus: instantánea consistente y verificada ([`super::base`]), con la foto
+//!    de la base de origen para la comprobación final. Una base SIN memorias se aparta con nombre
+//!    fechado; una con memorias solo llega aquí si ya tiene todo el corpus de la 4.x (pasada
+//!    idempotente). Al terminar se escribe el sello del traslado ([`super::sello`]).
+//! 5. Modelos y ficheros del usuario ([`super::traslado`]); un modelo que no se pueda copiar con
 //!    su huella se descarta y lo descargará `engram preparar`.
-//! 7. Se suelta el cerrojo y se llama a la primera instalación (`instalar --en`), que coloca el
-//!    ejecutable, cablea los clientes y prepara la base: la primera apertura MIGRA la copia (con su
-//!    copia previa en `pre-5.0.0/`).
-//! 8. Solo si Node ya tenía arranque automático, se sustituye su entrada por la de esta instalación,
+//! 6. Se suelta el cerrojo y se llama a la primera instalación (`instalar --en`), que coloca el
+//!    ejecutable, cablea los clientes y prepara la base (la primera apertura MIGRA la copia).
+//! 7. Solo si Node ya tenía arranque automático, se sustituye su entrada por la de esta instalación,
 //!    anunciándolo; sin entrada previa no se registra nada.
+//! 8. Comprobación final ([`super::comprobacion`]): el demonio de la 4.x no ha vuelto, no queda
+//!    ningún proceso suyo y su base no ha cambiado desde la copia. Solo entonces «Relevo terminado».
 //!
-//! Si no para en plazo, o vuelve a responder en la vigilancia, se explica qué hacer y se sale con 3
-//! sin haber copiado nada. La vigilancia no cubre la propia copia: un cliente que lo lance a demanda
-//! mientras se copia dejaría una copia que pudo ser en caliente sin saberlo. Por eso, al terminar la
-//! copia del corpus se vuelve a preguntar; si responde, se descarta la copia (recién hecha, nuestra)
-//! y se sale con 3 igualmente. Tras haberlo parado, termine bien o mal, el último mensaje dice
-//! cómo volver a arrancarlo (el relevo no lo relanza: la carpeta de Node no se toca).
+//! Tras un fallo ANTERIOR a la primera instalación los clientes siguen apuntando a la 4.x y se dice
+//! cómo volver a arrancar su demonio; tras uno POSTERIOR pueden apuntar ya a la 5.0 y se remite a la
+//! vuelta atrás del README.
 //!
-//! Códigos de salida: 0 hecho o simulación; 1 falló un paso (lo hecho es consistente y repetir el
-//! relevo lo completa); 2 no hay una instalación de Node que relevar, hay varias o el uso es
-//! erróneo; 3 una precondición no se cumple (un proceso de escucha de Node no se deja cerrar, Node
-//! o el demonio de la instalación nueva no se dejan parar, o Node vuelve a responder durante la
-//! copia) y no se ha copiado nada;
-//! 4 hecho, pero falta bajar el modelo (el código de la primera instalación, que el relevo propaga:
-//! [`primera::SALIDA_SIN_MODELO`]).
+//! Códigos de salida: 0 hecho, simulación o nada que repasar; 1 falló un paso (repetir el relevo lo completa, salvo
+//! que el mensaje diga otra cosa); 2 no hay una instalación de Node que relevar, hay varias o el
+//! uso es erróneo; 3 la 4.x sigue viva o en uso (clientes abiertos, un proceso que no se deja
+//! cerrar, un demonio que no para o vuelve, la base de origen cambiada) o `MCP_MEMORY_DB` está en el
+//! entorno; 4 hecho, pero falta bajar el modelo ([`primera::SALIDA_SIN_MODELO`]); 5
+//! ([`SALIDA_SIN_FUSION`]) la instalación nueva ya tiene memorias y a la 4.x le quedan otras (o no
+//! se puede saber): no se ha tocado nada.
 //!
 //! Todo lo que toca el mundo entra por [`Mundo`] para probarlo sin sistema real.
 //!
-//! Puerta pública: [`ejecutar`], [`Opciones`], [`Mundo`], [`Demonio`], [`Procesos`], [`Tiempos`].
+//! Puerta pública: [`ejecutar`], [`Opciones`], [`Mundo`], [`SALIDA_SIN_FUSION`],
+//! [`instalar_raiz_real`].
 
-use super::base::{self, Destino, Resultado as ResultadoBase};
+use super::base::{self, Destino, Foto, Resultado as ResultadoBase};
+use super::comprobacion::{self, Vigilado, SALIDAS_SIN_FUSION};
 use super::config::{self, Informe};
 use super::error::ErrorRelevo;
-use super::hallazgo::{buscar, Hallazgo, InstalacionNode, Pistas};
+use super::hallazgo::{buscar, Evidencia, Hallazgo, InstalacionNode, Pistas};
 use super::inventario::ficheros_del_usuario;
 use super::marca::{self, Puesta};
-use super::procesos::{self, Clase, Procesos};
+use super::parada::{self, parar_destino, parar_node, Demonio, Tiempos, CIERRA_LAS_SESIONES};
+use super::procesos::{self, Clase, Hallado, Procesos};
+use super::recuento::{self, Recuento};
+use super::sello::{self, Sello};
 use super::traslado::{trasladar, Clase as ClaseTraslado, Resultado as ResultadoTraslado};
-use crate::actualizador::cerrojo;
+use crate::actualizador::cerrojo::{self, Testigo};
+use crate::colmena::colmena_activada;
 use crate::formato::formatear_bytes;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::opciones::Opciones as InstalarOpciones;
 use crate::instalador::primera;
 use crate::modelos::descarga::Modelo;
-use crate::plazos::limite_tras;
-use crate::proceso::Proceso;
-use crate::rutas::{instalacion, Rutas};
+use crate::rutas::{instalacion, Rutas, VARIABLE_BD};
 use crate::servicio::{consola::Montaje, Mensaje};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+
+/// Código de salida cuando la instalación nueva ya tiene memorias y a la 4.x le quedan otras que no
+/// están en ella (o no se puede saber): dos corpus todavía no se fusionan. Distinto del 3 («la 4.x
+/// sigue viva»), que se arregla cerrando clientes y repitiendo; este no.
+pub const SALIDA_SIN_FUSION: i32 = 5;
 
 /// Lo que pide el usuario.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -89,44 +94,9 @@ pub struct Opciones {
     pub sin_modelo: bool,
     /// No mirar ni tocar el arranque automático.
     pub sin_arranque: bool,
-}
-
-/// Un demonio de Engram visto desde el relevo: el de la 4.x (Node) o el de la 5.0 de la instalación
-/// nueva. Los dos hablan el mismo protocolo por la tubería que sale de la ruta de su base, así que
-/// un solo cauce sirve para ambos. `raiz` y `base` dicen de qué instalación es.
-pub trait Demonio {
-    /// ¿Sigue vivo el demonio de esa instalación? Responder por su tubería o, si ya no responde
-    /// pero se le conoce el PID, que ese proceso siga existiendo (cierra la base DESPUÉS de dejar
-    /// de contestar). Solo lee: preguntar no lo arranca.
-    fn sigue_vivo(&self, raiz: &Path, base: &Path) -> bool;
-
-    /// Le pide el cierre limpio (`admin.shutdown`). `false` si no había nadie que lo oyera. Nunca
-    /// mata nada: si no obedece, lo detecta [`Tiempos::parada`].
-    fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool;
-}
-
-/// Plazos de la parada de Node.
-#[derive(Debug, Clone, Copy)]
-pub struct Tiempos {
-    /// Cuánto se espera a que Node termine tras pedirle el cierre.
-    pub parada: Duration,
-    /// Intervalo de sondeo.
-    pub sondeo: Duration,
-    /// Ventana en la que se comprueba que no lo relanza un cliente que lo lanza a demanda.
-    pub vigilancia: Duration,
-    /// Ventana si Node tenía arranque automático: un supervisor con reintento tarda en relanzar
-    /// (launchd espera unos diez segundos), así que mirar poco daría un falso «ya está parado».
-    pub vigilancia_con_arranque: Duration,
-}
-
-impl Tiempos {
-    /// Los plazos del producto.
-    pub const REALES: Tiempos = Tiempos {
-        parada: Duration::from_secs(30),
-        sondeo: Duration::from_millis(200),
-        vigilancia: Duration::from_secs(2),
-        vigilancia_con_arranque: Duration::from_secs(12),
-    };
+    /// Cerrar los procesos de clientes de la 4.x en vez de detenerse (`--cerrar-clientes`, para
+    /// procesos huérfanos de clientes ya cerrados).
+    pub cerrar_clientes: bool,
 }
 
 /// Todo lo que el relevo toma del mundo exterior.
@@ -139,14 +109,18 @@ pub struct Mundo<'a> {
     /// (las lee `instalador::rastro_node`): otra señal del hallazgo, la que encuentra una 4.x que
     /// no está en el directorio de trabajo.
     pub entradas_de_cliente: Vec<PathBuf>,
-    /// Hora actual en ms (fecha los comentarios del `.env` y el nombre de una base vacía apartada).
+    /// `MCP_MEMORY_DB` del entorno del proceso, si está definida (ver
+    /// [`Pistas::base_del_entorno`]).
+    pub base_del_entorno: Option<String>,
+    /// Hora actual en ms: fecha los comentarios del `.env`, los nombres fechados y el sello (es
+    /// anterior a la copia, que es lo que el sello necesita).
     pub ahora_ms: i64,
     /// El demonio de Node sobre el corpus de esa instalación.
     pub demonio_node: &'a dyn Demonio,
     /// El demonio de la 5.0 de la instalación nueva (solo importa si su corpus está vacío y se va a
     /// sustituir).
     pub demonio_destino: &'a dyn Demonio,
-    /// Los procesos del sistema (los de escucha de la 4.x se cierran antes de parar su demonio).
+    /// Los procesos del sistema (los de la 4.x se buscan, se cierran o se esperan).
     pub procesos: &'a dyn Procesos,
     /// Plazos de su parada.
     pub tiempos: Tiempos,
@@ -155,6 +129,26 @@ pub struct Mundo<'a> {
     /// Primera instalación sobre la raíz nueva (`instalar --en --apply`); el `bool` es si prepara el
     /// modelo al terminar (falso con `--sin-modelo`). Devuelve su código de salida.
     pub instalar_raiz: &'a dyn Fn(&Path, bool, &mut Consola) -> i32,
+}
+
+/// Cómo acabó la parte que actúa del relevo: el código y si ya se llamó a la primera instalación
+/// (desde ese momento los clientes pueden apuntar ya a la 5.0, y cambia lo que se dice al fallar).
+struct Salida {
+    codigo: i32,
+    tras_cablear: bool,
+    /// ¿Lo paró este relevo? Solo entonces se dice cómo volver a arrancarlo (si falló su parada,
+    /// sigue en marcha y decir «sigue parado» sería falso).
+    node_parado: bool,
+}
+
+impl Salida {
+    fn antes(codigo: i32) -> Self {
+        Salida {
+            codigo,
+            tras_cablear: false,
+            node_parado: false,
+        }
+    }
 }
 
 /// Ejecuta el relevo y devuelve el código de salida (ver la cabecera del módulo).
@@ -194,7 +188,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     let arranque_sin_comprobar = registro.as_ref().is_some_and(|r| r.sin_comprobar);
     let entrada_ajena = registro.and_then(|r| r.ajeno).map(PathBuf::from);
 
-    let nodo = match elegir(opciones, mundo, entrada_ajena.clone(), consola) {
+    let nodo = match elegir(opciones, mundo, &destino, entrada_ajena.clone(), consola) {
         Ok(n) => n,
         Err(codigo) => return codigo,
     };
@@ -216,9 +210,9 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         return 3;
     }
     let en_marcha = mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
-    // Se buscan una vez (solo lectura): el plan los cuenta y la parada cierra esos mismos.
-    let oidos = oidos_de_node(&nodo, mundo);
-    let corpus = CorpusNuevo::examinar(&destino, mundo);
+    // Se buscan una vez para el plan y la precondición (solo lectura); la limpieza vuelve a buscar.
+    let hallados = procesos::buscar(mundo.procesos, &nodo);
+    let corpus = CorpusNuevo::examinar(&destino, &nodo, mundo);
     imprimir_plan(
         consola,
         &Previo {
@@ -228,18 +222,50 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             tenia_arranque,
             arranque_sin_comprobar,
             en_marcha,
-            oidos: oidos.as_deref(),
+            hallados: hallados.as_deref(),
         },
         opciones,
     );
+    if let Some(codigo) = bloqueo(mundo, corpus.as_ref(), consola) {
+        return codigo;
+    }
     if !opciones.aplicar {
         consola.log(Nivel::Info, "Añade --apply para hacerlo.");
         return 0;
     }
-    // Lo primero que se hace de verdad: si el demonio de la nueva no se deja parar, no se ha tocado
-    // nada (ni la marca de Node ni su demonio).
+    // Lo primero de verdad: con clientes de la 4.x abiertos el relevo no empieza (ni marca, ni
+    // oídos, ni parada). Se escribe en su base sin pasar por su demonio.
+    let clientes: Vec<&Hallado> = hallados
+        .as_deref()
+        .map(|h| procesos::de_clase(h, Clase::Cliente))
+        .unwrap_or_default();
+    if !opciones.cerrar_clientes && !clientes.is_empty() {
+        procesos::avisar_de_clientes(&clientes, "No se ha tocado nada.", consola);
+        return 3;
+    }
+    // El cerrojo de la nueva ANTES de parar su demonio y hasta terminar la copia: con él tomado,
+    // una sesión 5.0 abierta no puede relanzarlo (`tuberia::arranque::lanzar_demonio` lo respeta).
+    // Si su carpeta de datos aún no existe, no hay 5.0 que relanzar: se toma al crearla.
+    let datos = Rutas::desde_raiz(&destino).datos();
+    let testigo = if datos.is_dir() {
+        match tomar_cerrojo(&datos) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                consola.log(Nivel::Error, &format!("{e}"));
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
     if let Some(c) = corpus.as_ref().filter(|c| c.demonio_en_marcha) {
-        if let Err(codigo) = parar_destino(mundo, &destino, &c.ruta, consola) {
+        if let Err(codigo) = parar_destino(
+            mundo.demonio_destino,
+            mundo.tiempos,
+            &destino,
+            &c.ruta,
+            consola,
+        ) {
             return codigo;
         }
     }
@@ -252,40 +278,242 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             return 1;
         }
     };
-    // Los oídos, antes que el demonio: con ellos vivos, lo relanzarían a los pocos segundos de
-    // pararlo (y también, sin demonio en marcha, durante la copia).
-    let parada = cerrar_oidos(mundo, oidos.as_deref(), consola).and_then(|()| {
-        if en_marcha {
-            parar_node(mundo, &nodo, tenia_arranque, consola)
-        } else {
-            Ok(())
-        }
-    });
-    let codigo = match parada {
-        Err(codigo) => codigo,
-        Ok(()) => copiar_e_instalar(
-            opciones,
-            mundo,
-            &nodo,
-            &destino,
-            montaje,
-            tenia_arranque,
-            consola,
-        ),
+    let contexto = Contexto {
+        opciones,
+        mundo,
+        nodo: &nodo,
+        destino: &destino,
+        tenia_arranque,
+        // La pasada es idempotente solo si el plan vio TODO el corpus de la 4.x en la nueva.
+        ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo),
     };
+    // También si arrancó después del plan: entonces también hay que pararlo.
+    let en_marcha = en_marcha || mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
+    let salida = parar_y_trasladar(&contexto, en_marcha, testigo, montaje, consola);
     // Una sola regla: quien pone la marca la retira si el relevo no termina bien. En éxito (y en
-    // «instalado, falta el modelo», que ya pasó por la confirmación) la retiró `copiar_e_instalar`.
+    // «instalado, falta el modelo», que ya pasó por la confirmación) la retiró la confirmación.
     // Si no, nadie más la quitaría y Node se quedaría sin demonio ni memoria en silencio hasta
     // repetir el relevo con éxito. Una marca ya presente no es nuestra.
-    if codigo != 0 && codigo != primera::SALIDA_SIN_MODELO {
+    let exito = salida.codigo == 0 || salida.codigo == primera::SALIDA_SIN_MODELO;
+    if !exito {
         soltar_marca_propia(&nodo, marca_propia, consola);
+        if salida.tras_cablear {
+            consola.log(Nivel::Info, VOLVER_TRAS_CABLEAR);
+        } else if salida.node_parado {
+            let clientes_en_la_4x = nodo.evidencias().contains(&Evidencia::EntradaDeCliente);
+            consola.log(
+                Nivel::Info,
+                &volver_a_arrancar_node(tenia_arranque, clientes_en_la_4x),
+            );
+        }
     }
-    // Tras la parada Node queda apagado, haya salido bien o mal: el usuario tiene que saber cómo
-    // volver a él.
+    salida.codigo
+}
+
+/// Lo que el relevo ya sabe al empezar a actuar.
+struct Contexto<'a> {
+    opciones: &'a Opciones,
+    mundo: &'a Mundo<'a>,
+    nodo: &'a InstalacionNode,
+    destino: &'a Path,
+    tenia_arranque: bool,
+    ya_completo: bool,
+}
+
+/// Toma el cerrojo de la instalación nueva (`datos` es su carpeta de datos).
+fn tomar_cerrojo(datos: &Path) -> Result<Testigo, ErrorRelevo> {
+    cerrojo::tomar(datos).map_err(|e| ErrorRelevo::Destino {
+        motivo: format!("no se pudo tomar el cerrojo de la instalación nueva: {e}"),
+    })
+}
+
+/// Pasos 3 a 8: limpieza de procesos, parada de Node, copia, instalación y comprobación final.
+fn parar_y_trasladar(
+    cx: &Contexto<'_>,
+    en_marcha: bool,
+    testigo: Option<Testigo>,
+    montaje: Option<Montaje>,
+    consola: &mut Consola,
+) -> Salida {
+    let m = cx.mundo;
+    let barrer = |consola: &mut Consola| {
+        procesos::barrer(
+            m.procesos,
+            cx.nodo,
+            cx.opciones.cerrar_clientes,
+            "No se ha copiado nada.",
+            consola,
+        )
+    };
+    // Los oídos, antes que el demonio: con ellos vivos, lo relanzarían a los pocos segundos de
+    // pararlo (y también, sin demonio en marcha, durante la copia). Y otra vez tras pararlo: una
+    // sesión puede haber lanzado uno nuevo entre tanto.
+    if let Err(codigo) = barrer(consola) {
+        return Salida::antes(codigo);
+    }
     if en_marcha {
-        consola.log(Nivel::Info, VOLVER_A_ARRANCAR_NODE);
+        if let Err(codigo) = parar_node(
+            m.demonio_node,
+            m.tiempos,
+            cx.nodo,
+            cx.tenia_arranque,
+            consola,
+        ) {
+            return Salida::antes(codigo);
+        }
     }
-    codigo
+    // Desde aquí, si lo estaba, el demonio de Node está parado por este relevo.
+    let mut salida = copiar_e_instalar(cx, testigo, montaje, barrer, consola);
+    salida.node_parado = en_marcha;
+    salida
+}
+
+/// Pasos 3 (segunda limpieza) a 8, con el demonio de Node ya parado.
+fn copiar_e_instalar(
+    cx: &Contexto<'_>,
+    testigo: Option<Testigo>,
+    montaje: Option<Montaje>,
+    barrer: impl Fn(&mut Consola) -> Result<(), i32>,
+    consola: &mut Consola,
+) -> Salida {
+    if let Err(codigo) = barrer(consola) {
+        return Salida::antes(codigo);
+    }
+    let foto = match copiar_datos(cx, testigo, consola) {
+        Ok(Copia::Completa { foto }) => foto,
+        Ok(Copia::Cortada(codigo)) => return Salida::antes(codigo),
+        Ok(Copia::NodeVolvio) => {
+            consola.log(
+                Nivel::Error,
+                &format!(
+                    "El demonio de Node ha vuelto a responder, o su base ha cambiado, mientras se copiaba el corpus (lo relanza una sesión abierta de un cliente que lo usa, o su gestor de arranque): la copia pudo ser en caliente y se ha descartado. {CIERRA_LAS_SESIONES}{}, y repite este comando. El corpus no se ha copiado.",
+                    parada::parar_su_servicio()
+                ),
+            );
+            return Salida::antes(3);
+        }
+        Ok(Copia::DestinoVivo) => {
+            consola.log(
+                Nivel::Error,
+                "El demonio de Engram 5.0 de la instalación nueva está en marcha (un cliente que lo lanza a demanda lo ha arrancado): su corpus vacío no se ha tocado y el tuyo no se ha copiado. Cierra los clientes que lo usan (Claude Code, tu editor) y repite este comando.",
+            );
+            return Salida::antes(3);
+        }
+        Ok(Copia::DestinoOcupado(ruta)) => {
+            consola.log(
+                Nivel::Error,
+                &format!(
+                    "Ha aparecido un corpus en la instalación nueva ({}) mientras se preparaba la copia: lo ha creado otro proceso. No se pisa y el tuyo no se ha copiado. Cierra los clientes que usan la 5.0 y repite este comando.",
+                    ruta.display()
+                ),
+            );
+            return Salida::antes(1);
+        }
+        Err(e) => {
+            consola.log(Nivel::Error, &format!("{e}"));
+            consola.log(
+                Nivel::Info,
+                if matches!(e, ErrorRelevo::OrigenInvalido { .. }) {
+                    "Tu instalación 4.x no se ha tocado y sigue siendo tu copia buena, pero su base está dañada o es de una versión que esta no entiende: repetir el relevo no lo arregla. Revísala con la propia 4.x (en su carpeta, `npm run doctor`) antes de volver a intentarlo."
+                } else {
+                    "La carpeta de Node no se ha tocado. Lo ya copiado es consistente y repetir el relevo lo completa sin duplicar ni pisar nada."
+                },
+            );
+            return Salida::antes(1);
+        }
+    };
+    instalar_y_confirmar(cx, foto.as_ref(), montaje, consola)
+}
+
+/// Pasos 6 a 8: primera instalación, arranque, comprobación final y confirmación.
+fn instalar_y_confirmar(
+    cx: &Contexto<'_>,
+    foto: Option<&Foto>,
+    montaje: Option<Montaje>,
+    consola: &mut Consola,
+) -> Salida {
+    let tras = |codigo| Salida {
+        codigo,
+        tras_cablear: true,
+        node_parado: false,
+    };
+    // Instalar la raíz: ejecutable, datos de producto, cableado de clientes y `preparar`.
+    consola.seccion("Instalación de Engram 5.0");
+    let codigo = (cx.mundo.instalar_raiz)(cx.destino, !cx.opciones.sin_modelo, consola);
+    // «Instalado, falta el modelo» no es un fallo: el relevo sigue (arranque, aviso final) y lo
+    // propaga como su propio código de salida, para que quien lo lance sepa que falta `preparar`.
+    let sin_modelo = codigo == primera::SALIDA_SIN_MODELO;
+    if codigo != 0 && !sin_modelo {
+        consola.log(
+            Nivel::Error,
+            "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
+        );
+        return tras(codigo);
+    }
+    if cx.tenia_arranque {
+        if let Some(montaje) = montaje {
+            if !sustituir_arranque(&montaje, consola) {
+                return tras(1);
+            }
+        }
+    }
+    let base_nueva = config::base_de_la_nueva(cx.destino)
+        .unwrap_or_else(|_| Rutas::desde_raiz(cx.destino).datos().join("memories.db"));
+    let vigilado = Vigilado {
+        nodo: cx.nodo,
+        demonio: cx.mundo.demonio_node,
+        procesos: cx.mundo.procesos,
+        tiempos: cx.mundo.tiempos,
+        tenia_arranque: cx.tenia_arranque,
+    };
+    if let Err(codigo) = comprobacion::comprobar(
+        &vigilado,
+        foto,
+        &base_nueva,
+        &cuaderno(cx.destino),
+        cx.mundo.ahora_ms,
+        consola,
+    ) {
+        return tras(codigo);
+    }
+    // Confirmado (todo copiado, instalado, el arranque sustituido si procede y la 4.x quieta): Node
+    // ya no tiene nada que esperar. Si la marca no se puede retirar no se da por terminado: dejarla
+    // bloquearía el demonio de Node para siempre y repetir el relevo la reintenta.
+    if let Err(e) = marca::retirar(cx.nodo) {
+        consola.log(Nivel::Error, &format!("{e}"));
+        return tras(1);
+    }
+    anunciar_exito(cx.nodo, consola);
+    if sin_modelo {
+        consola.log(
+            Nivel::Aviso,
+            "Relevo hecho, pero falta bajar el modelo: ejecuta `engram preparar` con red (el motor no responderá hasta entonces).",
+        );
+        return tras(primera::SALIDA_SIN_MODELO);
+    }
+    tras(0)
+}
+
+/// Los textos del éxito: dónde queda la 4.x, qué conserva y cómo volver atrás.
+fn anunciar_exito(nodo: &InstalacionNode, consola: &mut Consola) {
+    consola.log(
+        Nivel::Exito,
+        &format!(
+            "Relevo terminado. La 4.x de {} queda parada y sin cablear, y no se ha modificado: conserva tus memorias hasta este momento.",
+            nodo.raiz().display()
+        ),
+    );
+    consola.log(
+        Nivel::Info,
+        "Lo que guardes desde ahora solo estará en la 5.0. Para volver atrás, mira la sección «Volver a la 4.x» del README.",
+    );
+    consola.log(
+        Nivel::Info,
+        "Reinicia tus clientes (Claude Code, etc.) para que usen la instalación nueva. Si alguno apuntaba a Node por un cable que Engram no gestiona (p. ej. un `claude mcp add` de usuario), cámbialo a mano.",
+    );
+    if colmena_activada(nodo.config()) {
+        consola.log(Nivel::Aviso, AVISO_COLMENA);
+    }
 }
 
 /// Quita la marca si la puso este relevo y no terminó bien: Node sigue siendo la instalación
@@ -303,157 +531,46 @@ fn soltar_marca_propia(nodo: &InstalacionNode, propia: bool, consola: &mut Conso
     }
 }
 
-/// Cómo volver a arrancar el demonio de Node que el relevo ha parado.
-const VOLVER_A_ARRANCAR_NODE: &str = "El demonio de Node sigue parado: el relevo no lo relanza. Para volver a arrancarlo, en su carpeta: `node bin/service.js start` si lo tenías como servicio; si no, se arranca solo al abrir un cliente que lo use.";
-
-/// Qué hacer cuando algo vuelve a arrancar el demonio de Node: la causa habitual son las sesiones
-/// abiertas de los clientes que lo usan (cada una lo relanza a demanda). Una sola redacción para
-/// todos los mensajes que lo aconsejan.
-const CIERRA_LAS_SESIONES: &str = "Cierra las sesiones de los clientes que usan la 4.x (Claude Code, tu editor), o no las uses durante el traslado";
-
-/// Los procesos de escucha de ESTA instalación de Node (la clase la decide [`procesos`]). `None`
-/// si no se pudieron enumerar los procesos.
-fn oidos_de_node(nodo: &InstalacionNode, mundo: &Mundo<'_>) -> Option<Vec<Proceso>> {
-    let lista = mundo.procesos.listar()?;
-    Some(
-        procesos::de_la_instalacion(nodo, &lista)
-            .into_iter()
-            .filter(|h| h.clase == Clase::Oido)
-            .map(|h| h.proceso)
-            .collect(),
-    )
+/// Cómo volver a arrancar el demonio de Node que el relevo ha parado, tras un fallo ANTERIOR a la
+/// primera instalación. Cada consejo solo se da si es verdad AHORA: `node bin/service.js start` solo
+/// si la entrada de arranque sigue siendo de la 4.x (tras sustituirla, esa orden arranca la 5.0, que
+/// ya es la dueña de la unidad: visto en Linux), y «se arranca solo» solo si algún cliente sigue
+/// apuntando a la 4.x (en una repetición tras un relevo hecho ya apuntan a la 5.0).
+fn volver_a_arrancar_node(tenia_arranque: bool, clientes_en_la_4x: bool) -> String {
+    let mut t = "El demonio de Node sigue parado: el relevo no lo relanza.".to_string();
+    if tenia_arranque {
+        t.push_str(" Para volver a arrancarlo, en su carpeta: `node bin/service.js start`.");
+    }
+    if clientes_en_la_4x {
+        t.push_str(" Se arranca solo al abrir un cliente que lo use.");
+    }
+    if !tenia_arranque && !clientes_en_la_4x {
+        t.push_str(" Tus clientes ya no apuntan a la 4.x: para volver a ella, mira la sección «Volver a la 4.x» del README.");
+    }
+    t
 }
 
-/// Cierra los procesos de escucha de la 4.x y confirma que han muerto. `Err(3)` (ya explicado) si
-/// alguno sigue vivo: con él, el demonio de Node volvería a arrancar durante la copia. Sin oídos (o
-/// sin poder buscarlos, ya avisado en el plan) no hace nada.
-fn cerrar_oidos(
-    mundo: &Mundo<'_>,
-    oidos: Option<&[Proceso]>,
-    consola: &mut Consola,
-) -> Result<(), i32> {
-    let Some(oidos) = oidos.filter(|o| !o.is_empty()) else {
-        return Ok(());
-    };
-    consola.seccion("Procesos de escucha de la 4.x");
-    let vivos: Vec<String> = oidos
-        .iter()
-        .filter(|p| !mundo.procesos.terminar(**p))
-        .map(|p| p.pid.to_string())
-        .collect();
-    if !vivos.is_empty() {
-        consola.log(
-            Nivel::Error,
-            &format!(
-                "No se han podido cerrar {} de los {} procesos de escucha de la 4.x (PID {}): mientras sigan vivos volverían a arrancar su demonio durante la copia. {CIERRA_LAS_SESIONES}, y repite este comando. No se ha copiado nada.",
-                vivos.len(),
-                oidos.len(),
-                vivos.join(", ")
-            ),
-        );
-        return Err(3);
-    }
-    consola.log(
-        Nivel::Exito,
-        &format!("{} proceso(s) de escucha de la 4.x cerrados.", oidos.len()),
-    );
-    Ok(())
-}
+/// Tras un fallo POSTERIOR a llamar a la primera instalación: los clientes pueden apuntar ya a la
+/// 5.0, así que la 4.x no vuelve sola (y arrancar su servicio a mano levantaría un demonio sobre la
+/// base vieja mientras los clientes usan la nueva).
+const VOLVER_TRAS_CABLEAR: &str = "La 4.x sigue parada y tus clientes pueden apuntar ya a la 5.0: no vuelve a arrancar sola. Para volver a ella, mira la sección «Volver a la 4.x» del README.";
 
-/// Pide a Node el cierre limpio y comprueba que termina y que nadie lo relanza. `Err(3)` (ya
-/// explicado) si no para en plazo o vuelve a responder: en ambos casos no se ha copiado nada.
-fn parar_node(
-    mundo: &Mundo<'_>,
-    nodo: &InstalacionNode,
-    tenia_arranque: bool,
-    consola: &mut Consola,
-) -> Result<(), i32> {
-    consola.seccion("Parada del demonio de Node");
-    consola.log(
-        Nivel::Info,
-        "Pido el cierre limpio al demonio de Node por su tubería (admin.shutdown).",
-    );
-    let t = mundo.tiempos;
-    let (raiz, base) = (nodo.raiz(), nodo.base());
-    if !pedir_y_esperar_parada(mundo.demonio_node, raiz, &base, t) {
-        // Lo que de verdad ocurre casi siempre: el demonio obedece, pero una sesión abierta de un
-        // cliente lo vuelve a arrancar a demanda antes de que venza el plazo, y la consulta ve al
-        // nuevo. Decir solo «sigue en marcha» mandaba a pararlo a mano, que no sirve de nada.
-        consola.log(
-            Nivel::Error,
-            &format!(
-                "El demonio de Node sigue respondiendo {} s después de pedirle el cierre: o no lo ha atendido o, lo más habitual, una sesión abierta de un cliente lo ha vuelto a arrancar al verlo parado. Tiene el corpus abierto y no lo mato. {CIERRA_LAS_SESIONES}, y repite este comando; si lo registraste como servicio, páralo también en su carpeta con `node bin/service.js stop`. No se ha copiado nada.",
-                t.parada.as_secs()
-            ),
-        );
-        return Err(3);
-    }
-    let vigilar = if tenia_arranque {
-        t.vigilancia_con_arranque
-    } else {
-        t.vigilancia
-    };
-    let fin = limite_tras(Instant::now(), vigilar);
-    while Instant::now() < fin {
-        if mundo.demonio_node.sigue_vivo(raiz, &base) {
-            consola.log(
-                Nivel::Error,
-                &format!(
-                    "El demonio de Node ha vuelto a arrancar tras pararlo (lo relanza su gestor de arranque o una sesión abierta de un cliente que lo usa): copiar el corpus con él vivo lo dejaría desfasado. {CIERRA_LAS_SESIONES}, o desactiva su arranque (en su carpeta, `node bin/service.js uninstall`), y repite este comando. No se ha copiado nada."
-                ),
-            );
-            return Err(3);
-        }
-        std::thread::sleep(t.sondeo);
-    }
-    consola.log(Nivel::Exito, "Demonio de Node parado.");
-    Ok(())
-}
+/// Aviso de la Colmena cuando la 4.x la tenía activa. Comprobado contra los dos protocolos: la 5.0
+/// solo habla el relé cifrado del bróker (`colmena::protocolo`, capacidad `relay/1`, sin WebRTC) y
+/// un nodo 4.x solo WebRTC, así que no se intercambian; y la 5.0 exige el bróker 0.8.0.
+const AVISO_COLMENA: &str = "Tu 4.x tenía la Colmena activada: la 5.0 necesita el bróker 0.8.0 o posterior y solo intercambia memorias con nodos 5.x. Hasta que tus compañeros pasen a la 5 no veréis vuestras memorias compartidas.";
 
-/// Pide el cierre limpio a un demonio y espera, con tope, a que deje de estar vivo. `true` si paró.
-/// Una sola espera para los dos demonios del relevo: misma regla, mismo cauce, nunca se mata.
-fn pedir_y_esperar_parada(demonio: &dyn Demonio, raiz: &Path, base: &Path, t: Tiempos) -> bool {
-    demonio.pedir_cierre(raiz, base);
-    let limite = limite_tras(Instant::now(), t.parada);
-    while demonio.sigue_vivo(raiz, base) {
-        if Instant::now() >= limite {
-            return false;
-        }
-        std::thread::sleep(t.sondeo);
-    }
-    true
-}
-
-/// Para el demonio de la 5.0 de la instalación nueva, cuyo corpus vacío se va a sustituir: con él
-/// vivo, apartar la base le quitaría el fichero que tiene abierto. `Err(3)` (ya explicado) si no
-/// para en plazo; entonces no se ha tocado nada.
-fn parar_destino(
-    mundo: &Mundo<'_>,
-    destino: &Path,
-    base: &Path,
-    consola: &mut Consola,
-) -> Result<(), i32> {
-    consola.seccion("Parada del demonio de la instalación nueva");
-    consola.log(
-        Nivel::Info,
-        "Pido el cierre limpio al demonio de Engram 5.0 de la instalación nueva por su tubería (admin.shutdown): su corpus está vacío y se va a sustituir por el tuyo.",
-    );
-    if !pedir_y_esperar_parada(mundo.demonio_destino, destino, base, mundo.tiempos) {
-        consola.log(
-            Nivel::Error,
-            &format!(
-                "El demonio de la instalación nueva sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite este comando. No se ha tocado nada.",
-                mundo.tiempos.parada.as_secs()
-            ),
-        );
-        return Err(3);
-    }
-    consola.log(Nivel::Exito, "Demonio de la instalación nueva parado.");
-    Ok(())
+/// Ruta del cuaderno temporal del relevo en la instalación nueva (lectura del origen por copia de
+/// bytes, para la copia y para el recuento; nunca a la vez).
+fn cuaderno(destino: &Path) -> PathBuf {
+    Rutas::desde_raiz(destino)
+        .datos()
+        .join(".relevo-cuaderno.db")
 }
 
 /// Lo que se sabe, antes de empezar, de la base de la instalación nueva (la regla es de
-/// [`base::examinar_destino`]; aquí solo se guarda para el plan y la parada).
+/// [`base::examinar_destino`] y la cuenta de [`recuento`]; aquí solo se guarda para el plan, el
+/// bloqueo y la parada).
 struct CorpusNuevo {
     /// Ruta de la base según el `.env` de la nueva.
     ruta: PathBuf,
@@ -462,115 +579,146 @@ struct CorpusNuevo {
     /// ¿Está en marcha el demonio de la nueva? Solo se mira si la base está vacía (es el único caso
     /// en que el relevo la toca).
     demonio_en_marcha: bool,
+    /// Si tiene memorias: cuántas, y cuántas de la 4.x le faltan (o por qué no se pudo contar).
+    recuento: Option<Result<Recuento, ErrorRelevo>>,
 }
 
 impl CorpusNuevo {
     /// `None` si el `.env` de la nueva no se puede leer: el plan no lo adivina y la copia lo dirá
     /// con su error.
-    fn examinar(destino: &Path, mundo: &Mundo<'_>) -> Option<Self> {
+    fn examinar(destino: &Path, nodo: &InstalacionNode, mundo: &Mundo<'_>) -> Option<Self> {
         let ruta = config::base_de_la_nueva(destino).ok()?;
         let estado = base::examinar_destino(&ruta);
         let demonio_en_marcha =
             estado == Destino::SinMemorias && mundo.demonio_destino.sigue_vivo(destino, &ruta);
+        let recuento = (estado == Destino::ConMemorias).then(|| {
+            recuento::contar(
+                &nodo.base(),
+                &ruta,
+                &cuaderno(destino),
+                desde_del_sello(destino, nodo),
+            )
+        });
         Some(Self {
             ruta,
             estado,
             demonio_en_marcha,
+            recuento,
         })
+    }
+
+    /// ¿Tiene ya todo el corpus de la 4.x? (memorias y ninguna de la 4.x fuera).
+    fn completo(&self) -> bool {
+        matches!(&self.recuento, Some(Ok(r)) if r.sin_trasladar == 0)
     }
 }
 
-/// Pasos 2 a 7: copia de los datos, primera instalación y sustitución del arranque.
-fn copiar_e_instalar(
-    opciones: &Opciones,
-    mundo: &Mundo<'_>,
-    nodo: &InstalacionNode,
-    destino: &Path,
-    montaje: Option<Montaje>,
-    tenia_arranque: bool,
-    consola: &mut Consola,
-) -> i32 {
-    match copiar_datos(nodo, destino, mundo, consola) {
-        Ok(Copia::Completa) => {}
-        Ok(Copia::NodeVolvio) => {
+/// El instante del sello de `destino` si es de ESTA 4.x y de su misma base: solo lo creado desde
+/// entonces puede faltar. Sin sello (o de otro origen) se cuenta todo.
+fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
+    sello::leer(destino)
+        .ok()
+        .flatten()
+        .filter(|s| nodo.es_la_misma(&s.raiz_origen) && s.base_origen == nodo.base())
+        .map(|s| s.copiada_ms)
+}
+
+/// Lo que detiene el relevo ya en el plan, también en simulación (nada de lo que haga el usuario
+/// con `--apply` lo arreglaría): el código, ya explicado, o `None` si se puede seguir.
+fn bloqueo(mundo: &Mundo<'_>, corpus: Option<&CorpusNuevo>, consola: &mut Consola) -> Option<i32> {
+    if let Some(valor) = mundo.base_del_entorno.as_deref().filter(|v| !v.is_empty()) {
+        // La 5.0 también antepone el entorno a su `.env` (`Rutas::base_de_la_instalacion`): su
+        // primera instalación, aquí mismo, abriría y MIGRARÍA esa base en vez de la copia.
+        consola.log(
+            Nivel::Error,
+            &format!(
+                "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. No se ha tocado nada."
+            ),
+        );
+        return Some(3);
+    }
+    let corpus = corpus?;
+    let motivo = match (&corpus.estado, &corpus.recuento) {
+        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 => format!(
+            "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
+            r.en_destino, r.sin_trasladar
+        ),
+        (Destino::ConMemorias, Some(Err(e))) => {
             consola.log(
                 Nivel::Error,
                 &format!(
-                    "El demonio de Node ha vuelto a responder mientras se copiaba el corpus (lo relanza una sesión abierta de un cliente que lo usa, o su gestor de arranque): la copia pudo ser en caliente y se ha descartado. {CIERRA_LAS_SESIONES}, o desactiva su arranque, y repite este comando. El corpus no se ha copiado."
+                    "No se ha podido comprobar qué memorias de la 4.x faltan en la instalación nueva ({e}). No se ha tocado nada."
                 ),
             );
-            return 3;
+            return Some(1);
         }
-        Ok(Copia::DestinoVivo) => {
-            consola.log(
-                Nivel::Error,
-                "El demonio de Engram 5.0 de la instalación nueva está en marcha (un cliente que lo lanza a demanda lo ha arrancado): su corpus vacío no se ha tocado y el tuyo no se ha copiado. Cierra los clientes que lo usan (Claude Code, tu editor) y repite este comando.",
-            );
-            return 3;
-        }
-        Err(e) => {
-            consola.log(Nivel::Error, &format!("{e}"));
-            consola.log(
-                Nivel::Info,
-                "La carpeta de Node no se ha tocado. Lo ya copiado es consistente y repetir el relevo lo completa sin duplicar ni pisar nada.",
-            );
-            return 1;
-        }
-    }
+        (Destino::Dudosa(m), _) => format!(
+            "La base de la instalación nueva ({}) no se puede examinar ({m}): no se puede saber si a la 4.x le quedan memorias que no están en ella.",
+            corpus.ruta.display()
+        ),
+        _ => return None,
+    };
+    consola.log(Nivel::Error, &format!("{motivo} No se ha tocado nada."));
+    consola.log(Nivel::Info, SALIDAS_SIN_FUSION);
+    Some(SALIDA_SIN_FUSION)
+}
 
-    // Instalar la raíz: ejecutable, datos de producto, cableado de clientes y `preparar`.
-    consola.seccion("Instalación de Engram 5.0");
-    let codigo = (mundo.instalar_raiz)(destino, !opciones.sin_modelo, consola);
-    // «Instalado, falta el modelo» no es un fallo: el relevo sigue (arranque, aviso final) y lo
-    // propaga como su propio código de salida, para que quien lo lance sepa que falta `preparar`.
-    let sin_modelo = codigo == primera::SALIDA_SIN_MODELO;
-    if codigo != 0 && !sin_modelo {
+/// Sin `--desde` y sin ninguna 4.x a la vista, la de un destino ya sellado es la de su sello: tras un
+/// relevo hecho ningún cliente apunta ya a la 4.x, y sin esto «repite `engram relevo --apply`» no
+/// tendría salida (código 2). Se hace la pasada idempotente completa con ella. Si su carpeta ya no
+/// está, no hay nada que repasar (código 0).
+fn por_el_sello(
+    destino: &Path,
+    mundo: &Mundo<'_>,
+    consola: &mut Consola,
+) -> Result<InstalacionNode, i32> {
+    let Some(s) = sello::leer(destino).ok().flatten() else {
+        return Err(2);
+    };
+    if !s.raiz_origen.exists() {
+        consola.log(
+            Nivel::Exito,
+            &format!(
+                "La 4.x de origen ({}) ya no está: no hay nada que repasar.",
+                s.raiz_origen.display()
+            ),
+        );
+        return Err(0);
+    }
+    let mut h = buscar(&Pistas {
+        indicada: Some(s.raiz_origen.clone()),
+        base_del_entorno: mundo.base_del_entorno.clone(),
+        ..Pistas::default()
+    });
+    if h.encontradas.is_empty() {
+        let motivo = h.descartadas.first().map_or_else(
+            || "ya no es una instalación 4.x de Engram".to_string(),
+            |(_, m)| m.clone(),
+        );
         consola.log(
             Nivel::Error,
-            "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
+            &format!(
+                "La 4.x de origen del traslado ({}) no se puede repasar: {motivo}. Indica otra con --desde <carpeta>.",
+                s.raiz_origen.display()
+            ),
         );
-        return codigo;
+        return Err(2);
     }
-
-    if tenia_arranque {
-        if let Some(montaje) = montaje {
-            if !sustituir_arranque(&montaje, consola) {
-                return 1;
-            }
-        }
-    }
-    // Confirmado (todo copiado, instalado y, si procede, el arranque sustituido): Node ya no tiene
-    // nada que esperar. Si la marca no se puede retirar no se da por terminado: dejarla bloquearía
-    // el demonio de Node para siempre y repetir el relevo la reintenta.
-    if let Err(e) = marca::retirar(nodo) {
-        consola.log(Nivel::Error, &format!("{e}"));
-        return 1;
-    }
-    consola.log(
-        Nivel::Exito,
-        &format!(
-            "Relevo terminado. La instalación de Node de {} no se ha modificado.",
-            nodo.raiz().display()
-        ),
-    );
     consola.log(
         Nivel::Info,
-        "Reinicia tus clientes (Claude Code, etc.) para que usen la instalación nueva. Si alguno apuntaba a Node por un cable que Engram no gestiona (p. ej. un `claude mcp add` de usuario), cámbialo a mano.",
+        &format!(
+            "Repaso del traslado hecho desde {}.",
+            s.raiz_origen.display()
+        ),
     );
-    if sin_modelo {
-        consola.log(
-            Nivel::Aviso,
-            "Relevo hecho, pero falta bajar el modelo: ejecuta `engram preparar` con red (el motor no responderá hasta entonces).",
-        );
-        return primera::SALIDA_SIN_MODELO;
-    }
-    0
+    Ok(h.encontradas.remove(0))
 }
 
 /// Decide cuál es LA instalación de Node, o el código con el que salir (ya explicado).
 fn elegir(
     opciones: &Opciones,
     mundo: &Mundo<'_>,
+    destino: &Path,
     entrada_de_arranque: Option<PathBuf>,
     consola: &mut Consola,
 ) -> Result<InstalacionNode, i32> {
@@ -583,6 +731,7 @@ fn elegir(
         directorios: vec![mundo.directorio_de_trabajo.clone()],
         entrada_de_arranque,
         entradas_de_cliente: mundo.entradas_de_cliente.clone(),
+        base_del_entorno: mundo.base_del_entorno.clone(),
     });
     for (dir, motivo) in &descartadas {
         consola.log(
@@ -605,6 +754,9 @@ fn elegir(
         );
     }
     match encontradas.len() {
+        0 if opciones.desde.is_none() && sello::leer(destino).is_ok_and(|s| s.is_some()) => {
+            por_el_sello(destino, mundo, consola)
+        }
         0 => {
             consola.log(
                 Nivel::Error,
@@ -665,8 +817,8 @@ struct Previo<'a> {
     /// No se pudo consultar el arranque automático de Node (no es lo mismo que «no tenía»).
     arranque_sin_comprobar: bool,
     en_marcha: bool,
-    /// Los procesos de escucha de la 4.x; `None` si no se pudieron buscar.
-    oidos: Option<&'a [Proceso]>,
+    /// Los procesos de la 4.x; `None` si no se pudieron buscar.
+    hallados: Option<&'a [Hallado]>,
 }
 
 fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones) {
@@ -677,7 +829,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         tenia_arranque,
         arranque_sin_comprobar,
         en_marcha,
-        oidos,
+        hallados,
     } = *previo;
     consola.seccion("Plan");
     consola.log(
@@ -696,61 +848,14 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         Nivel::Plan,
         "La carpeta de Node NO se modifica: ni se borra ni se mueve nada; el corpus y los modelos se COPIAN.",
     );
-    match oidos {
-        Some([]) => {}
-        Some(o) => consola.log(
-            Nivel::Aviso,
-            &format!(
-                "Se cerrarán {} proceso(s) de escucha de la 4.x (uno por sesión abierta de un cliente que la usa); no guardan datos. Se cierran antes que su demonio porque, si no, lo vuelven a arrancar a los pocos segundos.",
-                o.len()
-            ),
-        ),
-        None => consola.log(
-            Nivel::Aviso,
-            &format!(
-                "No se han podido buscar los procesos de escucha de la 4.x: si queda abierta alguna sesión de un cliente que la usa, puede volver a arrancar su demonio durante el traslado. {CIERRA_LAS_SESIONES}."
-            ),
-        ),
-    }
+    procesos::anunciar(hallados, opciones.cerrar_clientes, consola);
     if en_marcha {
         consola.log(
             Nivel::Aviso,
             "El demonio de Node está en marcha y tiene el corpus abierto: se parará el Engram de Node (cierre limpio por su tubería, nunca matándolo) antes de copiar, para que la copia no sea en caliente. No se vuelve a arrancar.",
         );
     }
-    match corpus.map(|c| &c.estado) {
-        Some(Destino::ConMemorias) => consola.log(
-            Nivel::Plan,
-            "La instalación nueva ya tiene memorias: su corpus no se toca y el de Node no se copia",
-        ),
-        Some(Destino::Dudosa(motivo)) => consola.log(
-            Nivel::Aviso,
-            &format!(
-                "La base de la instalación nueva no se puede examinar ({motivo}): no se toca y el corpus de Node no se copia."
-            ),
-        ),
-        estado => {
-            if estado == Some(&Destino::SinMemorias) {
-                consola.log(
-                    Nivel::Plan,
-                    "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
-                );
-            }
-            if corpus.is_some_and(|c| c.demonio_en_marcha) {
-                consola.log(
-                    Nivel::Aviso,
-                    "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus vacío.",
-                );
-            }
-            consola.log(
-                Nivel::Plan,
-                &format!(
-                    "Copiar el corpus ({}) con copia consistente y verificada; la primera apertura lo migra, conservando su copia previa en pre-5.0.0/",
-                    tamano(&nodo.base())
-                ),
-            );
-        }
-    }
+    imprimir_corpus(consola, nodo, corpus);
     for (m, nombre) in [
         (Modelo::Embebedor, "embebedor"),
         (Modelo::Reranker, "reranker"),
@@ -765,8 +870,11 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
     }
     consola.log(
         Nivel::Plan,
-        "Traer el .env (con sus rutas puestas al día) y los ficheros del usuario (identidad de la Colmena, anclajes medidos)",
+        "Traer el .env (con sus rutas puestas al día; si la nueva ya tiene uno, solo las claves que le falten) y los ficheros del usuario (identidad de la Colmena, anclajes medidos)",
     );
+    if colmena_activada(nodo.config()) {
+        consola.log(Nivel::Aviso, AVISO_COLMENA);
+    }
     consola.log(
         Nivel::Plan,
         "Instalar el ejecutable, cablear los clientes y preparar la base (engram instalar --en)",
@@ -793,33 +901,82 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         );
     }
     consola.log(Nivel::Plan, "Las skills no se reparten");
+    consola.log(
+        Nivel::Plan,
+        "Al final se comprueba que la 4.x sigue quieta (ni su demonio ni sus procesos han vuelto, su base no ha cambiado desde la copia); si no, el relevo no se da por terminado",
+    );
+}
+
+/// La parte del plan sobre el corpus de la instalación nueva.
+fn imprimir_corpus(consola: &mut Consola, nodo: &InstalacionNode, corpus: Option<&CorpusNuevo>) {
+    match corpus.map(|c| (&c.estado, c.recuento.as_ref())) {
+        Some((Destino::ConMemorias, Some(Ok(r)))) if r.sin_trasladar == 0 => consola.log(
+            Nivel::Plan,
+            &format!(
+                "La instalación nueva ya tiene todo el corpus de la 4.x ({} memorias): no se vuelve a copiar ni se toca",
+                r.en_destino
+            ),
+        ),
+        // Los demás casos con memorias, y una base que no se puede examinar, los explica el
+        // bloqueo que viene justo después del plan.
+        Some((Destino::ConMemorias | Destino::Dudosa(_), _)) => {}
+        estado => {
+            if estado.is_some_and(|(e, _)| *e == Destino::SinMemorias) {
+                consola.log(
+                    Nivel::Plan,
+                    "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
+                );
+            }
+            if corpus.is_some_and(|c| c.demonio_en_marcha) {
+                consola.log(
+                    Nivel::Aviso,
+                    "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus vacío.",
+                );
+            }
+            consola.log(
+                Nivel::Plan,
+                &format!(
+                    "Copiar el corpus ({}) con copia consistente y verificada; la primera apertura lo migra, conservando su copia previa en pre-5.0.0/",
+                    tamano(&nodo.base())
+                ),
+            );
+        }
+    }
 }
 
 /// Cómo terminó la copia de datos.
 enum Copia {
-    /// Todo copiado.
-    Completa,
-    /// Node respondía de nuevo al acabar la copia del corpus: se descartó y no se siguió.
+    /// Todo copiado. `foto` es la de la base de origen al terminar la copia del corpus (`None` si
+    /// en esta pasada no se copió).
+    Completa { foto: Option<Foto> },
+    /// Node respondía de nuevo, o su base cambió, al acabar la copia del corpus: se descartó.
     NodeVolvio,
     /// El demonio de la instalación nueva estaba en marcha al ir a apartar su corpus vacío: no se
     /// tocó y no se siguió.
     DestinoVivo,
+    /// Apareció un corpus en el destino que el plan no vio (lo creó otro proceso): no se pisa.
+    DestinoOcupado(PathBuf),
+    /// Cortada con este código, ya explicado (un proceso de la 4.x tras la copia).
+    Cortada(i32),
 }
 
-/// Pasos 2 a 5: raíz marcada, `.env`, corpus, modelos y ficheros del usuario.
+/// Pasos 4 y 5: raíz marcada, `.env`, corpus, sello, modelos y ficheros del usuario. El cerrojo
+/// de la nueva (el que llega o, si no había carpeta de datos, el que se toma aquí) se suelta al
+/// volver, antes de la primera instalación, que lo toma por su cuenta.
 fn copiar_datos(
-    nodo: &InstalacionNode,
-    destino: &Path,
-    mundo: &Mundo<'_>,
+    cx: &Contexto<'_>,
+    testigo: Option<Testigo>,
     consola: &mut Consola,
 ) -> Result<Copia, ErrorRelevo> {
+    let (nodo, destino, mundo) = (cx.nodo, cx.destino, cx.mundo);
     consola.seccion("Copiando datos");
     instalacion::marcar(destino).map_err(|e| ErrorRelevo::io("no se pudo marcar", destino, &e))?;
     let nueva = Rutas::desde_raiz(destino);
     let datos = nueva.datos();
-    let _testigo = cerrojo::tomar(&datos).map_err(|e| ErrorRelevo::Destino {
-        motivo: format!("no se pudo tomar el cerrojo de la instalación nueva: {e}"),
-    })?;
+    let _testigo = match testigo {
+        Some(t) => t,
+        None => tomar_cerrojo(&datos)?,
+    };
 
     let informe = config::trasladar_env(nodo, destino, mundo.ahora_ms)?;
     contar_env(consola, &informe);
@@ -827,14 +984,27 @@ fn copiar_datos(
     // Con el `.env` ya puesto: dice dónde van el corpus y los modelos de la nueva.
     let cfg = config::de_la_instalacion_nueva(destino)?;
     let base_nueva = nueva.base_de(&cfg);
-    match despejar_destino(destino, &base_nueva, mundo, consola)? {
-        Despeje::Copiar => {
-            if let Some(corte) = copiar_corpus(nodo, &base_nueva, &datos, mundo, consola)? {
-                return Ok(corte);
-            }
-        }
-        Despeje::NoTocar => {}
+    let mut foto = None;
+    match despejar_destino(destino, &base_nueva, cx.ya_completo, mundo, consola)? {
+        Despeje::Copiar => match copiar_corpus(nodo, &base_nueva, destino, mundo, consola)? {
+            Ok(f) => foto = f,
+            Err(corte) => return Ok(corte),
+        },
+        Despeje::YaCompleto => {}
         Despeje::DestinoVivo => return Ok(Copia::DestinoVivo),
+        Despeje::Ocupado => return Ok(Copia::DestinoOcupado(base_nueva)),
+    }
+    sellar(nodo, destino, foto.is_some(), mundo.ahora_ms)?;
+    // Tras la copia, otra limpieza: un oído nuevo relanzaría el demonio durante lo que queda. Lo
+    // copiado se conserva (es consistente y está sellado): repetir el relevo no lo vuelve a copiar.
+    if let Err(codigo) = procesos::barrer(
+        mundo.procesos,
+        nodo,
+        cx.opciones.cerrar_clientes,
+        "El corpus ya copiado se conserva: al repetir no se vuelve a copiar.",
+        consola,
+    ) {
+        return Ok(Copia::Cortada(codigo));
     }
 
     for (m, nombre) in [
@@ -866,47 +1036,64 @@ fn copiar_datos(
         )?;
         contar_traslado(consola, &nombre, &r, "");
     }
-    Ok(Copia::Completa)
+    Ok(Copia::Completa { foto })
+}
+
+/// Escribe el sello del traslado ANTES de la primera instalación (que ya lo lee): siempre tras una
+/// copia recién hecha y, si falta, en una pasada sin copia (instalaciones trasladadas antes de que
+/// existiera el sello; el instante es el de esta pasada, en la que el destino ya lo tenía todo).
+fn sellar(
+    nodo: &InstalacionNode,
+    destino: &Path,
+    copiado: bool,
+    ahora_ms: i64,
+) -> Result<(), ErrorRelevo> {
+    if !copiado && sello::leer(destino).is_ok_and(|s| s.is_some()) {
+        return Ok(());
+    }
+    sello::escribir(
+        destino,
+        &Sello {
+            raiz_origen: nodo.raiz().to_path_buf(),
+            base_origen: nodo.base(),
+            copiada_ms: ahora_ms,
+        },
+    )
+    .map_err(|motivo| ErrorRelevo::Destino { motivo })
 }
 
 /// Qué se hace con la base de la instalación nueva antes de copiar el corpus de Node.
 enum Despeje {
     /// No hay base (o se acaba de apartar la vacía): se copia.
     Copiar,
-    /// Hay un corpus con memorias, o uno que no se puede examinar: no se toca ni se copia.
-    NoTocar,
+    /// Ya tiene todo el corpus de la 4.x (lo comprobó el plan): no se toca ni se copia.
+    YaCompleto,
     /// La base está vacía, pero su demonio está en marcha: no se toca y el relevo para.
     DestinoVivo,
+    /// Tiene un corpus que el plan no vio (o no se puede examinar): no se toca y el relevo para.
+    Ocupado,
 }
 
 /// Deja libre el sitio del corpus en la instalación nueva si procede (regla de [`base`]): un corpus
-/// con memorias no se toca; uno vacío se aparta con nombre fechado, salvo que su demonio responda
-/// (un cliente pudo relanzarlo a demanda tras la parada del principio).
+/// con memorias solo se acepta si el plan ya vio que lo tiene todo (`ya_completo`); uno vacío se
+/// aparta con nombre fechado, salvo que su demonio responda (un cliente pudo relanzarlo a demanda).
 fn despejar_destino(
     destino: &Path,
     base_nueva: &Path,
+    ya_completo: bool,
     mundo: &Mundo<'_>,
     consola: &mut Consola,
 ) -> Result<Despeje, ErrorRelevo> {
     match base::examinar_destino(base_nueva) {
         Destino::Libre => Ok(Despeje::Copiar),
-        Destino::ConMemorias => {
+        Destino::ConMemorias if ya_completo => {
             consola.log(
                 Nivel::Info,
-                "La instalación nueva ya tiene memorias: su corpus no se toca (puede ser más nuevo que el de Node).",
+                "La instalación nueva ya tiene todo el corpus de la 4.x: no se vuelve a copiar.",
             );
-            Ok(Despeje::NoTocar)
+            Ok(Despeje::YaCompleto)
         }
-        Destino::Dudosa(motivo) => {
-            consola.log(
-                Nivel::Aviso,
-                &format!(
-                    "La base de la instalación nueva ({}) no se puede examinar ({motivo}): no se toca y el corpus de Node no se copia.",
-                    base_nueva.display()
-                ),
-            );
-            Ok(Despeje::NoTocar)
-        }
+        Destino::ConMemorias | Destino::Dudosa(_) => Ok(Despeje::Ocupado),
         Destino::SinMemorias => {
             if mundo.demonio_destino.sigue_vivo(destino, base_nueva) {
                 return Ok(Despeje::DestinoVivo);
@@ -924,24 +1111,31 @@ fn despejar_destino(
     }
 }
 
-/// La instantánea del corpus de Node en `base_nueva`. `Some(Copia::NodeVolvio)` si Node respondía
-/// al terminar (la copia, nuestra, se descarta); `None` si se puede seguir.
+/// La instantánea del corpus de Node en `base_nueva`. `Ok(foto)` si se puede seguir (con la foto de
+/// la base de origen si se copió); `Err(corte)` si hay que parar: Node respondía o su base cambió
+/// durante la copia (la copia, nuestra, se descarta), o el destino ya tenía base.
 fn copiar_corpus(
     nodo: &InstalacionNode,
     base_nueva: &Path,
-    datos: &Path,
+    destino: &Path,
     mundo: &Mundo<'_>,
     consola: &mut Consola,
-) -> Result<Option<Copia>, ErrorRelevo> {
-    match base::instantanea(&nodo.base(), base_nueva, &datos.join(".relevo-cuaderno.db"))? {
+) -> Result<Result<Option<Foto>, Copia>, ErrorRelevo> {
+    let origen = nodo.base();
+    let antes = Foto::de(&origen);
+    match base::instantanea(&origen, base_nueva, &cuaderno(destino))? {
         ResultadoBase::Hecha(h) => {
             // Solo se descarta lo que acabamos de crear (`Hecha`): un corpus preexistente
             // (`YaExiste`) no es nuestro y no se toca jamás. La nueva base no se ha abierto aún,
-            // así que no tiene laterales.
-            if mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base()) {
+            // así que no tiene laterales. La foto de después es la que se compara al final; la de
+            // antes delata a quien escribió MIENTRAS se copiaba (el `-shm` no cuenta: lo toca la
+            // propia lectura de SQLite).
+            let despues = Foto::de(&origen);
+            let escrita = antes.cambios(&despues).iter().any(|f| !f.ends_with("-shm"));
+            if escrita || mundo.demonio_node.sigue_vivo(nodo.raiz(), &origen) {
                 std::fs::remove_file(base_nueva)
                     .map_err(|e| ErrorRelevo::io("no se pudo descartar", base_nueva, &e))?;
-                return Ok(Some(Copia::NodeVolvio));
+                return Ok(Err(Copia::NodeVolvio));
             }
             consola.log(
                 Nivel::Exito,
@@ -957,27 +1151,23 @@ fn copiar_corpus(
                     }
                 ),
             );
+            Ok(Ok(Some(despues)))
         }
-        ResultadoBase::SinBase => consola.log(
-            Nivel::Info,
-            "La instalación de Node no tiene corpus (o está vacío): nada que copiar.",
-        ),
-        // Solo si algo creó la base entre el examen y la copia: tampoco se pisa.
-        ResultadoBase::YaExiste => consola.log(
-            Nivel::Info,
-            "Ya hay un corpus en la instalación nueva: no se toca (puede ser más nuevo que el de Node).",
-        ),
+        ResultadoBase::SinBase => {
+            consola.log(
+                Nivel::Info,
+                "La instalación de Node no tiene corpus (o está vacío): nada que copiar.",
+            );
+            Ok(Ok(None))
+        }
+        // Algo creó la base entre el examen y la copia (con el cerrojo tomado no debería poder):
+        // anomalía, nunca un éxito sin corpus.
+        ResultadoBase::YaExiste => Ok(Err(Copia::DestinoOcupado(base_nueva.to_path_buf()))),
     }
-    Ok(None)
 }
 
 fn contar_env(consola: &mut Consola, i: &Informe) {
-    if i.ya_existia {
-        consola.log(
-            Nivel::Info,
-            ".env: ya hay uno en la instalación nueva, no se pisa.",
-        );
-    } else if i.escrito {
+    if i.escrito {
         consola.log(
             Nivel::Exito,
             &format!(
@@ -986,6 +1176,33 @@ fn contar_env(consola: &mut Consola, i: &Informe) {
                 i.retiradas.len()
             ),
         );
+    } else if i.ya_existia {
+        if i.anadidas.is_empty() {
+            consola.log(
+                Nivel::Info,
+                ".env: ya hay uno en la instalación nueva y no le falta ninguna clave de la 4.x.",
+            );
+        } else {
+            consola.log(
+                Nivel::Exito,
+                &format!(
+                    ".env: ya había uno en la instalación nueva; se le han añadido las claves de la 4.x que le faltaban: {} (copia previa en {}).",
+                    i.anadidas.join(", "),
+                    i.copia_previa
+                        .as_deref()
+                        .map_or_else(String::new, |p| p.display().to_string())
+                ),
+            );
+        }
+        if !i.difieren.is_empty() {
+            consola.log(
+                Nivel::Info,
+                &format!(
+                    ".env: estas claves tienen otro valor en la 4.x y se dejan como están en la nueva: {}.",
+                    i.difieren.join(", ")
+                ),
+            );
+        }
     }
     for a in &i.avisos {
         consola.log(Nivel::Aviso, a);

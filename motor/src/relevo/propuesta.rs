@@ -202,6 +202,7 @@ fn trasladar(
         aplicar: true,
         sin_modelo: l.hay("sin-modelo"),
         sin_arranque: false,
+        cerrar_clientes: false,
     };
     (mundo.trasladar)(&opciones, consola)
 }

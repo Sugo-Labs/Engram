@@ -2,15 +2,17 @@
 //! mundo real; la secuencia es de [`super::flujo`].
 //!
 //! Uso: `engram relevo [--desde <carpeta de Node>] [--en <carpeta nueva>] [--apply]
-//! [--sin-modelo] [--sin-arranque]`. Sin `--apply` es una simulación que enseña el plan.
+//! [--sin-modelo] [--sin-arranque] [--cerrar-clientes]`. Sin `--apply` es una simulación que enseña el
+//! plan.
 //! `engram relevo --hallar [--desde <carpeta>]` solo busca e imprime un JSON (ver [`json_del_hallazgo`]):
 //! es lo que consulta la extensión de VS Code antes de instalar, y no modifica nada.
 //!
 //! Puerta pública: [`ejecutar_proceso`], [`ejecutar_real`], [`hallar_del_proceso`], [`GRAMATICA`],
 //! [`opciones_de`].
 
-use super::flujo::{self, Demonio, Mundo, Opciones, Tiempos};
+use super::flujo::{self, Mundo, Opciones};
 use super::hallazgo::{buscar, Hallazgo, Pistas};
+use super::parada::{Demonio, Tiempos};
 use super::procesos::Procesos;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::ahora_ms;
@@ -20,7 +22,7 @@ use crate::instalador::entorno::Entorno;
 use crate::instalador::rastro_node::raices_candidatas;
 use crate::json::{escribir, objeto, Valor};
 use crate::proceso::{sigue_vivo, Proceso, ProcesoConOrden};
-use crate::rutas::instalacion;
+use crate::rutas::{instalacion, VARIABLE_BD};
 use crate::servicio::{Sistema, SistemaReal};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -33,11 +35,12 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
 )
 .con_detalle(
     "La carpeta de Node no se modifica: el corpus y los modelos se copian y se verifican. Con --apply,
-primero se cierran los procesos de escucha de la 4.x (uno por sesión abierta de un cliente; no
-guardan datos) y, si el demonio de Node está en marcha, se le pide un cierre limpio antes de
-copiar (nunca se mata);
-si vuelve a responder durante la copia, se descarta y se sale con 3. Sale con 4 si todo quedó hecho
-pero falta bajar el modelo (engram preparar).",
+no empieza mientras haya clientes abiertos que usen la 4.x (sale con 3); después cierra los procesos
+de escucha de la 4.x (uno por sesión abierta de un cliente; no guardan datos) y, si el demonio de
+Node está en marcha, le pide un cierre limpio antes de copiar (nunca se mata). Si la 4.x vuelve a
+moverse durante el traslado, sale con 3 sin darlo por terminado. Sale con 4 si todo quedó hecho pero
+falta bajar el modelo (engram preparar) y con 5 si la instalación nueva ya tiene memorias y a la
+4.x le quedan otras que no están en ella (dos corpus no se fusionan).",
 )
 .con_opciones(&[
     Opcion::valor(
@@ -57,11 +60,16 @@ pero falta bajar el modelo (engram preparar).",
         "No mirar ni tocar el arranque automático.",
     ),
     Opcion::bandera(
+        "cerrar-clientes",
+        "Cierra los procesos de clientes de la 4.x en vez de detenerse (si ya has cerrado tus clientes y siguen ahí).",
+    ),
+    Opcion::bandera(
         "hallar",
         "Solo busca instalaciones de Node e imprime un JSON {encontradas, descartadas}; no modifica nada.",
     ),
 ])
-.con_excluyentes(&[&["hallar", "apply"]]);
+.con_excluyentes(&[&["hallar", "apply"]])
+.con_requiere(&[("cerrar-clientes", &["apply"])]);
 
 /// Lo que se pidió, ya leído.
 pub fn opciones_de(l: &Leidos) -> Opciones {
@@ -72,7 +80,13 @@ pub fn opciones_de(l: &Leidos) -> Opciones {
         aplicar: l.hay("apply"),
         sin_modelo: l.hay("sin-modelo"),
         sin_arranque: l.hay("sin-arranque"),
+        cerrar_clientes: l.hay("cerrar-clientes"),
     }
+}
+
+/// `MCP_MEMORY_DB` del entorno del proceso, si está definida (la 4.x la antepone a su `.env`).
+fn base_del_entorno() -> Option<String> {
+    std::env::var_os(VARIABLE_BD).map(|v| v.to_string_lossy().into_owned())
 }
 
 /// Un demonio real (el de Node o el de la 5.0 del destino): habla con él por su tubería con el
@@ -159,6 +173,7 @@ pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
         directorios: vec![cwd],
         entrada_de_arranque: None,
         entradas_de_cliente: entradas_de_cliente_del_proceso(),
+        base_del_entorno: base_del_entorno(),
     }))
 }
 
@@ -220,6 +235,7 @@ pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
         directorio_de_trabajo,
         carpeta_por_defecto: instalacion::carpeta_por_defecto(),
         entradas_de_cliente: entradas_de_cliente_del_proceso(),
+        base_del_entorno: base_del_entorno(),
         ahora_ms: ahora_ms(),
         demonio_node: &DemonioReal::nuevo(),
         demonio_destino: &DemonioReal::nuevo(),
@@ -269,6 +285,7 @@ mod pruebas {
                     aplicar: true,
                     sin_modelo: false,
                     sin_arranque: true,
+                    cerrar_clientes: false,
                 }
             ),
             otra => panic!("{otra:?}"),
@@ -294,6 +311,17 @@ mod pruebas {
             Lectura::Uso { motivo, .. } => assert!(motivo.contains("--borrar-todo")),
             otra => panic!("{otra:?}"),
         }
+    }
+
+    /// `--cerrar-clientes` solo tiene sentido al aplicar: sin `--apply` es un error de uso.
+    #[test]
+    fn cerrar_clientes_solo_vale_con_apply() {
+        assert!(matches!(leer(&["--cerrar-clientes"]), Lectura::Uso { .. }));
+        match leer(&["--apply", "--cerrar-clientes"]) {
+            Lectura::Leidos(l) => assert!(opciones_de(&l).cerrar_clientes),
+            otra => panic!("{otra:?}"),
+        }
+        assert!(GRAMATICA.ayuda().contains("--cerrar-clientes"));
     }
 
     #[test]

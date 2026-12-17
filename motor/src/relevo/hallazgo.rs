@@ -27,7 +27,7 @@
 use crate::actualizador::version::Version;
 use crate::config::Config;
 use crate::modelos::descarga::Modelo;
-use crate::rutas::Rutas;
+use crate::rutas::{Rutas, VARIABLE_BD};
 use std::path::{Path, PathBuf};
 
 /// Por qué se considera candidata una carpeta.
@@ -55,7 +55,7 @@ impl Evidencia {
     }
 }
 
-/// Dónde mirar. Todo son rutas ya conocidas por quien llama: el hallazgo no lee el entorno.
+/// Dónde mirar. Todo son datos ya conocidos por quien llama: el hallazgo no lee el entorno.
 #[derive(Debug, Clone, Default)]
 pub struct Pistas {
     /// Carpeta indicada por el usuario.
@@ -66,6 +66,10 @@ pub struct Pistas {
     pub entrada_de_arranque: Option<PathBuf>,
     /// Raíces a las que apuntan entradas de Node en la configuración de los clientes.
     pub entradas_de_cliente: Vec<PathBuf>,
+    /// Valor de `MCP_MEMORY_DB` en el entorno del proceso, si está definida (aunque esté vacía).
+    /// La 4.x lo antepone a su `.env` (su `loadEnv` no pisa lo que ya trae el entorno), así que
+    /// localizar su base sin él miraría otro fichero.
+    pub base_del_entorno: Option<String>,
 }
 
 /// Una instalación de Node confirmada.
@@ -93,8 +97,9 @@ impl InstalacionNode {
         &self.evidencias
     }
 
-    /// Configuración propia de esa instalación (solo su `.env`, nunca el entorno del proceso: la
-    /// ruta de un modelo de otra instalación no debe colarse en esta).
+    /// Configuración propia de esa instalación: su `.env` y, del entorno del proceso, SOLO
+    /// `MCP_MEMORY_DB` (con la precedencia de la 4.x, ver [`Pistas::base_del_entorno`]). Nada más
+    /// del entorno: la ruta de un modelo de otra instalación no debe colarse en esta.
     pub fn config(&self) -> &Config {
         &self.config
     }
@@ -104,9 +109,10 @@ impl InstalacionNode {
         Rutas::desde_raiz(&self.raiz)
     }
 
-    /// Ruta del corpus según su `.env` (`MCP_MEMORY_DB`) o su sitio por defecto.
+    /// Ruta del corpus como la resuelve la 4.x (`resolveDbPath`): `MCP_MEMORY_DB` del entorno si
+    /// está definida, si no la de su `.env`; vacía o ausente, su sitio por defecto.
     pub fn base(&self) -> PathBuf {
-        self.rutas().ruta_bd(self.config.texto("MCP_MEMORY_DB"))
+        self.rutas().base_de(&self.config)
     }
 
     /// Ruta del GGUF de `modelo` según su `.env` o su sitio por defecto.
@@ -215,7 +221,7 @@ enum Mirada {
 }
 
 /// Mira `dir` con el criterio del módulo.
-fn mirar(dir: &Path) -> Mirada {
+fn mirar(dir: &Path, base_del_entorno: Option<&str>) -> Mirada {
     let rutas = Rutas::desde_raiz(dir);
     // `es_repositorio` es el dueño de «el `package.json` es el de Engram».
     if !rutas.es_repositorio() {
@@ -244,7 +250,8 @@ fn mirar(dir: &Path) -> Mirada {
                 .to_string(),
         );
     }
-    let mut config = Config::desde_pares::<_, &str, &str>([]);
+    // El entorno primero: `cargar_env` no pisa lo que ya hay, igual que el `loadEnv` de la 4.x.
+    let mut config = Config::desde_pares(base_del_entorno.map(|v| (VARIABLE_BD, v)));
     if let Err(e) = config.cargar_env(&rutas.archivo_env()) {
         return Mirada::Descartada(format!(
             "su .env no se puede leer ({e}): sin él no se sabe dónde están sus modelos"
@@ -309,7 +316,7 @@ fn sin_prefijo_literal(c: PathBuf) -> PathBuf {
 }
 
 impl Hallazgo {
-    fn anadir(&mut self, dir: &Path, evidencia: Evidencia) {
+    fn anadir(&mut self, dir: &Path, evidencia: Evidencia, base_del_entorno: Option<&str>) {
         let canonica = canonica(dir);
         if let Some(ya) = self
             .encontradas
@@ -324,7 +331,7 @@ impl Hallazgo {
         if self.descartadas.iter().any(|(d, _)| d == &canonica) {
             return;
         }
-        match mirar(&canonica) {
+        match mirar(&canonica, base_del_entorno) {
             Mirada::Ajena => {}
             Mirada::Descartada(motivo) => self.descartadas.push((canonica, motivo)),
             Mirada::Node(mut nodo) => {
@@ -339,19 +346,20 @@ impl Hallazgo {
 /// indicada, `encontradas` es como mucho esa (ver la cabecera del módulo).
 pub fn buscar(pistas: &Pistas) -> Hallazgo {
     let mut h = Hallazgo::default();
+    let entorno = pistas.base_del_entorno.as_deref();
     if let Some(dir) = &pistas.indicada {
-        h.anadir(dir, Evidencia::Indicada);
+        h.anadir(dir, Evidencia::Indicada, entorno);
     }
     for inicio in &pistas.directorios {
         for dir in inicio.ancestors() {
-            h.anadir(dir, Evidencia::DirectorioDeTrabajo);
+            h.anadir(dir, Evidencia::DirectorioDeTrabajo, entorno);
         }
     }
     for dir in &pistas.entradas_de_cliente {
-        h.anadir(dir, Evidencia::EntradaDeCliente);
+        h.anadir(dir, Evidencia::EntradaDeCliente, entorno);
     }
     if let Some(dir) = &pistas.entrada_de_arranque {
-        h.anadir(dir, Evidencia::EntradaDeArranque);
+        h.anadir(dir, Evidencia::EntradaDeArranque, entorno);
     }
     if let Some(indicada) = &pistas.indicada {
         let indicada = canonica(indicada);
@@ -426,6 +434,37 @@ pub(crate) mod pruebas {
         assert!(!nodo.es_su_guion(&server, &oido));
     }
 
+    /// La base sale como en la 4.x: `MCP_MEMORY_DB` del entorno manda sobre la del `.env`, y una
+    /// definida pero vacía vuelve al sitio por defecto (el `||` de `resolveDbPath`), no al `.env`.
+    #[test]
+    fn la_base_antepone_el_entorno_al_env_como_la_4x() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("nodo");
+        fabricar(&raiz, "4.22.0");
+        std::fs::write(raiz.join(".env"), "MCP_MEMORY_DB=/del/env.db\nOTRA=1\n").unwrap();
+        let con = |entorno: Option<&str>| {
+            buscar(&Pistas {
+                indicada: Some(raiz.clone()),
+                base_del_entorno: entorno.map(str::to_string),
+                ..Pistas::default()
+            })
+            .encontradas
+            .remove(0)
+        };
+        assert_eq!(con(None).base(), PathBuf::from("/del/env.db"));
+        assert_eq!(
+            con(Some("/del/entorno.db")).base(),
+            PathBuf::from("/del/entorno.db")
+        );
+        let n = con(Some(""));
+        assert_eq!(n.base(), n.raiz().join("data").join("memories.db"));
+        assert_eq!(
+            n.config().texto("OTRA"),
+            Some("1"),
+            "el resto del .env sigue"
+        );
+    }
+
     #[test]
     fn se_reconoce_por_cada_senal_aislada_y_da_el_mismo_resultado() {
         let c = Carpeta::nueva();
@@ -463,6 +502,7 @@ pub(crate) mod pruebas {
             directorios: vec![nodo.clone()],
             entrada_de_arranque: Some(nodo.clone()),
             entradas_de_cliente: vec![nodo],
+            base_del_entorno: None,
         });
         assert_eq!(h.encontradas.len(), 1);
         assert_eq!(h.encontradas[0].evidencias().len(), 4);
@@ -643,6 +683,7 @@ pub(crate) mod pruebas {
                 directorios: vec![b.clone()],
                 entrada_de_arranque: None,
                 entradas_de_cliente: vec![b.clone(), quinta.clone()],
+                base_del_entorno: None,
             })
         };
         let h = con(Some(&a));

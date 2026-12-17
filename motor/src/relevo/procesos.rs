@@ -23,14 +23,22 @@
 //!     subórdenes (`share`, `ask`…) son cortas pero también la tocan, así que esperar a que acaben
 //!     es lo correcto.
 //!
-//!   Los hooks (`bin/hook-*.js` salvo el oído) y las herramientas por lotes (`import`, `reindex`…)
-//!   no están: viven segundos o los lanza el usuario a mano, y lo que escriban lo detecta la
-//!   comprobación final de la base. Un cliente NUNCA se cierra sin que lo pida el usuario
-//!   (`--cerrar-clientes`): es su sesión de trabajo.
+//!   - Los hooks (`bin/hook-*.js` salvo el oído): viven segundos, pero uno en marcha delata una
+//!     sesión abierta que congeló los hooks de la 4.x y los seguirá lanzando, y cada uno relanza su
+//!     demonio. Cuentan como cliente (en la precondición y en la comprobación final).
 //!
-//! Puerta pública: [`Procesos`], [`Clase`], [`Hallado`], [`de_la_instalacion`].
+//!   Las herramientas por lotes (`import`, `reindex`…) no están: las lanza el usuario a mano, y lo
+//!   que escriban lo detecta la comprobación final de la base. Un cliente NUNCA se cierra sin que
+//!   lo pida el usuario (`--cerrar-clientes`): es su sesión de trabajo.
+//!
+//! También es dueño de la LIMPIEZA ([`barrer`]: cerrar los oídos, y los clientes si el usuario lo
+//! pide, hasta que no quede ninguno) y de los textos sobre esos procesos.
+//!
+//! Puerta pública: [`Procesos`], [`Clase`], [`Hallado`], [`de_la_instalacion`], [`buscar`],
+//! [`de_clase`], [`barrer`], [`anunciar`], [`avisar_de_clientes`].
 
 use super::hallazgo::InstalacionNode;
+use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::ordenes_propias::GUION_OIDO;
 use crate::proceso::{padre_de, Proceso, ProcesoConOrden};
 use std::path::{Path, PathBuf};
@@ -102,15 +110,196 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
         .filter_map(|p| {
             let (relativo, clase) = guiones
                 .iter()
-                .find(|(relativo, _)| p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo)))?;
+                .find(|(relativo, _)| p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo)))
+                .map(|(r, c)| (r.clone(), *c))
+                .or_else(|| gancho(nodo, &p.argumentos).map(|r| (r, Clase::Cliente)))?;
             Some(Hallado {
                 proceso: p.proceso,
-                clase: *clase,
+                clase,
                 guion: relativo.to_string_lossy().replace('\\', "/"),
                 padre: padre_de(lista, p).and_then(nombre_del_programa),
             })
         })
         .collect()
+}
+
+/// El hook (`bin/hook-*.js`, salvo el oído, que ya está en el catálogo) de `nodo` que lleva uno de
+/// los `argumentos`, relativo a la raíz. Un hook vive segundos, pero que haya uno en marcha delata una
+/// sesión de cliente que sigue usando la 4.x: congeló sus hooks al abrirse, lanza más con cada turno
+/// y cada uno relanza el demonio de la 4.x (visto en una prueba real). Cuenta como cliente.
+fn gancho(nodo: &InstalacionNode, argumentos: &[String]) -> Option<PathBuf> {
+    argumentos.iter().find_map(|a| {
+        let nombre = Path::new(a.trim())
+            .file_name()?
+            .to_string_lossy()
+            .into_owned();
+        let minusculas = nombre.to_lowercase();
+        if !(minusculas.starts_with("hook-") && minusculas.ends_with(".js")) {
+            return None;
+        }
+        let relativo = Path::new("bin").join(&nombre);
+        nodo.es_su_guion(a, &relativo).then_some(relativo)
+    })
+}
+
+/// Los procesos de la 4.x `nodo` que hay ahora; `None` si no se pudieron enumerar.
+pub fn buscar(procesos: &dyn Procesos, nodo: &InstalacionNode) -> Option<Vec<Hallado>> {
+    procesos
+        .listar()
+        .map(|lista| de_la_instalacion(nodo, &lista))
+}
+
+/// Los de clase `clase` de `hallados`.
+pub fn de_clase(hallados: &[Hallado], clase: Clase) -> Vec<&Hallado> {
+    hallados.iter().filter(|h| h.clase == clase).collect()
+}
+
+/// Cuántas pasadas da [`barrer`] como mucho: cada sesión abierta puede lanzar un oído nuevo justo
+/// después de cerrar el anterior, pero no indefinidamente; si siguen apareciendo, algo los relanza.
+const VUELTAS: usize = 5;
+
+/// Explica que hay clientes abiertos de la 4.x y cómo seguir; `cola` dice qué se ha hecho ya. Una
+/// sola redacción para la precondición del relevo y para un cliente que aparece a mitad.
+pub fn avisar_de_clientes(clientes: &[&Hallado], cola: &str, consola: &mut Consola) {
+    consola.log(
+        Nivel::Error,
+        &format!(
+            "Tienes {} cliente(s) abiertos que siguen usando la 4.x: ciérralos (Claude Code, Antigravity, Cursor, VS Code…) y repite este comando. {cola}",
+            clientes.len()
+        ),
+    );
+    for c in clientes {
+        consola.log(Nivel::Info, &c.describir());
+    }
+    consola.log(
+        Nivel::Info,
+        "Si ya has cerrado tus clientes y siguen ahí (procesos huérfanos), repite con --cerrar-clientes para que el relevo los cierre.",
+    );
+}
+
+/// Una pasada de limpieza: busca los procesos de la 4.x y cierra los de escucha (y los de clientes,
+/// con `cerrar_clientes`), por su identidad y confirmando que mueren, y vuelve a buscar hasta que no
+/// queda ninguno (con tope de [`VUELTAS`]). Un cliente abierto sin permiso para cerrarlo detiene el
+/// relevo. `cola` es lo que se añade a un error («No se ha copiado nada.»…). Si no se pueden listar
+/// los procesos se avisa y se sigue (el plan ya lo dijo).
+///
+/// # Errors
+/// `Err(3)`, ya explicado, si queda un cliente sin permiso, si un proceso no muere o si siguen
+/// apareciendo tras las vueltas.
+pub fn barrer(
+    procesos: &dyn Procesos,
+    nodo: &InstalacionNode,
+    cerrar_clientes: bool,
+    cola: &str,
+    consola: &mut Consola,
+) -> Result<(), i32> {
+    let mut cerrados = 0usize;
+    let mut ultimos = String::new();
+    for _ in 0..VUELTAS {
+        let Some(hallados) = buscar(procesos, nodo) else {
+            consola.log(
+                Nivel::Aviso,
+                "No se han podido volver a buscar los procesos de la 4.x: se sigue sin comprobarlo.",
+            );
+            return Ok(());
+        };
+        let clientes = de_clase(&hallados, Clase::Cliente);
+        if !cerrar_clientes && !clientes.is_empty() {
+            avisar_de_clientes(&clientes, cola, consola);
+            return Err(3);
+        }
+        let objetivo: Vec<&Hallado> = hallados
+            .iter()
+            .filter(|h| h.clase == Clase::Oido || (cerrar_clientes && h.clase == Clase::Cliente))
+            .collect();
+        if objetivo.is_empty() {
+            if cerrados > 0 {
+                consola.log(
+                    Nivel::Exito,
+                    &format!("{cerrados} proceso(s) de la 4.x cerrados (no guardan datos)."),
+                );
+            }
+            return Ok(());
+        }
+        if cerrados == 0 {
+            consola.seccion("Procesos de la 4.x");
+        }
+        let tercos: Vec<String> = objetivo
+            .iter()
+            .filter(|h| !procesos.terminar(h.proceso))
+            .map(|h| h.describir())
+            .collect();
+        if !tercos.is_empty() {
+            consola.log(
+                Nivel::Error,
+                &format!(
+                    "No se han podido cerrar {} de los {} procesos de la 4.x ({}): mientras sigan vivos volverían a arrancar su demonio. {}, y repite este comando. {cola}",
+                    tercos.len(),
+                    objetivo.len(),
+                    tercos.join("; "),
+                    super::parada::CIERRA_LAS_SESIONES,
+                ),
+            );
+            return Err(3);
+        }
+        cerrados += objetivo.len();
+        ultimos = objetivo
+            .iter()
+            .map(|h| h.describir())
+            .collect::<Vec<_>>()
+            .join("; ");
+    }
+    consola.log(
+        Nivel::Error,
+        &format!(
+            "Siguen apareciendo procesos de la 4.x después de cerrarlos {VUELTAS} veces (los últimos: {ultimos}): algo los vuelve a lanzar. {}, y repite este comando. {cola}",
+            super::parada::CIERRA_LAS_SESIONES
+        ),
+    );
+    Err(3)
+}
+
+/// El bloque del plan sobre los procesos de la 4.x: qué hay y qué se hará con ellos.
+pub fn anunciar(hallados: Option<&[Hallado]>, cerrar_clientes: bool, consola: &mut Consola) {
+    let Some(hallados) = hallados else {
+        consola.log(
+            Nivel::Aviso,
+            &format!(
+                "No se han podido buscar los procesos de la 4.x: si queda abierta alguna sesión de un cliente que la usa, puede volver a arrancar su demonio o escribir en su base durante el traslado. {}.",
+                super::parada::CIERRA_LAS_SESIONES
+            ),
+        );
+        return;
+    };
+    let oidos = de_clase(hallados, Clase::Oido);
+    if !oidos.is_empty() {
+        consola.log(
+            Nivel::Aviso,
+            &format!(
+                "Se cerrarán {} proceso(s) de escucha de la 4.x (uno por sesión abierta de un cliente que la usa); no guardan datos. Se cierran antes que su demonio porque, si no, lo vuelven a arrancar a los pocos segundos.",
+                oidos.len()
+            ),
+        );
+    }
+    let clientes = de_clase(hallados, Clase::Cliente);
+    if clientes.is_empty() {
+        return;
+    }
+    let que_pasara = if cerrar_clientes {
+        "Con --cerrar-clientes, el relevo los cerrará antes de parar su demonio"
+    } else {
+        "Con --apply el relevo no empezará mientras sigan abiertos: ciérralos (Claude Code, Antigravity, Cursor, VS Code…) antes de aplicarlo"
+    };
+    consola.log(
+        Nivel::Aviso,
+        &format!(
+            "Hay {} cliente(s) abiertos que siguen usando la 4.x (escriben en su base sin pasar por su demonio). {que_pasara}:",
+            clientes.len()
+        ),
+    );
+    for c in clientes {
+        consola.log(Nivel::Info, &c.describir());
+    }
 }
 
 /// Nombre del programa de un proceso (el del primer argumento, sin carpeta).
@@ -181,7 +370,9 @@ pub(crate) mod pruebas {
             proceso(9, &["node", &guion(&raiz, "src/http-server.js")]),
             proceso(10, &["node", &guion(&raiz, "bin/panel.js"), "--no-open"]),
             proceso(11, &["node", &guion(&raiz, "bin/hive.js"), "listen"]),
-            proceso(12, &["node", &guion(&raiz, "bin/hook-stop.js")]),
+            proceso(12, &["node", &guion(&raiz, "bin/hook-user-prompt.js")]),
+            proceso(13, &["node", &guion(&otra, "bin/hook-stop.js")]),
+            proceso(14, &["node", &guion(&raiz, "src/hook-falso.js")]),
         ];
         let h = de_la_instalacion(&n, &lista);
         let resumen: Vec<(u32, Clase, &str)> = h
@@ -198,6 +389,7 @@ pub(crate) mod pruebas {
                 (9, Clase::Cliente, "src/http-server.js"),
                 (10, Clase::Cliente, "bin/panel.js"),
                 (11, Clase::Cliente, "bin/hive.js"),
+                (12, Clase::Cliente, "bin/hook-user-prompt.js"),
             ]
         );
         assert_eq!(

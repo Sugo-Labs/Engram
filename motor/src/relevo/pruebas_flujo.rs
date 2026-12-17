@@ -4,8 +4,10 @@
 
 use super::flujo::*;
 use super::marca;
-use super::procesos::pruebas::proceso;
+use super::parada::{Demonio, Tiempos};
+use super::procesos::pruebas::{guion, proceso};
 use super::procesos::Procesos;
+use super::sello;
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::cifra::Huella;
 use crate::instalador::consola::Consola;
@@ -41,7 +43,18 @@ struct DemonioFalso {
     /// Diario compartido con [`ProcesosFalsos`]: anota «cierre» al pedírselo, para comprobar
     /// el orden respecto a los procesos de escucha terminados.
     diario: Option<Rc<RefCell<Vec<String>>>>,
+    /// Su proceso en la lista de [`ProcesosFalsos`]: sale de ella cuando obedece el cierre.
+    proceso: Option<(Lista, u32)>,
+    /// ¿Le habría negado el arranque a un cliente el cerrojo de su instalación cuando se le pidió
+    /// el cierre? (el relevo debe tenerlo tomado ANTES de parar el demonio de la nueva).
+    cerrojo_al_cerrar: Cell<bool>,
+    /// Lo que pasa en el mundo al pedirle el cierre (una vez).
+    al_cerrar: RefCell<Option<Box<dyn FnOnce()>>>,
 }
+
+/// La lista de procesos de juguete, compartida entre [`ProcesosFalsos`] y el demonio que vive en
+/// ella. `None` = no se pueden enumerar.
+type Lista = Rc<RefCell<Option<Vec<ProcesoConOrden>>>>;
 
 impl DemonioFalso {
     fn nuevo(vivo: bool, obedece: bool, revive_en: Option<u32>) -> Self {
@@ -54,25 +67,42 @@ impl DemonioFalso {
             revive_con: None,
             marca_al_cerrar: Cell::new(false),
             diario: None,
+            proceso: None,
+            cerrojo_al_cerrar: Cell::new(false),
+            al_cerrar: RefCell::new(None),
         }
     }
 }
 
 /// Procesos de juguete: no toca ningún proceso real. Lista lo que se le da y «termina» a todos
-/// salvo a los `tercos`, anotándolo en su diario.
+/// salvo a los `tercos` (que siguen en la lista), anotándolo en su diario.
 struct ProcesosFalsos {
     /// `None` = no se pueden enumerar.
-    lista: Option<Vec<ProcesoConOrden>>,
+    lista: Lista,
     tercos: Vec<u32>,
     diario: Rc<RefCell<Vec<String>>>,
+    /// Aparece este proceso (una vez) en cuanto existe el fichero: una sesión que lanza un oído o
+    /// un cliente a mitad del relevo.
+    aparece_con: RefCell<Option<(PathBuf, ProcesoConOrden)>>,
+    /// Aparece este proceso en cuanto se llama a la primera instalación (un cliente abierto que
+    /// relanza algo mientras se instala).
+    aparece_al_instalar: RefCell<Option<ProcesoConOrden>>,
 }
 
 impl ProcesosFalsos {
     fn con(lista: Option<Vec<ProcesoConOrden>>) -> Self {
         ProcesosFalsos {
-            lista,
+            lista: Rc::new(RefCell::new(lista)),
             tercos: Vec::new(),
             diario: Rc::default(),
+            aparece_con: RefCell::new(None),
+            aparece_al_instalar: RefCell::new(None),
+        }
+    }
+
+    fn anadir(&self, p: ProcesoConOrden) {
+        if let Some(l) = self.lista.borrow_mut().as_mut() {
+            l.push(p);
         }
     }
 
@@ -93,11 +123,26 @@ impl ProcesosFalsos {
 
 impl Procesos for ProcesosFalsos {
     fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
-        self.lista.clone()
+        let llega = {
+            let a = self.aparece_con.borrow();
+            a.as_ref().is_some_and(|(f, _)| f.exists())
+        };
+        if llega {
+            if let Some((_, p)) = self.aparece_con.borrow_mut().take() {
+                self.anadir(p);
+            }
+        }
+        self.lista.borrow().clone()
     }
     fn terminar(&self, p: Proceso) -> bool {
         self.diario.borrow_mut().push(format!("terminar {}", p.pid));
-        !self.tercos.contains(&p.pid)
+        if self.tercos.contains(&p.pid) {
+            return false;
+        }
+        if let Some(l) = self.lista.borrow_mut().as_mut() {
+            l.retain(|x| x.proceso.pid != p.pid);
+        }
+        true
     }
 }
 
@@ -117,12 +162,22 @@ impl Demonio for DemonioFalso {
     }
     fn pedir_cierre(&self, raiz: &Path, _base: &Path) -> bool {
         self.marca_al_cerrar.set(marca::ruta_en(raiz).exists());
+        self.cerrojo_al_cerrar
+            .set(crate::tuberia::arranque::permiso_de_arranque(raiz).is_err());
+        if let Some(f) = self.al_cerrar.borrow_mut().take() {
+            f();
+        }
         if let Some(d) = &self.diario {
             d.borrow_mut().push("cierre".to_string());
         }
         self.cierres.set(self.cierres.get() + 1);
         if self.obedece {
             self.vivo.set(false);
+            if let Some((lista, pid)) = &self.proceso {
+                if let Some(l) = lista.borrow_mut().as_mut() {
+                    l.retain(|p| p.proceso.pid != *pid);
+                }
+            }
         }
         true
     }
@@ -209,6 +264,10 @@ struct Banco {
     procesos: ProcesosFalsos,
     /// `reg query` no llega a lanzarse (la consulta del arranque queda sin comprobar).
     reg_roto: std::cell::Cell<bool>,
+    /// `MCP_MEMORY_DB` del entorno de juguete.
+    base_del_entorno: RefCell<Option<String>>,
+    /// Lo que hace la primera instalación de juguete además de anotar la llamada (una vez).
+    al_instalar: RefCell<Option<Box<dyn FnOnce()>>>,
 }
 
 impl Banco {
@@ -217,6 +276,8 @@ impl Banco {
         let nodo = nodo_de_juguete(&c);
         let destino = c.fichero("nueva");
         Banco {
+            base_del_entorno: RefCell::new(None),
+            al_instalar: RefCell::new(None),
             reg_roto: std::cell::Cell::new(false),
             c,
             nodo,
@@ -292,14 +353,23 @@ impl Banco {
             ))
         };
         let llamadas = self.llamadas.clone();
+        let al_instalar = &self.al_instalar;
+        let procesos = &self.procesos;
         let instalar = move |_d: &Path, con_modelo: bool, _c: &mut Consola| {
             llamadas.borrow_mut().push(con_modelo);
+            if let Some(f) = al_instalar.borrow_mut().take() {
+                f();
+            }
+            if let Some(p) = procesos.aparece_al_instalar.borrow_mut().take() {
+                procesos.anadir(p);
+            }
             codigo_instalar
         };
         let mundo = Mundo {
             directorio_de_trabajo: self.c.fichero("ws"),
             carpeta_por_defecto: None,
             entradas_de_cliente: Vec::new(),
+            base_del_entorno: self.base_del_entorno.borrow().clone(),
             ahora_ms: 0,
             demonio_node: node,
             demonio_destino: destino,
@@ -319,6 +389,7 @@ impl Banco {
             aplicar,
             sin_modelo: true,
             sin_arranque: false,
+            cerrar_clientes: false,
         }
     }
 
@@ -453,6 +524,7 @@ fn la_marca_nueva_tiene_el_formato_del_contrato_mientras_dura_el_relevo() {
         directorio_de_trabajo: b.c.fichero("ws"),
         carpeta_por_defecto: None,
         entradas_de_cliente: Vec::new(),
+        base_del_entorno: None,
         ahora_ms: 4321,
         demonio_node: &DemonioFalso::nuevo(false, true, None),
         demonio_destino: &DemonioFalso::nuevo(false, true, None),
@@ -542,7 +614,11 @@ fn repetir_el_relevo_no_duplica_ni_pisa_un_corpus_de_destino_mas_nuevo() {
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert_eq!(contar(&b.base_nueva()), 5, "el corpus nuevo no se pisa");
-    assert!(texto.contains("no se toca"));
+    assert!(
+        texto.contains("ya tiene todo el corpus de la 4.x"),
+        "{texto}"
+    );
+    assert!(!texto.contains("puede ser más nuevo"), "{texto}");
     assert_eq!(arbol(&b.nodo), antes_nodo);
     assert_eq!(
         b.llamadas.borrow().len(),
@@ -595,7 +671,9 @@ fn un_corpus_de_destino_vacio_se_anuncia_se_aparta_y_se_sustituye_por_el_del_usu
 }
 
 #[test]
-fn un_corpus_de_destino_con_una_memoria_o_ilegible_no_se_toca_ni_un_byte() {
+fn un_corpus_de_destino_con_memorias_de_menos_o_ilegible_detiene_el_relevo_sin_tocar_nada() {
+    // La primera: la nueva tiene 1 memoria y a la 4.x le quedan 3 que no están en ella. La segunda:
+    // no se puede examinar, así que no se puede saber.
     let fabricas: [fn(&Path); 2] = [
         |r| base_de_node(r, 1),
         |r| std::fs::write(r, "esto no es sqlite ".repeat(40)).unwrap(),
@@ -603,16 +681,63 @@ fn un_corpus_de_destino_con_una_memoria_o_ilegible_no_se_toca_ni_un_byte() {
     for (i, fabricar_base) in fabricas.into_iter().enumerate() {
         let b = Banco::nuevo();
         let bytes = destino_instalado(&b, fabricar_base);
-        let (codigo, plan) = b.correr(&b.opciones(false), None, false, 0);
-        assert_eq!(codigo, 0, "{plan}");
-        assert!(plan.contains("no se toca"), "{plan}");
-        assert!(!plan.contains("Copiar el corpus"), "{plan}");
-        let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
-        assert_eq!(codigo, 0, "caso {i}: {texto}");
+        let antes = arbol(&b.nodo);
+        for aplicar in [false, true] {
+            let node = DemonioFalso::nuevo(true, true, None);
+            let (codigo, texto) = b.correr_con(&b.opciones(aplicar), None, &node, 0);
+            assert_eq!(codigo, SALIDA_SIN_FUSION, "caso {i}: {texto}");
+            assert!(!texto.contains("Copiar el corpus"), "{texto}");
+            assert!(texto.contains("No se ha tocado nada"), "{texto}");
+            assert!(
+                texto.contains("engram desinstalar --apply --borrar-datos"),
+                "{texto}"
+            );
+            assert!(texto.contains("engram importar"), "{texto}");
+            assert!(texto.contains("solo su texto"), "{texto}");
+            assert!(!texto.contains("puede ser más nuevo"), "{texto}");
+            assert_eq!(node.cierres.get(), 0, "Node no se para: {texto}");
+            if i == 0 {
+                assert!(
+                    texto.contains("ya tiene memorias (1) y a la 4.x le quedan 3"),
+                    "{texto}"
+                );
+            }
+        }
         assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes, "caso {i}");
         assert!(apartadas(&b).is_empty(), "caso {i}");
-        assert!(texto.contains("no se toca"), "caso {i}: {texto}");
+        assert_eq!(arbol(&b.nodo), antes, "ni la marca");
+        assert!(b.llamadas.borrow().is_empty(), "no se recablea nada");
+        assert!(sello::leer(&b.destino).unwrap().is_none(), "sin sello");
     }
+}
+
+/// Instalación nueva usada SIN trasladar y, después, el relevo: sus memorias propias no tapan las de
+/// la 4.x (distinto hash y distinta identidad) y el relevo se detiene; con todo el corpus de la 4.x
+/// dentro, la pasada es idempotente, dice la verdad y sella la instalación si no lo estaba.
+#[test]
+fn una_nueva_con_todo_el_corpus_de_la_4x_es_idempotente_y_queda_sellada() {
+    let b = Banco::nuevo();
+    destino_instalado(&b, |r| base_de_node(r, 4));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("ya tiene todo el corpus de la 4.x (4 memorias)"),
+        "{texto}"
+    );
+    assert!(!texto.contains("puede ser más nuevo"), "{texto}");
+    let s = sello::leer(&b.destino).unwrap().expect("sellada");
+    assert!(s.base_origen.ends_with("data/memories.db"), "{s:?}");
+    assert_eq!(
+        sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
+        Ok(Some(0))
+    );
+    // Un sello ya presente no se reescribe en una pasada sin copia.
+    let antes = std::fs::read(b.destino.join("data").join(sello::NOMBRE)).unwrap();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    assert_eq!(
+        std::fs::read(b.destino.join("data").join(sello::NOMBRE)).unwrap(),
+        antes
+    );
 }
 
 #[test]
@@ -690,7 +815,13 @@ fn con_apply_se_para_node_por_su_cauce_antes_de_copiar_y_se_dice_como_volver() {
     assert_eq!(node.cierres.get(), 1, "un solo cierre pedido");
     assert!(!node.vivo.get());
     assert!(texto.contains("Demonio de Node parado"), "{texto}");
-    assert!(texto.contains("node bin/service.js start"), "{texto}");
+    // En éxito no se dice que Node se arranca solo (los clientes ya apuntan a la 5.0) ni se manda
+    // arrancar su servicio (levantaría otro demonio sobre la base vieja).
+    assert!(!texto.contains("node bin/service.js start"), "{texto}");
+    assert!(!texto.contains("se arranca solo"), "{texto}");
+    assert!(texto.contains("queda parada y sin cablear"), "{texto}");
+    assert!(texto.contains("solo estará en la 5.0"), "{texto}");
+    assert!(texto.contains("«Volver a la 4.x»"), "{texto}");
     // La parada fue antes de la copia (el corpus llegó) y la carpeta de Node no cambió.
     assert_eq!(contar(&b.base_nueva()), 4);
     assert_eq!(arbol(&b.nodo), antes);
@@ -723,7 +854,7 @@ fn guion_oido(raiz: &Path) -> String {
 /// Procesos de la máquina de juguete: dos oídos de ESTA 4.x (11 y 16) y todo lo que se le parece
 /// y no lo es: el intérprete de órdenes que lanzó un oído, el oído de otra instalación, el
 /// demonio de esta (jamás se termina) y un guion relativo.
-fn maquina_con_oidos(b: &Banco) -> Vec<ProcesoConOrden> {
+fn maquina_con_oidos(b: &Banco, con_demonio: bool) -> Vec<ProcesoConOrden> {
     let g = guion_oido(&b.nodo);
     let otra = guion_oido(&b.c.fichero("otra"));
     let demonio = b
@@ -740,14 +871,19 @@ fn maquina_con_oidos(b: &Banco) -> Vec<ProcesoConOrden> {
         proceso(15, &["node", "bin/hook-oido.js"]),
         proceso(16, &["C:\\node.exe", &format!("  {g} ")]),
     ]
+    .into_iter()
+    .filter(|p| con_demonio || p.proceso.pid != 14)
+    .collect()
 }
 
 #[test]
 fn los_oidos_de_la_4x_se_cierran_antes_de_pedir_el_cierre_a_su_demonio_y_el_relevo_sigue() {
     let mut b = Banco::nuevo();
-    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b, true)));
     let mut node = DemonioFalso::nuevo(true, true, None);
     node.diario = Some(b.procesos.diario.clone());
+    // Su proceso (14) sale de la lista al obedecer el cierre: nunca se termina por PID.
+    node.proceso = Some((b.procesos.lista.clone(), 14));
     let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
     assert_eq!(codigo, 0, "{texto}");
     // Solo los dos oídos de esta instalación, y antes del `admin.shutdown`.
@@ -760,15 +896,12 @@ fn los_oidos_de_la_4x_se_cierran_antes_de_pedir_el_cierre_a_su_demonio_y_el_rele
         "{texto}"
     );
     assert!(texto.contains("no guardan datos"), "{texto}");
-    assert!(
-        texto.contains("2 proceso(s) de escucha de la 4.x cerrados"),
-        "{texto}"
-    );
+    assert!(texto.contains("2 proceso(s) de la 4.x cerrados"), "{texto}");
     assert_eq!(contar(&b.base_nueva()), 4);
 
     // Con el demonio de Node parado también se cierran (reconectarían y lo arrancarían).
     let mut b = Banco::nuevo();
-    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b, false)));
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert_eq!(b.procesos.terminados(), ["terminar 11", "terminar 16"]);
@@ -777,7 +910,7 @@ fn los_oidos_de_la_4x_se_cierran_antes_de_pedir_el_cierre_a_su_demonio_y_el_rele
 #[test]
 fn la_simulacion_anuncia_los_oidos_de_la_4x_y_no_cierra_ninguno() {
     let mut b = Banco::nuevo();
-    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b, false)));
     let (codigo, texto) = b.correr(&b.opciones(false), None, true, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
@@ -792,13 +925,13 @@ fn la_simulacion_anuncia_los_oidos_de_la_4x_y_no_cierra_ninguno() {
 fn si_un_oido_no_muere_sale_con_3_sin_copiar_nada_ni_parar_a_node() {
     let mut b = Banco::nuevo();
     let antes = arbol(&b.nodo);
-    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b)));
+    b.procesos = ProcesosFalsos::con(Some(maquina_con_oidos(&b, false)));
     b.procesos.tercos = vec![16];
     let node = DemonioFalso::nuevo(true, true, None);
     let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
     assert_eq!(codigo, 3, "{texto}");
     assert!(
-        texto.contains("No se han podido cerrar 1 de los 2 procesos de escucha"),
+        texto.contains("No se han podido cerrar 1 de los 2 procesos de la 4.x"),
         "{texto}"
     );
     assert!(texto.contains("PID 16"), "{texto}");
@@ -826,7 +959,7 @@ fn sin_oidos_el_relevo_es_el_de_siempre_y_si_no_se_pueden_buscar_se_avisa_y_sigu
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("No se han podido buscar los procesos de escucha de la 4.x"),
+        texto.contains("No se han podido buscar los procesos de la 4.x"),
         "{texto}"
     );
     assert!(
@@ -845,6 +978,16 @@ fn si_un_gestor_relanza_node_tras_pararlo_se_detecta_y_no_se_copia() {
     let (codigo, texto) = b.correr_con(&b.opciones(true), Some(&raiz), &node, 0);
     assert_eq!(codigo, 3, "{texto}");
     assert!(texto.contains("ha vuelto a arrancar"), "{texto}");
+    // Se aconseja PARAR su servicio con la orden del sistema, nunca desinstalarlo con Node.
+    assert!(!texto.contains("uninstall"), "{texto}");
+    if cfg!(target_os = "macos") {
+        assert!(
+            texto.contains("launchctl bootout gui/$(id -u)/es.sugo.engram"),
+            "{texto}"
+        );
+    } else if cfg!(target_os = "linux") {
+        assert!(texto.contains("systemctl --user stop engram"), "{texto}");
+    }
     assert!(!b.destino.exists());
     assert!(b.llamadas.borrow().is_empty());
 }
@@ -875,7 +1018,7 @@ fn si_el_relevo_falla_tras_parar_a_node_el_ultimo_mensaje_dice_como_volver() {
     assert!(
         texto
             .trim_end()
-            .ends_with("se arranca solo al abrir un cliente que lo use."),
+            .ends_with("sección «Volver a la 4.x» del README."),
         "{texto}"
     );
 }
@@ -968,6 +1111,13 @@ fn un_corpus_ilegible_para_el_relevo_dejando_el_origen_intacto_y_sin_base_en_des
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 1, "{texto}");
     assert!(texto.contains("no se ha tocado"));
+    // Origen dañado: mensaje propio, sin prometer que repetir lo arregla.
+    assert!(
+        texto.contains("no ha pasado la comprobación de la copia"),
+        "{texto}"
+    );
+    assert!(texto.contains("repetir el relevo no lo arregla"), "{texto}");
+    assert!(!texto.contains("repetir el relevo lo completa"), "{texto}");
     assert_eq!(arbol(&b.nodo), antes);
     assert!(!b.base_nueva().exists());
     assert!(!b.destino.join("data").join(".relevo-cuaderno.db").exists());
@@ -1017,6 +1167,8 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
         notas: Rc::default(),
         procesos: ProcesosFalsos::ninguno(),
         reg_roto: std::cell::Cell::new(false),
+        base_del_entorno: RefCell::new(None),
+        al_instalar: RefCell::new(None),
     };
     let o = Opciones {
         desde: None,
@@ -1067,4 +1219,414 @@ fn con_desde_manda_la_indicada_aunque_haya_otras_a_la_vista_y_se_avisa_de_ellas(
     let (codigo, texto) = b.correr(&b.opciones(false), Some(&otro), false, 0);
     assert_eq!(codigo, 2, "{texto}");
     assert!(texto.contains("descartada"), "{texto}");
+}
+
+/// Un cliente de la 4.x (su servidor MCP) lanzado por `padre`, con su PID.
+fn cliente(b: &Banco, pid: u32, padre: Option<u32>) -> ProcesoConOrden {
+    let mut p = proceso(pid, &["node", &guion(&b.nodo, "src/server.js")]);
+    p.padre = padre;
+    p
+}
+
+/// Un oído de la 4.x con su PID.
+fn oido(b: &Banco, pid: u32) -> ProcesoConOrden {
+    proceso(pid, &["node", &guion(&b.nodo, "bin/hook-oido.js")])
+}
+
+#[test]
+fn con_clientes_abiertos_el_relevo_no_empieza_y_los_nombra_con_quien_los_lanzo() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::con(Some(vec![
+        proceso(40, &["C:\\Programas\\Code\\Code.exe"]),
+        cliente(&b, 41, Some(40)),
+        proceso(42, &["node", &guion(&b.nodo, "bin/panel.js")]),
+        oido(&b, 43),
+    ]));
+    let antes = arbol(&b.nodo);
+    // El plan los enumera y dice qué pasará.
+    let (codigo, texto) = b.correr(&b.opciones(false), None, true, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("Hay 2 cliente(s) abiertos"), "{texto}");
+    assert!(texto.contains("el relevo no empezará"), "{texto}");
+    assert!(
+        texto.contains("PID 41 (src/server.js, lanzado por Code.exe)"),
+        "{texto}"
+    );
+    assert!(texto.contains("PID 42 (bin/panel.js)"), "{texto}");
+    // Con --apply no empieza: ni marca, ni oídos, ni parada, ni copia.
+    let node = DemonioFalso::nuevo(true, true, None);
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("Tienes 2 cliente(s) abiertos que siguen usando la 4.x"),
+        "{texto}"
+    );
+    assert!(texto.contains("Antigravity, Cursor, VS Code"), "{texto}");
+    assert!(texto.contains("--cerrar-clientes"), "{texto}");
+    assert!(texto.contains("No se ha tocado nada"), "{texto}");
+    assert!(b.procesos.diario.borrow().is_empty(), "no se cierra nada");
+    assert_eq!(node.cierres.get(), 0);
+    assert_eq!(arbol(&b.nodo), antes, "ni la marca");
+    assert!(!b.destino.exists());
+    assert!(b.llamadas.borrow().is_empty());
+}
+
+#[test]
+fn con_cerrar_clientes_se_cierran_por_el_mismo_cauce_que_los_oidos_y_el_demonio_nunca() {
+    let mut b = Banco::nuevo();
+    let demonio = proceso(50, &["node", &guion(&b.nodo, "bin/engramd.js")]);
+    b.procesos = ProcesosFalsos::con(Some(vec![cliente(&b, 51, None), oido(&b, 52), demonio]));
+    let mut node = DemonioFalso::nuevo(true, true, None);
+    node.diario = Some(b.procesos.diario.clone());
+    node.proceso = Some((b.procesos.lista.clone(), 50));
+    let mut o = b.opciones(true);
+    o.cerrar_clientes = true;
+    let (codigo, texto) = b.correr_con(&o, None, &node, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(
+        *b.procesos.diario.borrow(),
+        ["terminar 51", "terminar 52", "cierre"],
+        "{texto}"
+    );
+    assert!(texto.contains("Relevo terminado"), "{texto}");
+}
+
+#[test]
+fn un_oido_que_aparece_durante_la_copia_se_cierra_justo_despues() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::ninguno();
+    *b.procesos.aparece_con.borrow_mut() = Some((b.base_nueva(), oido(&b, 60)));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(b.procesos.terminados(), ["terminar 60"]);
+    assert_eq!(contar(&b.base_nueva()), 4, "la copia se conserva");
+}
+
+#[test]
+fn un_oido_que_sigue_apareciendo_se_nombra_y_sale_con_3() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::con(Some(vec![oido(&b, 70)]));
+    // Terco que además «reaparece»: terminar dice que murió pero sigue en la lista.
+    struct Reaparece(ProcesosFalsos);
+    impl Procesos for Reaparece {
+        fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+            self.0.listar()
+        }
+        fn terminar(&self, p: Proceso) -> bool {
+            self.0
+                .diario
+                .borrow_mut()
+                .push(format!("terminar {}", p.pid));
+            true
+        }
+    }
+    let r = Reaparece(std::mem::replace(
+        &mut b.procesos,
+        ProcesosFalsos::ninguno(),
+    ));
+    let (mut consola, memoria) = Consola::en_memoria();
+    let mundo = Mundo {
+        directorio_de_trabajo: b.c.fichero("ws"),
+        carpeta_por_defecto: None,
+        entradas_de_cliente: Vec::new(),
+        base_del_entorno: None,
+        ahora_ms: 0,
+        demonio_node: &DemonioFalso::nuevo(true, true, None),
+        demonio_destino: &DemonioFalso::nuevo(false, true, None),
+        procesos: &r,
+        tiempos: TIEMPOS,
+        arranque: &|_: &Path| None,
+        instalar_raiz: &|_: &Path, _: bool, _: &mut Consola| 0,
+    };
+    assert_eq!(ejecutar(&b.opciones(true), &mundo, &mut consola), 3);
+    let texto = memoria.texto();
+    assert!(
+        texto.contains("Siguen apareciendo procesos de la 4.x"),
+        "{texto}"
+    );
+    assert!(texto.contains("PID 70 (bin/hook-oido.js)"), "{texto}");
+    assert_eq!(r.0.terminados().len(), 5, "con tope de vueltas");
+    assert!(!b.destino.exists());
+}
+
+#[test]
+fn si_la_4x_vuelve_tras_la_copia_no_se_da_por_terminado_y_se_dice_que_falta() {
+    // (b) Un cliente que se abre mientras se instala.
+    let b = Banco::nuevo();
+    *b.procesos.aparece_al_instalar.borrow_mut() = Some(cliente(&b, 80, None));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("El relevo no se da por terminado"),
+        "{texto}"
+    );
+    assert!(texto.contains("PID 80 (src/server.js)"), "{texto}");
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
+    assert!(
+        texto.contains("desde la copia no estará en la 5.0"),
+        "{texto}"
+    );
+    assert!(texto.contains("repite este comando"), "{texto}");
+    // Tras cablear no se dice que Node se arranca solo.
+    assert!(!texto.contains("se arranca solo"), "{texto}");
+    assert!(texto.contains("«Volver a la 4.x»"), "{texto}");
+
+    // (a) El demonio de la 4.x vuelve después de la copia (aparece el sello, que se escribe tras
+    // la comprobación de la copia).
+    let b = Banco::nuevo();
+    let mut node = DemonioFalso::nuevo(true, true, None);
+    node.revive_con = Some(b.destino.join("data").join(sello::NOMBRE));
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("el demonio de la 4.x ha vuelto a arrancar después de la copia"),
+        "{texto}"
+    );
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
+
+    // (c) Alguien escribe en la base de la 4.x mientras se instala: le queda una memoria.
+    let b = Banco::nuevo();
+    let origen = b.nodo.join("data").join("memories.db");
+    *b.al_instalar.borrow_mut() = Some(Box::new(move || {
+        use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+        let c = Conexion::abrir(
+            &origen,
+            ModoApertura::LecturaEscritura,
+            Sincronizacion::Normal,
+        )
+        .unwrap();
+        c.ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)").unwrap();
+        c.punto_de_control(crate::almacen::sqlite::ModoPuntoControl::Truncar)
+            .unwrap();
+    }));
+    let m = b.nodo.join("data").join(marca::NOMBRE);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("su base ha cambiado desde la copia"),
+        "{texto}"
+    );
+    assert!(texto.contains("le quedan 1 memoria(s)"), "{texto}");
+    assert!(
+        texto.contains("engram desinstalar --apply --borrar-datos"),
+        "{texto}"
+    );
+    assert!(!m.exists(), "la marca propia se retira al fallar");
+    // Y la repetición lo ve en el plan: se detiene sin tocar nada.
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(
+        texto.contains("le quedan 1 que no están en ella"),
+        "{texto}"
+    );
+}
+
+#[test]
+fn tras_el_relevo_queda_el_sello_y_cuenta_lo_que_la_4x_guarde_despues() {
+    let b = Banco::nuevo();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    let s = sello::leer(&b.destino).unwrap().expect("sello");
+    assert_eq!(s.copiada_ms, 0);
+    assert_eq!(
+        sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
+        Ok(Some(0))
+    );
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    Conexion::abrir(
+        &s.base_origen,
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
+    .unwrap();
+    assert_eq!(
+        sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
+        Ok(Some(1))
+    );
+}
+
+#[test]
+fn el_cerrojo_de_la_nueva_se_toma_antes_de_parar_su_demonio_y_se_suelta_al_instalar() {
+    let b = Banco::nuevo();
+    destino_instalado(&b, |r| base_de_node(r, 0));
+    let node = DemonioFalso::nuevo(false, true, None);
+    let destino = DemonioFalso::nuevo(true, true, None);
+    let libre_al_instalar = Rc::new(Cell::new(false));
+    let l = libre_al_instalar.clone();
+    let raiz = b.destino.clone();
+    *b.al_instalar.borrow_mut() = Some(Box::new(move || {
+        l.set(crate::tuberia::arranque::permiso_de_arranque(&raiz).is_ok());
+    }));
+    let (codigo, texto) = b.correr_con_destino(&b.opciones(true), None, &node, &destino, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        destino.cerrojo_al_cerrar.get(),
+        "con el cerrojo tomado, un cliente 5.0 no puede relanzarlo"
+    );
+    assert!(
+        libre_al_instalar.get(),
+        "la instalación lo toma por su cuenta"
+    );
+}
+
+#[test]
+fn un_corpus_que_aparece_en_el_destino_durante_el_relevo_es_una_anomalia() {
+    let b = Banco::nuevo();
+    let base = b.base_nueva();
+    let node = DemonioFalso::nuevo(true, true, None);
+    // Lo crea «otro proceso» mientras se para a Node (después del plan, antes de la copia).
+    *node.al_cerrar.borrow_mut() = Some(Box::new(move || {
+        std::fs::create_dir_all(base.parent().unwrap()).unwrap();
+        base_de_node(&base, 2);
+    }));
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(texto.contains("Ha aparecido un corpus"), "{texto}");
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 2, "no se pisa");
+    assert!(b.llamadas.borrow().is_empty());
+}
+
+#[test]
+fn mcp_memory_db_en_el_entorno_detiene_el_relevo_y_vacia_no() {
+    let b = Banco::nuevo();
+    *b.base_del_entorno.borrow_mut() = Some("/otra/base.db".to_string());
+    let antes = arbol(&b.nodo);
+    for aplicar in [false, true] {
+        let (codigo, texto) = b.correr(&b.opciones(aplicar), None, false, 0);
+        assert_eq!(codigo, 3, "{texto}");
+        assert!(texto.contains("MCP_MEMORY_DB está definida"), "{texto}");
+        assert!(texto.contains("No se ha tocado nada"), "{texto}");
+    }
+    assert_eq!(arbol(&b.nodo), antes);
+    assert!(!b.destino.exists());
+    // Definida pero vacía: la 4.x vuelve a su sitio por defecto y el relevo sigue.
+    *b.base_del_entorno.borrow_mut() = Some(String::new());
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 4);
+}
+
+#[test]
+fn con_la_colmena_activa_en_la_4x_se_avisa_del_broker_y_de_los_nodos_5x() {
+    let b = Banco::nuevo();
+    let env = b.nodo.join(".env");
+    let t = std::fs::read_to_string(&env).unwrap();
+    std::fs::write(&env, format!("{t}ENGRAM_HIVE=1\n")).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(
+        texto.matches("bróker 0.8.0 o posterior").count(),
+        2,
+        "en el plan y en el cierre: {texto}"
+    );
+    assert!(
+        texto.contains("solo intercambia memorias con nodos 5.x"),
+        "{texto}"
+    );
+    // Sin Colmena, nada.
+    let b = Banco::nuevo();
+    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!texto.contains("bróker"), "{texto}");
+}
+
+/// Un hook suelto de la 4.x (una sesión abierta conserva sus hooks y cada uno relanza su demonio)
+/// cuenta como 4.x viva en la comprobación final.
+#[test]
+fn un_hook_de_la_4x_en_marcha_al_final_impide_dar_el_relevo_por_terminado() {
+    let b = Banco::nuevo();
+    *b.procesos.aparece_al_instalar.borrow_mut() = Some(proceso(
+        90,
+        &["node", &guion(&b.nodo, "bin/hook-user-prompt.js")],
+    ));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("PID 90 (bin/hook-user-prompt.js)"),
+        "{texto}"
+    );
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
+}
+
+/// Tras un relevo hecho ya no hay pistas que lleven a la 4.x (los clientes apuntan a la 5.0): sin
+/// `--desde`, la del sello del destino. Si ya no está, no hay nada que repasar.
+#[test]
+fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let mut o = b.opciones(true);
+    o.desde = None;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("Repaso del traslado hecho desde"), "{texto}");
+    assert!(
+        texto.contains("ya tiene todo el corpus de la 4.x"),
+        "{texto}"
+    );
+    assert!(texto.contains("Relevo terminado"), "{texto}");
+    // Si la 4.x sigue en uso, el repaso lo ve (y no se queda en un «no encuentro nada»).
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    Conexion::abrir(
+        &b.nodo.join("data").join("memories.db"),
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
+    .unwrap();
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    // Sin la 4.x en disco: nada que repasar.
+    std::fs::rename(&b.nodo, b.c.fichero("borrada")).unwrap();
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("ya no está: no hay nada que repasar"),
+        "{texto}"
+    );
+    // Sin sello, el «no encuentro nada» de siempre.
+    std::fs::remove_file(b.destino.join("data").join(sello::NOMBRE)).unwrap();
+    assert_eq!(b.correr(&o, None, false, 0).0, 2);
+}
+
+/// Tras un fallo con Node ya parado y ANTES de la primera instalación, solo se dan consejos que
+/// sean verdad: sin entrada de arranque de la 4.x no se manda a `node bin/service.js start` (tras
+/// sustituirla arrancaría la 5.0), y sin clientes que apunten a la 4.x no se dice que se arranca
+/// sola. Si no paró, no se dice que «sigue parado».
+#[test]
+fn tras_un_fallo_antes_de_cablear_solo_se_dan_consejos_verdaderos() {
+    // Un oído que aparece tras parar a Node y no muere: falla la segunda limpieza.
+    let mut b = Banco::nuevo();
+    b.procesos.tercos = vec![95];
+    *b.procesos.aparece_con.borrow_mut() =
+        Some((b.nodo.join("data").join(marca::NOMBRE), oido(&b, 95)));
+    let node = DemonioFalso::nuevo(true, true, None);
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert_eq!(
+        node.cierres.get(),
+        0,
+        "falla en la primera limpieza: {texto}"
+    );
+    assert!(!texto.contains("sigue parado"), "no lo paró: {texto}");
+
+    let b = Banco::nuevo();
+    let node = DemonioFalso::nuevo(true, true, None);
+    // Falla tras pararlo: un cliente aparece en la segunda limpieza (aparece al poner la marca no:
+    // al pedir el cierre).
+    let pid = cliente(&b, 96, None);
+    let lista = b.procesos.lista.clone();
+    *node.al_cerrar.borrow_mut() = Some(Box::new(move || {
+        if let Some(l) = lista.borrow_mut().as_mut() {
+            l.push(pid);
+        }
+    }));
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(texto.contains("sigue parado"), "{texto}");
+    assert!(!texto.contains("node bin/service.js start"), "{texto}");
+    assert!(!texto.contains("se arranca solo"), "{texto}");
+    assert!(texto.contains("«Volver a la 4.x»"), "{texto}");
 }
