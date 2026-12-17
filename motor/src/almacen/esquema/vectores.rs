@@ -212,7 +212,7 @@ pub struct InformeEspacio {
     /// Descartados por tener norma cero.
     pub invalidos: u64,
     /// Por qué no se copió el espacio (forma desconocida, perfil o dimensión distintos): sus
-    /// memorias quedan sin vector y las reembebe el demonio.
+    /// memorias quedan sin vector hasta que las rellena `engram preparar` (su reparación).
     pub omitido: Option<String>,
     /// SHA-256 de `(id i64 LE ‖ bytes del vector)` de lo copiado, en orden de id.
     pub huella: [u8; 32],

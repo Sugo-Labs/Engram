@@ -247,7 +247,7 @@ impl std::fmt::Display for AvisoAlmacen {
             ),
             AvisoAlmacen::Vec0Conservada { espacio, motivo } => write!(
                 f,
-                "la vec0 de {} se conserva intacta en la base porque no se pudo copiar ({motivo}); sus memorias se reembeben",
+                "la vec0 de {} se conserva intacta en la base porque no se pudo copiar ({motivo}); los vectores de sus memorias los rellena `engram preparar`",
                 espacio.etiqueta()
             ),
         }

@@ -206,7 +206,7 @@ pub(super) fn verificacion_texto(i: &InformeVerificacion, p: &Paleta) -> String 
     if let Some(n) = i.sin_vector.filter(|n| *n > 0) {
         aviso(
             &mut t,
-            format!("{n} memorias activas sin vector (las reembebe el demonio)"),
+            format!("{n} memorias activas sin vector (las rellena `engram preparar`)"),
         );
     }
     t.push_str(&format!(

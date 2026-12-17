@@ -383,7 +383,7 @@ pub(super) fn cerrar(
         for e in &vec.espacios {
             if let Some(motivo) = &e.omitido {
                 avisos.push(format!(
-                    "vectores de {} sin copiar (se reembeben): {motivo}",
+                    "vectores de {} sin copiar ({motivo}): los rellena `engram preparar`",
                     e.espacio.etiqueta()
                 ));
             }

@@ -157,8 +157,8 @@ pub struct InformeReparacion {
     /// Por espacio: `[trigger, lesson]`.
     pub espacios: [ReparacionEspacio; 2],
     /// Memorias activas embebibles sin vector de trigger DESPUÉS de la reparación (en simulación,
-    /// las de ahora). `reparar` no las reembebe, no hay modelo en la orden: las reembebe el demonio
-    /// en segundo plano con la misma consulta (especificación §2.4, paso 7).
+    /// las de ahora). Esta reparación no las reembebe (no hay modelo aquí): las rellena la del
+    /// corpus (`herramientas::consulta::reparar_corpus`), que corren `engram preparar` y `repair`.
     pub sin_vector: i64,
 }
 
