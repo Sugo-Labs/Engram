@@ -197,10 +197,12 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     } else {
         (mundo.arranque)(&destino)
     };
-    let entrada_ajena = montaje
+    let registro = montaje
         .as_ref()
-        .and_then(|(s, sis)| s.esta_registrado(sis.as_ref()).ajeno)
-        .map(PathBuf::from);
+        .map(|(s, sis)| s.esta_registrado(sis.as_ref()));
+    // Una consulta que no llegó a hacerse no es un «no»: se dice en el plan, no se da por ausente.
+    let arranque_sin_comprobar = registro.as_ref().is_some_and(|r| r.sin_comprobar);
+    let entrada_ajena = registro.and_then(|r| r.ajeno).map(PathBuf::from);
 
     let nodo = match elegir(opciones, mundo, entrada_ajena.clone(), consola) {
         Ok(n) => n,
@@ -234,6 +236,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             destino: &destino,
             corpus: corpus.as_ref(),
             tenia_arranque,
+            arranque_sin_comprobar,
             en_marcha,
             oidos: oidos.as_deref(),
         },
@@ -669,6 +672,8 @@ struct Previo<'a> {
     destino: &'a Path,
     corpus: Option<&'a CorpusNuevo>,
     tenia_arranque: bool,
+    /// No se pudo consultar el arranque automático de Node (no es lo mismo que «no tenía»).
+    arranque_sin_comprobar: bool,
     en_marcha: bool,
     /// Los procesos de escucha de la 4.x; `None` si no se pudieron buscar.
     oidos: Option<&'a [Proceso]>,
@@ -680,6 +685,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         destino,
         corpus,
         tenia_arranque,
+        arranque_sin_comprobar,
         en_marcha,
         oidos,
     } = *previo;
@@ -779,6 +785,11 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         consola.log(
             Nivel::Plan,
             "No se mira el arranque automático (--sin-arranque)",
+        );
+    } else if arranque_sin_comprobar {
+        consola.log(
+            Nivel::Aviso,
+            "No se pudo comprobar si Node tenía arranque automático: no se toca ni se registra ninguno. Revisa su entrada de arranque con `engram servicio status`.",
         );
     } else if tenia_arranque {
         consola.log(
@@ -1253,6 +1264,8 @@ ENGRAM_QWEN_GGUF={}
         notas: Rc<RefCell<Vec<String>>>,
         /// Los procesos del sistema de juguete (por defecto, ningún proceso de escucha).
         procesos: ProcesosFalsos,
+        /// `reg query` no llega a lanzarse (la consulta del arranque queda sin comprobar).
+        reg_roto: std::cell::Cell<bool>,
     }
 
     impl Banco {
@@ -1261,6 +1274,7 @@ ENGRAM_QWEN_GGUF={}
             let nodo = nodo_de_juguete(&c);
             let destino = c.fichero("nueva");
             Banco {
+                reg_roto: std::cell::Cell::new(false),
                 c,
                 nodo,
                 destino,
@@ -1314,6 +1328,7 @@ ENGRAM_QWEN_GGUF={}
             let notas = self.notas.clone();
             let entrada =
                 arranque_de_node.map(|r| format!("{}\\data\\daemon-launcher.vbs", r.display()));
+            let reg_roto = self.reg_roto.get();
             let arranque = move |destino: &Path| -> Option<Montaje> {
                 let def = Definicion {
                     raiz: destino.to_string_lossy().into_owned(),
@@ -1324,7 +1339,10 @@ ENGRAM_QWEN_GGUF={}
                     xdg_config: None,
                     log_demonio: String::new(),
                 };
-                let sistema = SistemaFalso::nuevo(entrada.clone(), notas.clone());
+                let mut sistema = SistemaFalso::nuevo(entrada.clone(), notas.clone());
+                if reg_roto {
+                    sistema = sistema.con_reg_sin_lanzar();
+                }
                 Some((
                     crear(PlataformaServicio::Windows, def).unwrap(),
                     Box::new(sistema),
@@ -1919,6 +1937,23 @@ ENGRAM_QWEN_GGUF={}
         );
     }
 
+    /// Una consulta del arranque que no llegó a hacerse NO es «Node no tenía arranque»: el plan
+    /// dice que no se pudo comprobar y no registra ni sustituye nada.
+    #[test]
+    fn si_no_se_puede_consultar_el_arranque_se_dice_en_vez_de_negarlo() {
+        let b = Banco::nuevo();
+        b.reg_roto.set(true);
+        let raiz = b.nodo.canonicalize().unwrap();
+        let (_, texto) = b.correr(&b.opciones(false), Some(&raiz), false, 0);
+        assert!(
+            texto.contains("No se pudo comprobar si Node tenía arranque automático"),
+            "{texto}"
+        );
+        assert!(
+            !texto.contains("Node no tenía arranque automático"),
+            "{texto}"
+        );
+    }
     #[test]
     fn con_arranque_de_node_se_sustituye_anunciado_y_sin_el_no_y_uno_ajeno_no_se_toca() {
         let b = Banco::nuevo();
@@ -2038,6 +2073,7 @@ ENGRAM_QWEN_GGUF={}
             llamadas: Rc::default(),
             notas: Rc::default(),
             procesos: ProcesosFalsos::ninguno(),
+            reg_roto: std::cell::Cell::new(false),
         };
         let o = Opciones {
             desde: None,

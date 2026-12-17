@@ -269,6 +269,7 @@ mod pruebas {
             registrado: true,
             detalle: "unit «engram.service» (enabled)".into(),
             ajeno: None,
+            sin_comprobar: false,
         }
     }
 
@@ -323,6 +324,7 @@ mod pruebas {
                 registrado: false,
                 detalle: "x".into(),
                 ajeno: None,
+                sin_comprobar: false,
             },
             demonio: None,
             log: ficha(false),

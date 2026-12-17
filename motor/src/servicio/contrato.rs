@@ -34,6 +34,11 @@ pub struct Registro {
     /// su nombre no incluye la raíz): la ruta de esa otra instalación. `None` si es de esta o si
     /// no se pudo saber (ante la duda se trata como propia: no se acusa a nadie sin dato).
     pub ajeno: Option<String>,
+    /// `true` si la consulta al supervisor NO llegó a hacerse (no se pudo lanzar `reg`, tiempo
+    /// agotado…): `registrado` y `ajeno` no dicen nada. Causa raíz: un fallo al lanzar se leía como
+    /// «no hay entrada» y el relevo concluía que Node no tenía arranque automático. Quien decide
+    /// algo según el registro debe tratar esto como «no se pudo comprobar», nunca como un no.
+    pub sin_comprobar: bool,
 }
 
 impl Registro {
@@ -47,6 +52,7 @@ impl Registro {
                 "hay un servicio registrado por otra instalación (ruta {ruta}); esta instalación no ha registrado el suyo"
             ),
             ajeno: Some(ruta),
+            sin_comprobar: false,
         }
     }
 

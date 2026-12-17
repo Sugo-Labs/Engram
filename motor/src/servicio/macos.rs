@@ -277,12 +277,14 @@ impl Servicio for ServicioMac {
                 registrado: true,
                 detalle: format!("LaunchAgent «{ETIQUETA}» ({ruta})"),
                 ajeno: None,
+                sin_comprobar: false,
             };
         }
         Registro {
             registrado: false,
             detalle: format!("sin plist en {ruta} (instálalo: engram servicio install)"),
             ajeno: None,
+            sin_comprobar: false,
         }
     }
 }

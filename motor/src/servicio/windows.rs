@@ -317,7 +317,19 @@ impl Servicio for ServicioWindows {
                     registrado: true,
                     detalle: format!("arranque al logon (HKCU\\…\\Run «{NOMBRE_VALOR}»)"),
                     ajeno: None,
+                    sin_comprobar: false,
                 },
+            }
+        } else if r.status.is_none() {
+            // `reg` no llegó a ejecutarse (no se pudo lanzar o venció el tope): no es un «no».
+            Registro {
+                registrado: false,
+                detalle: format!(
+                    "no se pudo consultar el registro de Windows ({})",
+                    r.stderr.trim()
+                ),
+                ajeno: None,
+                sin_comprobar: true,
             }
         } else {
             Registro {
@@ -326,6 +338,7 @@ impl Servicio for ServicioWindows {
                     "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: engram servicio install)"
                 ),
                 ajeno: None,
+                sin_comprobar: false,
             }
         }
     }
@@ -344,6 +357,30 @@ mod pruebas {
             xdg_config: None,
             log_demonio: r"C:\Engram Raíz\data\daemon.log".to_string(),
         }
+    }
+
+    /// Causa raíz del relevo que decía «Node no tenía arranque automático»: si `reg` no llega a
+    /// ejecutarse, el registro NO dice «sin entrada» sino «sin comprobar»; con la entrada de Node
+    /// delante se ve como ajena; sin ella (y con `reg` respondiendo 1) es un «no» de verdad.
+    #[test]
+    fn un_reg_que_no_se_lanza_no_es_un_no() {
+        use crate::servicio::doble::SistemaFalso;
+        let servicio = ServicioWindows::nuevo(def(OrdenLanzada::demonio_de_rust(
+            r"C:\Engram\bin\engram.exe",
+        )));
+        let notas = std::rc::Rc::default();
+        let roto = SistemaFalso::nuevo(None, std::rc::Rc::clone(&notas)).con_reg_sin_lanzar();
+        let r = servicio.esta_registrado(&roto);
+        assert!(
+            r.sin_comprobar && !r.registrado && r.ajeno.is_none(),
+            "{r:?}"
+        );
+        let sin_entrada = SistemaFalso::nuevo(None, std::rc::Rc::clone(&notas));
+        assert!(!servicio.esta_registrado(&sin_entrada).sin_comprobar);
+        let de_node =
+            SistemaFalso::nuevo(Some(r"C:\Node\data\daemon-launcher.vbs".to_string()), notas);
+        let r = servicio.esta_registrado(&de_node);
+        assert_eq!(r.ajeno.as_deref(), Some(r"C:\Node"));
     }
 
     #[test]

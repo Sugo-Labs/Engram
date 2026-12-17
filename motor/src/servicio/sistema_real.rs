@@ -48,7 +48,12 @@ impl SistemaReal {
 
 impl Sistema for SistemaReal {
     fn ejecutar(&self, programa: &str, args: &[String]) -> Ejecucion {
-        lanzar(programa, args, &self.raiz, TOPE)
+        // Causa raíz: la raíz de una instalación que aún no existe (el relevo consulta antes de crearla)
+        // hacía fallar el lanzamiento y la consulta se leía como «no hay entrada». Solo se usa como
+        // directorio de trabajo si existe; si no, el del proceso (los programas lanzados no lo
+        // necesitan).
+        let cwd = self.raiz.is_dir().then_some(self.raiz.as_path());
+        lanzar(programa, args, cwd, TOPE)
     }
 
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
@@ -134,6 +139,26 @@ impl Sistema for SistemaReal {
 mod pruebas {
     use super::*;
 
+    /// Causa raíz: con la raíz aún sin crear (el relevo consulta antes de instalar) el programa no
+    /// se lanzaba y la consulta se leía como una respuesta negativa. Debe lanzarse con el
+    /// directorio del proceso.
+    #[test]
+    fn con_la_raiz_sin_crear_el_programa_se_lanza_igual() {
+        let ausente =
+            std::env::temp_dir().join(format!("engram-sr-sin-crear-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ausente);
+        let sistema = SistemaReal::nuevo(
+            ausente.clone(),
+            ausente.join("m.db"),
+            Config::desde_proceso(),
+        );
+        let yo = std::env::current_exe()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        let r = sistema.ejecutar(&yo, &["--list".to_string()]);
+        assert!(r.ok() && !r.no_encontrado, "{r:?}");
+    }
     fn temporal(nombre: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!(
             "engram-motor-sistema-real-{nombre}-{}",

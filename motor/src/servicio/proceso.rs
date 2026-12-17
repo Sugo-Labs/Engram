@@ -16,8 +16,13 @@ pub const TOPE: Duration = Duration::from_secs(30);
 /// Lanza `programa` con `args` en `directorio` y espera su final hasta `tope`. Nunca falla: lo que
 /// no se pudo hacer queda descrito en la [`Ejecucion`] (`no_encontrado` si el programa o el
 /// directorio no existen, como el `ENOENT` de Node).
-pub fn lanzar(programa: &str, args: &[String], directorio: &Path, tope: Duration) -> Ejecucion {
-    let r = proceso::lanzar(programa, args, Some(directorio), tope);
+pub fn lanzar(
+    programa: &str,
+    args: &[String],
+    directorio: Option<&Path>,
+    tope: Duration,
+) -> Ejecucion {
+    let r = proceso::lanzar(programa, args, directorio, tope);
     let (status, stderr) = match r.desenlace {
         Desenlace::Termino(codigo) => (codigo, r.stderr),
         Desenlace::NoEncontrado | Desenlace::Fallo => (None, r.stderr),
@@ -63,7 +68,7 @@ mod pruebas {
         // con carpetas de otros usuarios), devuelve EACCES en vez de ENOENT aunque el programa no
         // exista en ninguna parte. Esa variante es del entorno, no de `lanzar`.
         let ausente = directorio().join("este-programa-no-existe-engram");
-        let r = lanzar(&ausente.to_string_lossy(), &[], &directorio(), TOPE);
+        let r = lanzar(&ausente.to_string_lossy(), &[], Some(&directorio()), TOPE);
         assert!(r.no_encontrado, "{r:?}");
         assert!(!r.ok());
         assert_eq!(r.status, None);
@@ -75,7 +80,7 @@ mod pruebas {
         let r = lanzar(
             &yo(),
             &["--list".to_string(), "--format=terse".to_string()],
-            &directorio(),
+            Some(&directorio()),
             TOPE,
         );
         assert!(r.ok(), "{r:?}");
@@ -91,7 +96,12 @@ mod pruebas {
         };
         let args: Vec<String> = args.into_iter().map(String::from).collect();
         let t = Instant::now();
-        let r = lanzar(programa, &args, &directorio(), Duration::from_millis(300));
+        let r = lanzar(
+            programa,
+            &args,
+            Some(&directorio()),
+            Duration::from_millis(300),
+        );
         assert!(t.elapsed() < Duration::from_secs(5), "no cortó a tiempo");
         assert_eq!(r.status, None);
         assert!(!r.ok());
@@ -100,7 +110,12 @@ mod pruebas {
 
     #[test]
     fn el_directorio_inexistente_cuenta_como_no_encontrado_igual_que_node() {
-        let r = lanzar(&yo(), &[], &directorio().join("no-existe-engram-xyz"), TOPE);
+        let r = lanzar(
+            &yo(),
+            &[],
+            Some(&directorio().join("no-existe-engram-xyz")),
+            TOPE,
+        );
         assert!(r.no_encontrado);
     }
 }

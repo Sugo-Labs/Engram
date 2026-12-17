@@ -25,6 +25,8 @@ pub(crate) struct SistemaFalso {
     pub(crate) terco: Cell<bool>,
     /// Un cliente relanza el demonio en cuanto se consulta el registro tras haberlo apagado.
     relanza: bool,
+    /// `reg` no llega a ejecutarse (sin código de salida), como con una carpeta de trabajo inexistente.
+    reg_sin_lanzar: bool,
     apagado: Cell<bool>,
 }
 
@@ -38,6 +40,7 @@ impl SistemaFalso {
             obedece: true,
             terco: Cell::new(false),
             relanza: false,
+            reg_sin_lanzar: false,
             apagado: Cell::new(false),
         }
     }
@@ -46,6 +49,12 @@ impl SistemaFalso {
     /// registro de arranque: la ventana entre la parada y la retirada de la entrada.
     pub(crate) fn con_relanzado_tras_apagar(mut self) -> Self {
         self.relanza = true;
+        self
+    }
+
+    /// `reg query` no llega a lanzarse.
+    pub(crate) fn con_reg_sin_lanzar(mut self) -> Self {
+        self.reg_sin_lanzar = true;
         self
     }
 
@@ -66,6 +75,9 @@ impl Sistema for SistemaFalso {
             if self.relanza && self.apagado.get() {
                 self.demonio_vivo.set(true);
                 self.terco.set(true);
+            }
+            if self.reg_sin_lanzar {
+                return Ejecucion::default();
             }
             return match &self.entrada {
                 Some(vbs) => Ejecucion {

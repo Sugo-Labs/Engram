@@ -291,6 +291,7 @@ impl Servicio for ServicioLinux {
                 registrado: false,
                 detalle: format!("sin unit en {ruta} (instálala: engram servicio install)"),
                 ajeno: None,
+                sin_comprobar: false,
             };
         }
         // La unidad está en disco; se añade el estado enable/disable si systemd responde.
@@ -312,6 +313,7 @@ impl Servicio for ServicioLinux {
                 registrado: true,
                 detalle: format!("unit «{}.service» ({estado})", self.unidad),
                 ajeno: None,
+                sin_comprobar: false,
             },
         }
     }
