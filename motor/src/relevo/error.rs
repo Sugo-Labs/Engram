@@ -17,8 +17,15 @@ pub enum ErrorRelevo {
         /// Causa, en texto.
         detalle: String,
     },
-    /// El corpus de origen no se pudo copiar o verificar. El origen no se ha tocado.
+    /// El corpus de origen no se pudo copiar (disco, permisos, base ocupada). El origen no se ha
+    /// tocado y repetir el relevo puede completarlo.
     Base {
+        /// Causa, en texto.
+        detalle: String,
+    },
+    /// El corpus de origen no vale: dañado, ajeno, de un esquema futuro, o su copia no reproduce sus
+    /// tablas. El origen no se ha tocado y repetir el relevo NO lo arregla.
+    OrigenInvalido {
         /// Causa, en texto.
         detalle: String,
     },
@@ -49,6 +56,10 @@ impl fmt::Display for ErrorRelevo {
                 detalle,
             } => write!(f, "{operacion} {ruta}: {detalle}"),
             Self::Base { detalle } => write!(f, "no se pudo copiar el corpus de Node: {detalle}"),
+            Self::OrigenInvalido { detalle } => write!(
+                f,
+                "el corpus de Node no ha pasado la comprobación de la copia: {detalle}"
+            ),
             Self::Destino { motivo } => f.write_str(motivo),
         }
     }

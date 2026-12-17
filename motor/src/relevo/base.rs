@@ -34,7 +34,7 @@ use super::error::ErrorRelevo;
 use crate::almacen::esquema::{comprobar_fichero_propio, copia_verificada};
 use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
 use crate::compat_js::iso_desde_ms;
-use crate::error::ErrorAlmacen;
+use crate::error::{ClaseSqlite, ErrorAlmacen};
 use std::path::{Path, PathBuf};
 
 /// Una instantánea hecha.
@@ -78,7 +78,7 @@ fn laterales(origen: &Path) -> [PathBuf; 3] {
 }
 
 /// ¿Es `ruta` un fichero con algo dentro?
-fn tiene_contenido(ruta: &Path) -> bool {
+pub(super) fn tiene_contenido(ruta: &Path) -> bool {
     std::fs::metadata(ruta).is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
@@ -137,10 +137,17 @@ pub fn examinar_destino(ruta: &Path) -> Destino {
     }
 }
 
+/// La fecha `ahora_ms` en ISO con la forma que vale en un nombre de fichero (los dos puntos y el
+/// punto de la hora no valen en Windows y se cambian por guiones). La usan los nombres fechados del
+/// relevo: la base vacía apartada y la copia previa del `.env`.
+pub(super) fn fecha_para_nombre(ahora_ms: i64) -> String {
+    iso_desde_ms(ahora_ms).replace([':', '.'], "-")
+}
+
 /// Nombre con el que se aparta la base vacía: `<nombre>.vacia-<fecha ISO>.<extensión>`, en la misma
-/// carpeta (los dos puntos de la hora no valen en Windows y se cambian por guiones).
+/// carpeta.
 fn ruta_apartada(ruta: &Path, ahora_ms: i64) -> PathBuf {
-    let sello = iso_desde_ms(ahora_ms).replace([':', '.'], "-");
+    let sello = fecha_para_nombre(ahora_ms);
     let tronco = ruta
         .file_stem()
         .map_or_else(String::new, |t| t.to_string_lossy().into_owned());
@@ -196,9 +203,105 @@ pub fn apartar_vacia(ruta: &Path, ahora_ms: i64) -> Result<PathBuf, ErrorRelevo>
     Ok(apartada)
 }
 
+/// Traduce un fallo del almacén al leer o copiar el origen. Lo que dice que el ORIGEN no vale (está
+/// dañado, no es de Engram, es de un esquema futuro o la copia no reproduce sus tablas) es
+/// [`ErrorRelevo::OrigenInvalido`]: repetir el relevo no lo arregla. El resto (disco lleno, permisos,
+/// base ocupada) es [`ErrorRelevo::Base`], que sí puede salir bien al repetir.
 fn de_almacen(e: &ErrorAlmacen) -> ErrorRelevo {
-    ErrorRelevo::Base {
-        detalle: e.to_string(),
+    let detalle = e.to_string();
+    match e {
+        ErrorAlmacen::Sqlite(s) if s.clase() == ClaseSqlite::Corrupto => {
+            ErrorRelevo::OrigenInvalido { detalle }
+        }
+        ErrorAlmacen::EsquemaFuturo { .. }
+        | ErrorAlmacen::NoEsEngram { .. }
+        | ErrorAlmacen::Migracion { .. }
+        | ErrorAlmacen::Vec0 { .. } => ErrorRelevo::OrigenInvalido { detalle },
+        _ => ErrorRelevo::Base { detalle },
+    }
+}
+
+/// Abre la base de `origen` en SOLO LECTURA con la política del módulo (ver la cabecera: sin
+/// laterales se trabaja sobre una copia de sus bytes en `cuaderno`, que se borra siempre; con ellos,
+/// en sitio con la lectura de SQLite) y le pasa la conexión a `f`. `Ok(None)` si el origen no existe
+/// o está vacío. Es la única puerta al origen: la copia y el recuento entran por aquí.
+///
+/// # Errors
+/// Los de abrir la base (traducidos como en el resto del módulo), los de copiar los bytes y los de
+/// `f`.
+pub(super) fn leer_origen<T>(
+    origen: &Path,
+    cuaderno: &Path,
+    f: impl FnOnce(&Conexion) -> Result<T, ErrorRelevo>,
+) -> Result<Option<T>, ErrorRelevo> {
+    if !tiene_contenido(origen) {
+        return Ok(None);
+    }
+    let abrir = |ruta: &Path| {
+        Conexion::abrir(ruta, ModoApertura::SoloLectura, Sincronizacion::Completa)
+            .map_err(|e| de_almacen(&e))
+    };
+    if hay_laterales(origen) {
+        return f(&abrir(origen)?).map(Some);
+    }
+    limpiar_cuaderno(cuaderno);
+    let hecho = std::fs::copy(origen, cuaderno)
+        .map_err(|e| ErrorRelevo::io("no se pudo copiar", origen, &e))
+        .and_then(|_| {
+            let c = abrir(cuaderno)?;
+            let r = f(&c);
+            drop(c);
+            r
+        });
+    limpiar_cuaderno(cuaderno);
+    hecho.map(Some)
+}
+
+/// ¿Tiene la base de `origen` ficheros laterales (un escritor presente o pasado)?
+fn hay_laterales(origen: &Path) -> bool {
+    laterales(origen).iter().any(|l| l.exists())
+}
+
+/// Tamaño y fecha de modificación de un fichero (la fecha, si el sistema la da).
+type Estado = (u64, Option<std::time::SystemTime>);
+
+/// Tamaño y fecha de modificación de la base de origen y de cada lateral (`None` si no existe):
+/// lo que se anota al copiar para comprobar al final que nadie ha escrito en ella desde entonces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Foto {
+    ficheros: Vec<(PathBuf, Option<Estado>)>,
+}
+
+impl Foto {
+    /// Anota ahora la base `origen` y sus laterales.
+    pub fn de(origen: &Path) -> Foto {
+        let ficheros = std::iter::once("")
+            .chain(SUFIJOS_LATERALES)
+            .map(|s| {
+                let ruta = con_sufijo(origen, s);
+                let estado = std::fs::metadata(&ruta)
+                    .ok()
+                    .map(|m| (m.len(), m.modified().ok()));
+                (ruta, estado)
+            })
+            .collect();
+        Foto { ficheros }
+    }
+
+    /// Nombres de los ficheros que han cambiado (aparecido, desaparecido, otro tamaño u otra fecha)
+    /// entre esta foto y `despues`.
+    pub fn cambios(&self, despues: &Foto) -> Vec<String> {
+        self.ficheros
+            .iter()
+            .zip(&despues.ficheros)
+            .filter(|((_, a), (_, b))| a != b)
+            .map(|((ruta, _), _)| {
+                ruta.file_name().map_or_else(
+                    || ruta.display().to_string(),
+                    |n| n.to_string_lossy().into_owned(),
+                )
+            })
+            .collect()
     }
 }
 
@@ -213,9 +316,10 @@ fn limpiar_cuaderno(cuaderno: &Path) {
 /// temporal propio, en el volumen del destino, que se usa solo en la rama de copia de bytes.
 ///
 /// # Errors
-/// [`ErrorRelevo::Base`] si el origen no es una base de Engram que este ejecutable entienda (ajena,
-/// de un esquema futuro, corrupta) o la copia no pasa su verificación; [`ErrorRelevo::Io`] si falla
-/// el disco. En todo error el origen no se ha tocado y el destino no existe.
+/// [`ErrorRelevo::OrigenInvalido`] si el origen no es una base de Engram que este ejecutable entienda
+/// (ajena, de un esquema futuro, corrupta) o la copia no pasa su verificación; [`ErrorRelevo::Base`]
+/// si la copia falla por otra causa de la base y [`ErrorRelevo::Io`] si falla el disco. En todo error
+/// el origen no se ha tocado y el destino no existe.
 pub fn instantanea(
     origen: &Path,
     destino: &Path,
@@ -224,38 +328,24 @@ pub fn instantanea(
     if tiene_contenido(destino) {
         return Ok(Resultado::YaExiste);
     }
-    if !tiene_contenido(origen) {
-        return Ok(Resultado::SinBase);
-    }
-    let en_caliente = laterales(origen).iter().any(|l| l.exists());
-    let leida = if en_caliente {
-        copiar(origen, destino, true)
-    } else {
-        limpiar_cuaderno(cuaderno);
-        let hecho = std::fs::copy(origen, cuaderno)
-            .map_err(|e| ErrorRelevo::io("no se pudo copiar", origen, &e))
-            .and_then(|_| copiar(cuaderno, destino, false));
-        limpiar_cuaderno(cuaderno);
-        hecho
-    };
-    leida.map(|r| match r {
-        Some(h) => Resultado::Hecha(Hecha { en_caliente, ..h }),
+    let en_caliente = hay_laterales(origen);
+    let leida = leer_origen(origen, cuaderno, |c| copiar(c, destino, en_caliente))?;
+    Ok(match leida.flatten() {
+        Some(h) => Resultado::Hecha(h),
         None => Resultado::SinBase,
     })
 }
 
-/// Abre `fuente` en solo lectura, comprueba que es de Engram y la copia con el almacén. `None` si
-/// es un fichero SQLite sin objetos (nada que trasladar).
-fn copiar(fuente: &Path, destino: &Path, en_caliente: bool) -> Result<Option<Hecha>, ErrorRelevo> {
-    let c = Conexion::abrir(fuente, ModoApertura::SoloLectura, Sincronizacion::Completa)
-        .map_err(|e| de_almacen(&e))?;
-    let (esquema_origen, hay_objetos) = comprobar_fichero_propio(&c).map_err(|e| de_almacen(&e))?;
+/// Comprueba que la base abierta `c` es de Engram y la copia con el almacén. `None` si es un
+/// fichero SQLite sin objetos (nada que trasladar).
+fn copiar(c: &Conexion, destino: &Path, en_caliente: bool) -> Result<Option<Hecha>, ErrorRelevo> {
+    let (esquema_origen, hay_objetos) = comprobar_fichero_propio(c).map_err(|e| de_almacen(&e))?;
     if !hay_objetos {
         return Ok(None);
     }
     // Un destino de cero bytes (resto de un intento cortado) estorbaría al renombrado.
     let _ = std::fs::remove_file(destino);
-    let copia = copia_verificada(&c, destino).map_err(|e| de_almacen(&e))?;
+    let copia = copia_verificada(c, destino).map_err(|e| de_almacen(&e))?;
     Ok(Some(Hecha {
         esquema_origen,
         bytes: copia.bytes,
@@ -403,7 +493,7 @@ pub(crate) mod pruebas {
         .unwrap();
         assert!(matches!(
             instantanea(&basura, &d, &cu),
-            Err(ErrorRelevo::Base { .. })
+            Err(ErrorRelevo::OrigenInvalido { .. })
         ));
         // Una SQLite ajena (con tablas pero sin `memories`).
         let ajena = c.fichero("ajena.db");
@@ -418,7 +508,7 @@ pub(crate) mod pruebas {
         }
         assert!(matches!(
             instantanea(&ajena, &d, &cu),
-            Err(ErrorRelevo::Base { .. })
+            Err(ErrorRelevo::OrigenInvalido { .. })
         ));
         assert!(!d.exists() && !cu.exists());
     }
