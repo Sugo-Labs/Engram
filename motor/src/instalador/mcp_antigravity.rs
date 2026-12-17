@@ -13,32 +13,26 @@
 //! entrada de Engram: no se toca nada. Lo demás del fichero (otros servidores, otras claves, los
 //! campos extra de la propia entrada como `disabled`) se conserva tal cual.
 //!
-//! Ninguna regla de «qué es una entrada de Engram» vive aquí: la decide
-//! [`reconocer_servidor_mcp`], y escribirla es [`registrar_en_servidores`], los mismos dueños que
-//! usan el `.mcp.json` y los ajustes de VS Code. La retirada también reutiliza la del `.mcp.json`.
+//! Ninguna regla de «qué es una entrada de Engram» ni de cómo se sustituye vive aquí: es de
+//! [`super::clientes_mcp`] (la misma que pasa a la 5.0 los `.mcp.json` de los proyectos y otros
+//! clientes), que a su vez la pide a los dueños del `.mcp.json`. La retirada también reutiliza la
+//! del `.mcp.json`.
 //!
 //! Puerta pública: [`RUTA_BAJO_HOME`], [`ruta_mcp_config`], [`planificar`], [`aplicar`], [`planificar_retirada`],
 //! [`aplicar_retirada`].
 
 use super::accion::{Accion, Efecto, Tipo};
-use super::consola::Nivel;
+use super::clientes_mcp::{self, Filtro};
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::mcp::{
-    aplicar_retirada_en, planificar_retirada_en, registrar_en_servidores, renombrar_clave_antigua,
-    Registro, CLAVE_ANTIGUA,
-};
-use super::ordenes_propias::{reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP};
-use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
+use super::mcp::{aplicar_retirada_en, planificar_retirada_en, CLAVE_ANTIGUA};
+use super::ordenes_propias::CLAVE_SERVIDOR_MCP;
+use super::respaldo::{examinar_json, Examen};
 use crate::json::{Objeto, Valor};
 
 /// Clave del mapa de servidores en este fichero.
 const CLAVE_SERVIDORES: &str = "mcpServers";
-
-/// Campos de la entrada que escribe [`registrar_en_servidores`]; el resto es del usuario y se
-/// conserva al sustituirla.
-const CAMPOS_PROPIOS: [&str; 3] = ["command", "args", "env"];
 
 const TITULO: &str = "Servidor MCP de Antigravity (~/.gemini/config/mcp_config.json)";
 
@@ -48,14 +42,19 @@ pub const RUTA_BAJO_HOME: [&str; 3] = [".gemini", "config", "mcp_config.json"];
 
 /// Ruta del `mcp_config.json` de Antigravity: único dueño (plan, retirada y rastro de Node).
 pub(super) fn ruta_mcp_config(entorno: &Entorno) -> String {
-    let mut partes: Vec<&str> = vec![&entorno.home];
+    ruta_mcp_config_en(entorno.plataforma, &entorno.home)
+}
+
+/// [`ruta_mcp_config`] sin entorno (el inventario de rastros de Node trabaja con su alcance).
+pub(super) fn ruta_mcp_config_en(plataforma: crate::tuberia::Plataforma, home: &str) -> String {
+    let mut partes: Vec<&str> = vec![home];
     partes.extend(RUTA_BAJO_HOME);
-    entorno.unir(&partes)
+    super::estilo_ruta::unir(plataforma, &partes)
 }
 
 /// ¿Es `entrada` una entrada de Engram (la nuestra, en cualquiera de sus formas)?
 fn es_de_engram(entrada: Option<&Valor>) -> bool {
-    entrada.is_some_and(|e| reconocer_servidor_mcp(e).is_some())
+    entrada.is_some_and(|e| Filtro::CualquieraDeEngram.admite(e))
 }
 
 /// ¿Lleva el mapa una entrada de Engram, con la clave actual o con la del nombre anterior?
@@ -91,73 +90,21 @@ pub fn planificar(entorno: &Entorno) -> Option<Accion> {
 }
 
 /// Aplica la sustitución. No escribe si la entrada ya es la de esta instalación (copia previa y
-/// escritura solo cuando el contenido cambia) ni si es ajena.
+/// escritura solo cuando el contenido cambia) ni si es ajena. La regla es la de
+/// [`clientes_mcp::sustituir`], con cualquier entrada de Engram.
 ///
 /// # Errors
 ///
 /// [`ErrorInstalador`] si falla la copia previa o la escritura. Un fichero que falta, está vacío o
 /// no es un JSON de objeto no es un error: queda como estaba.
 pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
-    let Ok(Examen::Objeto(mut config, formato)) = examinar_json(ruta) else {
-        return Ok(());
-    };
-    let (command, args) = servidor_mcp(cx.entorno.plataforma, &cx.entorno.bin());
-    let Some(Valor::Objeto(servidores)) = config.obtener_mut(CLAVE_SERVIDORES) else {
-        return Ok(());
-    };
-    // El nombre anterior solo se migra si de verdad era una entrada de Engram: una ajena con ese
-    // nombre no es nuestra para renombrarla.
-    if es_de_engram(servidores.obtener(CLAVE_ANTIGUA)) {
-        renombrar_clave_antigua(servidores);
-    }
-    let previa = servidores
-        .obtener(CLAVE_SERVIDOR_MCP)
-        .filter(|e| reconocer_servidor_mcp(e).is_some())
-        .cloned();
-    let Some(previa) = previa else {
-        return Ok(());
-    };
-    match registrar_en_servidores(servidores, command, args, None) {
-        Registro::Escrito => {}
-        Registro::SinCambios | Registro::Ajeno(_) => return Ok(()),
-    }
-    ajustar_entrada(servidores, &previa);
-    cx.consola.log(
-        Nivel::Info,
-        "Servidor MCP de Antigravity puesto al día (apunta al ejecutable de esta instalación).",
-    );
-    // `para_instalar` y no el formato crudo: mismas reglas de BOM y salto final que el resto de
-    // las fusiones del instalador.
-    escribir_json_con_formato(
-        cx.entorno,
+    clientes_mcp::sustituir(
+        cx,
         ruta,
-        &Valor::Objeto(config),
-        formato.para_instalar(),
+        CLAVE_SERVIDORES,
+        &Filtro::CualquieraDeEngram,
+        "Servidor MCP de Antigravity puesto al día (apunta al ejecutable de esta instalación).",
     )
-}
-
-/// Deja la entrada recién escrita con la forma pedida: solo `command` y `args` (y su `env` si lo
-/// tenía), más los campos propios del usuario que traía la anterior. [`registrar_en_servidores`]
-/// siempre pone un `env` y no conoce otros campos; sin este ajuste un `disabled: true` del usuario
-/// se perdería y el servidor se reactivaría solo.
-fn ajustar_entrada(servidores: &mut Objeto, previa: &Valor) {
-    let Some(Valor::Objeto(nueva)) = servidores.obtener_mut(CLAVE_SERVIDOR_MCP) else {
-        return;
-    };
-    let env_vacio = nueva
-        .obtener("env")
-        .and_then(Valor::como_objeto)
-        .is_some_and(Objeto::is_empty);
-    if env_vacio && previa.campo("env").is_none() {
-        nueva.eliminar("env");
-    }
-    if let Some(propios) = previa.como_objeto() {
-        for (clave, valor) in propios.iter() {
-            if !CAMPOS_PROPIOS.contains(&clave) {
-                nueva.insertar(clave, valor.clone());
-            }
-        }
-    }
 }
 
 /// Planifica la retirada de la entrada de esta instalación (inverso de [`planificar`]; misma regla
@@ -189,6 +136,7 @@ mod pruebas {
     use super::*;
     use crate::instalador::consola::Consola;
     use crate::instalador::entorno::Reloj;
+    use crate::instalador::ordenes_propias::servidor_mcp;
     use crate::json::leer;
     use crate::tuberia::Plataforma;
     use std::path::{Path, PathBuf};

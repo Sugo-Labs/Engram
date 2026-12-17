@@ -57,6 +57,9 @@ fn mundo_de(base: &Path, raiz: &Path, genoma: &str) -> Mundo {
         version_esperada: None,
         version_de: Arc::new(|_| None),
         revisa_extension_de_editor: false,
+        revisa_traslado: false,
+        proyectos_extra: Vec::new(),
+        traslado: Arc::new(|_| crate::salud::mundo::Traslado::SinSello),
     }
 }
 

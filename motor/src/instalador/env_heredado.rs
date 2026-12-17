@@ -15,7 +15,7 @@
 //!
 //! Puerta pública (de crate): [`depurar`].
 
-use super::estilo_ruta::norm_path;
+use super::origen::Origen;
 use crate::catalogo::claves_de_ruta;
 use crate::json::{Objeto, Valor};
 use crate::rutas::VARIABLE_BD;
@@ -24,23 +24,14 @@ use crate::rutas::VARIABLE_BD;
 /// de rutas (nadie del producto la lee) pero apunta a la carpeta 4.x igual que ellas.
 const VARIABLE_RAIZ: &str = "ENGRAM_ROOT";
 
-/// ¿Está `valor` dentro de `raiz` (o es `raiz`)? Comparación por texto normalizado y con la barra
-/// como frontera: `/v2/x` NO está dentro de `/v` (un prefijo de texto no es contención).
-fn esta_dentro(valor: &str, raiz: &str) -> bool {
-    let raiz = norm_path(raiz);
-    let valor = norm_path(valor.trim());
-    !raiz.is_empty()
-        && valor
-            .strip_prefix(&raiz)
-            .is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
-}
-
 /// Quita de `env` las claves que no deben sobrevivir al paso a la 5.0 y devuelve sus NOMBRES (nunca
 /// los valores: pueden llevar rutas de usuario o secretos).
 ///
 /// `raiz_node` es la carpeta de la 4.x a la que apuntaba la entrada; `None` (no se pudo deducir)
 /// solo retira `MCP_MEMORY_DB`, que cae sin mirar su valor.
 pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> Vec<String> {
+    // La contención (`/v2/x` no está en `/v`) es de `Origen`, su único dueño.
+    let raiz = raiz_node.map(Origen::de_raiz);
     let mut candidatas: Vec<&str> = vec![VARIABLE_BD];
     candidatas.extend(claves_de_ruta());
     candidatas.push(VARIABLE_RAIZ);
@@ -52,7 +43,7 @@ pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> Vec<String> 
         let cae = match env.obtener(clave) {
             None => false,
             Some(_) if clave == VARIABLE_BD => true,
-            Some(Valor::Texto(v)) => raiz_node.is_some_and(|r| esta_dentro(v, r)),
+            Some(Valor::Texto(v)) => raiz.as_ref().is_some_and(|r| r.contiene(v)),
             Some(_) => false,
         };
         if cae {

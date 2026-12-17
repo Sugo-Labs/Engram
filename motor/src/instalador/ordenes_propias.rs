@@ -22,7 +22,7 @@
 //!
 //! Puerta pública: [`ORDENES_RUST`], [`GUION_OIDO`], [`CLAVE_SERVIDOR_MCP`], [`GUION_LINEA_ESTADO`],
 //! [`orden_de_script`], [`nombre_de_orden`], [`reconocer_hook_propio`], [`es_orden_pendiente`], [`servidor_mcp`],
-//! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`],
+//! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`], [`raices_node_en_texto`],
 //! [`HookPropio`], [`Forma`].
 
 use super::entorno::nombre_ejecutable;
@@ -321,6 +321,85 @@ pub fn raiz_node_de_servidor(entrada: &Valor) -> Option<String> {
         })
 }
 
+/// Raíces de la 4.x que se mencionan en un TEXTO que no se interpreta (un JSON ilegible, un JSON
+/// con comentarios, un TOML), sin repetir y en orden de aparición.
+///
+/// Por qué así y no con un lector de cada formato: esos ficheros no se editan nunca (solo se avisa)
+/// y meter un lector de TOML o de JSONC para leer una ruta sería código ajeno para nada. Se recorre
+/// cada cadena entrecomillada: entre `"…"` se deshacen `\\` y `\"` (JSON y TOML básico; `"C:\\x"`
+/// es `C:\x`), entre `'…'` se toma literal (TOML literal: `'C:\x'`). Fuera de una cadena, `#` y `//`
+/// abren un comentario hasta el fin de línea, para que un apóstrofo de un comentario (`// don't`)
+/// no abra una cadena falsa. A cada cadena se le aplican las dos reglas de siempre: la del hook
+/// ([`raiz_node_de_orden`]) y la del servidor (`…/src/server.js`). Como no se sabe bajo qué clave
+/// estaba, quien recibe una raíz así no la da por nuestra sin más (ver `inventario_node`).
+pub fn raices_node_en_texto(texto: &str) -> Vec<String> {
+    let mut raices: Vec<String> = Vec::new();
+    for cadena in cadenas_del_texto(texto) {
+        let raiz = raiz_node_de_orden(&cadena).or_else(|| raiz_de_servidor_en(&cadena));
+        if let Some(r) = raiz {
+            if !raices.iter().any(|v| norm_path(v) == norm_path(&r)) {
+                raices.push(r);
+            }
+        }
+    }
+    raices
+}
+
+/// Raíz de un `…/src/server.js` dentro de una cadena suelta: lo que precede al sufijo, sin un
+/// `node ` delante (la cadena puede ser la orden entera o solo el argumento; la ruta puede llevar
+/// espacios sin comillas si es el argumento entero).
+fn raiz_de_servidor_en(cadena: &str) -> Option<String> {
+    let c = forma_node_servidor()?.buscar(cadena).ok()??;
+    let antes = c.antes().trim_start();
+    let sin_node = match antes.get(..5) {
+        Some(p) if p.eq_ignore_ascii_case("node ") => &antes[5..],
+        _ => antes,
+    };
+    raiz_no_vacia(sin_node)
+}
+
+/// Las cadenas entrecomilladas de `texto`, ya sin escapes (ver [`raices_node_en_texto`]).
+fn cadenas_del_texto(texto: &str) -> Vec<String> {
+    let mut cadenas = Vec::new();
+    let mut chars = texto.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '#' => saltar_linea(&mut chars),
+            '/' if chars.peek() == Some(&'/') => saltar_linea(&mut chars),
+            '"' => {
+                let mut cadena = String::new();
+                while let Some(d) = chars.next() {
+                    match d {
+                        '"' => break,
+                        '\\' => match chars.next() {
+                            Some(e @ ('\\' | '"')) => cadena.push(e),
+                            Some(e) => {
+                                cadena.push('\\');
+                                cadena.push(e);
+                            }
+                            None => cadena.push('\\'),
+                        },
+                        _ => cadena.push(d),
+                    }
+                }
+                cadenas.push(cadena);
+            }
+            '\'' => cadenas.push(chars.by_ref().take_while(|d| *d != '\'').collect()),
+            _ => {}
+        }
+    }
+    cadenas
+}
+
+/// Consume hasta el fin de la línea (un comentario).
+fn saltar_linea(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    for d in chars.by_ref() {
+        if d == '\n' {
+            break;
+        }
+    }
+}
+
 /// ¿Es `orden` una orden propia que apunta a ESTA instalación (su `bin/` es `bin_dir`)?
 ///
 /// Reconocer una orden como de Engram ([`reconocer_hook_propio`]) es por sufijo y NO dice de qué
@@ -602,5 +681,31 @@ mod pruebas {
         ] {
             assert_eq!(r(no), None, "{no}");
         }
+    }
+
+    /// Texto sin interpretar: TOML con cadenas básicas y literales (y un apóstrofo en un
+    /// comentario), JSON con comentarios y un hook escapado; una ruta relativa no cuenta y nada se
+    /// repite.
+    #[test]
+    fn las_raices_salen_de_las_cadenas_de_un_texto_sin_interpretar() {
+        let codex = r#"# it's mine
+[mcp_servers.engram]
+command = "node"
+args = ["C:\\n\\x\\src\\server.js"]
+[mcp_servers.otro]
+args = ['C:\n\y\src\server.js', "C:\\n\\x\\src\\server.js"]
+"#;
+        assert_eq!(raices_node_en_texto(codex), [r"C:\n\x", r"C:\n\y"]);
+        let jsonc = r#"{
+  // don't touch
+  "servers": { "engram": { "command": "node", "args": ["/v/e/src/server.js"] } },
+  /* hook */ "h": "node \"/v/e/bin/hook-stop.js\""
+}"#;
+        assert_eq!(raices_node_en_texto(jsonc), ["/v/e"]);
+        assert!(raices_node_en_texto(r#"{ "args": ["src/server.js"] roto"#).is_empty());
+        assert_eq!(
+            raices_node_en_texto(r#"{"a": "node /mi r/src/server.js""#),
+            ["/mi r"]
+        );
     }
 }

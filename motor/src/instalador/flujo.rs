@@ -4,14 +4,17 @@
 //! y códigos de salida:
 //! - 0 en todos los caminos normales: cancelación, simulación y también una verificación en rojo.
 //! - 1 si el plan no se puede calcular (error al planificar) o si alguna acción falló al aplicar
-//!   (diferencia con Node, que no tenía ese segundo caso: ver [`super::aplicar`]).
+//!   (diferencia con Node, que no tenía ese segundo caso: ver [`super::aplicar`]). También si al
+//!   terminar queda un sitio que arranca la 4.x trasladada y el instalador no ha podido cambiar
+//!   (ver [`super::politica_node`]): seguiría guardando en la base vieja.
 //!
 //! Las preguntas se leen de una entrada inyectable. Como `readline` de Node, sin respuesta (fin de
 //! la entrada) el proceso termina en silencio con código 0 sin haber aplicado nada.
 //!
 //! Puerta pública: [`ejecutar`].
 
-use super::aplicar::aplicar_plan;
+use super::accion::{Efecto, Plan};
+use super::aplicar::{aplicar_plan, ResumenAplicacion};
 use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::datos_producto;
@@ -19,9 +22,12 @@ use super::deteccion::{detectar, Cliente};
 use super::entorno::Entorno;
 use super::entradas::{Ambito, Entradas};
 use super::error::ErrorInstalador;
+use super::inventario_node::{inventariar, Alcance};
 use super::opciones::Opciones;
-use super::plan::planificar;
-use super::presentacion::{cableado_manual, imprimir_plan, verificar};
+use super::origen::Origen;
+use super::plan::{cablea_claude, contexto_node, planificar};
+use super::politica_node::{describir, pendientes, Pendiente};
+use super::presentacion::{cableado_manual, imprimir_plan, verificar, Veredicto};
 use crate::compat_js::recortar_js;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::rutas::instalacion;
@@ -286,10 +292,17 @@ fn recorrer(
         aplicar_plan(&mut cx, &plan)
     };
 
-    // 5) Verificar y cerrar.
+    // 5) Verificar y cerrar. Lo que sigue en la 4.x se mira DESPUÉS de aplicar y con las mismas
+    // reglas que el plan: es lo que de verdad queda.
     consola.seccion("Paso 4 · Verificación");
-    let validada = verificar(consola, entorno);
+    let quedan = pendientes(
+        &inventariar(&Alcance::de_entorno(entorno)),
+        Origen::de_la_instalacion(&entorno.raiz).as_ref(),
+        &contexto_node(entorno, &entradas, cablea_claude(entorno, &deteccion)),
+    );
+    let veredicto = verificar(consola, entorno, &quedan);
     cableado_manual(consola, entorno, &deteccion, &entradas);
+    cierre_node(consola, &plan, &resumen, &quedan);
 
     if resumen.errores > 0 {
         consola.seccion("Instalación terminada con errores");
@@ -307,8 +320,13 @@ fn recorrer(
     // Un ✅ solo con la validación en verde: sin ningún cliente detectado no hay hooks ni servidor
     // MCP que cablear y la validación sale en rojo por diseño, así que afirmar «configurado» le
     // diría al usuario lo contrario de lo que ve justo encima (hallazgo H10).
-    if validada {
+    if veredicto == Veredicto::Verde {
         consola.log(Nivel::Exito, "SUGO Engram configurado.");
+    } else if veredicto == Veredicto::QuedaNode {
+        consola.log(
+            Nivel::Aviso,
+            "SUGO Engram instalado, pero quedan clientes usando la 4.x (ver arriba).",
+        );
     } else if deteccion.cliente == Cliente::Desconocido {
         consola.log(
             Nivel::Aviso,
@@ -327,5 +345,48 @@ fn recorrer(
         );
     }
     consola.log(Nivel::Info, "Diagnóstico del entorno: engram doctor");
-    Ok(0)
+    // Un cliente que aún arranca la 4.x trasladada guarda en la base vieja: no es un éxito, aunque
+    // todo lo demás lo sea. Mismo código que «falló un paso».
+    Ok(i32::from(veredicto == Veredicto::QuedaNode))
+}
+
+/// El cierre de lo que se ha pasado de la 4.x a la 5.0 (lo aplicado sin fallo) y de lo que queda.
+fn cierre_node(
+    consola: &mut Consola,
+    plan: &Plan,
+    resumen: &ResumenAplicacion,
+    quedan: &[Pendiente],
+) {
+    let pasados: Vec<&str> = plan
+        .acciones
+        .iter()
+        .enumerate()
+        .filter(|(i, a)| {
+            !resumen.fallidas.contains(i)
+                && matches!(
+                    a.efecto,
+                    Efecto::McpCliente { .. } | Efecto::HooksNodeProyecto { .. }
+                )
+        })
+        .map(|(_, a)| a.ruta.as_str())
+        .collect();
+    if !pasados.is_empty() && !resumen.detenido {
+        consola.log(
+            Nivel::Exito,
+            &format!(
+                "Clientes pasados de la 4.x a la 5.0 (copia .bak-<fecha> junto a cada uno): {}.",
+                pasados.join(", ")
+            ),
+        );
+    }
+    if !quedan.is_empty() {
+        consola.log(
+            Nivel::Aviso,
+            &format!(
+                "Quedan {} sitio(s) que siguen arrancando la 4.x y guardarían en su base vieja: {}. Arréglalos como indica «REVISAR A MANO» y repite engram instalar --apply para comprobarlo.",
+                quedan.len(),
+                describir(quedan)
+            ),
+        );
+    }
 }

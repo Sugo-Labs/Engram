@@ -15,8 +15,10 @@
 //!   [`hooks_claude`], [`hooks_antigravity`], [`mcp`], [`permisos`], [`skills`] + [`enlace`],
 //!   [`ejecutable`], [`poda`]; el reconocedor de órdenes propias vive en [`ordenes_propias`].
 //! - Orquestación: [`plan`], [`aplicar`], [`flujo`], [`opciones`], [`presentacion`].
-//! - Dónde dejó su rastro una instalación de Node 4.x en los clientes: [`rastro_node`] (solo lee; lo
-//!   usa el relevo para encontrarla).
+//! - Lo que aún arranca una 4.x (Node) tras el traslado: [`inventario_node`] (recorrido único, solo
+//!   lee; [`rastro_node`] es la vista que usa el relevo para encontrarla), [`origen`] (qué 4.x se
+//!   trasladó, por el sello), [`politica_node`] (qué se hace con cada sitio y sus textos) y los que
+//!   escriben: `clientes_mcp` (sustitución en sitio de la entrada «engram») y `hooks_proyectos`.
 //! - La orden inversa, `engram desinstalar`: [`desinstalar`] (opciones, textos y códigos),
 //!   [`plan_retirada`] (recorre la operación inversa que cada módulo anterior tiene junto a la
 //!   directa: `planificar_retirada`/`aplicar_retirada`), [`arranque`] (demonio y arranque
@@ -37,6 +39,7 @@ pub mod aplicar;
 pub mod arranque;
 pub mod bloques;
 pub mod borrado;
+mod clientes_mcp;
 pub mod consola;
 pub mod contexto;
 pub mod datos_producto;
@@ -60,19 +63,26 @@ pub mod ficheros_md;
 pub mod flujo;
 pub mod hooks_antigravity;
 pub mod hooks_claude;
+mod hooks_proyectos;
+pub mod inventario_node;
 pub mod mcp;
 pub mod mcp_antigravity;
 pub mod opciones;
 pub mod orden_extension;
 pub mod ordenes_propias;
+pub mod origen;
 pub mod permisos;
 pub mod plan;
 pub mod plan_retirada;
 pub mod poda;
+pub mod politica_node;
 pub mod presentacion;
 pub mod primera;
+mod proyectos_claude;
 #[cfg(test)]
 mod pruebas_diagnostico;
+#[cfg(test)]
+mod pruebas_node;
 pub mod rastro_node;
 pub mod respaldo;
 pub mod skills;

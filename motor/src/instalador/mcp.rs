@@ -34,7 +34,7 @@ use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::estilo_ruta::norm_path;
+use super::estilo_ruta::{norm_path, unir};
 use super::ordenes_propias::{
     raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, Forma, CLAVE_SERVIDOR_MCP,
 };
@@ -45,6 +45,7 @@ use super::respaldo::{
 use super::ubicacion_claude::{de_entorno, Ubicacion, SIN_EJECUTABLE};
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
 use crate::json::{escribir, leer, Objeto, Valor};
+use crate::tuberia::Plataforma;
 
 /// Clave del nombre anterior del producto.
 pub(super) const CLAVE_ANTIGUA: &str = "miura-recall";
@@ -64,7 +65,12 @@ pub(super) fn renombrar_clave_antigua(servidores: &mut Objeto) {
 /// Ruta del `.mcp.json` de `workspace`: único dueño del nombre (planificar, retirar y el rastro de
 /// Node lo piden aquí).
 pub(super) fn ruta_mcp_json(entorno: &Entorno, workspace: &str) -> String {
-    entorno.unir(&[workspace, ".mcp.json"])
+    ruta_mcp_json_en(entorno.plataforma, workspace)
+}
+
+/// [`ruta_mcp_json`] sin entorno (el inventario de rastros de Node trabaja con su alcance).
+pub(super) fn ruta_mcp_json_en(plataforma: Plataforma, workspace: &str) -> String {
+    unir(plataforma, &[workspace, ".mcp.json"])
 }
 
 /// Planifica la acción del `.mcp.json`.
@@ -226,7 +232,22 @@ pub fn fusionar_servidor(
 
 /// Ruta del `~/.claude.json`, el estado propio de Claude Code.
 fn ruta_claude_json(entorno: &Entorno) -> String {
-    entorno.unir(&[&entorno.home, ".claude.json"])
+    ruta_claude_json_en(entorno.plataforma, &entorno.home)
+}
+
+/// [`ruta_claude_json`] sin entorno.
+pub(super) fn ruta_claude_json_en(plataforma: Plataforma, home: &str) -> String {
+    unir(plataforma, &[home, ".claude.json"])
+}
+
+/// El `~/.claude.json` entero (solo lectura: es estado propio de Claude Code y NUNCA se reescribe).
+/// `Ok(None)` si no existe; `Err` si no se puede leer o no es JSON. Único lector del fichero: lo
+/// usan el registro de nivel usuario y los proyectos que conoce Claude Code.
+pub(super) fn leer_claude_json(plataforma: Plataforma, home: &str) -> Result<Option<Valor>, ()> {
+    let Some(texto) = leer_texto(&ruta_claude_json_en(plataforma, home)).map_err(|_| ())? else {
+        return Ok(None);
+    };
+    leer(sin_bom(&texto)).map(Some).map_err(|_| ())
 }
 
 /// `mcpServers` del `~/.claude.json` (solo lectura). El fichero es de Claude Code y se llena de
@@ -235,10 +256,9 @@ fn ruta_claude_json(entorno: &Entorno) -> String {
 /// puede saber si hay un registro nuestro).
 pub(super) fn leer_servidores_de_usuario(entorno: &Entorno) -> Result<Valor, ()> {
     let vacio = Valor::Objeto(Objeto::new());
-    let Some(texto) = leer_texto(&ruta_claude_json(entorno)).map_err(|_| ())? else {
+    let Some(v) = leer_claude_json(entorno.plataforma, &entorno.home)? else {
         return Ok(vacio);
     };
-    let v = leer(sin_bom(&texto)).map_err(|_| ())?;
     Ok(v.campo("mcpServers")
         .filter(|s| es_verdadero_js(s))
         .cloned()

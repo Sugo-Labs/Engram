@@ -27,12 +27,14 @@ use super::consola::Consola;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
+use super::estilo_ruta::unir;
 use super::mcp::{aplicar_retirada_en, planificar_retirada_en, registrar_en_servidores, Registro};
 use super::ordenes_propias::{servidor_mcp, CLAVE_SERVIDOR_MCP};
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen, Formato};
 use crate::argumentos::Gramatica;
 use crate::json::{Objeto, Valor};
 use crate::rutas::Rutas;
+use crate::tuberia::Plataforma;
 use std::path::Path;
 
 /// Clave del nombre anterior del producto: se retira si quedó de una configuración previa.
@@ -147,13 +149,13 @@ fn aviso_entrada_ajena(comando: &str) -> String {
 
 /// Ruta del `settings.json` de VS Code de la raíz de la instalación.
 fn ruta_de_ajustes(entorno: &Entorno) -> String {
-    ajustes_en(entorno, &entorno.raiz)
+    ajustes_en(entorno.plataforma, &entorno.raiz)
 }
 
 /// Ruta del `settings.json` de VS Code de la carpeta `carpeta` (raíz de instalación o proyecto):
 /// único dueño del nombre, también para quien busca el rastro de una instalación de Node.
-pub(super) fn ajustes_en(entorno: &Entorno, carpeta: &str) -> String {
-    entorno.unir(&[carpeta, ".vscode", "settings.json"])
+pub(super) fn ajustes_en(plataforma: Plataforma, carpeta: &str) -> String {
+    unir(plataforma, &[carpeta, ".vscode", "settings.json"])
 }
 
 /// Planifica la retirada de nuestro servidor de los ajustes de VS Code de la raíz (inverso de

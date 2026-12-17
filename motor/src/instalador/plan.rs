@@ -17,10 +17,10 @@
 //!
 //! Puerta pública: [`planificar`].
 
-use super::accion::Plan;
+use super::accion::{Efecto, Plan};
 use super::deteccion::{claude_code_instalado, Cliente, Deteccion};
 use super::entorno::Entorno;
-use super::entradas::Entradas;
+use super::entradas::{Ambito, Entradas};
 use super::error::ErrorInstalador;
 use super::estilo_ruta::norm_path;
 use super::ficheros_md::{
@@ -29,6 +29,9 @@ use super::ficheros_md::{
     ruta_reglas_propias_antigravity,
 };
 use super::hooks_claude::{decidir_toque, hooks_claude_code, ruta_settings};
+use super::inventario_node::{inventariar, Alcance};
+use super::origen::Origen;
+use super::politica_node::{self, ContextoPlan};
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, extension_editor, hooks_antigravity,
     hooks_claude, mcp, mcp_antigravity, permisos, poda, skills,
@@ -103,7 +106,7 @@ pub fn planificar(
     // 8) Hooks, servidor MCP y permisos de Claude Code. Gate por TOOLING instalado (`~/.claude`) y
     // no solo por el cliente detectado: desde una terminal normal el detector da «Headless /
     // Unknown» y el paso se omitía aunque Claude Code estuviera instalado.
-    let cablea_claude = deteccion.cliente == Cliente::ClaudeCode || claude_code_instalado(entorno);
+    let cablea_claude = cablea_claude(entorno, deteccion);
     if cablea_claude {
         ejecutable_exigido = true;
         let toque = decidir_toque(entorno);
@@ -122,6 +125,23 @@ pub fn planificar(
             .push(permisos::planificar(entorno, &settings, workspace));
     }
 
+    // 8b) Lo que aún arranca la 4.x trasladada fuera de lo anterior (otros proyectos, otros
+    // clientes): se pasa a la 5.0 o se avisa (`politica_node`). Solo aparece si hay algo.
+    let node = politica_node::planificar(
+        entorno,
+        &inventariar(&Alcance::de_entorno(entorno)),
+        Origen::de_la_instalacion(&entorno.raiz).as_ref(),
+        &contexto_node(entorno, entradas, cablea_claude),
+    );
+    // Lo que se cambia pasa a apuntar al ejecutable: tiene que estar en `bin/` antes.
+    ejecutable_exigido |= node.iter().any(|a| {
+        matches!(
+            a.efecto,
+            Efecto::McpCliente { .. } | Efecto::HooksNodeProyecto { .. }
+        )
+    });
+    plan.acciones.extend(node);
+
     // 9) La extensión de VS Code es parte de Engram: se pone (o se sustituye una más antigua) en
     // cada editor en uso, DESPUÉS de cablear los clientes. Es un paso con fallos blandos: ver
     // `extension_editor`.
@@ -136,6 +156,39 @@ pub fn planificar(
         plan.acciones.insert(0, ejecutable::planificar(entorno)?);
     }
     Ok(plan)
+}
+
+/// ¿Cablea el plan los hooks, el servidor MCP y los permisos de Claude Code? Por TOOLING instalado
+/// (`~/.claude`) y no solo por el cliente detectado: desde una terminal normal el detector da
+/// «Headless / Unknown» y el paso se omitía aunque Claude Code estuviera instalado. Una sola regla
+/// para el plan y para la comprobación del cierre.
+pub(super) fn cablea_claude(entorno: &Entorno, deteccion: &Deteccion) -> bool {
+    deteccion.cliente == Cliente::ClaudeCode || claude_code_instalado(entorno)
+}
+
+/// Lo que la política de la 4.x necesita del plan: si los hooks de la 5.0 quedan a nivel de usuario
+/// y qué ficheros ya atiende otro paso (el `.mcp.json` del workspace y el destino de los hooks, si
+/// se cablea Claude Code), para no planificarlos dos veces, y cuál es la raíz propia (lo que apunta
+/// a ella es esta instalación en forma vieja, no otra 4.x). El cierre lo vuelve a pedir aquí para
+/// comprobar con las mismas reglas lo que queda.
+pub(super) fn contexto_node(
+    entorno: &Entorno,
+    entradas: &Entradas,
+    cablea_claude: bool,
+) -> ContextoPlan {
+    let workspace = entradas.workspace.as_str();
+    ContextoPlan {
+        hooks_de_usuario: cablea_claude && entradas.ambito == Ambito::Global,
+        ya_cubiertos: if cablea_claude {
+            vec![
+                mcp::ruta_mcp_json(entorno, workspace),
+                ruta_settings(entorno, entradas.ambito, workspace),
+            ]
+        } else {
+            Vec::new()
+        },
+        raiz_propia: entorno.raiz.clone(),
+    }
 }
 
 #[cfg(test)]

@@ -13,12 +13,14 @@
 //! Puerta pública: [`aplicar_plan`], [`aplicar_plan_con`], [`Propias`], [`ResumenAplicacion`].
 
 use super::accion::{Accion, Efecto, Plan, Tipo};
+use super::clientes_mcp::{self, Filtro};
 use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, extension_editor, ficheros_md,
-    hooks_antigravity, hooks_claude, mcp, mcp_antigravity, permisos, poda, skills, vscode,
+    hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity, permisos, poda, skills,
+    vscode,
 };
 
 /// Resultado de aplicar el plan.
@@ -74,6 +76,21 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             poda::aplicar(cx, rutas);
             Ok(())
         }
+        Efecto::McpCliente {
+            ruta,
+            clave,
+            origen,
+        } => clientes_mcp::sustituir(
+            cx,
+            ruta,
+            clave,
+            &Filtro::NodeDe(origen.clone()),
+            &format!("Servidor MCP de {ruta} pasado de la 4.x a la 5.0."),
+        ),
+        Efecto::HooksNodeProyecto { ruta, bin_origen } => {
+            hooks_proyectos::aplicar(cx, ruta, bin_origen)
+        }
+        Efecto::AvisoNode => Ok(()),
         Efecto::RetirarHooksClaude { ruta } => hooks_claude::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcp { ruta } => mcp::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcpUsuario => mcp::aplicar_retirada_usuario(cx),

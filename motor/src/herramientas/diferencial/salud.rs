@@ -174,6 +174,10 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
             .map(str::to_string),
         // Node no audita la extensión de los editores (comprobación nueva de Rust).
         revisa_extension_de_editor: false,
+        // Ni lo que queda de la 4.x tras un traslado (comprobaciones nuevas de Rust).
+        revisa_traslado: false,
+        proyectos_extra: Vec::new(),
+        traslado: Arc::new(|_: &Path| crate::salud::mundo::Traslado::SinSello),
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)

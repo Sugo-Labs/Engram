@@ -21,14 +21,15 @@
 //! Puerta pública: [`DefinicionHook`], [`DecisionToque`], [`decidir_toque`], [`describir_toque`],
 //! [`hooks_claude_code`], [`hooks_vscode`], [`descripcion_plan`], [`planificar`], [`aplicar`],
 //! [`fusionar_hooks`], [`migrar_status_line`], [`retirar_hooks`], [`retirar_status_line`],
-//! [`planificar_retirada`], [`aplicar_retirada`], [`rutas_de_ajustes`], [`ruta_settings_local`].
+//! [`planificar_retirada`], [`aplicar_retirada`], [`rutas_de_ajustes`], [`rutas_de_ajustes_en`],
+//! [`ruta_settings_local`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::entradas::Ambito;
 use super::error::ErrorInstalador;
-use super::estilo_ruta::norm_path;
+use super::estilo_ruta::{norm_path, unir};
 use super::ordenes_propias::{
     es_orden_de_la_instalacion, nombre_de_orden, orden_de_script, reconocer_hook_propio,
     GUION_LINEA_ESTADO,
@@ -43,6 +44,7 @@ use crate::config::interpretar_bool;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
 use crate::json::{Objeto, Valor};
 use crate::regex::Regex;
+use crate::tuberia::Plataforma;
 use std::cmp::Ordering;
 use std::sync::OnceLock;
 
@@ -362,11 +364,17 @@ pub fn ruta_settings_local(entorno: &Entorno, workspace: &str) -> String {
 /// workspace en `~` el global y el del proyecto son el mismo fichero): el global, el del proyecto y
 /// el local del proyecto. Una sola lista para que ninguna búsqueda de lo nuestro se deje uno.
 pub fn rutas_de_ajustes(entorno: &Entorno, workspace: &str) -> Vec<String> {
+    rutas_de_ajustes_en(entorno.plataforma, &entorno.home, workspace)
+}
+
+/// [`rutas_de_ajustes`] sin entorno (el inventario de rastros de Node trabaja con su alcance). El
+/// primero es siempre el global.
+pub fn rutas_de_ajustes_en(plataforma: Plataforma, home: &str, workspace: &str) -> Vec<String> {
     let mut vistas = std::collections::HashSet::new();
     [
-        ruta_settings(entorno, Ambito::Global, workspace),
-        ruta_settings(entorno, Ambito::Proyecto, workspace),
-        ruta_settings_local(entorno, workspace),
+        unir(plataforma, &[home, ".claude", "settings.json"]),
+        unir(plataforma, &[workspace, ".claude", "settings.json"]),
+        unir(plataforma, &[workspace, ".claude", "settings.local.json"]),
     ]
     .into_iter()
     .filter(|r| vistas.insert(norm_path(r)))

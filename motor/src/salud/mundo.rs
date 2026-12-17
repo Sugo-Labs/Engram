@@ -6,7 +6,8 @@
 //! por un campo, así que la prueba diferencial (y la orden `engram verificar`) arma un
 //! mundo con hogares y carpetas temporales sin tocar el `~/.claude` real ni lanzar procesos.
 //!
-//! Puerta pública (del módulo padre): [`Mundo`], [`LectorDeVersion`].
+//! Puerta pública (del módulo padre): [`Mundo`], [`LectorDeVersion`], [`LectorDeTraslado`],
+//! [`Traslado`].
 
 use crate::actualizador::intercambio::version_del_ejecutable;
 use crate::actualizador::version::Version;
@@ -21,6 +22,39 @@ use std::sync::Arc;
 
 /// Versión que declara un ejecutable (`versionDelEjecutable`), o `None` si no responde bien.
 pub type LectorDeVersion = Arc<dyn Fn(&Path) -> Option<String> + Send + Sync>;
+
+/// Lo que el sello del traslado dice de la instalación (ver [`LectorDeTraslado`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Traslado {
+    /// Sin sello: la instalación no viene de un traslado desde la 4.x (o es anterior al sello).
+    SinSello,
+    /// Trasladada desde la 4.x de `raiz_origen`, cuya base es `base_origen`.
+    Sellado {
+        /// Raíz de la 4.x de origen.
+        raiz_origen: PathBuf,
+        /// Su base de datos.
+        base_origen: PathBuf,
+    },
+    /// Hay sello pero no se puede leer (el motivo).
+    Ilegible(String),
+}
+
+/// Quien lee el sello del traslado de la raíz dada. Costura: en producción es el sello del relevo
+/// ([`crate::relevo::sello`]) y las pruebas inyectan el que quieran, sin bases reales.
+pub type LectorDeTraslado = Arc<dyn Fn(&Path) -> Traslado + Send + Sync>;
+
+/// El lector de producción. Es, con `instalador::origen`, el único sitio de la salud que toca la API
+/// del sello: un cambio en ella se absorbe aquí.
+fn leer_traslado(raiz: &Path) -> Traslado {
+    match crate::relevo::sello::leer(raiz) {
+        Ok(None) => Traslado::SinSello,
+        Ok(Some(s)) => Traslado::Sellado {
+            raiz_origen: s.raiz_origen,
+            base_origen: s.base_origen,
+        },
+        Err(e) => Traslado::Ilegible(e),
+    }
+}
 
 /// El mundo de `health`.
 #[derive(Clone)]
@@ -45,6 +79,15 @@ pub struct Mundo {
     /// ¿Audita `health` la extensión de VS Code de cada editor en uso? Sí en el producto; el
     /// oráculo de Node no tiene esa comprobación y la diferencial la apaga para comparar el resto.
     pub revisa_extension_de_editor: bool,
+    /// Carpetas de proyecto que se miran además de `cwd` al buscar clientes que siguen en la 4.x
+    /// (la verificación del instalador pasa la carpeta desde la que se lanzó).
+    pub proyectos_extra: Vec<PathBuf>,
+    /// ¿Mira `health` lo que queda de la 4.x tras un traslado (clientes que la siguen arrancando y
+    /// memorias guardadas allí después)? Sí en el producto; el oráculo de Node no lo tiene y la
+    /// diferencial lo apaga para comparar el resto.
+    pub revisa_traslado: bool,
+    /// Quien lee el sello del traslado.
+    pub traslado: LectorDeTraslado,
 }
 
 impl fmt::Debug for Mundo {
@@ -79,6 +122,9 @@ impl Mundo {
             version_esperada: Some(Version::texto_del_ejecutable().to_string()),
             version_de: Arc::new(version_del_ejecutable),
             revisa_extension_de_editor: true,
+            proyectos_extra: Vec::new(),
+            revisa_traslado: true,
+            traslado: Arc::new(leer_traslado),
             config,
             raiz,
         }

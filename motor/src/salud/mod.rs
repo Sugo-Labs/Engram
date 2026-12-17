@@ -17,6 +17,7 @@
 //! - `instalacion`: modelo, anclajes, genoma y canario.
 //! - `motor`: contadores internos (GPU, tokenizador, anclajes, tubería), solo si no son cero.
 //! - `cableado` y `clientes`: configuración de los clientes, órdenes propias y ejecutable.
+//! - `traslado`: lo que queda de la 4.x tras un traslado (clientes que la siguen arrancando).
 //!
 //! Uso: leer [`HechosCorpus`] dentro de la lectura del almacén y llamar a [`diagnosticar`] FUERA
 //! (lee ficheros y puede interrogar al ejecutable con tope de 10 s: no debe retener el cerrojo).
@@ -34,10 +35,11 @@ pub mod informe;
 mod instalacion;
 mod motor;
 pub mod mundo;
+mod traslado;
 
 pub use corpus::HechosCorpus;
 pub use informe::{Comprobacion, Estado, Informe, Remedio};
-pub use mundo::{LectorDeVersion, Mundo};
+pub use mundo::{LectorDeTraslado, LectorDeVersion, Mundo, Traslado};
 
 use crate::recall::anclajes::backend_activo;
 
@@ -64,6 +66,7 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     instalacion::adn(mundo, &mut informe);
     hechos.comprobar_preferencias(mundo, &mut informe);
     clientes::clientes(mundo, &mut informe);
+    traslado::traslado(mundo, &mut informe);
     instalacion::canario(mundo, ahora, &mut informe);
     instalacion::actualizador(mundo, &mut informe);
     motor::contadores(&mut informe);

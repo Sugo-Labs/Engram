@@ -201,6 +201,25 @@ pub enum Efecto {
         /// Ruta del `settings.json`.
         ruta: String,
     },
+    /// Pasar a la 5.0 la entrada «engram» que aún arranca la 4.x trasladada en un fichero de
+    /// servidores MCP (el `.mcp.json` de un proyecto u otro cliente), en sitio y sin crear nada.
+    McpCliente {
+        /// El fichero.
+        ruta: String,
+        /// Clave del mapa de servidores (`mcpServers`…).
+        clave: &'static str,
+        /// Raíz de la 4.x trasladada: solo se cambia una entrada que la arranca a ella.
+        origen: String,
+    },
+    /// Quitar de los ajustes de Claude Code de un proyecto los hooks de la 4.x trasladada.
+    HooksNodeProyecto {
+        /// El `settings.json` del proyecto.
+        ruta: String,
+        /// Carpeta `bin/` de la 4.x trasladada (la marca de sus órdenes).
+        bin_origen: String,
+    },
+    /// Aviso de un sitio que sigue usando la 4.x y no se cambia solo: nada que ejecutar.
+    AvisoNode,
     /// Desinstalación: parar el demonio propio por su cauce limpio.
     PararDemonio,
     /// Desinstalación: quitar la entrada de arranque automático (solo si es de esta instalación).

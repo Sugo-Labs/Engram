@@ -560,6 +560,9 @@ mod pruebas {
             version_esperada: None,
             version_de: std::sync::Arc::new(|_| None),
             revisa_extension_de_editor: true,
+            proyectos_extra: Vec::new(),
+            revisa_traslado: false,
+            traslado: std::sync::Arc::new(|_| super::super::mundo::Traslado::SinSello),
         }
     }
 

@@ -4,7 +4,7 @@
 //! quien automatiza la instalación lee esta salida. La verificación posterior corre el mismo
 //! autodiagnóstico de salud que `engram verificar` (dueño: [`crate::salud`]).
 //!
-//! Puerta pública: [`imprimir_plan`], [`verificar`], [`cableado_manual`].
+//! Puerta pública: [`imprimir_plan`], [`verificar`], [`Veredicto`], [`cableado_manual`].
 
 use super::accion::{Plan, Tipo};
 use super::consola::{Consola, Nivel};
@@ -13,6 +13,7 @@ use super::entorno::Entorno;
 use super::entradas::Entradas;
 use super::ficheros_md::{escribe_semilla_global, procede_bloque_agents_md};
 use super::hooks_claude::hooks_vscode;
+use super::politica_node::Pendiente;
 use super::respaldo::escribir_sangrado;
 use crate::almacen::ModoAlmacen;
 use crate::compat_js::ahora_ms;
@@ -48,20 +49,47 @@ fn mundo_de_verificacion(entorno: &Entorno, config: Config, ruta_bd: &Path) -> M
     let mut mundo = Mundo::del_proceso(config, PathBuf::from(&entorno.raiz), ruta_bd);
     mundo.hogar = Some(PathBuf::from(&entorno.home));
     mundo.cwd = PathBuf::from(&entorno.cwd);
+    // En el relevo `cwd` es la raíz nueva: la carpeta del usuario es la de lanzamiento.
+    mundo.proyectos_extra = vec![PathBuf::from(&entorno.cwd_origen)];
     mundo
+}
+
+/// Cómo quedó la instalación según la verificación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Veredicto {
+    /// Todo en verde.
+    Verde,
+    /// Alguna comprobación en rojo (o la validación no pudo hacerse): se dice, no cambia el código.
+    EnRojo,
+    /// Queda algún sitio que arranca la 4.x trasladada y que el instalador no ha podido cambiar:
+    /// guardaría en la base vieja, así que la instalación no puede darse por buena (código 1).
+    QuedaNode,
 }
 
 /// Verificación posterior (`verifyInstall`): comprueba que el ejecutable instalado existe y corre
 /// el MISMO autodiagnóstico que `engram verificar` y la herramienta `health` ([`diagnosticar`]).
-/// Nunca cambia el código de salida: un informe en rojo se dice, no se castiga. Devuelve `true`
-/// solo si el informe salió en verde, para que el cierre del instalador no afirme «configurado»
-/// sobre una validación en rojo (o que no pudo hacerse).
+/// Un informe en rojo se dice, no se castiga ([`Veredicto::EnRojo`]); el cierre del instalador no
+/// afirma «configurado» sobre una validación en rojo (o que no pudo hacerse). `quedan` son los
+/// sitios que siguen usando la 4.x tras aplicar ([`super::politica_node::pendientes`]): si alguno arranca
+/// la trasladada, el veredicto es [`Veredicto::QuedaNode`] aunque todo lo demás esté en verde.
 ///
 /// Se lee el `.env` recién escrito para que el diagnóstico resuelva igual que el servidor (sin él,
 /// `ENGRAM_HOOK_LOG` y demás ajustes no estarían en la configuración y el canario saldría como un
 /// falso «sin registro»). La base se abre como en Node (crea y migra): en una máquina limpia el
 /// primer diagnóstico ya la encuentra.
-pub fn verificar(consola: &mut Consola, entorno: &Entorno) -> bool {
+pub fn verificar(consola: &mut Consola, entorno: &Entorno, quedan: &[Pendiente]) -> Veredicto {
+    let verde = validar(consola, entorno);
+    if quedan.iter().any(|p| p.bloquea) {
+        Veredicto::QuedaNode
+    } else if verde {
+        Veredicto::Verde
+    } else {
+        Veredicto::EnRojo
+    }
+}
+
+/// La validación de [`verificar`]: `true` solo si el informe salió en verde.
+fn validar(consola: &mut Consola, entorno: &Entorno) -> bool {
     let exe = entorno.ejecutable_instalado();
     if !Path::new(&exe).exists() {
         consola.log(

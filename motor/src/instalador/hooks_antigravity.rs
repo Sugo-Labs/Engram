@@ -209,7 +209,12 @@ pub fn estado_de(bloque: Option<&Valor>, hook: &HookAntigravity) -> EstadoHook {
 
 /// Ruta del `hooks.json` de Antigravity: único dueño (plan, retirada y rastro de Node).
 pub(super) fn ruta_hooks(entorno: &Entorno) -> String {
-    entorno.unir(&[&entorno.home, ".gemini", "config", "hooks.json"])
+    ruta_hooks_en(entorno.plataforma, &entorno.home)
+}
+
+/// [`ruta_hooks`] sin entorno (el inventario de rastros de Node trabaja con su alcance).
+pub(super) fn ruta_hooks_en(plataforma: crate::tuberia::Plataforma, home: &str) -> String {
+    super::estilo_ruta::unir(plataforma, &[home, ".gemini", "config", "hooks.json"])
 }
 
 /// Planifica la acción del `hooks.json` de Antigravity.
