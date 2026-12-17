@@ -44,6 +44,17 @@ export const motivoSinPuerta = conPuertaDePruebas
 const LARGO_MAXIMO_SOCKET = 100;
 
 /**
+ * Borra una carpeta temporal de prueba tolerando el bloqueo transitorio de Windows. PORQUÉ: un
+ * ejecutable recién terminado (la copia de `node` de los ejecutables falsos) sigue unos instantes
+ * abierto para el sistema (antivirus, indexador) y `rmSync` falla con EPERM aunque el proceso ya haya
+ * salido; `maxRetries`/`retryDelay` reintentan hasta que lo suelta. En POSIX no cuesta nada.
+ * @param {string} dir
+ */
+export function borrarCarpetaTemporal(dir) {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}
+
+/**
  * Carpeta de ejecución del demonio en Unix (`TMPDIR` y `XDG_RUNTIME_DIR`): corta y privada. PORQUÉ no
  * cuelga de la raíz de la instalación: el motor deriva el socket de ahí
  * (`<carpeta>/sugo-engram/sugo-engram-<12 hex>.sock` como caso más largo) y bajo el `TMPDIR` de macOS

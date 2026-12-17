@@ -28,7 +28,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 
 import { EngramCore, ErrorInstalacion, ErrorDaemon, carpetaPorDefecto, hallarInstalacionesNode, detectarInstalacion, candidatosDesdeClaudeSettings, rutaEjecutable } from '../index.js';
-import { crearInstalacion, lanzarDemonio, motivoSinPuerta } from './arnes.mjs';
+import { crearInstalacion, lanzarDemonio, motivoSinPuerta, borrarCarpetaTemporal } from './arnes.mjs';
 
 const inst = crearInstalacion();
 const raiz = mkdtempSync(join(tmpdir(), 'engram-core-aux-'));
@@ -415,7 +415,7 @@ test('actualizarMotor() con ejecutable falso: pasa --si --json exactos, entrega 
         const mudo = await de('mudo').actualizarMotor();
         assert.deepEqual([mudo.desenlace, mudo.codigo, mudo.exito], ['sin_informe', 7, false]);
     } finally {
-        rmSync(raiz, { recursive: true, force: true });
+        borrarCarpetaTemporal(raiz);
     }
 });
 
@@ -462,7 +462,7 @@ test('descargarExtension() con ejecutable falso: pasa los argumentos exactos y n
         const solo = await de('extension-eco').descargarExtension();
         assert.equal(solo.motivo, '--extension --json');
     } finally {
-        rmSync(raiz, { recursive: true, force: true });
+        borrarCarpetaTemporal(raiz);
     }
 });
 
@@ -472,7 +472,7 @@ test('actualizarMotor({recuperar}) pasa --recuperar --si --json y entrega el des
         const r = await new EngramCore({ projectRoot: raiz, env: { FALSO_MODO: 'x' } }).actualizarMotor({ recuperar: true });
         assert.deepEqual([r.desenlace, r.exito, r.codigo], ['recuperada', true, 0]);
     } finally {
-        rmSync(raiz, { recursive: true, force: true });
+        borrarCarpetaTemporal(raiz);
     }
 });
 
@@ -488,7 +488,7 @@ test('estadoDiario() con ejecutable falso: pasa --diario --json; sin respuesta l
         assert.equal(n.abre, null);
         assert.match(n.motivo, /argumento desconocido/);
     } finally {
-        rmSync(raiz, { recursive: true, force: true });
+        borrarCarpetaTemporal(raiz);
     }
 });
 
