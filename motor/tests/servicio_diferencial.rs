@@ -650,6 +650,13 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
         let doble = SistemaDoble::nuevo(m.escenario(artefacto.clone()));
         let (salida, error) = correr(servicio.as_ref(), o, &doble);
 
+        // Divergencia D-742: si `reg` no llega a ejecutarse (escenario «reg ausente»), Node lo leía
+        // como «sin entrada» y Rust dice que no pudo comprobarlo. Con `status` cambia la frase; con
+        // `uninstall` Rust, además, NO borra nada (no sabe de quién es la entrada) y falla en lugar
+        // de anunciar «eliminada». Con `reg` respondiendo, «sin entrada» es verdad y no diverge.
+        let reg_ausente = *p == WIN && m.nombre.starts_with("reg ausente");
+        let desinstala_sin_leer = reg_ausente && *o == "uninstall";
+
         // Las llamadas al mundo, en orden y con sus argumentos.
         let esperado: Vec<Vec<String>> = campo(nodo, "anotaciones")
             .como_lista()
@@ -680,6 +687,8 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
                 }
                 llamada
             })
+            // Divergencia D-742 (ver abajo): sin poder leer el registro Rust no borra el lanzador.
+            .filter(|l| !(desinstala_sin_leer && l.first().map(String::as_str) == Some("borrar")))
             .collect();
         assert_eq!(
             doble.anotaciones(),
@@ -688,14 +697,37 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
         );
 
         // Lo que imprime y el error.
-        assert_eq!(
-            salida,
-            textos::a_texto_de_rust(texto(nodo, "salida")),
-            "salida ({contexto})"
+        // La frase de Node, tal cual y escapada para JSON (`status --json` la lleva en `detail`).
+        let sin_entrada = format!(
+            "sin entrada «{}» en HKCU\\…\\Run (instálala: engram servicio install)",
+            windows::NOMBRE_VALOR
         );
-        let error_node = campo(nodo, "error")
+        let no_se_pudo = "no se pudo consultar el registro de Windows (spawn reg ENOENT)";
+        let d742 = |t: String| -> String {
+            if !reg_ausente {
+                return t;
+            }
+            t.replace(&sin_entrada, no_se_pudo)
+                .replace(&sin_entrada.replace("\\", "\\\\"), no_se_pudo)
+        };
+        let mut salida_node = d742(textos::a_texto_de_rust(texto(nodo, "salida")));
+        let mut error_node = campo(nodo, "error")
             .como_texto()
             .map(textos::a_texto_de_rust);
+        if desinstala_sin_leer {
+            // Se quita de la salida de Node el «eliminada» que Rust ya no anuncia y se espera el error.
+            salida_node = salida_node
+                .lines()
+                .filter(|l| !l.contains("eliminada (registro + lanzador)"))
+                .map(|l| format!("{l}\n"))
+                .collect();
+            error_node = Some(format!(
+                "No se pudo leer el registro de Windows (spawn reg ENOENT): no se ha tocado la entrada de arranque. Compruébala a mano: {}, valor «{}».",
+                windows::CLAVE_RUN,
+                windows::NOMBRE_VALOR
+            ));
+        }
+        assert_eq!(salida, salida_node, "salida ({contexto})");
         assert_eq!(error, error_node, "error ({contexto})");
 
         // `status --json`: la misma línea (el resto de órdenes no tienen JSON).
@@ -704,7 +736,7 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
             let json = estado_json(&servicio.estado(&doble2)).unwrap();
             assert_eq!(
                 json,
-                textos::a_texto_de_rust(texto(nodo, "json")),
+                d742(textos::a_texto_de_rust(texto(nodo, "json"))),
                 "status --json ({contexto})"
             );
         }

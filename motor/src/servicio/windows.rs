@@ -210,7 +210,18 @@ impl Servicio for ServicioWindows {
         // La ausencia se detecta con `reg query` ANTES de borrar: parsear el mensaje de error de
         // `reg delete` dependería del IDIOMA de Windows («no se encontró», «unable to find»...) y
         // un doble desinstalar en otro idioma daría un error falso.
-        if self.esta_registrado(sistema).registrado {
+        // Causa raíz: con el registro ilegible se trataba como «sin entrada» y se anunciaba
+        // «eliminada» sin haber borrado nada. Sin lectura no se sabe si la entrada existe ni de
+        // quién es (la clave es global por usuario), así que no se toca y se dice la verdad.
+        let lectura = sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR);
+        if let LecturaRegistro::SinLeer(causa) = &lectura {
+            return Err(ErrorServicio::RegistroSinLeer {
+                causa: causa.clone(),
+                clave: CLAVE_RUN.to_string(),
+                valor: NOMBRE_VALOR.to_string(),
+            });
+        }
+        if self.registro_de(lectura).registrado {
             let r = sistema.ejecutar(
                 "reg",
                 &[
@@ -291,7 +302,16 @@ impl Servicio for ServicioWindows {
     }
 
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {
-        match sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR) {
+        self.registro_de(sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR))
+    }
+}
+
+impl ServicioWindows {
+    /// Interpreta una lectura ya hecha del valor `Run`. Aparte de `esta_registrado` para
+    /// que `quitar_entrada` lea el registro UNA sola vez y conserve la causa si no pudo leerlo
+    /// (el `Registro` solo guarda la frase para el usuario).
+    fn registro_de(&self, lectura: LecturaRegistro) -> Registro {
+        match lectura {
             // Causa raíz: la clave `Run` es global por usuario y su nombre no lleva la raíz, así
             // que con dos instalaciones la entrada puede ser de la otra; basta comparar su dato
             // con el que escribiría ESTA instalación. Sin dato legible se trata como propia (ante
@@ -309,7 +329,7 @@ impl Servicio for ServicioWindows {
                 }
             }
             // La consulta no llegó a hacerse (sin permiso, `reg` sin lanzar, tope vencido): no es
-            // un «no».
+            // un «no». Node decía «sin entrada» (D-742: Rust dice la verdad, con la causa).
             LecturaRegistro::SinLeer(causa) => Registro {
                 registrado: false,
                 detalle: format!("no se pudo consultar el registro de Windows ({causa})"),
@@ -365,6 +385,30 @@ mod pruebas {
             SistemaFalso::nuevo(Some(r"C:\Node\data\daemon-launcher.vbs".to_string()), notas);
         let r = servicio.esta_registrado(&de_node);
         assert_eq!(r.ajeno.as_deref(), Some(r"C:\Node"));
+    }
+
+    /// Causa raíz: con el registro ilegible `quitar_entrada` no borraba nada y aun así decía
+    /// «eliminada». Ahora no se toca (ni el lanzador) y el error lo dice con la ruta a mano.
+    #[test]
+    fn quitar_la_entrada_con_el_registro_ilegible_no_miente() {
+        use crate::servicio::doble::SistemaFalso;
+        let servicio = ServicioWindows::nuevo(def(OrdenLanzada::demonio_de_rust(
+            r"C:\Engram\bin\engram.exe",
+        )));
+        let notas = std::rc::Rc::default();
+        let roto = SistemaFalso::nuevo(None, notas).con_reg_sin_lanzar();
+        let mut avisos = Vec::new();
+        let e = servicio
+            .quitar_entrada(&roto, &mut |m| avisos.push(m))
+            .unwrap_err();
+        assert!(avisos.is_empty(), "no debe anunciar nada: {avisos:?}");
+        let texto = e.to_string();
+        assert!(
+            texto.starts_with("No se pudo leer el registro de Windows (")
+                && texto.contains("no se ha tocado la entrada de arranque")
+                && texto.ends_with(&format!("{CLAVE_RUN}, valor «{NOMBRE_VALOR}».")),
+            "{texto}"
+        );
     }
 
     /// El lanzador se pide en UTF-16 con marca, y nada más: en una máquina con UTF-8 como página

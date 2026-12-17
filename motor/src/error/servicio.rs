@@ -81,6 +81,16 @@ pub enum ErrorServicio {
         /// La ruta rechazada.
         ruta: String,
     },
+    /// No se pudo leer el registro de Windows al quitar la entrada de arranque: no se sabe si la
+    /// entrada existe ni de quién es, así que no se toca.
+    RegistroSinLeer {
+        /// Causa legible de la lectura fallida.
+        causa: String,
+        /// Clave `Run` donde está (o no) el valor.
+        clave: String,
+        /// Nombre del valor.
+        valor: String,
+    },
     /// La entrada de arranque registrada es de OTRA instalación (p. ej. la de Node): ni instalar ni
     /// desinstalar la tocan sin que el usuario lo decida expresamente.
     EntradaAjena {
@@ -144,6 +154,14 @@ impl fmt::Display for ErrorServicio {
             ErrorServicio::RutaConPorcentaje { ruta } => write!(
                 f,
                 "la ruta «{ruta}» contiene «%», que Windows expandiría como variable de entorno al arrancar el servicio y lanzaría otra ruta: instala Engram en una carpeta sin «%»."
+            ),
+            ErrorServicio::RegistroSinLeer {
+                causa,
+                clave,
+                valor,
+            } => write!(
+                f,
+                "No se pudo leer el registro de Windows ({causa}): no se ha tocado la entrada de arranque. Compruébala a mano: {clave}, valor «{valor}»."
             ),
             ErrorServicio::EntradaAjena { ruta } => write!(
                 f,
