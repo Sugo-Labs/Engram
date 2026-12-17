@@ -16,7 +16,7 @@ use comun::congelado::evaluar_modulo;
 use comun::{dir_temporal, Azar};
 use engram_motor::escritor_env::{
     analizar_asignaciones, aplicar_en_fichero, detectar_eol, fijar_clave, retirar_clave,
-    valor_de_clave,
+    valor_de_clave, Autor,
 };
 use engram_motor::json::{Objeto, Valor};
 
@@ -194,7 +194,7 @@ fn fijar_y_retirar_como_node() {
     let (mut con_duplicados, mut con_banner_reusado, mut con_retiro) = (0, 0, 0);
     for (c, e) in casos.iter().zip(esperado.como_lista().unwrap()) {
         let valor = c.valor.unwrap_or("x");
-        let fijado = fijar_clave(&c.texto, c.clave, valor, c.ahora);
+        let fijado = fijar_clave(&c.texto, c.clave, valor, c.ahora, Autor::Panel);
         assert_eq!(
             fijado,
             e.campo("fijar").unwrap().como_texto().unwrap(),
@@ -203,7 +203,7 @@ fn fijar_y_retirar_como_node() {
             c.clave,
             c.ahora
         );
-        let retirado = retirar_clave(&c.texto, c.clave, c.ahora);
+        let retirado = retirar_clave(&c.texto, c.clave, c.ahora, Autor::Panel);
         assert_eq!(
             retirado,
             e.campo("retirar").unwrap().como_texto().unwrap(),

@@ -37,16 +37,34 @@ use crate::regex::Regex;
 use std::path::Path;
 use std::sync::OnceLock;
 
-/// Banner con el que se agrupan las claves añadidas desde el panel.
-const BANNER_PREFIJO: &str = "# ── Ajustado desde el panel (";
-const BANNER_SUFIJO: &str = ") ──";
+/// Quién escribe en el `.env`: firma los comentarios de lo retirado o desactivado y el banner de lo
+/// añadido, para que el fichero diga la verdad sobre quién tocó cada línea (el relevo dejaba
+/// «desde el panel» en lo que retiraba él).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Autor {
+    /// El panel (pestaña de ajustes) y las órdenes que escriben por él.
+    Panel,
+    /// El relevo desde una instalación 4.x.
+    Relevo,
+}
 
-/// Reconoce un banner del panel y captura su fecha ISO.
+impl Autor {
+    /// Cómo se nombra en el fichero («retirado desde el panel», «Ajustado por el relevo…»).
+    fn de(self) -> &'static str {
+        match self {
+            Self::Panel => "desde el panel",
+            Self::Relevo => "por el relevo desde la 4.x",
+        }
+    }
+}
+
+/// Reconoce un banner de ajustes («# ── Ajustado <quién> (<fecha>) ──») y captura quién y la
+/// fecha ISO.
 fn banner() -> Option<&'static Regex> {
     static R: OnceLock<Option<Regex>> = OnceLock::new();
     Regex::constante(
         &R,
-        r"^#\s*──\s*Ajustado desde el panel \((\d{4}-\d{2}-\d{2})[^)]*\)\s*──",
+        r"^#\s*──\s*Ajustado ([^(]*?) \((\d{4}-\d{2}-\d{2})[^)]*\)\s*──",
         "",
     )
 }
@@ -183,9 +201,10 @@ pub fn valor_de_clave(texto: &str, clave: &str) -> Option<String> {
 /// Si la clave YA existe (sin comentar) se reemplaza SOLO su línea, en su sitio, respetando su
 /// sangrado y el espaciado alrededor del `=` (el `.env` sigue teniendo el mismo aspecto y el
 /// comentario que la explica sigue justo encima). Si no existe, se añade al final bajo el banner
-/// del panel. `ahora_ms` es el instante en milisegundos desde la época (inyectable para fijar la
+/// de `autor`, que también firma los duplicados desactivados. `ahora_ms` es el instante en
+/// milisegundos desde la época (inyectable para fijar la
 /// fecha en las pruebas).
-pub fn fijar_clave(texto: &str, clave: &str, valor: &str, ahora_ms: i64) -> String {
+pub fn fijar_clave(texto: &str, clave: &str, valor: &str, ahora_ms: i64, autor: Autor) -> String {
     let eol = detectar_eol(texto);
     let mut lineas = lineas_de(texto);
     let escrito = envolver_si_hace_falta(valor);
@@ -201,8 +220,9 @@ pub fn fijar_clave(texto: &str, clave: &str, valor: &str, ahora_ms: i64) -> Stri
         } else {
             // Duplicado por debajo: se comenta para que no haya dos verdades en el fichero.
             *linea = format!(
-                "# {}   # duplicado, desactivado desde el panel ({})",
+                "# {}   # duplicado, desactivado {} ({})",
                 recortar_js(linea),
+                autor.de(),
                 iso_desde_ms(ahora_ms)
             );
         }
@@ -210,12 +230,13 @@ pub fn fijar_clave(texto: &str, clave: &str, valor: &str, ahora_ms: i64) -> Stri
     if ya_puesta {
         return lineas.join(eol);
     }
-    anexar(lineas, eol, &format!("{clave}={escrito}"), ahora_ms)
+    anexar(lineas, eol, &format!("{clave}={escrito}"), ahora_ms, autor)
 }
 
 /// Retira el ajuste de una clave COMENTANDO su línea (la historia queda visible). Si la clave no
-/// estaba activa, el texto se devuelve intacto: la operación es idempotente.
-pub fn retirar_clave(texto: &str, clave: &str, ahora_ms: i64) -> String {
+/// estaba activa, el texto se devuelve intacto: la operación es idempotente. `autor` firma el
+/// comentario.
+pub fn retirar_clave(texto: &str, clave: &str, ahora_ms: i64, autor: Autor) -> String {
     let eol = detectar_eol(texto);
     let mut lineas = lineas_de(texto);
     let mut tocado = false;
@@ -224,8 +245,9 @@ pub fn retirar_clave(texto: &str, clave: &str, ahora_ms: i64) -> String {
             continue;
         }
         *linea = format!(
-            "# {}   # retirado desde el panel ({})",
+            "# {}   # retirado {} ({})",
             recortar_js(linea),
+            autor.de(),
             iso_desde_ms(ahora_ms)
         );
         tocado = true;
@@ -237,10 +259,10 @@ pub fn retirar_clave(texto: &str, clave: &str, ahora_ms: i64) -> String {
     }
 }
 
-/// Anexa una línea al final, bajo el banner del panel. Reutiliza el banner si el último del
-/// fichero ya es del panel y de HOY: una tanda de ajustes seguidos queda agrupada en vez de
+/// Anexa una línea al final, bajo el banner de `autor`. Reutiliza el banner si el último del
+/// fichero ya es del mismo autor y de HOY: una tanda de ajustes seguidos queda agrupada en vez de
 /// sembrar un banner por clave.
-fn anexar(lineas: Vec<String>, eol: &str, asignacion: &str, ahora_ms: i64) -> String {
+fn anexar(lineas: Vec<String>, eol: &str, asignacion: &str, ahora_ms: i64, autor: Autor) -> String {
     let mut salida = lineas;
     // Un `.env` que termina en salto deja un último elemento vacío al partir: se quita para
     // controlar el espaciado y al final se restituye el salto final.
@@ -249,15 +271,22 @@ fn anexar(lineas: Vec<String>, eol: &str, asignacion: &str, ahora_ms: i64) -> St
     }
     let iso = iso_desde_ms(ahora_ms);
     let hoy: String = iso.chars().take(10).collect();
-    let mut ultimo_banner: Option<String> = None;
+    let mut ultimo_banner: Option<(String, String)> = None;
     for l in &salida {
         if let Some(c) = banner().and_then(|re| re.buscar(l).ok().flatten()) {
-            ultimo_banner = c.grupo(1).map(str::to_string);
+            ultimo_banner = c
+                .grupo(1)
+                .zip(c.grupo(2))
+                .map(|(q, d)| (q.to_string(), d.to_string()));
         }
     }
-    if ultimo_banner.as_deref() != Some(hoy.as_str()) {
+    if ultimo_banner
+        .as_ref()
+        .map(|(q, d)| (q.as_str(), d.as_str()))
+        != Some((autor.de(), hoy.as_str()))
+    {
         salida.push(String::new());
-        salida.push(format!("{BANNER_PREFIJO}{iso}{BANNER_SUFIJO}"));
+        salida.push(format!("# ── Ajustado {} ({iso}) ──", autor.de()));
     }
     salida.push(asignacion.to_string());
     // Salto final: todo fichero de texto del proyecto termina en uno.
@@ -303,8 +332,8 @@ pub fn aplicar_en_fichero(
         String::new()
     };
     let nuevo = match valor {
-        None => retirar_clave(&actual, clave, ahora_ms),
-        Some(v) => fijar_clave(&actual, clave, v, ahora_ms),
+        None => retirar_clave(&actual, clave, ahora_ms, Autor::Panel),
+        Some(v) => fijar_clave(&actual, clave, v, ahora_ms, Autor::Panel),
     };
     // Sin cambios reales (retirar algo que no estaba) no se toca el disco: ni fecha de
     // modificación nueva ni riesgo de escritura innecesaria mientras el demonio lee.
@@ -337,7 +366,7 @@ mod pruebas {
     #[test]
     fn reemplaza_en_su_sitio_y_conserva_el_resto() {
         let t = "# nota\n  A = 1\nB=2\nA=3\n";
-        let r = fijar_clave(t, "A", "9", AHORA);
+        let r = fijar_clave(t, "A", "9", AHORA, Autor::Panel);
         assert!(r.starts_with(
             "# nota\n  A = 9\nB=2\n# A=3   # duplicado, desactivado desde el panel ("
         ));
@@ -346,19 +375,42 @@ mod pruebas {
 
     #[test]
     fn anade_bajo_banner_y_conserva_crlf() {
-        let r = fijar_clave("X=1\r\n", "Y", "a b", AHORA);
+        let r = fijar_clave("X=1\r\n", "Y", "a b", AHORA, Autor::Panel);
         assert!(r.contains("\r\n# ── Ajustado desde el panel (2026-"));
         assert!(r.ends_with("Y=a b\r\n"));
         // Una segunda clave del mismo día reutiliza el banner.
-        let r2 = fijar_clave(&r, "Z", "1", AHORA);
+        let r2 = fijar_clave(&r, "Z", "1", AHORA, Autor::Panel);
         assert_eq!(r2.matches("Ajustado desde el panel").count(), 1);
     }
 
     #[test]
     fn retirar_comenta_y_es_idempotente() {
-        let r = retirar_clave("A=1\n", "A", AHORA);
+        let r = retirar_clave("A=1\n", "A", AHORA, Autor::Panel);
         assert!(r.starts_with("# A=1   # retirado desde el panel ("));
-        assert_eq!(retirar_clave("# A=1\n", "A", AHORA), "# A=1\n");
+        assert_eq!(
+            retirar_clave("# A=1\n", "A", AHORA, Autor::Panel),
+            "# A=1\n"
+        );
+    }
+
+    /// El relevo firma lo suyo: lo que retira y el banner de lo que añade dicen quién fue, y su
+    /// banner no se confunde con uno del panel del mismo día.
+    #[test]
+    fn el_autor_firma_lo_retirado_y_el_banner() {
+        let r = retirar_clave("A=1\n", "A", AHORA, Autor::Relevo);
+        assert!(
+            r.starts_with("# A=1   # retirado por el relevo desde la 4.x ("),
+            "{r}"
+        );
+        let p = fijar_clave("X=1\n", "Y", "1", AHORA, Autor::Panel);
+        let r = fijar_clave(&p, "Z", "2", AHORA, Autor::Relevo);
+        assert!(
+            r.contains("# ── Ajustado por el relevo desde la 4.x (2026-"),
+            "{r}"
+        );
+        assert_eq!(r.matches("Ajustado desde el panel").count(), 1, "{r}");
+        let r2 = fijar_clave(&r, "W", "3", AHORA, Autor::Relevo);
+        assert_eq!(r2.matches("Ajustado por el relevo").count(), 1, "{r2}");
     }
 
     #[test]

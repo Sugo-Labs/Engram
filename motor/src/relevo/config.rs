@@ -32,7 +32,9 @@ use super::error::ErrorRelevo;
 use super::hallazgo::InstalacionNode;
 use crate::catalogo::claves_de_ruta;
 use crate::config::{Config, TOPE_ENV};
-use crate::escritor_env::{analizar_asignaciones, fijar_clave, retirar_clave, valor_de_clave};
+use crate::escritor_env::{
+    analizar_asignaciones, fijar_clave, retirar_clave, valor_de_clave, Autor,
+};
 use crate::escritura_atomica;
 use crate::lectura_acotada::leer_acotado;
 use crate::rutas::Rutas;
@@ -152,7 +154,7 @@ fn completar_env(
             Some(p) if p.valor != a.valor => informe.difieren.push(a.clave),
             Some(_) => {}
             None => {
-                texto = fijar_clave(&texto, &a.clave, &a.valor, ahora_ms);
+                texto = fijar_clave(&texto, &a.clave, &a.valor, ahora_ms, Autor::Relevo);
                 informe.anadidas.push(a.clave);
             }
         }
@@ -192,7 +194,7 @@ fn filtrar(
                     "{clave} apuntaba fuera de la instalación de Node: el corpus se copia igualmente a la carpeta de datos nueva y la variable se retira"
                 ));
             }
-            texto = retirar_clave(&texto, clave, ahora_ms);
+            texto = retirar_clave(&texto, clave, ahora_ms, Autor::Relevo);
             informe.retiradas.push(clave.to_string());
             continue;
         }
@@ -201,10 +203,16 @@ fn filtrar(
                 // Se compara como `Path` (no como texto): `a` y `a/b` son la misma ruta en Windows.
                 let equivalente = nueva.join(&relativa);
                 if defecto_de(clave, &nueva_rutas).as_deref() == Some(equivalente.as_path()) {
-                    texto = retirar_clave(&texto, clave, ahora_ms);
+                    texto = retirar_clave(&texto, clave, ahora_ms, Autor::Relevo);
                     informe.retiradas.push(clave.to_string());
                 } else {
-                    texto = fijar_clave(&texto, clave, &equivalente.to_string_lossy(), ahora_ms);
+                    texto = fijar_clave(
+                        &texto,
+                        clave,
+                        &equivalente.to_string_lossy(),
+                        ahora_ms,
+                        Autor::Relevo,
+                    );
                     informe.traducidas.push(clave.to_string());
                 }
             }
@@ -284,6 +292,11 @@ mod pruebas {
         ));
         let salida = std::fs::read_to_string(nueva.join(".env")).unwrap();
         assert!(salida.contains("# mis ajustes\r\n"), "comentarios y CRLF");
+        assert!(
+            salida.contains("# retirado por el relevo desde la 4.x ("),
+            "lo retirado dice quién lo retiró: {salida}"
+        );
+        assert!(!salida.contains("desde el panel"), "{salida}");
         assert!(salida.contains("GEMINI_API_KEY=secreto-que-no-debe-salir"));
         assert!(
             salida.contains("MIURA_RECALL_TOPK=7"),
