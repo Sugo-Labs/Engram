@@ -6,7 +6,9 @@
 //! del plan sigue; el código de salida final lo refleja. Única excepción: si falla la acción del
 //! ejecutable se detiene todo, porque los hooks y el servidor se cablean hacia ese fichero y
 //! dejarlos apuntando a un ejecutable que no está rompería cada evento del cliente. Al desinstalar
-//! la precondición equivalente es la parada del demonio (`Tipo::Parar`).
+//! la precondición equivalente es la parada del demonio (`Tipo::Parar`). Segunda parada, para los
+//! planes con punto de no retorno (`Plan::irreversible_desde`): si algo falló antes de él, el plan
+//! se corta ahí y `retenido` lo dice.
 //!
 //! Puerta pública: [`aplicar_plan`], [`aplicar_plan_con`], [`Propias`], [`ResumenAplicacion`].
 
@@ -26,6 +28,10 @@ pub struct ResumenAplicacion {
     pub errores: usize,
     /// ¿Se detuvo el plan antes de terminar (falló el ejecutable)?
     pub detenido: bool,
+    /// Posiciones (en `plan.acciones`) de las acciones que fallaron.
+    pub fallidas: Vec<usize>,
+    /// ¿Se cortó el plan al llegar a `irreversible_desde` por haber fallado algo antes?
+    pub retenido: bool,
 }
 
 /// Aplica una acción.
@@ -100,7 +106,13 @@ pub fn aplicar_plan(cx: &mut Contexto, plan: &Plan) -> ResumenAplicacion {
 /// entrada de arranque sin que el contexto de todas las acciones tenga que cargar con él).
 pub fn aplicar_plan_con(cx: &mut Contexto, plan: &Plan, propias: Propias<'_>) -> ResumenAplicacion {
     let mut resumen = ResumenAplicacion::default();
-    for accion in &plan.acciones {
+    for (indice, accion) in plan.acciones.iter().enumerate() {
+        // Punto de no retorno: con una retirada previa fallida no se borra lo que esa retirada aún
+        // necesita (el motor al que sigue apuntando un cliente). Se corta ANTES de ejecutarla.
+        if plan.irreversible_desde == Some(indice) && resumen.errores > 0 {
+            resumen.retenido = true;
+            break;
+        }
         let resultado = match propias(cx, &accion.efecto) {
             Some(r) => r,
             None => aplicar_accion(cx, accion),
@@ -119,6 +131,7 @@ pub fn aplicar_plan_con(cx: &mut Contexto, plan: &Plan, propias: Propias<'_>) ->
             },
             Err(e) => {
                 resumen.errores += 1;
+                resumen.fallidas.push(indice);
                 cx.consola
                     .log(Nivel::Error, &format!("{}: {e}", accion.titulo));
                 // Precondiciones del resto del plan: el ejecutable (los hooks apuntan a él) y, al

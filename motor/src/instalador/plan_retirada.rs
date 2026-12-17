@@ -53,6 +53,9 @@ pub fn planificar(
     if !sin_arranque {
         a.extend(arranque::planificar_retirada(montaje));
     }
+    // Desde aquí no hay vuelta atrás: con un cliente aún apuntando al motor, borrarlo lo dejaría
+    // lanzando un programa que ya no existe (`Plan::irreversible_desde`).
+    plan.irreversible_desde = Some(a.len());
     a.extend(ejecutable::planificar_retirada(entorno));
     // Un clon de desarrollo no se toca (ni el motor ni los datos): `--borrar-datos` se ignora y se
     // dice, porque `data/` de un repositorio es el corpus de quien lo desarrolla.

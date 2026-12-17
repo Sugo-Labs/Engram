@@ -591,6 +591,7 @@ mod pruebas_retirada {
         let plan = Plan {
             acciones: vec![accion("FALLA", &atascado), accion("AUSENTE", &ausente)],
             avisos: Vec::new(),
+            irreversible_desde: None,
         };
         let (mut consola, memoria) = crate::instalador::consola::Consola::en_memoria();
         let resumen = aplicar_plan(

@@ -276,4 +276,10 @@ pub struct Plan {
     pub acciones: Vec<Accion>,
     /// Avisos que salen AL PLANIFICAR (antes de imprimir el plan).
     pub avisos: Vec<String>,
+    /// Índice de la primera acción que no se puede deshacer (al desinstalar, la retirada del
+    /// motor): si alguna anterior ha fallado, `aplicar` no llega a ella. Por qué: borrar el motor
+    /// con un cliente que sigue apuntando a él lo deja arrancando un programa que ya no existe;
+    /// retenerlo permite corregir y repetir la orden entera. `None` en un plan sin punto de no
+    /// retorno (instalar).
+    pub irreversible_desde: Option<usize>,
 }

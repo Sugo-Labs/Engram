@@ -21,7 +21,8 @@
 //! Códigos de salida (coherentes con `instalar`: 0 normal, 1 fallo de acción): 0 hecho, simulación
 //! o nada que deshacer; 1 alguna acción falló (lo demás sí se hizo y repetir la orden lo completa);
 //! 2 uso erróneo (opción desconocida: no se toca nada); 3 el demonio no se deja parar en plazo (no
-//! se toca nada más) o reaparece antes de retirar el arranque (no se borra el motor).
+//! se toca nada más) o reaparece antes de retirar el arranque (no se borra el motor). También sale 1
+//! cuando una retirada de cliente falló y por eso NO se borró el motor ni los datos.
 //!
 //! Puerta pública: [`ejecutar_proceso`], [`ejecutar`], [`GRAMATICA`], [`Opciones`],
 //! [`Mundo`].
@@ -204,6 +205,19 @@ pub fn ejecutar(
             "El demonio sigue vivo (no se dejó parar o un cliente lo relanzó): el plan se detiene antes de borrar el motor y los datos. Repite la orden cuando termine.",
         );
         return 3;
+    }
+    // Una retirada anterior al punto de no retorno falló: el motor y los datos siguen en su sitio
+    // para que ningún cliente quede apuntando a un programa que ya no existe.
+    if resumen.retenido {
+        consola.seccion("Desinstalación detenida antes de borrar el motor");
+        consola.log(
+            Nivel::Error,
+            &format!(
+                "{} retirada(s) en tus clientes no se pudieron hacer (ver arriba). Para que ningún cliente quede apuntando a un programa que ya no existe, NO se ha borrado la carpeta del motor ni tus datos. Corrige lo indicado y repite engram desinstalar --apply.",
+                resumen.fallidas.len()
+            ),
+        );
+        return 1;
     }
     if resumen.errores > 0 {
         consola.seccion("Desinstalación terminada con errores");
@@ -566,6 +580,46 @@ mod pruebas {
         assert!(notas.borrow().is_empty(), "{:?}", notas.borrow());
         let _ = std::fs::remove_dir_all(&base);
         let _ = std::fs::remove_dir_all(&base2);
+    }
+
+    /// Una retirada de cliente que falla (`hooks` no es un objeto) detiene la desinstalación ANTES
+    /// de borrar el motor y los datos (también con `--borrar-datos`) y sale con 1; al corregir el
+    /// fichero, repetir la orden la completa.
+    #[test]
+    fn una_retirada_fallida_retiene_el_motor_y_repetir_la_completa() {
+        let (e, base) = maquina("retenido");
+        let buenos = ajustes(&e);
+        let ruta = Path::new(&e.home).join(".claude").join("settings.json");
+        std::fs::write(&ruta, "{\"hooks\": 5}").unwrap();
+        let (codigo, texto, _) = correr(
+            &e,
+            &["--apply", "--sin-arranque", "--borrar-datos"],
+            None,
+            None,
+        );
+        assert_eq!(codigo, 1, "{texto}");
+        assert!(
+            texto.contains("Desinstalación detenida antes de borrar el motor"),
+            "{texto}"
+        );
+        assert!(
+            texto.contains("NO se ha borrado la carpeta del motor"),
+            "{texto}"
+        );
+        assert!(Path::new(&e.raiz).join("recursos").is_dir(), "{texto}");
+        assert!(Path::new(&e.raiz).join("bin").is_dir(), "{texto}");
+        assert!(
+            Path::new(&e.raiz)
+                .join("data")
+                .join("memories.db")
+                .is_file(),
+            "{texto}"
+        );
+        std::fs::write(&ruta, buenos).unwrap();
+        let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(!Path::new(&e.raiz).join("recursos").exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
