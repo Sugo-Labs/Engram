@@ -2,7 +2,7 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
-## [5.0.0] — 2026-12-16
+## [5.0.0] — 2026-12-17
 Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo producto: mismo corpus SQLite, mismas 19 herramientas MCP, mismos hooks y mismo panel local.
 
 ### Cambios que requieren que hagas algo
