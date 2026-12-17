@@ -975,3 +975,69 @@ mod pruebas {
         );
     }
 }
+
+#[cfg(test)]
+mod pruebas_reales {
+    use super::*;
+    use crate::instalador::editores::EDITORES;
+    use crate::instalador::entorno::Reloj;
+    use crate::tuberia::Plataforma;
+
+    /// Lanzamiento REAL de `code` contra una caja aislada: valida el entrecomillado de `cmd` con una
+    /// VSIX en una ruta con espacios y acentos. Se salta sola sin las dos variables de entorno:
+    /// `ENGRAM_PRUEBAS_VSCODE_CAJA` (carpeta de la caja; debe llamarse `caja-vscode` o dentro de una) y
+    /// `ENGRAM_PRUEBAS_VSCODE_VSIX` (la VSIX de la versión de este ejecutable). TODA orden lleva
+    /// `--extensions-dir` y `--user-data-dir` de la caja delante: jamás toca el perfil real.
+    #[test]
+    #[ignore = "necesita un VS Code real"]
+    fn instala_y_desinstala_de_verdad_en_una_caja() {
+        let (Some(caja), Some(vsix)) = (
+            std::env::var_os("ENGRAM_PRUEBAS_VSCODE_CAJA"),
+            std::env::var_os("ENGRAM_PRUEBAS_VSCODE_VSIX"),
+        ) else {
+            return;
+        };
+        let (caja, vsix) = (PathBuf::from(caja), PathBuf::from(vsix));
+        assert!(
+            caja.to_string_lossy().contains("caja-vscode"),
+            "la caja debe estar en una carpeta caja-vscode: {}",
+            caja.display()
+        );
+        let (ext, ud) = (caja.join("ext"), caja.join("ud"));
+        std::fs::create_dir_all(&ext).unwrap();
+        std::fs::create_dir_all(&ud).unwrap();
+        let entorno = Entorno {
+            plataforma: Plataforma::actual(),
+            home: caja.join("home").to_string_lossy().into_owned(),
+            cwd: String::new(),
+            cwd_origen: String::new(),
+            raiz: String::new(),
+            variables: std::env::vars().collect(),
+            reloj: Reloj::Sistema,
+            ejecutor_claude: Box::new(|_| None),
+            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            editores: MundoEditores::real(),
+            exe_actual: String::new(),
+            version: "5.0.0".into(),
+        };
+        let orden = localizar_orden(&entorno, &EDITORES[0]).expect("code no localizable");
+        let (e, u) = (ext.to_string_lossy(), ud.to_string_lossy());
+        let con_caja = |resto: &[&str]| -> bool {
+            let mut args = vec!["--extensions-dir", &e, "--user-data-dir", &u];
+            args.extend_from_slice(resto);
+            (entorno.editores.lanzar)(&orden, &args)
+        };
+        let v = vsix.to_string_lossy();
+        let propia = Version::nueva(5, 0, 0);
+        assert!(
+            con_caja(&["--install-extension", &v, "--force"]),
+            "instalar"
+        );
+        assert_eq!(situacion_en(&ext, propia).estado, Estado::AlDia);
+        assert!(
+            con_caja(&["--uninstall-extension", ID_EXTENSION]),
+            "desinstalar"
+        );
+        assert_eq!(situacion_en(&ext, propia).estado, Estado::Ausente);
+    }
+}

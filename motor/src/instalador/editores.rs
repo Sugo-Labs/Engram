@@ -7,8 +7,10 @@
 //! añadir un editor obligaba a tocar varias listas. Quien necesite un editor se lo pide aquí.
 //!
 //! Verificado en un equipo real: la carpeta `.antigravity/extensions` y, en Windows, la orden
-//! `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd`. NO verificado (siguen el esquema
-//! habitual de cada editor): el resto de nombres de orden y de carpetas, y las ubicaciones fijas de
+//! `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd`. En esa instalación de Antigravity NO hay
+//! orden de consola (sin `bin` con lanzador y sin `antigravity` en el PATH): su nombre en la tabla es
+//! el habitual de los forks de VS Code y, sin lanzador, sale «no se encuentra su orden de consola».
+//! NO verificado (siguen el esquema habitual de cada editor): el resto de nombres de orden y de carpetas, y las ubicaciones fijas de
 //! `%ProgramFiles%` y de macOS. Una ubicación o una orden que no exista simplemente se salta.
 //!
 //! Puerta pública: [`EDITORES`], [`Editor`], [`carpetas_de_extensiones`], [`editores_en_uso`],
@@ -18,6 +20,8 @@
 use super::ejecutables::en_path;
 use super::entorno::Entorno;
 use crate::compat_js::{a_minusculas, nombres_de_carpeta};
+use crate::json::Valor;
+use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
 use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
 
@@ -152,15 +156,88 @@ pub fn localizar_orden(entorno: &Entorno, editor: &Editor) -> Option<PathBuf> {
     })
 }
 
+/// Lo que el editor ya dio por desinstalado en una carpeta `extensions`.
+///
+/// Causa raíz (hechos medidos con un VS Code real en una caja aislada): el editor NO borra la
+/// carpeta al desinstalar ni al sustituir. Tras `--uninstall-extension` la carpeta sigue en disco y
+/// solo `extensions.json` (la lista de lo instalado) deja de nombrarla; tras instalar una versión
+/// encima, la carpeta vieja queda apuntada en `.obsolete` (`{"<carpeta>": true}`) y se borra en un
+/// arranque posterior. Decidir solo por los nombres de carpeta daba por instalada una extensión
+/// recién quitada (una obsoleta dañina «sobrevivía» y la salud alarmaba hasta reiniciar el editor).
+#[derive(Default)]
+struct Vigentes {
+    /// Carpetas (en minúsculas) apuntadas en `.obsolete`.
+    obsoletas: Vec<String>,
+    /// Carpetas (en minúsculas) de `extensions.json`; `None` si no existe o no se entiende.
+    instaladas: Option<Vec<String>>,
+}
+
+impl Vigentes {
+    /// Lee `.obsolete` y `extensions.json` de `dir`. Conservador: un fichero que falta o no se
+    /// entiende no filtra nada (mejor una alarma de más que dar por quitada una extensión dañina).
+    fn de(dir: &Path) -> Self {
+        let leer = |nombre: &str| {
+            leer_texto_laxo(dir.join(nombre), TOPE_FICHERO_DE_USUARIO)
+                .ok()
+                .and_then(|t| crate::json::leer(t.trim_start_matches('\u{feff}')).ok())
+        };
+        let obsoletas = match leer(".obsolete") {
+            Some(Valor::Objeto(o)) => o
+                .iter()
+                .filter(|(_, v)| matches!(v, Valor::Booleano(true)))
+                .map(|(k, _)| a_minusculas(k))
+                .collect(),
+            _ => Vec::new(),
+        };
+        let instaladas = match leer("extensions.json") {
+            Some(Valor::Lista(entradas)) => entradas
+                .iter()
+                .map(carpeta_de_entrada)
+                .collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        Self {
+            obsoletas,
+            instaladas,
+        }
+    }
+
+    /// ¿Cuenta como instalada la carpeta `nombre`?
+    fn cuenta(&self, nombre: &str) -> bool {
+        let n = a_minusculas(nombre);
+        !self.obsoletas.contains(&n) && self.instaladas.as_ref().is_none_or(|i| i.contains(&n))
+    }
+}
+
+/// Nombre de carpeta (en minúsculas) de una entrada de `extensions.json`: `relativeLocation` si
+/// la trae y, si no, el último tramo de la ruta de `location`. `None` si no se entiende.
+fn carpeta_de_entrada(entrada: &Valor) -> Option<String> {
+    if let Some(r) = entrada
+        .campo("relativeLocation")
+        .and_then(Valor::como_texto)
+    {
+        return Some(a_minusculas(r));
+    }
+    let ruta = entrada
+        .campo("location")
+        .and_then(|l| l.campo("fsPath").or_else(|| l.campo("path")))
+        .and_then(Valor::como_texto)?;
+    let ultimo = ruta.rsplit(['/', '\\']).find(|t| !t.is_empty())?;
+    Some(a_minusculas(ultimo))
+}
+
 /// Las carpetas de extensión de `dir` (una carpeta `extensions`) cuyo nombre, sin distinguir
 /// mayúsculas, es `<prefijo>X.Y.Z[...]`. `prefijo` va en minúsculas. Un `dir` que falte o no se
-/// pueda listar, o un nombre sin versión, se saltan.
+/// pueda listar, o un nombre sin versión, se saltan; también lo que el editor ya dio por
+/// desinstalado (ver `Vigentes`).
 pub fn extensiones_de(dir: &Path, prefijo: &str) -> Vec<Extension> {
     let Ok(nombres) = nombres_de_carpeta(dir) else {
         return Vec::new();
     };
+    let vigentes = Vigentes::de(dir);
     nombres
         .into_iter()
+        .filter(|nombre| vigentes.cuenta(nombre))
         .filter_map(|nombre| {
             let minus = a_minusculas(&nombre);
             let resto = minus.strip_prefix(prefijo)?;
@@ -254,5 +331,106 @@ mod pruebas {
         assert_eq!(localizar_orden(&e, code), Some(en_path.join("code.cmd")));
         assert_eq!(localizar_orden(&entorno(&b, &[]), code), None);
         let _ = std::fs::remove_dir_all(&b);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_vigentes {
+    use super::*;
+
+    /// Carpeta `extensions` falsa con carpetas y ficheros dados: nunca el `~` real.
+    fn caja(nombre: &str, carpetas: &[&str], ficheros: &[(&str, &str)]) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("engram-vig-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for c in carpetas {
+            std::fs::create_dir_all(d.join(c)).unwrap();
+        }
+        for (n, t) in ficheros {
+            std::fs::write(d.join(n), t).unwrap();
+        }
+        d
+    }
+
+    fn versiones(d: &Path) -> Vec<String> {
+        let mut v: Vec<String> = extensiones_de(d, "sugo-labs.sugo-engram-")
+            .into_iter()
+            .map(|e| e.version)
+            .collect();
+        v.sort();
+        let _ = std::fs::remove_dir_all(d);
+        v
+    }
+
+    fn lista(carpetas: &[&str]) -> String {
+        let e: Vec<String> = carpetas
+            .iter()
+            .map(|c| format!(r#"{{"identifier":{{"id":"x"}},"version":"1.0.0","location":{{"fsPath":"c:\\u\\ext\\{c}","path":"/c:/u/ext/{c}"}}}}"#))
+            .collect();
+        format!("[{}]", e.join(","))
+    }
+
+    /// Desinstalada: la carpeta sigue pero `extensions.json` ya no la nombra → no cuenta.
+    #[test]
+    fn la_desinstalada_no_cuenta_aunque_la_carpeta_siga() {
+        let d = caja(
+            "desinst",
+            &["sugo-labs.sugo-engram-0.9.1"],
+            &[("extensions.json", "[]")],
+        );
+        assert!(versiones(&d).is_empty());
+    }
+
+    /// Sustituida: la vieja está en `.obsolete` y la nueva en la lista → solo cuenta la nueva.
+    #[test]
+    fn la_marcada_obsoleta_no_cuenta_y_la_nueva_si() {
+        let d = caja(
+            "sustit",
+            &["sugo-labs.sugo-engram-0.9.1", "sugo-labs.sugo-engram-5.0.0"],
+            &[
+                (".obsolete", r#"{"sugo-labs.sugo-engram-0.9.1":true}"#),
+                ("extensions.json", &lista(&["sugo-labs.sugo-engram-5.0.0"])),
+            ],
+        );
+        assert_eq!(versiones(&d), ["5.0.0"]);
+    }
+
+    /// Ficheros ilegibles, o entradas que no se entienden: se decide por carpetas, como siempre.
+    #[test]
+    fn un_fichero_corrupto_o_ausente_decide_por_carpetas() {
+        for (n, ficheros) in [
+            ("sin", vec![]),
+            (
+                "rotos",
+                vec![(".obsolete", "{ no"), ("extensions.json", "[ no")],
+            ),
+            (
+                "forma",
+                vec![
+                    ("extensions.json", r#"[{"identifier":{"id":"x"}}]"#),
+                    (".obsolete", "[1]"),
+                ],
+            ),
+        ] {
+            let d = caja(n, &["sugo-labs.sugo-engram-0.9.1"], &ficheros);
+            assert_eq!(versiones(&d), ["0.9.1"], "{n}");
+        }
+    }
+
+    /// Las comparaciones no distinguen mayúsculas (el editor puede escribir otra caja que el disco).
+    #[test]
+    fn la_comparacion_ignora_la_caja() {
+        let d = caja(
+            "caja",
+            &["Sugo-Labs.Sugo-Engram-5.0.0"],
+            &[("extensions.json", &lista(&["sugo-labs.sugo-engram-5.0.0"]))],
+        );
+        assert_eq!(versiones(&d), ["5.0.0"]);
+        let d = caja(
+            "caja2",
+            &["sugo-labs.sugo-engram-5.0.0"],
+            &[(".obsolete", r#"{"SUGO-labs.sugo-engram-5.0.0":true}"#)],
+        );
+        assert!(versiones(&d).is_empty());
     }
 }

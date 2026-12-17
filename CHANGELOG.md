@@ -27,6 +27,7 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **El instalador encuentra Claude Code aunque solo lo tengas como extensión de tu editor (sin `claude` en el PATH)** y, si no lo encuentra en ningún sitio, te dice que el servidor MCP sigue en la instalación antigua y cómo terminar el paso.
 - **Al trasladar desde una 4.x también se actualiza el servidor MCP de Antigravity (`~/.gemini/config/mcp_config.json`), y la verificación final avisa si algún cliente sigue lanzando Node.**
 - **El instalador pone siempre la extensión de VS Code de Engram en tus editores** (VS Code, Insiders, VSCodium, Cursor, Windsurf y Antigravity): sustituye una más antigua, nunca retrocede una más nueva y la de la 4.x, que no funciona con la 5.0 y podría volver a arrancarla, nunca queda instalada. `engram instalar-extension` lo repite a mano (`--vsix <fichero>` si no tienes conexión) y `engram doctor` avisa si falta o está desfasada; `engram desinstalar` la quita.
+- **Una extensión que el editor ya ha desinstalado deja de contar como instalada** aunque su carpeta siga en disco hasta el próximo arranque del editor.
 - **La extensión de VS Code ya no se queda en «no instalado» si el ajuste de carpeta apunta a una instalación 4.x**: usa la 5.0 detectada y te propone actualizar el ajuste (nunca lo cambia sin que lo pidas).
 - **`admin.status` y `doctor --json` informan del dispositivo del reranker** (efectivo, pedido, motivo y caídas al procesador).
 

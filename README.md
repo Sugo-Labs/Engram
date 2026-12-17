@@ -125,7 +125,7 @@ Engram expone 19: `recall`, `remember`, `correct`, `forget`, `supersede`, `unsup
 
 | Para qué | Orden |
 |---|---|
-| Instalar, comprobar y reparar | `instalar`, `preparar`, `verificar`, `doctor`, `desinstalar`, `almacen reparar` |
+| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (la extensión de VS Code), `preparar`, `verificar`, `doctor`, `desinstalar`, `almacen reparar` |
 | Buscar e importar | `buscar`, `importar` |
 | Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
 | Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) |

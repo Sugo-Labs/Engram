@@ -545,6 +545,14 @@ mod pruebas {
             "ENGRAM_PRUEBAS_PTX_NVCC",
             "interruptor de las pruebas de producto PTX; no es configuración del motor",
         ),
+        (
+            "ENGRAM_PRUEBAS_VSCODE_CAJA",
+            "caja aislada de la prueba con un VS Code real; no es configuración del motor",
+        ),
+        (
+            "ENGRAM_PRUEBAS_VSCODE_VSIX",
+            "VSIX de la prueba con un VS Code real; no es configuración del motor",
+        ),
         ("ENGRAM_C", "nombre inventado por una prueba de `config`"),
         ("ENGRAM_TOPK", "nombre inventado por una prueba de `config`"),
         ("ENGRAM_YA", "nombre inventado por una prueba de `config`"),
