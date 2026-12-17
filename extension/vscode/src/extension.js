@@ -15,6 +15,7 @@ const instalacion = require('./instalacion');
 const { abrirTerminal } = require('./terminal');
 const { textoOrden } = require('./terminalEntrada');
 const { buscarCheck, textoRemedioSinEfecto } = require('./saludPlan');
+const { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso: textoAvisoRaiz, ambitoDelAjuste } = require('./raizPlan');
 const { EnvEditorPanel } = require('./envEditor');
 // La extensión no escribe el `.env`: ni la edición de ajustes ni el atajo de activar el panel REST.
 // Lo hace el motor por IPC (admin.envSet), que es quien valida contra el catálogo.
@@ -179,23 +180,49 @@ async function reinicializarCore(context) {
   await inicializarCore(context).catch((e) => log(`reinicializar error: ${e.stack || e}`));
 }
 
+// Aviso (UNA vez por activación) de que el ajuste `sugoEngram.projectRoot` no vale y se usa la
+// raíz detectada. PORQUÉ una sola vez: `reinicializarCore` repite la inicialización con cada cambio
+// de ajustes y el mismo aviso en bucle sería ruido. El ajuste NUNCA se escribe sin que el usuario
+// pulse «Actualizar ajuste»; se escribe en el ámbito donde estaba definido (`inspect`).
+let _avisoRaizMostrado = false;
+function avisarRaizInvalida(configurada, detectada) {
+  if (_avisoRaizMostrado) return;
+  _avisoRaizMostrado = true;
+  vscode.window.showInformationMessage(textoAvisoRaiz(configurada, detectada), OPCION_ACTUALIZAR, OPCION_AHORA_NO)
+    .then(async (eleccion) => {
+      if (eleccion !== OPCION_ACTUALIZAR) return;
+      const cfg = vscode.workspace.getConfiguration('sugoEngram');
+      const ambito = ambitoDelAjuste(cfg.inspect('projectRoot'));
+      const destino = {
+        workspaceFolder: vscode.ConfigurationTarget.WorkspaceFolder,
+        workspace: vscode.ConfigurationTarget.Workspace,
+        global: vscode.ConfigurationTarget.Global,
+      }[ambito];
+      await cfg.update('projectRoot', detectada, destino);
+      log(`ajuste projectRoot actualizado (${ambito}): ${detectada}`);
+    })
+    .catch((e) => log(`no se pudo actualizar el ajuste projectRoot: ${e.message || e}`));
+}
+
 async function inicializarCore(context) {
   try {
     const mod = await cargarCore(context.extensionPath);
     const cfg = leerConfig();
-    // Setting explícito → estricto (si no vale, el core avisa). Sin setting →
-    // detección: hints del workspace + ENGRAM_HOME + hooks de ~/.claude/settings.json.
-    let root = cfg.configuredRoot;
+    // Setting explícito y válido → manda. Sin setting, o con uno que no vale (típico: apunta a la
+    // carpeta 4.x tras el relevo) → detección: hints del workspace + ENGRAM_HOME + hooks de
+    // ~/.claude/settings.json. La decisión es pura (raizPlan.js); aquí solo se consulta al core.
+    const configuradaValida = !!cfg.configuredRoot && mod.esInstalacionValida(cfg.configuredRoot);
+    const detectada = configuradaValida ? null : await mod.detectarInstalacion(cfg.workspaceHints);
+    const decision = decidirRaiz({ configurada: cfg.configuredRoot, configuradaValida, detectada });
+    const root = decision.raiz;
     if (!root) {
-      root = await mod.detectarInstalacion(cfg.workspaceHints);
-      if (!root) {
-        log('instalación no detectada por ninguna heurística');
-        estadoProvider.setState({ instalado: false });
-        setStatus({ instalado: false });
-        return;
-      }
-      log(`instalación detectada en: ${root}`);
+      log('instalación no detectada por ninguna heurística');
+      estadoProvider.setState({ instalado: false });
+      setStatus({ instalado: false });
+      return;
     }
+    if (decision.origen === 'detectada') log(`instalación detectada en: ${root}`);
+    if (decision.avisar) avisarRaizInvalida(cfg.configuredRoot, root);
     core = new mod.EngramCore({
       projectRoot: root,
       dbPath: cfg.dbPath,

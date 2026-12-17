@@ -26,6 +26,8 @@ import { ErrorDaemon, Puente, ejecutarOrden, ejecutarOrdenConProgreso, lanzarInt
 import { leerJson, normalizarComprobacion, normalizarDesenlace, normalizarDiario, normalizarExtension, normalizarDoctor, normalizarServicio } from './formas.js';
 
 export { ErrorDaemon, lanzarInteractivo, rutaEjecutable, rutaSemilla };
+// Dueño de «qué es una raíz válida»: la extensión lo pregunta, no lo repite (ver raizPlan.js).
+export { esInstalacionValida };
 
 /** Plazo de la consulta de la carpeta de instalación por defecto: solo imprime una línea, es instantánea. */
 const PLAZO_RUTA_POR_DEFECTO_MS = 15000;
