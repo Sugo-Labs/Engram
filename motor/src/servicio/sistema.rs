@@ -9,12 +9,25 @@
 //! Cada método es una de las operaciones que hacía `base.js` con `fs`, `spawnSync` o el cliente de
 //! la tubería, con el mismo orden de llamada en los servicios.
 //!
-//! Puerta pública: [`Sistema`], [`Ejecucion`].
+//! Puerta pública: [`Sistema`], [`Ejecucion`], [`LecturaRegistro`].
 
 use crate::compat_js::recortar_js;
 use crate::error::ErrorServicio;
 use crate::json::Valor;
 use std::path::Path;
+
+/// Lo que hay en un valor del registro de Windows. Tres desenlaces y no dos: un fallo al consultar
+/// no es un «no existe» (el relevo concluía que Node no tenía arranque automático).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LecturaRegistro {
+    /// Ni la clave ni el valor existen.
+    NoExiste,
+    /// El valor existe. Su dato si es de texto y se pudo interpretar; `None` si existe pero no (otro
+    /// tipo, forma desconocida): quien lo usa decide qué hacer sin dato.
+    Existe(Option<String>),
+    /// No se pudo consultar (permiso, programa ausente, tiempo agotado...); lleva la causa legible.
+    SinLeer(String),
+}
 
 /// Resultado de lanzar un programa del sistema (el `_run` de `base.js`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -60,6 +73,43 @@ pub trait Sistema {
     ///
     /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio>;
+
+    /// Escribe `contenido` en UTF-16 LE con marca de orden de bytes en `ruta`, reemplazando lo que
+    /// hubiera. Es la codificación que Windows Script Host lee igual en cualquier página de códigos:
+    /// sin marca, WSH interpreta el `.vbs` con la página ANSI del sistema y una ruta con «é» o «ñ»
+    /// se convierte en otra.
+    ///
+    /// Por defecto delega en [`Sistema::escribir_fichero`]: los dobles de prueba anotan el TEXTO
+    /// (que es lo que se compara con Node), no los bytes. La implementación de producción la
+    /// sustituye por la codificación de verdad.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
+    fn escribir_fichero_utf16(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
+        self.escribir_fichero(ruta, contenido)
+    }
+
+    /// El valor `nombre` de la clave `clave` del registro de Windows (`clave` en la notación de
+    /// `reg.exe`: `HKCU\...`).
+    ///
+    /// Por defecto lo pregunta a `reg query` por [`Sistema::ejecutar`] e interpreta su texto: es lo
+    /// que contestan los dobles de prueba y el oráculo de Node. La implementación de producción en
+    /// Windows la sustituye por la API del registro en UTF-16, porque `reg.exe` escribe por tubería
+    /// en la página de códigos de la consola (850 o 1252 en un Windows en español, no UTF-8) y una
+    /// ruta con «é» o «ñ» llegaba rota: la entrada propia se tomaba por la de otra instalación.
+    fn leer_valor_registro(&self, clave: &str, nombre: &str) -> LecturaRegistro {
+        let r = self.ejecutar(
+            "reg",
+            &[
+                "query".to_string(),
+                clave.to_string(),
+                "/v".to_string(),
+                nombre.to_string(),
+            ],
+        );
+        lectura_de_reg_query(&r, nombre)
+    }
 
     /// Crea `ruta` y sus padres (como `mkdir -p`).
     ///
@@ -109,9 +159,62 @@ pub trait Sistema {
     fn terminar_proceso(&self, pid: u32) -> bool;
 }
 
+/// Interpreta lo que dejó `reg query <clave> /v <nombre>`: código 0 es que el valor existe; otro
+/// código, que no (así lo trata Node; `reg` no distingue en el código «no existe» de «denegado»);
+/// sin código, que no llegó a ejecutarse.
+fn lectura_de_reg_query(r: &Ejecucion, nombre: &str) -> LecturaRegistro {
+    match r.status {
+        Some(0) => {
+            LecturaRegistro::Existe(dato_de_reg_query(&r.stdout, nombre).map(str::to_string))
+        }
+        Some(_) => LecturaRegistro::NoExiste,
+        None => LecturaRegistro::SinLeer(r.stderr.trim().to_string()),
+    }
+}
+
+/// El dato (`REG_SZ`) del valor `nombre` en la salida de `reg query`, que lo imprime como
+/// `    <nombre>    REG_SZ    <dato>`. `None` si no hay tal línea (el nombre del tipo no se
+/// traduce, a diferencia de los mensajes de error).
+fn dato_de_reg_query<'a>(stdout: &'a str, nombre: &str) -> Option<&'a str> {
+    stdout.lines().find_map(|l| {
+        let (_, dato) = l.trim().strip_prefix(nombre)?.split_once("REG_SZ")?;
+        let dato = dato.trim();
+        (!dato.is_empty()).then_some(dato)
+    })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_texto_de_reg_query_da_los_tres_desenlaces() {
+        let con = |status, stdout: &str, stderr: &str| Ejecucion {
+            status,
+            stdout: stdout.into(),
+            stderr: stderr.into(),
+            no_encontrado: false,
+        };
+        let salida = "\r\nHKEY_CURRENT_USER\\X\r\n    Mi Valor    REG_SZ    wscript.exe \"C:\\a b\\l.vbs\"\r\n\r\n";
+        assert_eq!(
+            lectura_de_reg_query(&con(Some(0), salida, ""), "Mi Valor"),
+            LecturaRegistro::Existe(Some("wscript.exe \"C:\\a b\\l.vbs\"".into()))
+        );
+        // Existe pero con otra forma (otro tipo): sin dato, no inventado.
+        let dword = "    Mi Valor    REG_DWORD    0x1\r\n";
+        assert_eq!(
+            lectura_de_reg_query(&con(Some(0), dword, ""), "Mi Valor"),
+            LecturaRegistro::Existe(None)
+        );
+        assert_eq!(
+            lectura_de_reg_query(&con(Some(1), "", "no se encontró"), "Mi Valor"),
+            LecturaRegistro::NoExiste
+        );
+        assert_eq!(
+            lectura_de_reg_query(&con(None, "", " spawn reg ENOENT \r\n"), "Mi Valor"),
+            LecturaRegistro::SinLeer("spawn reg ENOENT".into())
+        );
+    }
 
     #[test]
     fn el_detalle_prefiere_stderr_y_recorta() {

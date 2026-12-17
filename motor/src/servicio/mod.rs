@@ -21,6 +21,8 @@
 //! - [`contrato`]: el trait [`Servicio`], el estado y el único despacho por sistema ([`crear`]).
 //! - [`windows`], [`linux`], [`macos`]: artefactos y operaciones de cada sistema.
 //! - [`sistema`] y [`sistema_real`]: la frontera y su implementación de producción.
+//! - `registro_windows` (solo Windows): lectura de un valor del registro con la API en UTF-16, la
+//!   que usa [`SistemaReal`].
 //! - [`proceso`]: adaptador de `crate::proceso` (lanzar con tope) a [`sistema::Ejecucion`].
 //! - [`mensaje`]: lo que cada operación cuenta al usuario, como datos.
 //! - [`informe`]: el informe de `status` (texto y JSON).
@@ -41,6 +43,8 @@ pub mod linux;
 pub mod macos;
 pub mod mensaje;
 pub mod proceso;
+#[cfg(windows)]
+mod registro_windows;
 pub mod sistema;
 pub mod sistema_real;
 pub mod windows;
@@ -49,5 +53,5 @@ pub use consola::{ejecutar_con, ejecutar_proceso};
 pub use contrato::{crear, Estado, PlataformaServicio, Registro, Servicio};
 pub use definicion::{Definicion, OrdenLanzada};
 pub use mensaje::{Emisor, Mensaje, Nivel};
-pub use sistema::{Ejecucion, Sistema};
+pub use sistema::{Ejecucion, LecturaRegistro, Sistema};
 pub use sistema_real::SistemaReal;

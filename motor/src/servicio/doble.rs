@@ -28,6 +28,8 @@ pub(crate) struct SistemaFalso {
     /// `reg` no llega a ejecutarse (sin código de salida), como con una carpeta de trabajo inexistente.
     reg_sin_lanzar: bool,
     apagado: Cell<bool>,
+    /// Cuántas escrituras se pidieron en UTF-16 con marca (el lanzador `.vbs`).
+    pub(crate) escrituras_utf16: Cell<u32>,
 }
 
 impl SistemaFalso {
@@ -42,6 +44,7 @@ impl SistemaFalso {
             relanza: false,
             reg_sin_lanzar: false,
             apagado: Cell::new(false),
+            escrituras_utf16: Cell::new(0),
         }
     }
 
@@ -103,6 +106,12 @@ impl Sistema for SistemaFalso {
             .borrow_mut()
             .push(format!("escribir {}", ruta.display()));
         Ok(())
+    }
+    /// Anota lo mismo que [`Sistema::escribir_fichero`] (las secuencias anotadas no cambian) y
+    /// cuenta la codificación pedida.
+    fn escribir_fichero_utf16(&self, ruta: &Path, c: &str) -> Result<(), ErrorServicio> {
+        self.escrituras_utf16.set(self.escrituras_utf16.get() + 1);
+        self.escribir_fichero(ruta, c)
     }
     fn crear_carpetas(&self, _r: &Path) -> Result<(), ErrorServicio> {
         Ok(())

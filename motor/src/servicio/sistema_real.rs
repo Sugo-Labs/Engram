@@ -8,6 +8,8 @@
 //! Puerta pública: [`SistemaReal`].
 
 use super::proceso::{lanzar, TOPE};
+#[cfg(windows)]
+use super::sistema::LecturaRegistro;
 use super::sistema::{Ejecucion, Sistema};
 use crate::config::Config;
 use crate::error::ErrorServicio;
@@ -57,13 +59,18 @@ impl Sistema for SistemaReal {
     }
 
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
-        // Atómica: una definición de servicio truncada impediría arrancar el demonio.
-        crate::escritura_atomica::escribir(ruta, contenido.as_bytes()).map_err(|e| {
-            ErrorServicio::Escritura {
-                ruta: ruta.to_string_lossy().into_owned(),
-                detalle: e.to_string(),
-            }
-        })
+        escribir_bytes(ruta, contenido.as_bytes())
+    }
+
+    fn escribir_fichero_utf16(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
+        escribir_bytes(ruta, &utf16_con_marca(contenido))
+    }
+
+    /// La API del registro en UTF-16, no el texto de `reg query` (ver [`Sistema::leer_valor_registro`]).
+    /// Fuera de Windows queda la de por defecto: `reg` no existe y la lectura sale «sin leer».
+    #[cfg(windows)]
+    fn leer_valor_registro(&self, clave: &str, nombre: &str) -> LecturaRegistro {
+        super::registro_windows::leer_valor(clave, nombre)
     }
 
     fn crear_carpetas(&self, ruta: &Path) -> Result<(), ErrorServicio> {
@@ -135,6 +142,24 @@ impl Sistema for SistemaReal {
     }
 }
 
+/// Escribe `bytes` en `ruta` de forma atómica: una definición de servicio o un lanzador truncados
+/// impedirían arrancar el demonio.
+fn escribir_bytes(ruta: &Path, bytes: &[u8]) -> Result<(), ErrorServicio> {
+    crate::escritura_atomica::escribir(ruta, bytes).map_err(|e| ErrorServicio::Escritura {
+        ruta: ruta.to_string_lossy().into_owned(),
+        detalle: e.to_string(),
+    })
+}
+
+/// `texto` en UTF-16 LE precedido de la marca de orden de bytes (`FF FE`).
+fn utf16_con_marca(texto: &str) -> Vec<u8> {
+    [0xFEFF_u16]
+        .into_iter()
+        .chain(texto.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -184,15 +209,86 @@ mod pruebas {
         let anidada = d.join("a").join("b");
         s.crear_carpetas(&anidada).unwrap();
         let f = anidada.join("x.txt");
-        // Sin marca de orden de bytes y con `\r\n` intactos: el VBS lo necesita así.
+        // UTF-8 sin marca de orden de bytes y con `\r\n` intactos: la unidad de systemd y el plist
+        // lo necesitan así.
         s.escribir_fichero(&f, "a\r\nb\r\n").unwrap();
         assert_eq!(std::fs::read(&f).unwrap(), b"a\r\nb\r\n");
         assert!(s.existe(&f));
+        // El lanzador de Windows: UTF-16 LE con marca, `\r\n` intactos y la «ñ» en una unidad.
+        s.escribir_fichero_utf16(&f, "ñ\r\n").unwrap();
+        assert_eq!(
+            std::fs::read(&f).unwrap(),
+            [0xFF, 0xFE, 0xF1, 0x00, 0x0D, 0x00, 0x0A, 0x00]
+        );
         s.borrar_fichero(&f).unwrap();
         assert!(!s.existe(&f));
         // Borrar lo que ya no está no es un error (`rmSync` con `force`).
         s.borrar_fichero(&f).unwrap();
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Borra la carpeta de una prueba al soltarse, también si la prueba falla a medias.
+    #[cfg(windows)]
+    struct Borrar(PathBuf);
+
+    #[cfg(windows)]
+    impl Drop for Borrar {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Validación real del lanzador: el `.vbs` de `servicio install` (plantilla real, escrito en
+    /// UTF-16 con marca) bajo una carpeta con «ñ», «ú» y «é» lo ejecuta Windows Script Host y lanza
+    /// la orden con la ruta íntegra; la orden es aquí un `.cmd` propio que deja un marcador junto a
+    /// sí. Con UTF-8 como página ANSI (la máquina de desarrollo) un `.vbs` sin marca también
+    /// funciona: lo que se comprueba es que WSH acepta el UTF-16 con marca y resuelve la ruta.
+    #[cfg(windows)]
+    #[test]
+    fn wsh_ejecuta_el_lanzador_utf16_bajo_una_ruta_con_acentos() {
+        use crate::servicio::definicion::{Definicion, OrdenLanzada};
+        use crate::servicio::windows::artefactos;
+        use std::time::{Duration, Instant};
+        let base = temporal("vbs");
+        let _borrar = Borrar(base.clone());
+        let raiz = base.join("Peña ñandú José");
+        std::fs::create_dir_all(raiz.join("data")).unwrap();
+        let marca = raiz.join("marca.cmd");
+        std::fs::write(&marca, "@echo ok> \"%~dp0marcador.txt\"\r\n").unwrap();
+        let def = Definicion {
+            raiz: raiz.to_string_lossy().into_owned(),
+            orden: OrdenLanzada::nueva(marca.to_string_lossy(), Vec::new()),
+            home: None,
+            xdg_config: None,
+            log_demonio: String::new(),
+        };
+        let a = artefactos(&def);
+        sistema(&base)
+            .escribir_fichero_utf16(Path::new(&a.ruta_vbs), &a.contenido_vbs)
+            .unwrap();
+        assert!(std::fs::read(&a.ruta_vbs)
+            .unwrap()
+            .starts_with(&[0xFF, 0xFE]));
+        let r = lanzar(
+            "cscript",
+            &["//nologo".into(), "//B".into(), a.ruta_vbs.clone()],
+            None,
+            TOPE,
+        );
+        if r.no_encontrado {
+            eprintln!("AVISO: este Windows no tiene cscript; prueba omitida");
+            return;
+        }
+        assert!(r.ok(), "{r:?}");
+        // `Run(..., 0, False)` no espera a la orden: se sondea el marcador con tope.
+        // Se espera al texto completo y no a que exista: así `cmd` ya lo soltó al borrar la carpeta.
+        let marcador = raiz.join("marcador.txt");
+        let escrito = || std::fs::read_to_string(&marcador).is_ok_and(|t| t.trim() == "ok");
+        let limite = Instant::now() + Duration::from_secs(30);
+        while !escrito() && Instant::now() < limite {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(escrito(), "WSH no lanzó {}", marca.display());
     }
 
     #[test]

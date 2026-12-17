@@ -15,18 +15,23 @@
 //! LIMITACIÓN: `Run` NO relanza el proceso si el demonio muere a mitad de sesión. La red de
 //! seguridad es el auto-arranque del cliente de la tubería, que lo relanza en la siguiente llamada.
 //!
-//! El registro se manipula con `reg add/query/delete` y el lanzador con `wscript.exe`, los MISMOS
-//! programas que usaba Node, y no con FFI de `advapi32`: son argumentos fijos, sin shell, y el
-//! valor que queda escrito es idéntico al de Node (importa, porque el servicio instalado por una
-//! versión lo desinstala la otra); una pasarela FFI propia sumaría `unsafe` sin ninguna ventaja.
-//! Nunca PowerShell.
+//! El registro se ESCRIBE y se BORRA con `reg add` y `reg delete`, los mismos programas que usaba
+//! Node: argumentos fijos, sin shell, que viajan en UTF-16 hasta `reg.exe` (así una ruta con «é»
+//! o «ñ» queda escrita íntegra), con el desenlace leído del código de salida y un valor idéntico
+//! al de Node (importa, porque el servicio instalado por una versión lo desinstala la otra). Se
+//! LEE con [`Sistema::leer_valor_registro`], que en producción usa la API en UTF-16: el texto de
+//! `reg query` llega en la página de códigos de la consola y rompía esas rutas. Nunca PowerShell.
+//!
+//! El lanzador se escribe en UTF-16 LE con marca ([`Sistema::escribir_fichero_utf16`]): Windows
+//! Script Host lee un `.vbs` sin marca con la página ANSI del sistema y la ruta de un perfil con
+//! acento (la carpeta por defecto cuelga de `%LOCALAPPDATA%`) se convertía en otra.
 //!
 //! Puerta pública: [`ServicioWindows`], [`artefactos`], [`Artefactos`].
 
 use super::contrato::{Registro, Servicio};
 use super::definicion::{unir, Definicion};
 use super::mensaje::{Emisor, Mensaje};
-use super::sistema::Sistema;
+use super::sistema::{LecturaRegistro, Sistema};
 use crate::demonio::modelos::{VALOR_PRECALENTAMIENTO, VARIABLE_PRECALENTAMIENTO};
 use crate::error::ErrorServicio;
 use std::path::Path;
@@ -79,19 +84,7 @@ pub fn artefactos(def: &Definicion) -> Artefactos {
     .join("\r\n");
     // wscript.exe (no cscript) no abre consola; la ruta va entre comillas por si la raíz tiene espacios.
     let valor_run = format!("wscript.exe \"{ruta_vbs}\"");
-    let args_reg_add = [
-        "add",
-        CLAVE_RUN,
-        "/v",
-        NOMBRE_VALOR,
-        "/t",
-        "REG_SZ",
-        "/d",
-        &valor_run,
-        "/f",
-    ]
-    .map(String::from)
-    .to_vec();
+    let args_reg_add = args_reg_add(CLAVE_RUN, NOMBRE_VALOR, &valor_run);
     Artefactos {
         ruta_vbs,
         contenido_vbs,
@@ -100,15 +93,15 @@ pub fn artefactos(def: &Definicion) -> Artefactos {
     }
 }
 
-/// El dato (`REG_SZ`) del valor propio en la salida de `reg query`, que la imprime como
-/// `    <nombre>    REG_SZ    <dato>`. `None` si no hay tal línea (el nombre del tipo no se
-/// traduce, a diferencia de los mensajes de error).
-fn dato_registrado(stdout: &str) -> Option<&str> {
-    stdout.lines().find_map(|l| {
-        let (_, dato) = l.trim().strip_prefix(NOMBRE_VALOR)?.split_once("REG_SZ")?;
-        let dato = dato.trim();
-        (!dato.is_empty()).then_some(dato)
-    })
+/// Argumentos de `reg add` que dejan `valor` como `REG_SZ` en el valor `nombre` de `clave`,
+/// sustituyendo el que hubiera. Único dueño de esa forma: la usan la instalación y la prueba real
+/// contra una clave propia, que comprueba que una ruta con comillas y «ñ» llega íntegra.
+pub(super) fn args_reg_add(clave: &str, nombre: &str, valor: &str) -> Vec<String> {
+    [
+        "add", clave, "/v", nombre, "/t", "REG_SZ", "/d", valor, "/f",
+    ]
+    .map(String::from)
+    .to_vec()
 }
 
 /// Rutas de Windows comparables: sin distinguir mayúsculas ni el sentido de la barra.
@@ -175,8 +168,9 @@ impl Servicio for ServicioWindows {
     fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
         rechazar_porcentajes(&self.def)?;
         let a = artefactos(&self.def);
-        // 1) El lanzador oculto en `data/` (existe por estar versionado: no se crea la carpeta).
-        sistema.escribir_fichero(Path::new(&a.ruta_vbs), &a.contenido_vbs)?;
+        // 1) El lanzador oculto en `data/` (existe por estar versionado: no se crea la carpeta), en
+        //    UTF-16 con marca: sin ella WSH lo lee con la página ANSI y rompe una ruta con acento.
+        sistema.escribir_fichero_utf16(Path::new(&a.ruta_vbs), &a.contenido_vbs)?;
         // 2) El valor en HKCU\...\Run (por usuario, sin elevación).
         let r = sistema.ejecutar("reg", &a.args_reg_add);
         if !r.ok() {
@@ -297,41 +291,39 @@ impl Servicio for ServicioWindows {
     }
 
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {
-        let r = sistema.ejecutar(
-            "reg",
-            &[
-                "query".to_string(),
-                CLAVE_RUN.to_string(),
-                "/v".to_string(),
-                NOMBRE_VALOR.to_string(),
-            ],
-        );
-        if r.ok() {
+        match sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR) {
             // Causa raíz: la clave `Run` es global por usuario y su nombre no lleva la raíz, así
-            // que con dos instalaciones la entrada puede ser de la otra; `reg query` ya trae el
-            // dato y basta compararlo con el que escribiría ESTA instalación.
-            let esperado = artefactos(&self.def).valor_run;
-            match dato_registrado(&r.stdout).and_then(|d| instalacion_ajena(d, &esperado)) {
-                Some(ruta) => Registro::de_otra_instalacion(ruta),
-                None => Registro {
-                    registrado: true,
-                    detalle: format!("arranque al logon (HKCU\\…\\Run «{NOMBRE_VALOR}»)"),
-                    ajeno: None,
-                    sin_comprobar: false,
-                },
+            // que con dos instalaciones la entrada puede ser de la otra; basta comparar su dato
+            // con el que escribiría ESTA instalación. Sin dato legible se trata como propia (ante
+            // la duda no se acusa a otra instalación).
+            LecturaRegistro::Existe(dato) => {
+                let esperado = artefactos(&self.def).valor_run;
+                match dato.and_then(|d| instalacion_ajena(&d, &esperado)) {
+                    Some(ruta) => Registro::de_otra_instalacion(ruta),
+                    None => Registro {
+                        registrado: true,
+                        detalle: format!("arranque al logon (HKCU\\…\\Run «{NOMBRE_VALOR}»)"),
+                        ajeno: None,
+                        sin_comprobar: false,
+                    },
+                }
             }
-        } else {
-            Registro {
+            // La consulta no llegó a hacerse (sin permiso, `reg` sin lanzar, tope vencido): no es
+            // un «no».
+            LecturaRegistro::SinLeer(causa) => Registro {
+                registrado: false,
+                detalle: format!("no se pudo consultar el registro de Windows ({causa})"),
+                ajeno: None,
+                sin_comprobar: true,
+            },
+            LecturaRegistro::NoExiste => Registro {
                 registrado: false,
                 detalle: format!(
                     "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: engram servicio install)"
                 ),
                 ajeno: None,
-                // `reg` sin código de salida = no llegó a ejecutarse (no se pudo lanzar o venció el
-                // tope): no es un «no». El texto es el de siempre (lo compara el oráculo de Node);
-                // quien decide algo según el registro mira esta marca.
-                sin_comprobar: r.status.is_none(),
-            }
+                sin_comprobar: false,
+            },
         }
     }
 }
@@ -373,6 +365,45 @@ mod pruebas {
             SistemaFalso::nuevo(Some(r"C:\Node\data\daemon-launcher.vbs".to_string()), notas);
         let r = servicio.esta_registrado(&de_node);
         assert_eq!(r.ajeno.as_deref(), Some(r"C:\Node"));
+    }
+
+    /// El lanzador se pide en UTF-16 con marca, y nada más: en una máquina con UTF-8 como página
+    /// ANSI un `.vbs` en UTF-8 también funciona, así que solo esta prueba impide volver atrás.
+    #[test]
+    fn el_lanzador_se_escribe_en_utf16_con_marca() {
+        use crate::servicio::doble::SistemaFalso;
+        let servicio = ServicioWindows::nuevo(def(OrdenLanzada::demonio_de_rust(
+            r"C:\Engram\bin\engram.exe",
+        )));
+        let notas = std::rc::Rc::default();
+        let falso = SistemaFalso::nuevo(None, std::rc::Rc::clone(&notas));
+        servicio.instalar(&falso, &mut |_| {}).unwrap();
+        assert_eq!(falso.escrituras_utf16.get(), 1);
+        let escrituras = notas
+            .borrow()
+            .iter()
+            .filter(|n| n.starts_with("escribir "))
+            .count();
+        assert_eq!(escrituras, 1, "{:?}", notas.borrow());
+    }
+
+    /// Con el dato leído íntegro (la API del registro en producción), una entrada propia bajo un
+    /// perfil con acentos es propia, no «de otra instalación».
+    #[test]
+    fn una_entrada_propia_con_acentos_no_es_ajena() {
+        use crate::servicio::doble::SistemaFalso;
+        if !cfg!(windows) {
+            return; // `unir` usa las reglas del sistema anfitrión.
+        }
+        let mut d = def(OrdenLanzada::demonio_de_rust(
+            r"C:\Users\José Peña\AppData\Local\Engram\bin\engram.exe",
+        ));
+        d.raiz = r"C:\Users\José Peña\AppData\Local\Engram".to_string();
+        let propia = artefactos(&d).ruta_vbs;
+        let servicio = ServicioWindows::nuevo(d);
+        let falso = SistemaFalso::nuevo(Some(propia), std::rc::Rc::default());
+        let r = servicio.esta_registrado(&falso);
+        assert!(r.es_propio() && !r.sin_comprobar, "{r:?}");
     }
 
     #[test]
