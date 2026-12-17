@@ -243,11 +243,31 @@ pub fn reconocer_servidor_mcp(entrada: &Valor) -> Option<Forma> {
 /// raíz puede tener espacios, pero entonces va entrecomillada; sin comillas el último espacio es
 /// la frontera con `node`. Una ruta con espacios y sin comillas sale mal cortada, y no pasa nada:
 /// quien recibe la candidata la valida contra el disco (`relevo::hallazgo`).
+///
+/// Se recorre de izquierda a derecha porque un apóstrofo puede ser parte de la ruta
+/// (`C:\Users\O'Brien\E`): buscar «la última comilla» cortaba en él y devolvía `Brien\E`. Una
+/// comilla solo ABRE un tramo si está al principio o tras un espacio (así empieza un argumento);
+/// dentro de un tramo entrecomillado nada corta salvo su comilla de cierre; fuera de él cada
+/// espacio mueve el inicio.
 fn raiz_en_la_cadena(prefijo: &str) -> Option<String> {
-    let inicio = prefijo
-        .rfind(['"', '\''])
-        .or_else(|| prefijo.rfind(char::is_whitespace))
-        .map_or(0, |i| i + 1);
+    let mut inicio = 0;
+    let mut entrecomillada = false;
+    let mut anterior_es_espacio = true;
+    for (i, c) in prefijo.char_indices() {
+        match entrecomillada {
+            // Un tramo abierto no se cierra dentro del prefijo: la raíz es lo ÚLTIMO antes de
+            // `bin/…`, así que su comilla de cierre queda tras ella y cualquier comilla del medio
+            // es un carácter de la ruta (`O'Brien` dentro de `'…'`).
+            true => {}
+            false if (c == '"' || c == '\'') && anterior_es_espacio => {
+                entrecomillada = true;
+                inicio = i + c.len_utf8();
+            }
+            false if c.is_whitespace() => inicio = i + c.len_utf8(),
+            false => {}
+        }
+        anterior_es_espacio = c.is_whitespace();
+    }
     raiz_no_vacia(&prefijo[inicio..])
 }
 
@@ -528,6 +548,25 @@ mod pruebas {
         }
     }
 
+    /// Un apóstrofo dentro de la ruta no corta la raíz (antes salía `Brien\E`), con y sin comillas;
+    /// el entrecomillado simple con espacios sigue funcionando.
+    #[test]
+    fn un_apostrofo_en_la_ruta_no_corta_la_raiz() {
+        let r = |o: &str| raiz_node_de_orden(o);
+        assert_eq!(
+            r("node \"C:\\Users\\O'Brien\\E\\bin\\hook-stop.js\""),
+            Some("C:\\Users\\O'Brien\\E".to_string())
+        );
+        assert_eq!(
+            r("node /home/o'brien/e/bin/hook-stop.js"),
+            Some("/home/o'brien/e".to_string())
+        );
+        assert_eq!(
+            r("node '/home/o'brien/mi e/bin/hook-stop.js'"),
+            Some("/home/o'brien/mi e".to_string())
+        );
+    }
+
     #[test]
     fn la_raiz_de_node_sale_de_la_entrada_del_servidor_mcp() {
         let r = |j: &str| raiz_node_de_servidor(&leer(j).unwrap());
@@ -544,6 +583,15 @@ mod pruebas {
         assert_eq!(
             r(r#"{"command":"node \"/mi r/engram/src/server.js\""}"#),
             Some("/mi r/engram".to_string())
+        );
+        // Apóstrofo dentro de la ruta del `command`, con y sin comillas.
+        assert_eq!(
+            r(r#"{"command":"node \"C:\\Users\\O'Brien\\E\\src\\server.js\""}"#),
+            Some(r"C:\Users\O'Brien\E".to_string())
+        );
+        assert_eq!(
+            r(r#"{"command":"node /home/o'brien/e/src/server.js"}"#),
+            Some("/home/o'brien/e".to_string())
         );
         for no in [
             r#"{"command":"/x/bin/engram","args":["mcp"]}"#,
