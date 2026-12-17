@@ -11,7 +11,7 @@
 //! Si algo falla: código 3, se nombra qué ha fallado y se dice que lo guardado en la 4.x desde la
 //! copia no está en la 5.0, con lo que haya que hacer según cuántas memorias le queden.
 //!
-//! Puerta pública: [`comprobar`], [`Vigilado`], [`SALIDAS_SIN_FUSION`].
+//! Puerta pública: [`comprobar`], [`Vigilado`], [`salidas_sin_fusion`].
 
 use super::base::Foto;
 use super::hallazgo::InstalacionNode;
@@ -22,8 +22,20 @@ use crate::instalador::consola::{Consola, Nivel};
 use std::path::Path;
 
 /// Qué hacer cuando la instalación nueva ya tiene memorias y a la 4.x le quedan otras: dos corpus
-/// todavía no se fusionan. Una sola redacción para el plan y para la comprobación final.
-pub const SALIDAS_SIN_FUSION: &str = "Todavía no se pueden fusionar dos corpus. Si lo guardado en la instalación nueva es prescindible, bórrala con `engram desinstalar --apply --borrar-datos` (borra sus datos y su .env; no se puede deshacer) y vuelve a instalar trasladando (`engram relevo --apply`). Si no lo es, `engram importar --desde-json <fichero> --apply` trae a la 5.0 un volcado JSON de las memorias de la 4.x, pero solo su texto: ni su uso, ni sus vínculos, ni sus fechas.";
+/// todavía no se fusionan. Una sola redacción para el plan y para la comprobación final. Con
+/// `quedan` (cuántas, si se sabe) se ofrece primero `--dejar-atras`; sin él (la base nueva no se
+/// puede examinar) solo cabe empezar de cero. No se ofrece `engram importar`: la 4.x no tiene
+/// ninguna orden que vuelque sus memorias a un fichero que importar.
+pub fn salidas_sin_fusion(quedan: Option<u64>, origen: &Path) -> String {
+    let empezar = "Si lo guardado en la instalación nueva es prescindible, bórrala con `engram desinstalar --apply --borrar-datos` (borra sus datos y su .env; no se puede deshacer) y vuelve a trasladar con `engram relevo --apply`.";
+    match quedan {
+        Some(n) => format!(
+            "Si quieres seguir con la instalación nueva tal como está, repite con --dejar-atras: el relevo se completa sin traer esas {n} memorias, que no se borran y siguen en {}. Todavía no se pueden fusionar dos corpus. {empezar}",
+            origen.display()
+        ),
+        None => empezar.to_string(),
+    }
+}
 
 /// Lo primero tras un fallo de la comprobación: que nada siga usando la 4.x.
 const CIERRA_LOS_CLIENTES: &str =
@@ -101,7 +113,10 @@ pub fn comprobar(
             );
             consola.log(
                 Nivel::Info,
-                &format!("{CIERRA_LOS_CLIENTES} {SALIDAS_SIN_FUSION}"),
+                &format!(
+                    "{CIERRA_LOS_CLIENTES} {}",
+                    salidas_sin_fusion(Some(n), &v.nodo.base())
+                ),
             );
         }
         _ => {

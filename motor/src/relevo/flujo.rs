@@ -54,7 +54,7 @@
 //! [`instalar_raiz_real`].
 
 use super::base::{self, Destino, Foto, Resultado as ResultadoBase};
-use super::comprobacion::{self, Vigilado, SALIDAS_SIN_FUSION};
+use super::comprobacion::{self, salidas_sin_fusion, Vigilado};
 use super::config::{self, Informe};
 use super::error::ErrorRelevo;
 use super::hallazgo::{buscar, Evidencia, Hallazgo, InstalacionNode, Pistas};
@@ -97,6 +97,9 @@ pub struct Opciones {
     /// Cerrar los procesos de clientes de la 4.x en vez de detenerse (`--cerrar-clientes`, para
     /// procesos huérfanos de clientes ya cerrados).
     pub cerrar_clientes: bool,
+    /// Seguir aunque la nueva ya tenga memorias y a la 4.x le queden otras (`--dejar-atras`): se
+    /// quedan en la 4.x, sin borrarse, y la pasada idempotente se completa.
+    pub dejar_atras: bool,
 }
 
 /// Todo lo que el relevo toma del mundo exterior.
@@ -226,7 +229,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         },
         opciones,
     );
-    if let Some(codigo) = bloqueo(mundo, corpus.as_ref(), consola) {
+    if let Some(codigo) = bloqueo(opciones, mundo, &nodo, corpus.as_ref(), consola) {
         return codigo;
     }
     if !opciones.aplicar {
@@ -278,6 +281,11 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             return 1;
         }
     };
+    // Con `--dejar-atras` y memorias que faltan (el bloqueo ya lo avisó) la nueva se acepta tal cual.
+    let dejando_atras = opciones.dejar_atras
+        && corpus
+            .as_ref()
+            .is_some_and(|c| matches!(&c.recuento, Some(Ok(r)) if r.sin_trasladar > 0));
     let contexto = Contexto {
         opciones,
         mundo,
@@ -285,7 +293,8 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         destino: &destino,
         tenia_arranque,
         // La pasada es idempotente solo si el plan vio TODO el corpus de la 4.x en la nueva.
-        ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo),
+        ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo) || dejando_atras,
+        dejando_atras,
     };
     // También si arrancó después del plan: entonces también hay que pararlo.
     let en_marcha = en_marcha || mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
@@ -318,6 +327,8 @@ struct Contexto<'a> {
     destino: &'a Path,
     tenia_arranque: bool,
     ya_completo: bool,
+    /// El usuario acepta dejar en la 4.x lo que falta (`--dejar-atras` con memorias que faltan).
+    dejando_atras: bool,
 }
 
 /// Toma el cerrojo de la instalación nueva (`datos` es su carpeta de datos).
@@ -592,12 +603,23 @@ impl CorpusNuevo {
         let demonio_en_marcha =
             estado == Destino::SinMemorias && mundo.demonio_destino.sigue_vivo(destino, &ruta);
         let recuento = (estado == Destino::ConMemorias).then(|| {
-            recuento::contar(
-                &nodo.base(),
-                &ruta,
-                &cuaderno(destino),
-                desde_del_sello(destino, nodo),
-            )
+            let desde = desde_del_sello(destino, nodo);
+            let cuaderno = cuaderno(destino);
+            recuento::contar(&nodo.base(), &ruta, &cuaderno, desde).map(|r| {
+                // Sin sello, la cuenta exacta si el origen no ha cambiado desde la copia: lo que
+                // falte en el destino se borró allí (ver `recuento::origen_como_al_copiar`).
+                let exacta = desde.is_none()
+                    && r.sin_trasladar > 0
+                    && recuento::origen_como_al_copiar(&nodo.base(), &ruta, &cuaderno);
+                if exacta {
+                    Recuento {
+                        sin_trasladar: 0,
+                        ..r
+                    }
+                } else {
+                    r
+                }
+            })
         });
         Some(Self {
             ruta,
@@ -625,23 +647,46 @@ fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
 
 /// Lo que detiene el relevo ya en el plan, también en simulación (nada de lo que haga el usuario
 /// con `--apply` lo arreglaría): el código, ya explicado, o `None` si se puede seguir.
-fn bloqueo(mundo: &Mundo<'_>, corpus: Option<&CorpusNuevo>, consola: &mut Consola) -> Option<i32> {
+fn bloqueo(
+    opciones: &Opciones,
+    mundo: &Mundo<'_>,
+    nodo: &InstalacionNode,
+    corpus: Option<&CorpusNuevo>,
+    consola: &mut Consola,
+) -> Option<i32> {
     if let Some(valor) = mundo.base_del_entorno.as_deref().filter(|v| !v.is_empty()) {
         // La 5.0 también antepone el entorno a su `.env` (`Rutas::base_de_la_instalacion`): su
         // primera instalación, aquí mismo, abriría y MIGRARÍA esa base en vez de la copia.
         consola.log(
             Nivel::Error,
             &format!(
-                "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. No se ha tocado nada."
+                "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. Si esa es la base que usa tu 4.x, anótala antes en su .env (línea {VARIABLE_BD}={valor}): el relevo la leerá de ahí. No se ha tocado nada."
             ),
         );
         return Some(3);
     }
     let corpus = corpus?;
-    let motivo = match (&corpus.estado, &corpus.recuento) {
-        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 => format!(
-            "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
-            r.en_destino, r.sin_trasladar
+    let origen = nodo.base();
+    let (motivo, quedan) = match (&corpus.estado, &corpus.recuento) {
+        // `--dejar-atras` (solo con `--apply`, solo aquí): la parada pasa a aviso y la pasada
+        // idempotente sigue entera; esas memorias no se borran.
+        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 && opciones.dejar_atras => {
+            consola.log(
+                Nivel::Aviso,
+                &format!(
+                    "Se dejan en la 4.x {} memoria(s) que no están en la instalación nueva: no se borran, siguen en {}.",
+                    r.sin_trasladar,
+                    origen.display()
+                ),
+            );
+            return None;
+        }
+        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 => (
+            format!(
+                "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
+                r.en_destino, r.sin_trasladar
+            ),
+            Some(r.sin_trasladar),
         ),
         (Destino::ConMemorias, Some(Err(e))) => {
             consola.log(
@@ -652,14 +697,17 @@ fn bloqueo(mundo: &Mundo<'_>, corpus: Option<&CorpusNuevo>, consola: &mut Consol
             );
             return Some(1);
         }
-        (Destino::Dudosa(m), _) => format!(
-            "La base de la instalación nueva ({}) no se puede examinar ({m}): no se puede saber si a la 4.x le quedan memorias que no están en ella.",
-            corpus.ruta.display()
+        (Destino::Dudosa(m), _) => (
+            format!(
+                "La base de la instalación nueva ({}) no se puede examinar ({m}): no se puede saber si a la 4.x le quedan memorias que no están en ella.",
+                corpus.ruta.display()
+            ),
+            None,
         ),
         _ => return None,
     };
     consola.log(Nivel::Error, &format!("{motivo} No se ha tocado nada."));
-    consola.log(Nivel::Info, SALIDAS_SIN_FUSION);
+    consola.log(Nivel::Info, &salidas_sin_fusion(quedan, &origen));
     Some(SALIDA_SIN_FUSION)
 }
 
@@ -985,7 +1033,7 @@ fn copiar_datos(
     let cfg = config::de_la_instalacion_nueva(destino)?;
     let base_nueva = nueva.base_de(&cfg);
     let mut foto = None;
-    match despejar_destino(destino, &base_nueva, cx.ya_completo, mundo, consola)? {
+    match despejar_destino(destino, &base_nueva, cx, consola)? {
         Despeje::Copiar => match copiar_corpus(nodo, &base_nueva, destino, mundo, consola)? {
             Ok(f) => foto = f,
             Err(corte) => return Ok(corte),
@@ -994,7 +1042,14 @@ fn copiar_datos(
         Despeje::DestinoVivo => return Ok(Copia::DestinoVivo),
         Despeje::Ocupado => return Ok(Copia::DestinoOcupado(base_nueva)),
     }
-    sellar(nodo, destino, foto.is_some(), mundo.ahora_ms)?;
+    // Con `--dejar-atras` el sello se rehace con el instante de esta pasada: lo dejado atrás ya
+    // no cuenta como pendiente.
+    sellar(
+        nodo,
+        destino,
+        foto.is_some() || cx.dejando_atras,
+        mundo.ahora_ms,
+    )?;
     // Tras la copia, otra limpieza: un oído nuevo relanzaría el demonio durante lo que queda. Lo
     // copiado se conserva (es consistente y está sellado): repetir el relevo no lo vuelve a copiar.
     if let Err(codigo) = procesos::barrer(
@@ -1080,16 +1135,20 @@ enum Despeje {
 fn despejar_destino(
     destino: &Path,
     base_nueva: &Path,
-    ya_completo: bool,
-    mundo: &Mundo<'_>,
+    cx: &Contexto<'_>,
     consola: &mut Consola,
 ) -> Result<Despeje, ErrorRelevo> {
+    let mundo = cx.mundo;
     match base::examinar_destino(base_nueva) {
         Destino::Libre => Ok(Despeje::Copiar),
-        Destino::ConMemorias if ya_completo => {
+        Destino::ConMemorias if cx.ya_completo => {
             consola.log(
                 Nivel::Info,
-                "La instalación nueva ya tiene todo el corpus de la 4.x: no se vuelve a copiar.",
+                if cx.dejando_atras {
+                    "La instalación nueva se queda con sus memorias (--dejar-atras): no se copia el corpus de la 4.x."
+                } else {
+                    "La instalación nueva ya tiene todo el corpus de la 4.x: no se vuelve a copiar."
+                },
             );
             Ok(Despeje::YaCompleto)
         }

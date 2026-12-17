@@ -390,6 +390,7 @@ impl Banco {
             sin_modelo: true,
             sin_arranque: false,
             cerrar_clientes: false,
+            dejar_atras: false,
         }
     }
 
@@ -692,8 +693,12 @@ fn un_corpus_de_destino_con_memorias_de_menos_o_ilegible_detiene_el_relevo_sin_t
                 texto.contains("engram desinstalar --apply --borrar-datos"),
                 "{texto}"
             );
-            assert!(texto.contains("engram importar"), "{texto}");
-            assert!(texto.contains("solo su texto"), "{texto}");
+            assert!(!texto.contains("engram importar"), "{texto}");
+            assert_eq!(
+                texto.contains("repite con --dejar-atras"),
+                i == 0,
+                "{texto}"
+            );
             assert!(!texto.contains("puede ser más nuevo"), "{texto}");
             assert_eq!(node.cierres.get(), 0, "Node no se para: {texto}");
             if i == 0 {
@@ -1498,6 +1503,10 @@ fn mcp_memory_db_en_el_entorno_detiene_el_relevo_y_vacia_no() {
         let (codigo, texto) = b.correr(&b.opciones(aplicar), None, false, 0);
         assert_eq!(codigo, 3, "{texto}");
         assert!(texto.contains("MCP_MEMORY_DB está definida"), "{texto}");
+        assert!(
+            texto.contains("anótala antes en su .env (línea MCP_MEMORY_DB=/otra/base.db): el relevo la leerá de ahí"),
+            "{texto}"
+        );
         assert!(texto.contains("No se ha tocado nada"), "{texto}");
     }
     assert_eq!(arbol(&b.nodo), antes);
@@ -1629,4 +1638,83 @@ fn tras_un_fallo_antes_de_cablear_solo_se_dan_consejos_verdaderos() {
     assert!(!texto.contains("node bin/service.js start"), "{texto}");
     assert!(!texto.contains("se arranca solo"), "{texto}");
     assert!(texto.contains("«Volver a la 4.x»"), "{texto}");
+}
+
+/// `--dejar-atras`: con memorias de la 4.x que faltan en la nueva, el relevo se completa sin
+/// traerlas (siguen en la 4.x, intactas) y deja el sello con el instante de esta pasada. Sin la
+/// opción, código 5 y nada tocado.
+#[test]
+fn con_dejar_atras_el_relevo_se_completa_sin_traer_lo_que_falta() {
+    let b = Banco::nuevo();
+    let bytes = destino_instalado(&b, |r| base_de_node(r, 1));
+    let antes = arbol(&b.nodo);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(texto.contains("repite con --dejar-atras"), "{texto}");
+    assert!(!texto.contains("engram importar"), "{texto}");
+    assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes);
+    assert!(sello::leer(&b.destino).unwrap().is_none());
+
+    let mut o = b.opciones(true);
+    o.dejar_atras = true;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("Se dejan en la 4.x 3 memoria(s) que no están en la instalación nueva: no se borran, siguen en"),
+        "{texto}"
+    );
+    assert!(texto.contains("Relevo terminado"), "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 1, "no se trae nada");
+    assert_eq!(arbol(&b.nodo), antes, "la 4.x intacta");
+    assert!(sello::leer(&b.destino).unwrap().is_some(), "sellada");
+    assert_eq!(*b.llamadas.borrow(), [false], "se instala y cablea");
+}
+
+/// Sin sello, un destino que viene de un relevo anterior y del que se borró algo (una pendiente
+/// cumplida) no se queda en el 5 si la 4.x no ha cambiado desde la copia: la huella de sus memorias
+/// es la que anotó la migración del destino. Si la 4.x cambió, manda la regla de siempre.
+#[test]
+fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    let b = Banco::nuevo();
+    let origen = b.nodo.join("data").join("memories.db");
+    destino_instalado(&b, |r| {
+        std::fs::copy(&origen, r).unwrap();
+        let c = Conexion::abrir(r, ModoApertura::LecturaEscritura, Sincronizacion::Normal).unwrap();
+        crate::almacen::esquema::preparar(&c).unwrap();
+        c.ejecutar("DELETE FROM memories WHERE id = 2").unwrap();
+    });
+    assert!(b
+        .destino
+        .join("data")
+        .join("pre-5.0.0")
+        .join("migracion.json")
+        .is_file());
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("ya tiene todo el corpus de la 4.x"),
+        "{texto}"
+    );
+    assert!(sello::leer(&b.destino).unwrap().is_some());
+
+    // La 4.x cambió después de la copia: la regla de siempre, y se detiene.
+    let b = Banco::nuevo();
+    let origen = b.nodo.join("data").join("memories.db");
+    let copia = origen.clone();
+    destino_instalado(&b, move |r| {
+        std::fs::copy(&copia, r).unwrap();
+        let c = Conexion::abrir(r, ModoApertura::LecturaEscritura, Sincronizacion::Normal).unwrap();
+        crate::almacen::esquema::preparar(&c).unwrap();
+    });
+    Conexion::abrir(&origen, ModoApertura::LecturaEscritura, Sincronizacion::Normal)
+        .unwrap()
+        .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
+        .unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(
+        texto.contains("le quedan 1 que no están en ella"),
+        "{texto}"
+    );
 }

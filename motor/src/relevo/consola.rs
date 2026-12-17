@@ -2,7 +2,7 @@
 //! mundo real; la secuencia es de [`super::flujo`].
 //!
 //! Uso: `engram relevo [--desde <carpeta de Node>] [--en <carpeta nueva>] [--apply]
-//! [--sin-modelo] [--sin-arranque] [--cerrar-clientes]`. Sin `--apply` es una simulación que enseña el
+//! [--sin-modelo] [--sin-arranque] [--cerrar-clientes] [--dejar-atras]`. Sin `--apply` es una simulación que enseña el
 //! plan.
 //! `engram relevo --hallar [--desde <carpeta>]` solo busca e imprime un JSON (ver [`json_del_hallazgo`]):
 //! es lo que consulta la extensión de VS Code antes de instalar, y no modifica nada.
@@ -40,7 +40,8 @@ de escucha de la 4.x (uno por sesión abierta de un cliente; no guardan datos) y
 Node está en marcha, le pide un cierre limpio antes de copiar (nunca se mata). Si la 4.x vuelve a
 moverse durante el traslado, sale con 3 sin darlo por terminado. Sale con 4 si todo quedó hecho pero
 falta bajar el modelo (engram preparar) y con 5 si la instalación nueva ya tiene memorias y a la
-4.x le quedan otras que no están en ella (dos corpus no se fusionan).",
+4.x le quedan otras que no están en ella (dos corpus no se fusionan; --dejar-atras completa el relevo
+sin traerlas, que siguen en la 4.x).",
 )
 .con_opciones(&[
     Opcion::valor(
@@ -64,12 +65,16 @@ falta bajar el modelo (engram preparar) y con 5 si la instalación nueva ya tien
         "Cierra los procesos de clientes de la 4.x en vez de detenerse (si ya has cerrado tus clientes y siguen ahí).",
     ),
     Opcion::bandera(
+        "dejar-atras",
+        "Si la instalación nueva ya tiene memorias y a la 4.x le quedan otras, completa el relevo sin traerlas (no se borran: siguen en la 4.x).",
+    ),
+    Opcion::bandera(
         "hallar",
         "Solo busca instalaciones de Node e imprime un JSON {encontradas, descartadas}; no modifica nada.",
     ),
 ])
 .con_excluyentes(&[&["hallar", "apply"]])
-.con_requiere(&[("cerrar-clientes", &["apply"])]);
+.con_requiere(&[("cerrar-clientes", &["apply"]), ("dejar-atras", &["apply"])]);
 
 /// Lo que se pidió, ya leído.
 pub fn opciones_de(l: &Leidos) -> Opciones {
@@ -81,6 +86,7 @@ pub fn opciones_de(l: &Leidos) -> Opciones {
         sin_modelo: l.hay("sin-modelo"),
         sin_arranque: l.hay("sin-arranque"),
         cerrar_clientes: l.hay("cerrar-clientes"),
+        dejar_atras: l.hay("dejar-atras"),
     }
 }
 
@@ -286,6 +292,7 @@ mod pruebas {
                     sin_modelo: false,
                     sin_arranque: true,
                     cerrar_clientes: false,
+                    dejar_atras: false,
                 }
             ),
             otra => panic!("{otra:?}"),
