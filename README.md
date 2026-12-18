@@ -105,7 +105,7 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 ### Antes de empezar
 
-**Cierra todos tus clientes** (Claude Code, Antigravity, Cursor, VS Code…). Si queda abierto alguno que use la 4.x, `engram relevo --apply` no empieza: te dice cuáles (con su número de proceso y, si se sabe, el programa que lo lanzó), no toca nada y sale con código 3. Si ya los has cerrado y siguen quedando procesos huérfanos (el traslado te dice que ya no pertenecen a ningún cliente abierto), repite con `--cerrar-clientes` y los cierra él; no guardan datos.
+**Cierra todos tus clientes** (Claude Code, Antigravity, Cursor, VS Code…). Si queda abierto alguno que use la 4.x, `engram relevo --apply` no empieza: te dice cuáles (con su número de proceso, el programa que lo lanzó y, si se sabe, la aplicación que hay que cerrar para soltarlo, p. ej. «dentro de VS Code»), no toca nada y sale con código 3. Si ya los has cerrado y siguen quedando procesos huérfanos (el traslado te dice que ya no pertenecen a ningún cliente abierto), repite con `--cerrar-clientes` y los cierra él; no guardan datos.
 
 ### Cómo se hace
 
@@ -116,7 +116,7 @@ engram relevo                 # solo enseña el plan completo, no toca nada
 engram relevo --apply         # hace el traslado
 ```
 
-Si tienes varias 4.x o la 4.x no está donde se espera, indícala con `--desde <carpeta de la 4.x>`; si la 5.0 no está en la carpeta por defecto, añade `--en <carpeta de la 5.0>`. `engram relevo --hallar` solo muestra qué 4.x encuentra. Otras opciones: `--sin-modelo` (no prepara el modelo al terminar), `--sin-arranque` (no mira ni toca el arranque automático) y `--dejar-atras` (ver «Casos especiales»). Ayuda completa: `engram relevo --help`.
+Si tienes varias 4.x o la 4.x no está donde se espera, indícala con `--desde <carpeta de la 4.x>`; la 5.0 se toma de la instalación desde la que ejecutas `engram` (y, si ese ejecutable aún no está instalado, de la carpeta por defecto): si es otra, añade `--en <carpeta de la 5.0>`. `engram relevo --hallar` solo muestra qué 4.x encuentra. Otras opciones: `--sin-modelo` (no prepara el modelo al terminar), `--sin-arranque` (no mira ni toca el arranque automático) y `--dejar-atras` (ver «Casos especiales»). Ayuda completa: `engram relevo --help`.
 
 Con `--apply`, para la 4.x, copia y verifica el corpus, trae los modelos y la configuración, instala la 5.0, cablea tus clientes y sustituye el arranque automático de la 4.x por el de la 5.0. Con un corpus pequeño tarda medio minuto. No escribe en la carpeta de la 4.x, que sigue ahí tal como estaba; lo único que cambia en ella es lo que su propio demonio hace al cerrarse, como en cualquier apagado, y una marca temporal que el traslado pone mientras dura y retira al terminar. Antes de copiar cierra los procesos de escucha de la 4.x (uno por cada sesión abierta de un cliente; no guardan datos) y, si su demonio está en marcha, le pide un cierre limpio (nunca lo mata). Si trabajas con una base ya existente, Engram hace antes de migrarla una **copia verificada** en una carpeta `pre-5.0.0/` junto a ella, que no se borra nunca sola.
 
@@ -143,7 +143,7 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 | Código | Significado |
 |---|---|
 | 0 | Hecho, simulación (sin `--apply`) o nada que repasar. |
-| 1 | Falló un paso (repetir la orden suele completarlo, salvo que el mensaje diga otra cosa); o el traslado está hecho, pero queda algún cliente usando la 4.x; o está hecho, pero no se pudo comprobar que la 4.x esté parada (el mensaje dice por qué). |
+| 1 | Falló un paso (repetir la orden suele completarlo, salvo que el mensaje diga otra cosa); o el traslado está hecho, pero queda algún cliente usando la 4.x; o está hecho, pero no se pudo comprobar que la 4.x esté parada (el mensaje dice por qué); o está hecho, pero el sistema no tiene un gestor de servicios de usuario (Linux sin bus de systemd) y la 5.0 no arranca sola: se arranca a mano con `engram demonio`. |
 | 2 | No hay una 4.x que trasladar, hay varias (indica una con `--desde`) o la orden está mal escrita. |
 | 3 | La 4.x sigue en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no se para o vuelve, memorias nuevas en su base durante el traslado); `MCP_MEMORY_DB` está en el entorno o en la configuración de un cliente de esa 4.x; o la base de la instalación nueva es la de la 4.x o está dentro de su carpeta. No se da por terminado. |
 | 4 | Todo quedó hecho, pero falta bajar el modelo: basta `engram preparar` con red. |
