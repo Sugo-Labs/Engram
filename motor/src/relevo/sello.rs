@@ -197,10 +197,8 @@ pub fn memorias_sin_trasladar(
     if !sello.base_origen.is_file() {
         return Ok(None);
     }
-    // Un cuaderno por proceso: dos consultas a la vez no se pisan la copia temporal del origen.
-    let cuaderno = Rutas::desde_raiz(raiz_nueva)
-        .datos()
-        .join(format!(".relevo-recuento-{}.db", std::process::id()));
+    // Un cuaderno por proceso (el nombre es de `base`): dos consultas a la vez no se pisan.
+    let cuaderno = super::base::cuaderno_en(&Rutas::desde_raiz(raiz_nueva).datos());
     recuento::contar(
         &sello.base_origen,
         base_destino,
@@ -299,7 +297,7 @@ mod pruebas {
                 .unwrap()
                 .file_name()
                 .to_string_lossy()
-                .starts_with(".relevo-recuento")),
+                .starts_with(".relevo-cuaderno")),
             "el cuaderno no queda"
         );
         std::fs::remove_file(&origen).unwrap();

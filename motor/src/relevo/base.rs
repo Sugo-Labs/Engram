@@ -589,6 +589,58 @@ impl Foto {
     }
 }
 
+/// Prefijo del cuaderno de cada proceso (le sigue su PID y `.db`).
+const PREFIJO_CUADERNO: &str = ".relevo-cuaderno-";
+
+/// Nombres de cuaderno de versiones anteriores de la 5.0: el del recuento del sello (ya con PID) y
+/// el fijo del relevo, sin él.
+const PREFIJO_CUADERNO_ANTERIOR: &str = ".relevo-recuento-";
+const CUADERNO_FIJO_ANTERIOR: &str = ".relevo-cuaderno.db";
+
+/// El cuaderno de ESTE proceso en la carpeta de datos `datos` de la instalación nueva: la copia
+/// temporal del origen para leerlo sin tocarlo. Un nombre por proceso y un solo dueño del nombre:
+/// con el nombre fijo de antes, un plan del relevo (que cuenta sin cerrojo) o una consulta de la
+/// salud a la vez que un relevo en marcha borraba el cuaderno que el otro estaba leyendo.
+pub(super) fn cuaderno_en(datos: &Path) -> PathBuf {
+    datos.join(format!("{PREFIJO_CUADERNO}{}.db", std::process::id()))
+}
+
+/// Borra de `datos` los cuadernos de procesos que ya no viven (un relevo o una consulta cortados
+/// de golpe no limpian el suyo), con sus laterales. Nunca toca el de un proceso vivo ni uno cuyo
+/// PID no se pueda comprobar; el nombre fijo de versiones anteriores no tiene PID y solo lo borra
+/// quien tiene el cerrojo de la instalación (el relevo, que lo llama así). Devuelve lo que no se
+/// pudo borrar, para avisar.
+pub(super) fn limpiar_cuadernos_de_muertos(datos: &Path) -> Vec<String> {
+    let Ok(entradas) = std::fs::read_dir(datos) else {
+        return Vec::new();
+    };
+    let mio = std::process::id();
+    let mut fallos = Vec::new();
+    for e in entradas.flatten() {
+        let nombre = e.file_name().to_string_lossy().into_owned();
+        let principal = SUFIJOS_LATERALES
+            .iter()
+            .find_map(|s| nombre.strip_suffix(s))
+            .unwrap_or(&nombre);
+        let muerto = if principal == CUADERNO_FIJO_ANTERIOR {
+            true
+        } else {
+            let pid = [PREFIJO_CUADERNO, PREFIJO_CUADERNO_ANTERIOR]
+                .iter()
+                .find_map(|p| principal.strip_prefix(p))
+                .and_then(|r| r.strip_suffix(".db"))
+                .and_then(|p| p.parse::<u32>().ok());
+            pid.is_some_and(|p| p != mio && crate::proceso::sigue_vivo(p) == Some(false))
+        };
+        if muerto {
+            if let Err(err) = std::fs::remove_file(e.path()) {
+                fallos.push(format!("{} ({err})", e.path().display()));
+            }
+        }
+    }
+    fallos
+}
+
 /// Borra el cuaderno y sus laterales (son nuestros, no del origen).
 fn limpiar_cuaderno(cuaderno: &Path) {
     for sufijo in std::iter::once("").chain(SUFIJOS_LATERALES) {

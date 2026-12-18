@@ -1056,7 +1056,7 @@ fn si_node_vuelve_durante_la_copia_se_descarta_el_corpus_y_se_sale_con_3() {
         assert_eq!(codigo, 3, "{texto}");
         assert!(texto.contains("ha vuelto a responder"), "{texto}");
         assert!(!b.base_nueva().exists(), "la copia dudosa se descarta");
-        assert!(!b.destino.join("data").join(".relevo-cuaderno.db").exists());
+        assert!(sin_cuadernos(&b), "el cuaderno no queda");
         assert!(b.llamadas.borrow().is_empty(), "no se instala encima");
         assert_eq!(arbol(&b.nodo), antes);
     }
@@ -1173,7 +1173,7 @@ fn un_corpus_ilegible_para_el_relevo_dejando_el_origen_intacto_y_sin_base_en_des
     assert!(!texto.contains("repetir el relevo lo completa"), "{texto}");
     assert_eq!(arbol(&b.nodo), antes);
     assert!(!b.base_nueva().exists());
-    assert!(!b.destino.join("data").join(".relevo-cuaderno.db").exists());
+    assert!(sin_cuadernos(&b), "el cuaderno no queda");
     assert!(
         b.llamadas.borrow().is_empty(),
         "sin corpus no se instala encima"
@@ -2327,4 +2327,49 @@ fn un_wal_huerfano_junto_a_la_base_nueva_se_aparta_antes_de_copiar() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .find(|n| n.starts_with("memories.restos-") && n.ends_with(".db-wal"));
     assert!(apartado.is_some(), "el WAL ajeno se aparta, no se borra");
+}
+
+/// ¿No queda ningún cuaderno temporal en la carpeta de datos de la nueva?
+fn sin_cuadernos(b: &Banco) -> bool {
+    std::fs::read_dir(b.destino.join("data")).map_or(true, |d| {
+        !d.flatten().any(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with(".relevo-cuaderno")
+        })
+    })
+}
+
+/// Cuadernos con nombre por proceso: el relevo borra los de procesos muertos (y el fijo de antes),
+/// nunca el de un proceso vivo.
+#[test]
+fn los_cuadernos_de_procesos_muertos_se_borran_y_los_vivos_no() {
+    let b = Banco::nuevo();
+    instalacion::marcar(&b.destino).unwrap();
+    let datos = b.destino.join("data");
+    std::fs::create_dir_all(&datos).unwrap();
+    // Un PID que no existe y el de este mismo proceso (vivo).
+    let muerto = u32::MAX - 7;
+    assert_eq!(crate::proceso::sigue_vivo(muerto), Some(false));
+    let vivo = format!(".relevo-cuaderno-{}.db", std::process::id());
+    for n in [
+        format!(".relevo-cuaderno-{muerto}.db"),
+        format!(".relevo-cuaderno-{muerto}.db-wal"),
+        format!(".relevo-recuento-{muerto}.db"),
+        ".relevo-cuaderno.db".to_string(),
+        vivo.clone(),
+    ] {
+        std::fs::write(datos.join(n), b"x").unwrap();
+    }
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    let quedan: Vec<String> = std::fs::read_dir(&datos)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".relevo-"))
+        .collect();
+    // El del proceso vivo (este) lo limpia su dueño al usarlo: aquí es el propio relevo.
+    assert!(quedan.is_empty() || quedan == [vivo.clone()], "{quedan:?}");
+    assert!(!quedan.iter().any(|n| n.contains(&muerto.to_string())));
 }

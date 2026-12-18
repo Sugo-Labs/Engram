@@ -289,6 +289,16 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     } else {
         None
     };
+    // Cuadernos de relevos o consultas que murieron sin limpiar el suyo: con el cerrojo tomado ya
+    // no hay otro relevo que los use.
+    if testigo.is_some() {
+        for f in base::limpiar_cuadernos_de_muertos(&datos) {
+            consola.log(
+                Nivel::Aviso,
+                &format!("No se pudo borrar un cuaderno temporal abandonado: {f}."),
+            );
+        }
+    }
     if let Some(c) = corpus.as_ref().filter(|c| c.demonio_en_marcha) {
         if let Err(codigo) = parar_destino(
             mundo.demonio_destino,
@@ -698,12 +708,11 @@ const VOLVER_TRAS_CABLEAR: &str = "La 4.x sigue parada y tus clientes pueden apu
 /// un nodo 4.x solo WebRTC, así que no se intercambian; y la 5.0 exige el bróker 0.8.0.
 const AVISO_COLMENA: &str = "Tu 4.x tenía la Colmena activada: la 5.0 necesita el bróker 0.8.0 o posterior y solo intercambia memorias con nodos 5.x. Hasta que tus compañeros pasen a la 5 no veréis vuestras memorias compartidas.";
 
-/// Ruta del cuaderno temporal del relevo en la instalación nueva (lectura del origen por copia de
-/// bytes, para la copia y para el recuento; nunca a la vez).
+/// Ruta del cuaderno temporal de este proceso en la instalación nueva (lectura del origen por
+/// copia de bytes, para la copia y para el recuento; nunca a la vez). El nombre es de
+/// [`base::cuaderno_en`].
 fn cuaderno(destino: &Path) -> PathBuf {
-    Rutas::desde_raiz(destino)
-        .datos()
-        .join(".relevo-cuaderno.db")
+    base::cuaderno_en(&Rutas::desde_raiz(destino).datos())
 }
 
 /// Lo que se sabe, antes de empezar, de la base de la instalación nueva (la regla es de
