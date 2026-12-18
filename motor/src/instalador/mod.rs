@@ -67,6 +67,7 @@ pub mod hooks_antigravity;
 pub mod hooks_claude;
 mod hooks_proyectos;
 pub mod inventario_node;
+pub mod lector_vsix;
 pub mod mcp;
 pub mod mcp_antigravity;
 pub mod opciones;

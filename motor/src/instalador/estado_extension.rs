@@ -14,8 +14,8 @@
 //! Por editor manda la versión MÁS ALTA que haya en su carpeta (VS Code deja las carpetas viejas
 //! al actualizar, y si convive una más nueva manda ella).
 //!
-//! Puerta pública: [`Estado`], [`Situacion`], [`situacion_en`], [`estado_en`], [`esta_instalada`],
-//! [`ID_EXTENSION`], [`PRIMERA_COMPATIBLE`].
+//! Puerta pública: [`Estado`], [`Situacion`], [`situacion_en`], [`estado_en`], [`estado_de`],
+//! [`esta_instalada`], [`ID_EXTENSION`], [`PRIMERA_COMPATIBLE`].
 
 use super::editores::extensiones_de;
 use crate::actualizador::Version;
@@ -75,7 +75,17 @@ pub fn situacion_en(extensiones: &Path, propia: Version) -> Situacion {
             carpeta: None,
         };
     };
-    let estado = if v < PRIMERA_COMPATIBLE {
+    Situacion {
+        estado: estado_de(v, propia),
+        carpeta: Some(carpeta),
+    }
+}
+
+/// Estado que tendría una extensión de la versión `v` frente al ejecutable `propia`. Es la misma
+/// regla para la que ya está en un editor y para la de una VSIX antes de instalarla (una VSIX
+/// [`Estado::Obsoleta`] no se instala nunca).
+pub fn estado_de(v: Version, propia: Version) -> Estado {
+    if v < PRIMERA_COMPATIBLE {
         Estado::Obsoleta(v)
     } else if v < propia {
         Estado::Anterior(v)
@@ -83,10 +93,6 @@ pub fn situacion_en(extensiones: &Path, propia: Version) -> Situacion {
         Estado::AlDia
     } else {
         Estado::Posterior(v)
-    };
-    Situacion {
-        estado,
-        carpeta: Some(carpeta),
     }
 }
 

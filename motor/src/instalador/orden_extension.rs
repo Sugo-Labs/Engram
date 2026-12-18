@@ -15,7 +15,7 @@
 use super::consola::Consola;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
-use super::extension_editor::aplicar;
+use super::extension_editor::{aplicar, VsixDada};
 use super::version_claude::ejecutor_claude_real;
 use crate::argumentos::{Gramatica, Opcion};
 use crate::rutas::Rutas;
@@ -29,11 +29,18 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
 .con_detalle(
     "Pone la extensión de la versión de este ejecutable en cada editor de la familia VS Code en uso (VS Code, Insiders, VSCodium, Cursor, Windsurf, Antigravity): sustituye una más antigua y nunca retrocede una más nueva. Descarga la VSIX verificada de la release; con --vsix usa ese fichero y no descarga nada. Una extensión de la 4.x que no se pueda sustituir se desinstala, porque puede volver a arrancar la 4.x. Sale con 0 si todos los editores en uso quedan con la extensión al día (o más nueva) y con 1 si alguno queda sin ella.",
 )
-.con_opciones(&[Opcion::valor(
-    "vsix",
-    "fichero",
-    "Instala esta VSIX en vez de descargarla (para trabajar sin conexión).",
-)]);
+.con_opciones(&[
+    Opcion::valor(
+        "vsix",
+        "fichero",
+        "Instala esta VSIX en vez de descargarla (para trabajar sin conexión). Antes se lee su versión: no se instala una anterior a la 5.0 ni una más vieja que la que ya tiene un editor.",
+    ),
+    Opcion::bandera(
+        "permitir-retroceso",
+        "Con --vsix, instala la VSIX aunque sea más vieja que la que ya tiene un editor (nunca una anterior a la 5.0).",
+    ),
+])
+.con_requiere(&[("permitir-retroceso", &["vsix"])]);
 
 /// Punto de entrada del ejecutable: entorno real y salida estándar. Devuelve el código de salida.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
@@ -61,7 +68,10 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             entorno: &entorno,
             consola: &mut consola,
         },
-        leidos.valor("vsix").map(Path::new),
+        leidos.valor("vsix").map(|f| VsixDada {
+            ruta: Path::new(f),
+            permitir_retroceso: leidos.hay("permitir-retroceso"),
+        }),
     );
     for m in &resumen.obsoletas_vivas {
         eprintln!("❌ {m}");

@@ -9,11 +9,16 @@
 //! Regla por editor ([`Estado`]):
 //! - Ausente, anterior (5.x vieja) u obsoleta (4.x): se intenta poner la del ejecutable (el
 //!   `--install-extension --force` ya sustituye a la vieja).
-//! - Obsoleta y la nueva NO se puede poner (sin VSIX o la orden falla): se DESINSTALA igualmente,
+//! - Obsoleta y la nueva NO se puede poner (sin VSIX o la orden falla; no si se rechaza la VSIX
+//!   que dio el usuario, que no lanza ningún editor): se DESINSTALA igualmente,
 //!   porque la de la 4.x es dañina (puede volver a arrancar la 4.x y deshacer el relevo). Si aun así
 //!   sobrevive (sin orden de consola, o la desinstalación falla) es un paso FALLIDO de quien llama.
 //! - Ausente o anterior que no se pueden poner: aviso, nada dañino queda.
 //! - Al día o posterior: no se toca.
+//!
+//! Con una VSIX del usuario (`--vsix`) se lee antes su versión ([`super::lector_vsix`]): una
+//! ilegible o de la 4.x no se instala en ningún editor (ni se lanza ninguno), y en un editor cuya
+//! extensión es más nueva que la VSIX tampoco, salvo `--permitir-retroceso` ([`VsixDada`]).
 //!
 //! Tras actuar se relee el estado: solo cuenta lo que queda de verdad.
 //!
@@ -22,8 +27,9 @@
 //! [`super::version_claude::lanzar_programa`]; ambos entran por [`MundoEditores`] para probar sin
 //! red ni procesos. Solo se descarga si algún editor la necesita Y se puede lanzar su orden.
 //!
-//! Puerta pública: [`MundoEditores`], [`Resumen`], [`planificar`], [`aplicar`], [`aplicar_paso`],
-//! [`avisos_de_salud`], [`planificar_retirada`], [`aplicar_retirada`], [`REMEDIO`].
+//! Puerta pública: [`MundoEditores`], [`Resumen`], [`VsixDada`], [`planificar`], [`aplicar`],
+//! [`aplicar_paso`], [`avisos_de_salud`], [`planificar_retirada`], [`aplicar_retirada`],
+//! [`REMEDIO`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::consola::Nivel;
@@ -31,7 +37,10 @@ use super::contexto::Contexto;
 use super::editores::{editores_en_uso, localizar_orden, Editor};
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::estado_extension::{esta_instalada, situacion_en, Estado, Situacion, ID_EXTENSION};
+use super::estado_extension::{
+    esta_instalada, estado_de, situacion_en, Estado, Situacion, ID_EXTENSION, PRIMERA_COMPATIBLE,
+};
+use super::lector_vsix::version_de_vsix;
 use super::version_claude::lanzar_programa;
 use crate::actualizador::extension::{bajar_del_proceso, DesenlaceExtension};
 use crate::actualizador::Version;
@@ -90,6 +99,16 @@ pub struct Resumen {
     pub obsoletas_vivas: Vec<String>,
     /// ¿Se instaló o desinstaló algo? Entonces el editor debe recargarse.
     pub cambiado: bool,
+}
+
+/// La VSIX que da el usuario (`engram instalar-extension --vsix <fichero>`).
+#[derive(Debug, Clone, Copy)]
+pub struct VsixDada<'a> {
+    /// El fichero.
+    pub ruta: &'a Path,
+    /// `--permitir-retroceso`: se instala aunque sea más vieja que la que ya tiene un editor. Nunca
+    /// deja pasar una anterior a [`PRIMERA_COMPATIBLE`].
+    pub permitir_retroceso: bool,
 }
 
 /// Un editor en uso y la situación de su extensión.
@@ -226,7 +245,7 @@ fn anotar_si_sigue_obsoleta(resumen: &mut Resumen, r: &Revision) {
 /// Pone la extensión en cada editor en uso que la necesite, y quita la obsoleta que no se pueda
 /// sustituir. `vsix` es el fichero dado por el usuario (entonces no se descarga nada). No devuelve
 /// error: lo que no sale se dice como aviso y se cuenta en el [`Resumen`].
-pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
+pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
     let entorno = cx.entorno;
     let mut resumen = Resumen::default();
     let Some(propia) = propia(entorno) else {
@@ -271,7 +290,8 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
                 } else {
                     "no se encuentra su orden de consola"
                 };
-                let remedio = remedio_sin_orden(vsix, &carpeta_de_descargas(entorno));
+                let remedio =
+                    remedio_sin_orden(vsix.map(|d| d.ruta), &carpeta_de_descargas(entorno));
                 avisar_con(cx, &r.editor, causa, &remedio);
                 resumen.sin_ella += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, &r);
@@ -281,10 +301,33 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
     if con_orden.is_empty() {
         return resumen;
     }
-    let fichero = conseguir_vsix(cx, vsix, propia);
+    let fichero = match conseguir_vsix(cx, vsix.map(|d| d.ruta), propia) {
+        Ok(f) => Ok(f),
+        Err(SinVsix::NoHay(causa)) => Err(causa),
+        // Una VSIX del usuario rechazada no lanza ningún editor, ni para quitar una obsoleta: el
+        // usuario pidió instalar ESA y no se hace nada que no haya pedido.
+        Err(SinVsix::Rechazada(causa)) => {
+            cx.consola.log(
+                Nivel::Aviso,
+                &format!("Extensión de VS Code: {causa}. Para ponerla: {REMEDIO}."),
+            );
+            for (r, _) in &con_orden {
+                resumen.sin_ella += 1;
+                anotar_si_sigue_obsoleta(&mut resumen, r);
+            }
+            return resumen;
+        }
+    };
+    let permitir_retroceso = vsix.is_some_and(|d| d.permitir_retroceso);
     for (r, orden) in con_orden {
         let hecho = match &fichero {
-            Ok(f) => instalar_en(cx, &r, &orden, f, propia, &mut resumen),
+            Ok(f) => match retroceso(&r, f.version) {
+                Some(instalada) if !permitir_retroceso => {
+                    avisar_retroceso(cx, &r.editor, f.version, instalada);
+                    false
+                }
+                _ => instalar_en(cx, &r, &orden, &f.ruta, propia, &mut resumen),
+            },
             Err(causa) => {
                 avisar(cx, &r.editor, causa);
                 false
@@ -339,24 +382,82 @@ fn desinstalar_obsoleta(
     }
 }
 
-/// La VSIX a instalar: la que dio el usuario o la descarga verificada. `Err` lleva la causa.
-fn conseguir_vsix(cx: &Contexto, vsix: Option<&Path>, propia: Version) -> Result<PathBuf, String> {
+/// La VSIX que se va a instalar y la versión que trae dentro.
+struct Vsix {
+    ruta: PathBuf,
+    version: Version,
+}
+
+/// Por qué no hay VSIX que instalar.
+enum SinVsix {
+    /// No se pudo conseguir (descarga imposible o fichero ausente): la obsoleta se quita igualmente.
+    NoHay(String),
+    /// La VSIX del usuario se rechaza (versión ilegible o anterior a la primera compatible): no se
+    /// lanza ningún editor.
+    Rechazada(String),
+}
+
+/// La VSIX a instalar: la que dio el usuario o la descarga verificada.
+///
+/// La del usuario se abre ANTES de lanzar ningún editor para saber qué versión trae (causa raíz:
+/// se instalaba con `--force` sin mirarla, y una de la 4.x sustituía a la 5.x y después se
+/// retiraba por obsoleta, dejando el editor sin extensión). Invariante: una VSIX cuya versión no se
+/// lee o que es [`Estado::Obsoleta`] no se instala nunca, con o sin `--permitir-retroceso`. La
+/// descargada trae la versión del manifiesto firmado, que es la propia.
+fn conseguir_vsix(cx: &Contexto, vsix: Option<&Path>, propia: Version) -> Result<Vsix, SinVsix> {
     if let Some(f) = vsix {
-        return if f.is_file() {
-            Ok(f.to_path_buf())
-        } else {
-            Err(format!("el fichero {} no existe", f.display()))
-        };
+        if !f.is_file() {
+            return Err(SinVsix::NoHay(format!(
+                "el fichero {} no existe",
+                f.display()
+            )));
+        }
+        let version = version_de_vsix(f).map_err(|e| {
+            SinVsix::Rechazada(format!("{e}; no se instala (fichero: {})", f.display()))
+        })?;
+        if let Estado::Obsoleta(v) = estado_de(version, propia) {
+            return Err(SinVsix::Rechazada(format!(
+                "la VSIX {} trae la {v}, anterior a la {PRIMERA_COMPATIBLE} (es de la 4.x: no funciona con este motor y puede volver a arrancar la 4.x); no se instala",
+                f.display()
+            )));
+        }
+        return Ok(Vsix {
+            ruta: f.to_path_buf(),
+            version,
+        });
     }
     let carpeta = carpeta_de_descargas(cx.entorno);
     match (cx.entorno.editores.descargar)(propia, &carpeta) {
-        DesenlaceExtension::Descargada(d) => Ok(d.ruta),
+        DesenlaceExtension::Descargada(d) => Ok(Vsix {
+            ruta: d.ruta,
+            version: d.version,
+        }),
         // Tono sereno: antes de publicarse una versión, no tener VSIX es lo normal.
-        DesenlaceExtension::SinTocar(m) => {
-            Err(format!("no hay VSIX de la {propia} que bajar ({m})"))
+        DesenlaceExtension::SinTocar(m) => Err(SinVsix::NoHay(format!(
+            "no hay VSIX de la {propia} que bajar ({m})"
+        ))),
+        DesenlaceExtension::NoSePudo(m) => {
+            Err(SinVsix::NoHay(format!("no se pudo bajar la VSIX ({m})")))
         }
-        DesenlaceExtension::NoSePudo(m) => Err(format!("no se pudo bajar la VSIX ({m})")),
     }
+}
+
+/// La versión que ya tiene el editor si instalar `vsix` la retrocedería; `None` si no.
+fn retroceso(r: &Revision, vsix: Version) -> Option<Version> {
+    match r.situacion.estado {
+        Estado::Obsoleta(v) | Estado::Anterior(v) | Estado::Posterior(v) if vsix < v => Some(v),
+        _ => None,
+    }
+}
+
+/// Aviso de un editor al que la VSIX retrocedería: no se toca, y se dice cómo forzarlo.
+fn avisar_retroceso(cx: &mut Contexto, editor: &Editor, vsix: Version, instalada: Version) {
+    avisar_con(
+        cx,
+        editor,
+        &format!("la VSIX trae la {vsix}, más vieja que la {instalada} que ya tiene; no se instala para no retrocederla"),
+        &format!("una VSIX igual o más nueva, o repite con `--permitir-retroceso` si de verdad quieres volver a la {vsix}"),
+    );
 }
 
 /// Instala `vsix` en un editor y comprueba que la extensión quedó al día. `true` si lo logró.
@@ -516,6 +617,7 @@ mod pruebas {
     use crate::instalador::consola::Consola;
     use crate::instalador::editores::{extensiones_de, EDITORES};
     use crate::instalador::entorno::Reloj;
+    use crate::instalador::lector_vsix::fabrica::vsix_de_version;
     use crate::tuberia::Plataforma;
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -653,6 +755,16 @@ mod pruebas {
     }
 
     fn correr(e: &Entorno, vsix: Option<&Path>) -> (Resumen, String) {
+        correr_con(
+            e,
+            vsix.map(|ruta| VsixDada {
+                ruta,
+                permitir_retroceso: false,
+            }),
+        )
+    }
+
+    fn correr_con(e: &Entorno, vsix: Option<VsixDada<'_>>) -> (Resumen, String) {
         let (mut consola, mem) = Consola::en_memoria();
         let r = aplicar(
             &mut Contexto {
@@ -662,6 +774,18 @@ mod pruebas {
             vsix,
         );
         (r, mem.texto())
+    }
+
+    /// Escribe en el banco una VSIX válida cuyo `package.json` declara `version`.
+    fn vsix_de(b: &Banco, version: &str) -> PathBuf {
+        let f = b.base.join(format!("sugo-engram-{version}.vsix"));
+        std::fs::write(&f, vsix_de_version(version)).unwrap();
+        f
+    }
+
+    /// ¿Se lanzó alguna orden de editor (instalar o desinstalar)?
+    fn se_lanzo_algo(notas: &Notas) -> bool {
+        notas.borrow().iter().any(|n| !n.starts_with("descargar"))
     }
 
     const NUEVA: &str = "sugo-labs.sugo-engram-5.0.0-win32-x64";
@@ -1023,15 +1147,141 @@ mod pruebas {
         let b = Banco::nuevo("vsix", &[".vscode/extensions"], &["code"]);
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
-        let fichero = b.base.join("mi.vsix");
-        std::fs::write(&fichero, b"x").unwrap();
-        let (r, _) = correr(&e, Some(&fichero));
-        assert_eq!(r.sin_ella, 0);
+        let fichero = vsix_de(&b, "5.0.0");
+        let (r, texto) = correr(&e, Some(&fichero));
+        assert_eq!(r.sin_ella, 0, "{texto}");
         assert!(
             notas.borrow().iter().all(|n| !n.starts_with("descargar")),
             "{:?}",
             notas.borrow()
         );
+    }
+
+    /// Causa raíz: `--vsix` instalaba con `--force` sin mirar la versión del fichero. Una VSIX de la
+    /// 4.x (anterior a la primera compatible) se rechaza sin lanzar el editor, ni siquiera para
+    /// quitar la obsoleta que haya, y `--permitir-retroceso` no la deja pasar.
+    #[test]
+    fn vsix_de_la_4x_se_rechaza_sin_lanzar_el_editor() {
+        for permitir_retroceso in [false, true] {
+            let b = Banco::nuevo(
+                "vsix-4x",
+                &[VIEJA, ".cursor/extensions"],
+                &["code", "cursor"],
+            );
+            let notas = Notas::default();
+            let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+            let ruta = vsix_de(&b, "0.9.1");
+            let (r, texto) = correr_con(
+                &e,
+                Some(VsixDada {
+                    ruta: &ruta,
+                    permitir_retroceso,
+                }),
+            );
+            assert!(!se_lanzo_algo(&notas), "{:?} {texto}", notas.borrow());
+            assert!(
+                texto.contains("trae la 0.9.1") && texto.contains("no se instala"),
+                "{texto}"
+            );
+            assert_eq!(r.sin_ella, 2, "{texto}");
+            assert_eq!(r.obsoletas_vivas.len(), 1, "{texto}");
+        }
+    }
+
+    /// Una VSIX cuya versión no se puede leer no se instala, y se dice por qué.
+    #[test]
+    fn vsix_ilegible_no_se_instala() {
+        let b = Banco::nuevo("vsix-ilegible", &[".vscode/extensions"], &["code"]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let ruta = b.base.join("rota.vsix");
+        std::fs::write(&ruta, b"x").unwrap();
+        let (r, texto) = correr(&e, Some(&ruta));
+        assert!(!se_lanzo_algo(&notas), "{:?} {texto}", notas.borrow());
+        assert!(
+            texto.contains("no se puede leer la versión de esta VSIX"),
+            "{texto}"
+        );
+        assert_eq!(r.sin_ella, 1);
+    }
+
+    /// Causa raíz: una VSIX más vieja que la que ya tiene un editor la retrocedía. Ahora ese editor
+    /// no se toca (con el consejo de `--permitir-retroceso`) y otro editor al que no retrocede sí
+    /// la recibe; con `--permitir-retroceso`, se instala en los dos.
+    #[test]
+    fn vsix_mas_vieja_que_la_instalada_no_retrocede_sin_permiso() {
+        let carpetas = [
+            ".vscode/extensions/sugo-labs.sugo-engram-5.0.2",
+            ".cursor/extensions/sugo-labs.sugo-engram-5.0.0",
+        ];
+        let ed = Comportamiento {
+            crea: Some("sugo-labs.sugo-engram-5.0.1"),
+            ..OBEDIENTE
+        };
+        let b = Banco::nuevo("retroceso", &carpetas, &["code", "cursor"]);
+        let notas = Notas::default();
+        let mut e = entorno_con(&b, &notas, ed, descargada);
+        e.version = "5.1.0".into();
+        let ruta = vsix_de(&b, "5.0.1");
+        let (_, texto) = correr(&e, Some(&ruta));
+        let n = notas.borrow().clone();
+        assert!(n.iter().all(|x| !x.starts_with("code ")), "{n:?} {texto}");
+        assert!(
+            n.iter()
+                .any(|x| x.starts_with("cursor --install-extension")),
+            "{n:?} {texto}"
+        );
+        assert!(
+            texto.contains("más vieja que la 5.0.2") && texto.contains("--permitir-retroceso"),
+            "{texto}"
+        );
+
+        let b = Banco::nuevo("retroceso-permitido", &carpetas, &["code", "cursor"]);
+        let notas = Notas::default();
+        let mut e = entorno_con(&b, &notas, ed, descargada);
+        e.version = "5.1.0".into();
+        let ruta = vsix_de(&b, "5.0.1");
+        let (_, texto) = correr_con(
+            &e,
+            Some(VsixDada {
+                ruta: &ruta,
+                permitir_retroceso: true,
+            }),
+        );
+        let n = notas.borrow().clone();
+        assert!(
+            n.iter().any(|x| x.starts_with("code --install-extension")),
+            "{n:?} {texto}"
+        );
+    }
+
+    /// Igual a la instalada o más nueva: se instala como siempre.
+    #[test]
+    fn vsix_igual_o_mas_nueva_se_instala() {
+        let ed = Comportamiento {
+            crea: Some("sugo-labs.sugo-engram-5.1.0"),
+            ..OBEDIENTE
+        };
+        for (nombre, version) in [("vsix-igual", "5.0.2"), ("vsix-nueva", "5.1.0")] {
+            let b = Banco::nuevo(
+                nombre,
+                &[".vscode/extensions/sugo-labs.sugo-engram-5.0.2"],
+                &["code"],
+            );
+            let notas = Notas::default();
+            let mut e = entorno_con(&b, &notas, ed, descargada);
+            e.version = "5.1.0".into();
+            let ruta = vsix_de(&b, version);
+            let (_, texto) = correr(&e, Some(&ruta));
+            assert!(
+                notas
+                    .borrow()
+                    .iter()
+                    .any(|x| x.starts_with("code --install-extension")),
+                "{nombre}: {:?} {texto}",
+                notas.borrow()
+            );
+        }
     }
 
     /// La orden termina bien pero el estado no queda al día (VSIX de otra versión): aviso.
