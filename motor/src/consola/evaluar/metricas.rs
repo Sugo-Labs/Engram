@@ -8,6 +8,7 @@
 //! Puerta pública: [`precision_en_k`], [`recall_en_k`], [`rango_reciproco`], [`ndcg_en_k`],
 //! [`media`], [`mediana`], [`intervalo_bootstrap`] y [`r3`].
 
+use crate::azar::Azar;
 use crate::compat_js::redondear_js;
 use std::collections::HashSet;
 
@@ -104,28 +105,9 @@ pub fn mediana(valores: impl IntoIterator<Item = Option<f64>>) -> Option<f64> {
     }))
 }
 
-/// Generador SplitMix64 de semilla fija: el bootstrap es reproducible entre ejecuciones (en Node
-/// usaba `Math.random`, cuyo ruido hacía que dos corridas del mismo banco dieran intervalos
-/// distintos; con n pequeño ese ruido se confundía con señal al comparar variantes).
-struct Azar(u64);
-
-impl Azar {
-    fn siguiente(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
-
-    /// Índice uniforme en `[0, n)`; `n` > 0.
-    fn indice(&mut self, n: usize) -> usize {
-        // Módulo sobre 64 bits: el sesgo con n de decenas es ~1e-18, irrelevante aquí.
-        (self.siguiente() % n as u64) as usize
-    }
-}
-
-/// Semilla fija del bootstrap.
+/// Semilla fija del bootstrap: el remuestreo es reproducible entre ejecuciones (en Node usaba
+/// `Math.random`, cuyo ruido hacía que dos corridas del mismo banco dieran intervalos distintos;
+/// con n pequeño ese ruido se confundía con señal al comparar variantes).
 const SEMILLA: u64 = 0x5EED_E0A1_B007_5712;
 
 /// Intervalo de confianza al 95 % de la media por bootstrap (`b` remuestreos con reemplazo), con
@@ -138,7 +120,7 @@ pub fn intervalo_bootstrap(
     if xs.len() < 2 || b == 0 {
         return None;
     }
-    let mut azar = Azar(SEMILLA);
+    let mut azar = Azar::nuevo(SEMILLA);
     let mut medias: Vec<f64> = (0..b)
         .map(|_| {
             let suma: f64 = (0..xs.len()).map(|_| xs[azar.indice(xs.len())]).sum();

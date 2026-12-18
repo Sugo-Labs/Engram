@@ -78,6 +78,7 @@ pub mod agentes;
 pub mod almacen;
 pub mod argumentos;
 pub mod avisos;
+pub mod azar;
 mod biblioteca;
 pub mod bloque_semilla;
 pub mod canario;
