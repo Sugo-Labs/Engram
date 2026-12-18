@@ -216,6 +216,14 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     // Se buscan una vez para el plan y la precondición (solo lectura); la limpieza vuelve a buscar.
     let hallados = procesos::buscar(mundo.procesos, &nodo);
     let corpus = CorpusNuevo::examinar(&destino, &nodo, mundo);
+    let veredicto = bloqueo(opciones, mundo, &nodo, corpus.as_ref());
+    // Con `--apply`, clientes de la 4.x abiertos = el relevo no empieza (ni marca, ni oídos, ni
+    // parada): mientras sigan abiertos pueden volver a arrancar la 4.x y guardar en su base.
+    let clientes: Vec<&Hallado> = hallados
+        .as_deref()
+        .map(|h| procesos::de_clase(h, Clase::Cliente))
+        .unwrap_or_default();
+    let clientes_bloquean = opciones.aplicar && !opciones.cerrar_clientes && !clientes.is_empty();
     imprimir_plan(
         consola,
         &Previo {
@@ -226,23 +234,21 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             arranque_sin_comprobar,
             en_marcha,
             hallados: hallados.as_deref(),
+            bloqueado: veredicto.codigo.is_some() || clientes_bloquean,
         },
         opciones,
     );
-    if let Some(codigo) = bloqueo(opciones, mundo, &nodo, corpus.as_ref(), consola) {
+    for (nivel, linea) in &veredicto.lineas {
+        consola.log(*nivel, linea);
+    }
+    if let Some(codigo) = veredicto.codigo {
         return codigo;
     }
     if !opciones.aplicar {
         consola.log(Nivel::Info, "Añade --apply para hacerlo.");
         return 0;
     }
-    // Lo primero de verdad: con clientes de la 4.x abiertos el relevo no empieza (ni marca, ni
-    // oídos, ni parada). Se escribe en su base sin pasar por su demonio.
-    let clientes: Vec<&Hallado> = hallados
-        .as_deref()
-        .map(|h| procesos::de_clase(h, Clase::Cliente))
-        .unwrap_or_default();
-    if !opciones.cerrar_clientes && !clientes.is_empty() {
+    if clientes_bloquean {
         procesos::avisar_de_clientes(&clientes, "No se ha tocado nada.", consola);
         return 3;
     }
@@ -295,6 +301,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         // La pasada es idempotente solo si el plan vio TODO el corpus de la 4.x en la nueva.
         ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo) || dejando_atras,
         dejando_atras,
+        repaso: desde_del_sello(&destino, &nodo).is_some(),
     };
     // También si arrancó después del plan: entonces también hay que pararlo.
     let en_marcha = en_marcha || mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
@@ -329,6 +336,8 @@ struct Contexto<'a> {
     ya_completo: bool,
     /// El usuario acepta dejar en la 4.x lo que falta (`--dejar-atras` con memorias que faltan).
     dejando_atras: bool,
+    /// Repaso de un relevo ya hecho (la nueva tiene el sello de esta 4.x).
+    repaso: bool,
 }
 
 /// Toma el cerrojo de la instalación nueva (`datos` es su carpeta de datos).
@@ -371,6 +380,13 @@ fn parar_y_trasladar(
             consola,
         ) {
             return Salida::antes(codigo);
+        }
+        if cx.repaso {
+            // Tras un relevo hecho, la 4.x solo vuelve si algo abierto desde antes la relanza.
+            consola.log(
+                Nivel::Aviso,
+                "El demonio de la 4.x estaba otra vez en marcha: lo ha vuelto a arrancar una sesión o un cliente abierto desde antes del traslado. Ciérralo y vuelve a abrirlo para que use la 5.0.",
+            );
         }
     }
     // Desde aquí, si lo estaba, el demonio de Node está parado por este relevo.
@@ -600,8 +616,6 @@ impl CorpusNuevo {
     fn examinar(destino: &Path, nodo: &InstalacionNode, mundo: &Mundo<'_>) -> Option<Self> {
         let ruta = config::base_de_la_nueva(destino).ok()?;
         let estado = base::examinar_destino(&ruta);
-        let demonio_en_marcha =
-            estado == Destino::SinMemorias && mundo.demonio_destino.sigue_vivo(destino, &ruta);
         let recuento = (estado == Destino::ConMemorias).then(|| {
             let desde = desde_del_sello(destino, nodo);
             let cuaderno = cuaderno(destino);
@@ -621,12 +635,16 @@ impl CorpusNuevo {
                 }
             })
         });
-        Some(Self {
+        let mut corpus = Self {
             ruta,
             estado,
-            demonio_en_marcha,
+            demonio_en_marcha: false,
             recuento,
-        })
+        };
+        // Solo importa si el relevo va a tocar su base: vacía (se aparta).
+        corpus.demonio_en_marcha = corpus.estado == Destino::SinMemorias
+            && mundo.demonio_destino.sigue_vivo(destino, &corpus.ruta);
+        Some(corpus)
     }
 
     /// ¿Tiene ya todo el corpus de la 4.x? (memorias y ninguna de la 4.x fuera).
@@ -645,41 +663,60 @@ fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
         .map(|s| s.copiada_ms)
 }
 
-/// Lo que detiene el relevo ya en el plan, también en simulación (nada de lo que haga el usuario
-/// con `--apply` lo arreglaría): el código, ya explicado, o `None` si se puede seguir.
+/// Lo que detiene el relevo ya en el plan (también en simulación: nada de lo que haga el usuario con
+/// `--apply` lo arreglaría) y los avisos que lo acompañan. Se decide ANTES de imprimir el plan, para
+/// que un plan bloqueado no anuncie acciones que no van a ocurrir, y se imprime después.
+struct Veredicto {
+    /// Código con el que salir, o `None` si se puede seguir.
+    codigo: Option<i32>,
+    /// Lo que se dice tras el plan.
+    lineas: Vec<(Nivel, String)>,
+}
+
+/// Decide el [`Veredicto`] del plan.
 fn bloqueo(
     opciones: &Opciones,
     mundo: &Mundo<'_>,
     nodo: &InstalacionNode,
     corpus: Option<&CorpusNuevo>,
-    consola: &mut Consola,
-) -> Option<i32> {
+) -> Veredicto {
+    let seguir = |lineas| Veredicto {
+        codigo: None,
+        lineas,
+    };
+    let parar = |codigo, lineas| Veredicto {
+        codigo: Some(codigo),
+        lineas,
+    };
     if let Some(valor) = mundo.base_del_entorno.as_deref().filter(|v| !v.is_empty()) {
         // La 5.0 también antepone el entorno a su `.env` (`Rutas::base_de_la_instalacion`): su
         // primera instalación, aquí mismo, abriría y MIGRARÍA esa base en vez de la copia.
-        consola.log(
-            Nivel::Error,
-            &format!(
-                "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. Si esa es la base que usa tu 4.x, anótala antes en su .env (línea {VARIABLE_BD}={valor}): el relevo la leerá de ahí. No se ha tocado nada."
-            ),
+        return parar(
+            3,
+            vec![(
+                Nivel::Error,
+                format!(
+                    "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. Si esa es la base que usa tu 4.x, anótala antes en su .env (línea {VARIABLE_BD}={valor}): el relevo la leerá de ahí. No se ha tocado nada."
+                ),
+            )],
         );
-        return Some(3);
     }
-    let corpus = corpus?;
+    let Some(corpus) = corpus else {
+        return seguir(Vec::new());
+    };
     let origen = nodo.base();
     let (motivo, quedan) = match (&corpus.estado, &corpus.recuento) {
         // `--dejar-atras` (solo con `--apply`, solo aquí): la parada pasa a aviso y la pasada
         // idempotente sigue entera; esas memorias no se borran.
         (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 && opciones.dejar_atras => {
-            consola.log(
+            return seguir(vec![(
                 Nivel::Aviso,
-                &format!(
+                format!(
                     "Se dejan en la 4.x {} memoria(s) que no están en la instalación nueva: no se borran, siguen en {}.",
                     r.sin_trasladar,
                     origen.display()
                 ),
-            );
-            return None;
+            )]);
         }
         (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 => (
             format!(
@@ -689,13 +726,15 @@ fn bloqueo(
             Some(r.sin_trasladar),
         ),
         (Destino::ConMemorias, Some(Err(e))) => {
-            consola.log(
-                Nivel::Error,
-                &format!(
-                    "No se ha podido comprobar qué memorias de la 4.x faltan en la instalación nueva ({e}). No se ha tocado nada."
-                ),
+            return parar(
+                1,
+                vec![(
+                    Nivel::Error,
+                    format!(
+                        "No se ha podido comprobar qué memorias de la 4.x faltan en la instalación nueva ({e}). No se ha tocado nada."
+                    ),
+                )],
             );
-            return Some(1);
         }
         (Destino::Dudosa(m), _) => (
             format!(
@@ -704,11 +743,15 @@ fn bloqueo(
             ),
             None,
         ),
-        _ => return None,
+        _ => return seguir(Vec::new()),
     };
-    consola.log(Nivel::Error, &format!("{motivo} No se ha tocado nada."));
-    consola.log(Nivel::Info, &salidas_sin_fusion(quedan, &origen));
-    Some(SALIDA_SIN_FUSION)
+    parar(
+        SALIDA_SIN_FUSION,
+        vec![
+            (Nivel::Error, format!("{motivo} No se ha tocado nada.")),
+            (Nivel::Info, salidas_sin_fusion(quedan, &origen)),
+        ],
+    )
 }
 
 /// Sin `--desde` y sin ninguna 4.x a la vista, la de un destino ya sellado es la de su sello: tras un
@@ -867,6 +910,8 @@ struct Previo<'a> {
     en_marcha: bool,
     /// Los procesos de la 4.x; `None` si no se pudieron buscar.
     hallados: Option<&'a [Hallado]>,
+    /// El relevo no va a seguir (un 3 o un 5 ya decidido): el plan no anuncia acciones.
+    bloqueado: bool,
 }
 
 fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones) {
@@ -878,6 +923,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         arranque_sin_comprobar,
         en_marcha,
         hallados,
+        bloqueado,
     } = *previo;
     consola.seccion("Plan");
     consola.log(
@@ -896,6 +942,15 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         Nivel::Plan,
         "La carpeta de Node NO se modifica: ni se borra ni se mueve nada; el corpus y los modelos se COPIAN.",
     );
+    if bloqueado {
+        // Un plan que no va a ejecutarse no anuncia paradas, copias ni cableados: lo que lo impide
+        // se explica justo debajo.
+        consola.log(
+            Nivel::Aviso,
+            "El relevo no puede seguir tal como está: no se hará nada de lo previsto (ni parar la 4.x, ni copiar, ni instalar). El motivo va a continuación.",
+        );
+        return;
+    }
     procesos::anunciar(hallados, opciones.cerrar_clientes, consola);
     if en_marcha {
         consola.log(
@@ -967,29 +1022,37 @@ fn imprimir_corpus(consola: &mut Consola, nodo: &InstalacionNode, corpus: Option
         ),
         // Los demás casos con memorias, y una base que no se puede examinar, los explica el
         // bloqueo que viene justo después del plan.
-        Some((Destino::ConMemorias | Destino::Dudosa(_), _)) => {}
-        estado => {
-            if estado.is_some_and(|(e, _)| *e == Destino::SinMemorias) {
-                consola.log(
-                    Nivel::Plan,
-                    "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
-                );
-            }
-            if corpus.is_some_and(|c| c.demonio_en_marcha) {
-                consola.log(
-                    Nivel::Aviso,
-                    "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus vacío.",
-                );
-            }
-            consola.log(
-                Nivel::Plan,
-                &format!(
-                    "Copiar el corpus ({}) con copia consistente y verificada; la primera apertura lo migra, conservando su copia previa en pre-5.0.0/",
-                    tamano(&nodo.base())
-                ),
-            );
-        }
+        Some((Destino::ConMemorias | Destino::Dudosa(_), _)) => return,
+        Some((Destino::SinMemorias, _)) => consola.log(
+            Nivel::Plan,
+            "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
+        ),
+        _ => {}
     }
+    if corpus.is_some_and(|c| c.estado == Destino::ConMemorias) {
+        return;
+    }
+    if corpus.is_some_and(|c| c.demonio_en_marcha) {
+        consola.log(
+            Nivel::Aviso,
+            "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus vacío.",
+        );
+    }
+    // Si la base no está en su sitio por defecto (`MCP_MEMORY_DB` en el `.env` de la 4.x), se dice
+    // qué fichero se copia: es el que el usuario tiene que reconocer como suyo.
+    let origen = nodo.base();
+    let cual = if origen == nodo.rutas().ruta_bd(None) {
+        String::new()
+    } else {
+        format!("de {}, ", origen.display())
+    };
+    consola.log(
+        Nivel::Plan,
+        &format!(
+            "Copiar el corpus ({cual}{}) con copia consistente y verificada; la primera apertura lo migra, conservando su copia previa en pre-5.0.0/",
+            tamano(&origen)
+        ),
+    );
 }
 
 /// Cómo terminó la copia de datos.

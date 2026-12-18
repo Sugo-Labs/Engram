@@ -628,6 +628,17 @@ fn repetir_el_relevo_no_duplica_ni_pisa_un_corpus_de_destino_mas_nuevo() {
     );
 }
 
+/// Una base con una sola memoria PROPIA de la instalación nueva (id 1 como la primera de la 4.x,
+/// misma fecha, pero otro contenido): contenido que no está en la 4.x.
+fn base_con_una_propia(r: &Path) {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    base_de_node(r, 0);
+    Conexion::abrir(r, ModoApertura::LecturaEscritura, Sincronizacion::Normal)
+        .unwrap()
+        .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (1, 't', 'propia', 'propia', 0, 0, NULL)")
+        .unwrap();
+}
+
 /// Deja en el destino una instalación 5.0 ya hecha con la base que fabrique `base` (lo que
 /// deja `instalar --sin-trasladar`) y devuelve sus bytes.
 fn destino_instalado(b: &Banco, base: impl FnOnce(&Path)) -> Vec<u8> {
@@ -673,12 +684,11 @@ fn un_corpus_de_destino_vacio_se_anuncia_se_aparta_y_se_sustituye_por_el_del_usu
 
 #[test]
 fn un_corpus_de_destino_con_memorias_de_menos_o_ilegible_detiene_el_relevo_sin_tocar_nada() {
-    // La primera: la nueva tiene 1 memoria y a la 4.x le quedan 3 que no están en ella. La segunda:
-    // no se puede examinar, así que no se puede saber.
-    let fabricas: [fn(&Path); 2] = [
-        |r| base_de_node(r, 1),
-        |r| std::fs::write(r, "esto no es sqlite ".repeat(40)).unwrap(),
-    ];
+    // La primera: la nueva tiene 1 memoria PROPIA (no está en la 4.x) y a la 4.x le quedan 3 que no
+    // están en ella. La segunda: no se puede examinar, así que no se puede saber.
+    let fabricas: [fn(&Path); 2] = [base_con_una_propia, |r| {
+        std::fs::write(r, "esto no es sqlite ".repeat(40)).unwrap()
+    }];
     for (i, fabricar_base) in fabricas.into_iter().enumerate() {
         let b = Banco::nuevo();
         let bytes = destino_instalado(&b, fabricar_base);
@@ -700,6 +710,9 @@ fn un_corpus_de_destino_con_memorias_de_menos_o_ilegible_detiene_el_relevo_sin_t
                 "{texto}"
             );
             assert!(!texto.contains("puede ser más nuevo"), "{texto}");
+            // Plan bloqueado: no anuncia acciones que no van a ocurrir.
+            assert!(!texto.contains("se parará el Engram de Node"), "{texto}");
+            assert!(texto.contains("no se hará nada de lo previsto"), "{texto}");
             assert_eq!(node.cierres.get(), 0, "Node no se para: {texto}");
             if i == 0 {
                 assert!(
@@ -1257,7 +1270,10 @@ fn con_clientes_abiertos_el_relevo_no_empieza_y_los_nombra_con_quien_los_lanzo()
         texto.contains("PID 41 (src/server.js, lanzado por Code.exe)"),
         "{texto}"
     );
-    assert!(texto.contains("PID 42 (bin/panel.js)"), "{texto}");
+    assert!(
+        texto.contains("PID 42 (bin/panel.js, sin cliente"),
+        "{texto}"
+    );
     // Con --apply no empieza: ni marca, ni oídos, ni parada, ni copia.
     let node = DemonioFalso::nuevo(true, true, None);
     let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
@@ -1365,7 +1381,7 @@ fn si_la_4x_vuelve_tras_la_copia_no_se_da_por_terminado_y_se_dice_que_falta() {
         texto.contains("El relevo no se da por terminado"),
         "{texto}"
     );
-    assert!(texto.contains("PID 80 (src/server.js)"), "{texto}");
+    assert!(texto.contains("PID 80 (src/server.js"), "{texto}");
     assert!(!texto.contains("Relevo terminado"), "{texto}");
     assert!(
         texto.contains("desde la copia no estará en la 5.0"),
@@ -1503,6 +1519,7 @@ fn mcp_memory_db_en_el_entorno_detiene_el_relevo_y_vacia_no() {
         let (codigo, texto) = b.correr(&b.opciones(aplicar), None, false, 0);
         assert_eq!(codigo, 3, "{texto}");
         assert!(texto.contains("MCP_MEMORY_DB está definida"), "{texto}");
+        assert!(!texto.contains("Copiar el corpus"), "{texto}");
         assert!(
             texto.contains("anótala antes en su .env (línea MCP_MEMORY_DB=/otra/base.db): el relevo la leerá de ahí"),
             "{texto}"
@@ -1552,10 +1569,7 @@ fn un_hook_de_la_4x_en_marcha_al_final_impide_dar_el_relevo_por_terminado() {
     ));
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 3, "{texto}");
-    assert!(
-        texto.contains("PID 90 (bin/hook-user-prompt.js)"),
-        "{texto}"
-    );
+    assert!(texto.contains("PID 90 (bin/hook-user-prompt.js"), "{texto}");
     assert!(!texto.contains("Relevo terminado"), "{texto}");
 }
 
@@ -1646,7 +1660,7 @@ fn tras_un_fallo_antes_de_cablear_solo_se_dan_consejos_verdaderos() {
 #[test]
 fn con_dejar_atras_el_relevo_se_completa_sin_traer_lo_que_falta() {
     let b = Banco::nuevo();
-    let bytes = destino_instalado(&b, |r| base_de_node(r, 1));
+    let bytes = destino_instalado(&b, base_con_una_propia);
     let antes = arbol(&b.nodo);
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
@@ -1717,4 +1731,71 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
         texto.contains("le quedan 1 que no están en ella"),
         "{texto}"
     );
+}
+
+/// Todos los clientes listados son huérfanos (su cliente ya se cerró): el titular lo dice y ofrece
+/// --cerrar-clientes; sigue siendo un 3 y no se cierra nada sin la opción.
+#[test]
+fn si_todos_los_clientes_son_huerfanos_se_dice_y_se_ofrece_cerrarlos() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::con(Some(vec![
+        proceso(1, &["/sbin/init"]),
+        cliente(&b, 41, Some(1)),
+        cliente(&b, 42, None),
+    ]));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("Quedan 2 proceso(s) de la 4.x que ya no pertenecen a ningún cliente abierto. Repite con --cerrar-clientes para cerrarlos (no guardan datos). No se ha tocado nada."),
+        "{texto}"
+    );
+    assert!(
+        texto.contains(
+            "PID 41 (src/server.js, sin cliente: se quedó abierto al cerrarse quien lo lanzó)"
+        ),
+        "{texto}"
+    );
+    assert!(!texto.contains("lanzado por init"), "{texto}");
+    assert!(!texto.contains("ciérralos (Claude Code"), "{texto}");
+    assert!(b.procesos.diario.borrow().is_empty());
+}
+
+/// Repaso con el demonio de la 4.x otra vez en marcha: tras pararlo se dice quién lo resucitó.
+#[test]
+fn en_un_repaso_con_la_4x_resucitada_se_explica_por_que() {
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let node = DemonioFalso::nuevo(true, true, None);
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("El demonio de la 4.x estaba otra vez en marcha: lo ha vuelto a arrancar una sesión o un cliente abierto desde antes del traslado. Ciérralo y vuelve a abrirlo para que use la 5.0."),
+        "{texto}"
+    );
+    // En un primer relevo no se dice.
+    let b = Banco::nuevo();
+    let node = DemonioFalso::nuevo(true, true, None);
+    let (_, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert!(!texto.contains("estaba otra vez en marcha"), "{texto}");
+}
+
+/// Con `MCP_MEMORY_DB` en el `.env` de la 4.x, el plan dice qué fichero copia.
+#[test]
+fn el_plan_nombra_la_base_si_no_esta_en_su_sitio() {
+    let b = Banco::nuevo();
+    let otra = b.c.fichero("otra-base.db");
+    std::fs::copy(b.nodo.join("data").join("memories.db"), &otra).unwrap();
+    let env = b.nodo.join(".env");
+    let t = std::fs::read_to_string(&env).unwrap();
+    std::fs::write(&env, format!("{t}MCP_MEMORY_DB={}\n", otra.display())).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains(&format!("Copiar el corpus (de {}, ", otra.display())),
+        "{texto}"
+    );
+    // En su sitio de siempre no se nombra.
+    let b = Banco::nuevo();
+    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!texto.contains("Copiar el corpus (de "), "{texto}");
 }
