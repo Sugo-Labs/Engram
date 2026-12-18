@@ -13,17 +13,25 @@ class BuscarViewProvider {
    * @param {Object} deps
    * @param {(query: string) => Promise<{sparks:Array,topics:Array,prefs:Array,checks:Array}>} deps.buscar
    * @param {(kind: string, item: Object) => void} deps.onAbrir
+   * @param {(visible: boolean) => void} [deps.onVisibilidad] Aviso opcional de que la vista se
+   *   muestra u oculta. Va inyectado (y es opcional) para que el buscador no dependa de quien lo use.
    */
-  constructor(extensionUri, { buscar, onAbrir } = {}) {
+  constructor(extensionUri, { buscar, onAbrir, onVisibilidad } = {}) {
     this._extensionUri = extensionUri;
     this._buscar = typeof buscar === 'function' ? buscar : async () => ({ sparks: [], topics: [], prefs: [], checks: [] });
     this._onAbrir = typeof onAbrir === 'function' ? onAbrir : () => {};
+    this._onVisibilidad = typeof onVisibilidad === 'function' ? onVisibilidad : () => {};
     this._view = null;
   }
 
   // VS Code invoca esto al mostrar la vista por primera vez.
   resolveWebviewView(webviewView) {
     this._view = webviewView;
+    // VS Code llama a resolveWebviewView la PRIMERA vez que la vista se hace visible y desde
+    // entonces solo avisa con onDidChangeVisibility: sin anunciar también aquel primer hecho,
+    // quien escucha se perdería justo la primera aparición del contenedor.
+    this._onVisibilidad(true);
+    webviewView.onDidChangeVisibility(() => this._onVisibilidad(webviewView.visible));
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [this._extensionUri] };
     webviewView.webview.html = this._html();
     webviewView.webview.onDidReceiveMessage(async (msg) => {

@@ -1,0 +1,5 @@
+/* Solo la envoltura del banco: el aspecto del mapa es el de la vista (mapa.css). */
+#banco-barra { position: fixed; top: 0; left: 0; right: 0; height: 36px; display: flex; align-items: center; gap: 12px; padding: 0 10px; z-index: 5; background: var(--vscode-sideBar-background, #252526); border-bottom: 1px solid var(--vscode-panel-border, #80808059); font-size: 12px; }
+#grafo { position: fixed; top: 36px; left: 0; right: 0; bottom: 0; height: auto; }
+#resultado { position: fixed; right: 260px; bottom: 8px; z-index: 6; margin: 0; padding: 6px 8px; max-width: 420px; font-size: 11px; white-space: pre-wrap; background: var(--vscode-editor-background, #1e1e1e); border: 1px solid var(--vscode-panel-border, #80808059); }
+#resultado:empty { display: none; }
