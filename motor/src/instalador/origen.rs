@@ -7,22 +7,28 @@
 //! ([`crate::relevo::sello`]); este módulo es el único del instalador que lo lee, así que un
 //! cambio de su formato se absorbe aquí.
 //!
-//! Dueño también de la regla de CONTENCIÓN de rutas («¿está esta ruta dentro de la 4.x?»): por
-//! texto normalizado y con la barra como frontera, para que `/v2/x` no cuente como dentro de `/v`.
-//! La usan la depuración del `env` heredado y la política de rastros (una carpeta de proyecto
-//! dentro de la 4.x no se toca).
+//! «Es el origen» y «está dentro del origen» se deciden con la identidad real de las rutas
+//! ([`crate::rutas::identidad`], la misma regla del relevo), no con su texto. Causa raíz: el sello
+//! guarda la raíz canónica y una 4.x en una unidad de red, en una ruta UNC, en una unidad de
+//! `subst` o con nombre corto aparece escrita de otra forma en los clientes; comparada como texto,
+//! ningún rastro «era» el origen y no se migraba ni se bloqueaba nada. La barra es la frontera de la
+//! contención, para que `/v2/x` no cuente como dentro de `/v`. La usan la depuración del `env`
+//! heredado y la política de rastros (una carpeta de proyecto dentro de la 4.x no se toca).
 //!
 //! Puerta pública: [`Origen`].
 
-use super::estilo_ruta::{norm_path, unir};
+use super::estilo_ruta::unir;
 use crate::relevo::sello;
+use crate::rutas::identidad::{dentro_de_con, misma_ruta_con, resolver_real, Resolutor};
 use crate::tuberia::Plataforma;
 use std::path::Path;
 
 /// La raíz de una instalación 4.x vista como origen de un traslado.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Origen {
     raiz: String,
+    /// Cómo se resuelve una ruta a su identidad real: el sistema de ficheros, salvo en las pruebas.
+    resolutor: Resolutor,
 }
 
 impl Origen {
@@ -41,24 +47,30 @@ impl Origen {
     pub fn de_raiz(raiz: &str) -> Origen {
         Origen {
             raiz: raiz.to_string(),
+            resolutor: resolver_real,
         }
     }
 
-    /// ¿Es `raiz` la carpeta del origen (misma ruta normalizada)?
-    pub fn es(&self, raiz: &str) -> bool {
-        norm_path(raiz) == norm_path(&self.raiz)
+    /// El mismo origen resolviendo las rutas con `resolutor` (pruebas de unidades de red y `subst`
+    /// sin montarlas).
+    #[cfg(test)]
+    pub(crate) fn con_resolutor(self, resolutor: Resolutor) -> Origen {
+        Origen { resolutor, ..self }
     }
 
-    /// ¿Está `ruta` dentro del origen (o es él)? Prefijo de texto normalizado con la barra como
-    /// frontera: un prefijo de texto no es contención (`/v2/x` no está en `/v`). Una raíz vacía no
-    /// contiene nada.
+    /// ¿Es `raiz` la carpeta del origen (la misma identidad real)?
+    pub fn es(&self, raiz: &str) -> bool {
+        misma_ruta_con(
+            Path::new(raiz.trim()),
+            Path::new(self.raiz.trim()),
+            self.resolutor,
+        )
+    }
+
+    /// ¿Está `ruta` dentro del origen (o es él)? Una raíz vacía no contiene nada; una ruta sin raíz
+    /// (la de un `.env`) nunca está dentro (ver [`dentro_de_con`]).
     pub fn contiene(&self, ruta: &str) -> bool {
-        let raiz = norm_path(&self.raiz);
-        let ruta = norm_path(ruta.trim());
-        !raiz.is_empty()
-            && ruta
-                .strip_prefix(&raiz)
-                .is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
+        dentro_de_con(ruta, &self.raiz, self.resolutor)
     }
 
     /// La raíz tal como se registró.
@@ -78,14 +90,47 @@ mod pruebas {
     use crate::relevo::sello::{escribir, Sello};
     use std::path::PathBuf;
 
+    /// Resolutor que no toca el disco: cada ruta es ella misma.
+    fn identica(ruta: &Path) -> std::io::Result<PathBuf> {
+        Ok(ruta.to_path_buf())
+    }
+
     #[test]
     fn la_contencion_tiene_la_barra_como_frontera() {
-        let o = Origen::de_raiz("/v");
+        let o = Origen::de_raiz("/v").con_resolutor(identica);
         assert!(o.contiene("/v") && o.contiene("/v/data/m.gguf") && o.contiene(" /v/x "));
-        assert!(!o.contiene("/v2/x") && !o.contiene("/otro"));
+        assert!(!o.contiene("/v2/x") && !o.contiene("/otro") && !o.contiene("v/x"));
         assert!(!Origen::de_raiz("").contiene("/v"));
-        let w = Origen::de_raiz("C:\\Viejo\\Engram");
-        assert!(w.contiene("c:/viejo/engram/data/m.gguf") && w.es("c:/viejo/engram/"));
+        if cfg!(windows) {
+            let w = Origen::de_raiz("C:\\Viejo\\Engram").con_resolutor(identica);
+            assert!(w.contiene("c:/viejo/engram/data/m.gguf") && w.es("c:/viejo/engram/"));
+        }
+    }
+
+    /// 5: el sello guarda la raíz canónica y el cliente la escribe por la unidad de red o la de
+    /// `subst`: con la identidad real son la misma carpeta (antes, por texto, ninguna lo era).
+    #[cfg(windows)]
+    #[test]
+    fn el_origen_se_reconoce_por_unidad_de_red_y_por_subst() {
+        fn unidades(ruta: &Path) -> std::io::Result<PathBuf> {
+            let t = ruta.to_string_lossy().to_lowercase();
+            for (de, a) in [
+                ("z:", r"\\?\UNC\srv\comun"),
+                ("s:", r"\\?\C:\Real"),
+                (r"\\?\unc\srv\comun", r"\\?\UNC\srv\comun"),
+                (r"c:\real", r"\\?\C:\Real"),
+            ] {
+                if let Some(resto) = t.strip_prefix(de) {
+                    return Ok(PathBuf::from(format!("{a}{resto}")));
+                }
+            }
+            Err(std::io::ErrorKind::NotFound.into())
+        }
+        let red = Origen::de_raiz(r"\\?\UNC\srv\comun\Engram").con_resolutor(unidades);
+        assert!(red.es(r"Z:\Engram") && red.contiene(r"Z:\Engram\proyecto\.mcp.json"));
+        assert!(!red.es(r"Z:\Engram2"));
+        let subst = Origen::de_raiz(r"C:\Real\Engram").con_resolutor(unidades);
+        assert!(subst.es(r"S:\Engram") && subst.contiene(r"S:\Engram\bin"));
     }
 
     #[test]
@@ -93,7 +138,7 @@ mod pruebas {
         let d = std::env::temp_dir().join(format!("engram-origen-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let raiz = d.to_string_lossy().into_owned();
-        assert_eq!(Origen::de_la_instalacion(&raiz), None);
+        assert!(Origen::de_la_instalacion(&raiz).is_none());
         escribir(
             &d,
             &Sello {

@@ -25,7 +25,10 @@
 //! Y de las rutas de los modelos (`Rutas::modelo_embebedor`, `Rutas::modelo_reranker`): un solo
 //! sitio sabe dónde vive cada GGUF por defecto y qué variable lo mueve.
 //!
-//! Puerta pública: [`Rutas`], [`VARIABLE_BD`], [`NOMBRE_PAQUETE`], [`paquete_json`], [`instalacion`], [`BASENAME_ESPEJO`], [`MODELO_EMBEBEDOR`],
+//! Y, en [`identidad`], de la identidad de una ruta (misma carpeta, contención) para el relevo y el
+//! instalador.
+//!
+//! Puerta pública: [`Rutas`], [`VARIABLE_BD`], [`NOMBRE_PAQUETE`], [`paquete_json`], [`instalacion`], [`identidad`], [`BASENAME_ESPEJO`], [`MODELO_EMBEBEDOR`],
 //! [`MODELO_RERANKER`], [`directorio_personal`], [`directorio_personal_de`], [`ruta_espejo_preferencias`].
 
 use crate::compat_js::recortar_js;
@@ -36,6 +39,7 @@ use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
 
 pub mod demonio;
+pub mod identidad;
 pub mod instalacion;
 
 /// Nombre del fichero del espejo de preferencias en `~/.claude/` (estable: lo referencia el

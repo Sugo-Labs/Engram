@@ -27,6 +27,7 @@
 use crate::actualizador::version::Version;
 use crate::config::Config;
 use crate::modelos::descarga::Modelo;
+use crate::rutas::identidad::{canonica, clave, misma_ruta};
 use crate::rutas::{Rutas, VARIABLE_BD};
 use std::path::{Path, PathBuf};
 
@@ -200,36 +201,6 @@ impl InstalacionNode {
     }
 }
 
-/// ¿Son `a` y `b` la misma ruta? Compara identidades reales (enlaces, nombres cortos y prefijo
-/// literal resueltos; mayúsculas solo donde el sistema las distingue): la regla única del relevo.
-fn misma_ruta(a: &Path, b: &Path) -> bool {
-    clave(&canonica(a).to_string_lossy()) == clave(&canonica(b).to_string_lossy())
-}
-
-/// Forma comparable de una ruta: barras normales, sin el prefijo «literal» de Windows (`\\?\`),
-/// sin barra final y, en Windows, sin distinguir mayúsculas (el sistema de ficheros no las
-/// distingue; en los demás sí).
-///
-/// Causa raíz del prefijo: `canonicalize` en Windows devuelve `\\?\C:\...` y una ruta escrita por
-/// el usuario (en un `.env`, en `--en`) es `C:\...`: comparadas como texto no coinciden, y una
-/// carpeta de destino DENTRO de la de Node pasaría la guarda.
-fn clave(ruta: &str) -> String {
-    let normal = ruta.trim().replace('\\', "/");
-    let normal = match normal.strip_prefix("//?/") {
-        Some(resto) => match resto.strip_prefix("UNC/") {
-            Some(unc) => format!("//{unc}"),
-            None => resto.to_string(),
-        },
-        None => normal,
-    };
-    let normal = normal.trim_end_matches('/');
-    if cfg!(windows) {
-        normal.to_lowercase()
-    } else {
-        normal.to_string()
-    }
-}
-
 /// Resultado de mirar una carpeta.
 #[derive(Debug)]
 enum Mirada {
@@ -298,42 +269,6 @@ pub struct Hallazgo {
     /// Con una carpeta indicada, las OTRAS 4.x que señalan las demás pistas: no se usan (manda la
     /// indicada) y quien busca avisa de que existen. Sin indicada, siempre vacía.
     pub otras: Vec<InstalacionNode>,
-}
-
-/// Ruta canónica SIN el prefijo literal de Windows: es la que se enseña al usuario, la que se
-/// compara con rutas escritas a mano y la única identidad de carpeta del relevo (dueño único: quien
-/// necesite saber si dos rutas son la misma carpeta, o si una cae dentro de otra, pasa por aquí).
-///
-/// Una ruta que aún no existe (destino nuevo, modelo ya retirado de un `.env`) no se puede
-/// canonicalizar entera: se canonicaliza su ancestro existente más profundo y se le añade el resto
-/// tal cual. Sin esto, el destino `<enlace>/nueva` y la raíz canónica no coincidían y la guarda de
-/// «destino dentro de Node» dejaba pasar escribir dentro de la instalación de Node.
-fn canonica(ruta: &Path) -> PathBuf {
-    let mut resto: Vec<&std::ffi::OsStr> = Vec::new();
-    let mut actual = ruta;
-    loop {
-        if let Ok(c) = actual.canonicalize() {
-            let mut base = sin_prefijo_literal(c);
-            base.extend(resto.iter().rev());
-            return base;
-        }
-        // Sin padre o sin nombre (raíz, `..`, vacía) no hay más ancestros que probar: tal cual.
-        let (Some(padre), Some(nombre)) = (actual.parent(), actual.file_name()) else {
-            return ruta.to_path_buf();
-        };
-        resto.push(nombre);
-        actual = padre;
-    }
-}
-
-/// Quita el prefijo literal de Windows (`\\?\`) para que no llegue a textos que ve el usuario ni a
-/// ficheros. Una ruta UNC (`\\?\UNC\...`) se deja como está.
-fn sin_prefijo_literal(c: PathBuf) -> PathBuf {
-    let texto = c.to_string_lossy();
-    match texto.strip_prefix(r"\\?\") {
-        Some(resto) if !resto.starts_with("UNC") => PathBuf::from(resto),
-        _ => c,
-    }
 }
 
 impl Hallazgo {
