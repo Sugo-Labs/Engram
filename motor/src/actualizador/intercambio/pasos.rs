@@ -31,18 +31,9 @@ use super::ErrorIntercambio;
 use crate::actualizador::diario::{Diario, Fase, Operacion};
 use crate::cifra::Huella;
 use crate::escritura_atomica::sincronizar_directorio_de;
+use crate::reintento::con_reintento;
 use std::io;
 use std::path::Path;
-use std::time::Duration;
-
-/// Intentos de un renombrado o enlace ante un rechazo que puede ser transitorio (un antivirus
-/// que retiene el fichero recién escrito). El sondeo P0 midió cero transitorios en 150 ciclos:
-/// el reintento es corto y acotado (20 + 40 + 80 ms como mucho), no una espera larga.
-const INTENTOS: u32 = 4;
-const PAUSA_INICIAL: Duration = Duration::from_millis(20);
-
-/// Violación de uso compartido de Windows (`ERROR_SHARING_VIOLATION`).
-const ERROR_USO_COMPARTIDO: i32 = 32;
 
 /// Un paso elemental sobre `bin/` o sobre el diario.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,37 +227,10 @@ fn mover(
     Err(ErrorIntercambio::Inconsistente { paso })
 }
 
-/// Repite `op` mientras falle con un rechazo que puede ser transitorio, hasta [`INTENTOS`].
-fn con_reintento(op: impl Fn() -> io::Result<()>) -> io::Result<()> {
-    let mut pausa = PAUSA_INICIAL;
-    let mut restantes = INTENTOS;
-    loop {
-        match op() {
-            Ok(()) => return Ok(()),
-            Err(e) => {
-                restantes = restantes.saturating_sub(1);
-                if restantes == 0 || !transitorio(&e) {
-                    return Err(e);
-                }
-                std::thread::sleep(pausa);
-                pausa = pausa.saturating_mul(2);
-            }
-        }
-    }
-}
-
-/// Acceso denegado o (en Windows) uso compartido: lo que da un fichero retenido un instante por
-/// otro proceso. El código 32 solo significa eso en Windows (en POSIX es otra cosa).
-fn transitorio(e: &io::Error) -> bool {
-    e.kind() == io::ErrorKind::PermissionDenied
-        || (cfg!(windows) && e.raw_os_error() == Some(ERROR_USO_COMPARTIDO))
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::actualizador::intercambio::recuperacion::{Desenlace, Plan, Situacion};
-    use std::cell::Cell;
 
     #[test]
     fn paso_y_plan_se_leen_en_palabras_y_no_como_depuracion() {
@@ -288,38 +252,5 @@ mod pruebas {
         assert!(Plan::Nada(Situacion::SinOperacion)
             .to_string()
             .starts_with("no hay nada que reparar"));
-    }
-
-    #[test]
-    fn el_reintento_esta_acotado_y_solo_ante_rechazos_transitorios() {
-        let veces = Cell::new(0);
-        let r = con_reintento(|| {
-            veces.set(veces.get() + 1);
-            Err(io::Error::from(io::ErrorKind::PermissionDenied))
-        });
-        assert!(r.is_err());
-        assert_eq!(veces.get(), INTENTOS);
-        veces.set(0);
-        let r = con_reintento(|| {
-            veces.set(veces.get() + 1);
-            Err(io::Error::from(io::ErrorKind::NotFound))
-        });
-        assert!(r.is_err());
-        assert_eq!(veces.get(), 1, "un error definitivo no se reintenta");
-        veces.set(0);
-        let r = con_reintento(|| {
-            veces.set(veces.get() + 1);
-            if veces.get() < 3 {
-                Err(io::Error::from(io::ErrorKind::PermissionDenied))
-            } else {
-                Ok(())
-            }
-        });
-        assert!(r.is_ok());
-        assert_eq!(veces.get(), 3);
-        assert_eq!(
-            transitorio(&io::Error::from_raw_os_error(ERROR_USO_COMPARTIDO)),
-            cfg!(windows)
-        );
     }
 }

@@ -14,6 +14,7 @@
 //! - [`escritor_env`]: lectura y escritura quirúrgica del `.env` (`src/env-file.js`).
 //! - [`escritura_atomica`]: escritura de un fichero entero sin dejarlo nunca a medias.
 //! - [`lectura_acotada`]: lectura de un fichero entero con tope de tamaño (entrada no fiable).
+//! - [`reintento`]: reintento acotado de una operación de disco ante un rechazo transitorio (antivirus).
 //! - [`espejo_preferencias`]: el fichero de preferencias que importa el cliente
 //!   (`src/PreferencesMirror.js`).
 //! - [`formato`]: render del bloque de Sparks del recall, puentes, Colmena y preferencias
@@ -114,6 +115,7 @@ pub mod recall;
 pub mod recursos;
 pub mod red;
 pub mod regex;
+pub mod reintento;
 pub mod relevo;
 pub mod reranker;
 pub mod rutas;

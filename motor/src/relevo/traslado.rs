@@ -14,6 +14,10 @@
 //! Nunca se sobrescribe un destino que ya existe y difiere del origen: pudo escribirlo Rust
 //! después del primer relevo y es más nuevo; se deja como está y se dice.
 //!
+//! Las operaciones sobre el fichero recién escrito (copiar, sincronizar, leer la huella, renombrar,
+//! releer) se reintentan con tope ante un rechazo transitorio ([`crate::reintento`], el mismo dueño
+//! que usa el actualizador): un antivirus que lo tiene abierto lo rechaza un instante.
+//!
 //! Puerta pública: [`trasladar`], [`prever`] (la misma decisión sin escribir, para el plan),
 //! [`Clase`], [`Resultado`], [`Previsto`], [`Motivo`].
 
@@ -21,6 +25,7 @@ use super::error::ErrorRelevo;
 use crate::cifra::Huella;
 use crate::escritura_atomica;
 use crate::lectura_acotada::leer_acotado;
+use crate::reintento::con_reintento;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -166,7 +171,8 @@ fn temporal(destino: &Path) -> PathBuf {
 }
 
 fn huella_de(ruta: &Path) -> Result<Huella, ErrorRelevo> {
-    Huella::de_fichero(ruta).map_err(|e| ErrorRelevo::io("no se pudo leer", ruta, &e))
+    con_reintento(|| Huella::de_fichero(ruta))
+        .map_err(|e| ErrorRelevo::io("no se pudo leer", ruta, &e))
 }
 
 fn prever_modelo(origen: &Path, destino: &Path) -> Result<Previsto, ErrorRelevo> {
@@ -198,12 +204,15 @@ fn copiar_modelo(
     let tmp = temporal(destino);
     // Un temporal de un relevo cortado no se reaprovecha: se rehace entero.
     let _ = std::fs::remove_file(&tmp);
-    let copiado = copia(origen, &tmp)
-        .and_then(|bytes| {
-            escritura_atomica::sincronizar_fichero(&tmp)?;
-            Ok(bytes)
-        })
-        .map_err(|e| ErrorRelevo::io("no se pudo copiar a", &tmp, &e));
+    // Copia, sincronización, huella y renombrado reintentan ante un «acceso denegado» transitorio
+    // ([`crate::reintento`]): un antivirus que tiene abierto el temporal recién escrito lo rechaza un
+    // instante, y sin reintento ese choque tiraba el traslado de un modelo ya copiado.
+    let copiado = con_reintento(|| {
+        let bytes = copia(origen, &tmp)?;
+        escritura_atomica::sincronizar_fichero(&tmp)?;
+        Ok(bytes)
+    })
+    .map_err(|e| ErrorRelevo::io("no se pudo copiar a", &tmp, &e));
     let bytes = match copiado {
         Ok(b) => b,
         Err(e) => {
@@ -218,7 +227,7 @@ fn copiar_modelo(
         let _ = std::fs::remove_file(&tmp);
         return de_la_copia.map(|_| Resultado::Descartado(Motivo::HuellaDistinta));
     }
-    if let Err(e) = escritura_atomica::renombrar_duradero(&tmp, destino) {
+    if let Err(e) = con_reintento(|| escritura_atomica::renombrar_duradero(&tmp, destino)) {
         let _ = std::fs::remove_file(&tmp);
         return Err(ErrorRelevo::io("no se pudo colocar", destino, &e));
     }
@@ -263,10 +272,10 @@ fn copiar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, ErrorRel
         std::fs::create_dir_all(carpeta)
             .map_err(|e| ErrorRelevo::io("no se pudo crear", carpeta, &e))?;
     }
-    escritura_atomica::escribir_privado(destino, &contenido)
+    con_reintento(|| escritura_atomica::escribir_privado(destino, &contenido))
         .map_err(|e| ErrorRelevo::io("no se pudo escribir", destino, &e))?;
     // Relectura: lo escrito es lo leído.
-    let escrito = match leer_acotado(destino, TOPE_RESERVADO) {
+    let escrito = match con_reintento(|| leer_acotado(destino, TOPE_RESERVADO)) {
         Ok(b) => Some(b),
         // Lo escrito por encima del tope no es lo leído: misma salida que una huella distinta.
         Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => None,
@@ -343,6 +352,58 @@ mod pruebas {
             Err(ErrorRelevo::Io { .. })
         ));
         assert!(!d.exists() && !temporal(&d).exists());
+    }
+
+    /// Un antivirus que tiene abierto el fichero recién copiado lo hace fallar un instante con
+    /// «acceso denegado»: la copia se reintenta (con tope) y el traslado sigue. Un error definitivo
+    /// no se reintenta, y un rechazo que no cede acaba en el error de siempre, sin dejar nada.
+    #[test]
+    fn una_copia_rechazada_un_instante_por_el_antivirus_se_reintenta_con_tope() {
+        use std::cell::Cell;
+        let c = Carpeta::nueva();
+        let (o, d) = (c.fichero("o.gguf"), c.fichero("d.gguf"));
+        gguf(&o, 9);
+        let intentos = Cell::new(0u32);
+        let retenido_dos_veces = |de: &Path, a: &Path| {
+            intentos.set(intentos.get() + 1);
+            if intentos.get() <= 2 {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            std::fs::copy(de, a)
+        };
+        assert!(matches!(
+            trasladar_con(&o, &d, Clase::Modelo, &retenido_dos_veces).unwrap(),
+            Resultado::Copiado { .. }
+        ));
+        assert_eq!(intentos.get(), 3);
+        assert_eq!(std::fs::read(&d).unwrap(), std::fs::read(&o).unwrap());
+        assert!(!temporal(&d).exists());
+
+        // Un rechazo que no cede se rinde tras el tope y no deja ni destino ni temporal.
+        std::fs::remove_file(&d).unwrap();
+        intentos.set(0);
+        let siempre = |_: &Path, _: &Path| {
+            intentos.set(intentos.get() + 1);
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        };
+        assert!(matches!(
+            trasladar_con(&o, &d, Clase::Modelo, &siempre),
+            Err(ErrorRelevo::Io { .. })
+        ));
+        assert!(
+            intentos.get() > 1 && intentos.get() <= 8,
+            "{}",
+            intentos.get()
+        );
+        assert!(!d.exists() && !temporal(&d).exists());
+        // Un error definitivo (disco lleno, no encontrado…) se intenta una sola vez.
+        intentos.set(0);
+        let definitivo = |_: &Path, _: &Path| {
+            intentos.set(intentos.get() + 1);
+            Err(std::io::Error::other("disco lleno"))
+        };
+        assert!(trasladar_con(&o, &d, Clase::Modelo, &definitivo).is_err());
+        assert_eq!(intentos.get(), 1);
     }
 
     #[test]
