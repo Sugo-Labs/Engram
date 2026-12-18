@@ -169,15 +169,37 @@ pub fn planificar(entorno: &Entorno) -> Option<Accion> {
     })
 }
 
-/// Aviso por editor, con el remedio.
+/// Aviso por editor, con el remedio general ([`REMEDIO`]).
 fn avisar(cx: &mut Contexto, editor: &Editor, causa: &str) {
+    avisar_con(cx, editor, causa, REMEDIO);
+}
+
+/// Aviso por editor con el `remedio` dado.
+fn avisar_con(cx: &mut Contexto, editor: &Editor, causa: &str, remedio: &str) {
     cx.consola.log(
         Nivel::Aviso,
         &format!(
-            "Extensión en {}: {causa}. Para ponerla: {REMEDIO}.",
+            "Extensión en {}: {causa}. Para ponerla: {remedio}.",
             nombre(editor)
         ),
     );
+}
+
+/// Remedio de un editor SIN orden de consola utilizable. Repetir `engram instalar-extension` volvería
+/// a fallar igual (no hay orden con la que instalar), así que solo se cuenta el camino manual del
+/// propio editor, con el fichero a la vista: el `--vsix` dado o, si no, la carpeta donde
+/// `engram actualizar --extension` deja la VSIX verificada.
+fn remedio_sin_orden(vsix: Option<&Path>, carpeta_de_descargas: &Path) -> String {
+    match vsix {
+        Some(f) => format!(
+            "en ese editor, «Extensiones → Instalar desde VSIX…» con el fichero {}",
+            f.display()
+        ),
+        None => format!(
+            "en ese editor, «Extensiones → Instalar desde VSIX…» con la VSIX de {} (la deja ahí `engram actualizar --extension`)",
+            carpeta_de_descargas.display()
+        ),
+    }
 }
 
 /// Mensaje de una extensión obsoleta que no se pudo quitar: qué editor y carpeta, el porqué en una
@@ -249,7 +271,8 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
                 } else {
                     "no se encuentra su orden de consola"
                 };
-                avisar(cx, &r.editor, causa);
+                let remedio = remedio_sin_orden(vsix, &carpeta_de_descargas(entorno));
+                avisar_con(cx, &r.editor, causa, &remedio);
                 resumen.sin_ella += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, &r);
             }
@@ -955,6 +978,26 @@ mod pruebas {
             "{texto}"
         );
         assert!(notas.borrow().is_empty(), "sin orden no se baja nada");
+    }
+
+    /// Causa raíz: el aviso de un editor SIN orden de consola aconsejaba repetir
+    /// `engram instalar-extension`, que volvería a fallar igual. Solo sirve el camino manual, con el
+    /// fichero a la vista: el `--vsix` dado o, si no, la carpeta donde se deja la VSIX descargada.
+    #[test]
+    fn el_editor_sin_orden_solo_recibe_el_camino_de_instalar_desde_vsix() {
+        let b = Banco::nuevo("sin-orden-vsix", &[".vscode/extensions"], &[]);
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let vsix = b.base.join("a-mano.vsix");
+        std::fs::write(&vsix, b"x").unwrap();
+        let (_, texto) = correr(&e, Some(&vsix));
+        assert!(texto.contains("Instalar desde VSIX…"), "{texto}");
+        assert!(texto.contains(&*vsix.to_string_lossy()), "{texto}");
+        assert!(!texto.contains("engram instalar-extension"), "{texto}");
+        let (_, texto) = correr(&e, None);
+        let carpeta = carpeta_de_descargas(&e);
+        assert!(texto.contains(&*carpeta.to_string_lossy()), "{texto}");
+        assert!(!texto.contains("engram instalar-extension"), "{texto}");
     }
 
     #[test]
