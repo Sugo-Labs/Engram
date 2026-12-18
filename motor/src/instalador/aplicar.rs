@@ -12,7 +12,7 @@
 //!
 //! Puerta pública: [`aplicar_plan`], [`aplicar_plan_con`], [`Propias`], [`ResumenAplicacion`].
 
-use super::accion::{Accion, Efecto, Plan, Tipo};
+use super::accion::{Accion, Cierre, Efecto, Plan, Tipo};
 use super::clientes_mcp::{self, Filtro};
 use super::consola::Nivel;
 use super::contexto::Contexto;
@@ -38,9 +38,11 @@ pub struct ResumenAplicacion {
     pub retenido: bool,
 }
 
-/// Aplica una acción.
-fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstalador> {
-    match &accion.efecto {
+/// Aplica una acción y dice cómo cerró. Solo el MCP puede cerrar con aviso; el resto, al no fallar,
+/// están completas.
+fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorInstalador> {
+    let hecho = match &accion.efecto {
+        Efecto::Mcp { ruta } => return mcp::aplicar(cx, ruta),
         Efecto::Ninguno => Ok(()),
         Efecto::Ejecutable { origen, destino } => {
             ejecutable::aplicar(cx, origen.as_deref(), destino)
@@ -72,7 +74,6 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
         Efecto::McpAntigravity { ruta } => mcp_antigravity::aplicar(cx, ruta),
         Efecto::Skills { origen, destino } => skills::aplicar(cx, origen, destino),
         Efecto::HooksClaude { ruta, hooks, toque } => hooks_claude::aplicar(cx, ruta, hooks, toque),
-        Efecto::Mcp { ruta } => mcp::aplicar(cx, ruta),
         Efecto::Permisos { objetivos } => permisos::aplicar(cx, objetivos),
         Efecto::Podar { rutas } => {
             poda::aplicar(cx, rutas);
@@ -122,7 +123,8 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             "esta acción necesita el servicio del sistema y solo la aplica el desinstalador"
                 .to_string(),
         )),
-    }
+    };
+    hecho.map(|()| Cierre::Completo)
 }
 
 /// Aplica efectos que no son de ficheros del entorno: devuelve `None` si no es de los suyos.
@@ -147,11 +149,15 @@ pub fn aplicar_plan_con(cx: &mut Contexto, plan: &Plan, propias: Propias<'_>) ->
             break;
         }
         let resultado = match propias(cx, &accion.efecto) {
-            Some(r) => r,
+            Some(r) => r.map(|()| Cierre::Completo),
             None => aplicar_accion(cx, accion),
         };
         match resultado {
-            Ok(()) => match accion.tipo {
+            // Aviso ya emitido por la propia acción: un ✅ final lo contradiría (causa raíz: el
+            // paso MCP sin `claude` salía con aviso y con ✅ a la vez). Mismo nivel que usa el
+            // «revisar a mano».
+            Ok(Cierre::ConAviso) => cx.consola.log(Nivel::Aviso, &accion.titulo),
+            Ok(Cierre::Completo) => match accion.tipo {
                 // La extensión escribe sus propias líneas (éxito o aviso por editor): un ✅ final
                 // contradiría un aviso.
                 Tipo::Omitir | Tipo::Extension => cx.consola.log(Nivel::Info, &accion.titulo),

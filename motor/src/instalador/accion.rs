@@ -6,7 +6,7 @@
 //! código que la aplica vive en el módulo de su familia (`env_fichero`, `hooks_claude`...), no
 //! aquí.
 //!
-//! Puerta pública: [`Accion`], [`Efecto`], [`Plan`], [`Tipo`].
+//! Puerta pública: [`Accion`], [`Cierre`], [`Efecto`], [`Plan`], [`Tipo`].
 
 use super::hooks_claude::{DecisionToque, DefinicionHook};
 use super::respaldo::Calculo;
@@ -58,6 +58,21 @@ impl Tipo {
             Tipo::Podar => "podar",
         }
     }
+}
+
+/// Cómo termina una acción que se aplicó sin error.
+///
+/// Por qué existe: una acción puede acabar bien pero dejando algo a medias que el usuario debe
+/// rematar (el MCP sin `claude` localizable queda solo en el `.mcp.json`). Cerrar ese paso con el
+/// ✅ de lo hecho contradecía el aviso que acaba de salir; quien aplica la acción lo dice aquí y el
+/// cierre del plan elige el nivel, en vez de deducirlo de un contador general de avisos (que
+/// cambiaría pasos con un aviso legítimo y aun así completos).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cierre {
+    /// Hecho por completo.
+    Completo,
+    /// Hecho en lo posible, con una parte que queda en manos del usuario (ya avisada).
+    ConAviso,
 }
 
 /// Datos que una acción necesita para aplicarse.

@@ -29,7 +29,7 @@
 //! [`Registro`], [`planificar_retirada`],
 //! [`aplicar_retirada`], [`aplicar_retirada_usuario`].
 
-use super::accion::{Accion, Efecto, Tipo};
+use super::accion::{Accion, Cierre, Efecto, Tipo};
 use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
@@ -526,12 +526,16 @@ fn ordenar_proyecto(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador
 /// Aplica la acción: deja `engram` registrado a nivel usuario con la orden oficial de Claude Code
 /// y, solo si eso no es posible, en el `.mcp.json` del workspace.
 ///
+/// Devuelve [`Cierre::ConAviso`] solo cuando no se pudo registrar en `claude` y el servidor queda
+/// únicamente en el `.mcp.json` (el aviso con la orden ya salió): el cierre del paso no puede
+/// llevar entonces el ✅ de lo hecho.
+///
 /// # Errors
 ///
 /// [`ErrorInstalador`] si falla el registro de nivel usuario o, en su defecto, la lectura, fusión y
 /// escritura del `.mcp.json` (no UTF-8, JSON inválido, raíz que no es un objeto o fallo de
 /// escritura).
-pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
+pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<Cierre, ErrorInstalador> {
     let usuario = servidores_de_usuario(cx);
     let del_usuario = |k: &str| usuario.campo(k).filter(|v| es_verdadero_js(v));
     if let Some(engram) = del_usuario(CLAVE_SERVIDOR_MCP) {
@@ -555,7 +559,7 @@ pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
             );
             sustituir_registro_de_usuario(cx, engram)?;
         }
-        return ordenar_proyecto(cx, ruta);
+        return ordenar_proyecto(cx, ruta).map(|()| Cierre::Completo);
     }
     if del_usuario(CLAVE_ANTIGUA).is_some() {
         cx.consola.log(
@@ -564,7 +568,7 @@ pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
         );
     }
     if registrar_en_usuario(cx) {
-        return ordenar_proyecto(cx, ruta);
+        return ordenar_proyecto(cx, ruta).map(|()| Cierre::Completo);
     }
     // Sin registro de usuario: se mantiene el del proyecto para que Claude Code lo cargue al menos
     // en esta carpeta mientras el usuario ejecuta la orden de arriba.
@@ -577,7 +581,7 @@ pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
     if cambia {
         escribir_json_con_formato(cx.entorno, ruta, &Valor::Objeto(mcp), formato)?;
     }
-    Ok(())
+    Ok(Cierre::ConAviso)
 }
 
 /// Qué hay bajo la clave `engram` de un `mcpServers`, respecto a ESTA instalación.
@@ -899,6 +903,69 @@ mod pruebas {
         );
         // El `~/.claude.json` es del cliente: jamás se escribe a mano.
         assert!(!base.join("home").join(".claude.json").exists());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Aplica el paso MCP por el mismo cauce que el instalador (`aplicar_plan`) y devuelve la
+    /// salida de consola: el cierre del paso lo decide ese cauce, no `aplicar` a solas.
+    fn cierre_del_paso(entorno: &Entorno, base: &std::path::Path) -> String {
+        use crate::instalador::aplicar::aplicar_plan;
+        let (mut consola, mem) = Consola::en_memoria();
+        let ruta = base
+            .join("ws")
+            .join(".mcp.json")
+            .to_string_lossy()
+            .into_owned();
+        let plan = crate::instalador::accion::Plan {
+            acciones: vec![Accion {
+                titulo: "Servidor MCP de Claude Code".to_string(),
+                ruta: ruta.clone(),
+                tipo: Tipo::Fusionar,
+                descripcion: String::new(),
+                efecto: Efecto::Mcp { ruta },
+            }],
+            ..Default::default()
+        };
+        let resumen = aplicar_plan(
+            &mut Contexto {
+                entorno,
+                consola: &mut consola,
+            },
+            &plan,
+        );
+        assert_eq!(resumen.errores, 0);
+        mem.texto()
+    }
+
+    #[test]
+    fn sin_claude_el_paso_cierra_con_aviso_y_no_con_exito() {
+        let (ejecutor, _) = falso(None);
+        let (e, base) = entorno("cierre-aviso", ejecutor);
+        let salida = cierre_del_paso(&e, &base);
+        assert!(
+            salida.contains("\u{26A0}\u{FE0F} Servidor MCP de Claude Code"),
+            "{salida}"
+        );
+        assert!(
+            !salida.contains("\u{2705} Servidor MCP de Claude Code"),
+            "{salida}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn con_claude_el_paso_cierra_con_exito() {
+        let (ejecutor, _) = falso(Some(String::new()));
+        let (e, base) = entorno("cierre-exito", ejecutor);
+        let salida = cierre_del_paso(&e, &base);
+        assert!(
+            salida.contains("\u{2705} Servidor MCP de Claude Code"),
+            "{salida}"
+        );
+        assert!(
+            !salida.contains("\u{26A0}\u{FE0F} Servidor MCP"),
+            "{salida}"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 
