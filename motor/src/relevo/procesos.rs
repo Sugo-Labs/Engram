@@ -90,7 +90,7 @@ pub struct Hallado {
     pub guion: String,
     /// Nombre del programa que lo lanzó (`Code.exe`, `claude`…), si se sabe con certeza.
     pub padre: Option<String>,
-    /// ¿Ya no tiene quien lo lanzó? Su padre es el proceso 1, no existe o no se pudo saber. Visto en
+    /// ¿Ya no tiene quien lo lanzó? Su padre es quien adopta huérfanos (el proceso 1, `init`, `systemd` o `launchd`), no existe o no se pudo saber. Visto en
     /// real: el `src/server.js` de la 4.22 no termina al cerrarse su cliente y queda colgado de
     /// `init`; decirle al usuario «cierra tus clientes» cuando ya los cerró no le deja salida.
     pub huerfano: bool,
@@ -125,8 +125,9 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
                 .find(|(relativo, _)| p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo)))
                 .map(|(r, c)| (r.clone(), *c))
                 .or_else(|| gancho(nodo, &p.argumentos).map(|r| (r, Clase::Cliente)))?;
-            // Huérfano: su padre es el proceso 1 (adoptado por `init`), no está o no se sabe.
-            let padre = padre_de(lista, p).filter(|q| q.proceso.pid != 1);
+            // Huérfano: su padre es quien adopta huérfanos (proceso 1 u otro con su nombre), no
+            // está o no se sabe.
+            let padre = padre_de(lista, p).filter(|q| !adopta_huerfanos(q));
             Some(Hallado {
                 proceso: p.proceso,
                 clase,
@@ -380,6 +381,16 @@ pub fn anunciar(hallados: Result<&[Hallado], &str>, cerrar_clientes: bool, conso
     }
 }
 
+/// ¿Es `p` el proceso que el sistema pone de padre a los huérfanos? El 1, pero en un Linux moderno
+/// el que adopta puede ser otro (el gestor de sesión de usuario, un contenedor con su propio
+/// `init`) y en macOS es `launchd`: se reconoce también por el nombre. Un cliente colgado de
+/// cualquiera de ellos ya no tiene a quien lo lanzó.
+fn adopta_huerfanos(p: &ProcesoConOrden) -> bool {
+    p.proceso.pid == 1
+        || nombre_del_programa(p)
+            .is_some_and(|n| ["init", "systemd", "launchd"].contains(&n.to_lowercase().as_str()))
+}
+
 /// Nombre del programa de un proceso (el del primer argumento, sin carpeta).
 fn nombre_del_programa(p: &ProcesoConOrden) -> Option<String> {
     let programa = p.argumentos.first()?;
@@ -485,6 +496,23 @@ pub(crate) mod pruebas {
         de_init.padre = Some(1);
         let lista = [proceso(1, &["/sbin/init"]), de_init];
         assert!(de_la_instalacion(&n, &lista)[0].huerfano);
+        // Quien adopta huérfanos con otro número (`systemd`, `launchd`, un `init` de contenedor)
+        // también cuenta; un programa de nombre parecido, no.
+        for (pid, programa, huerfano) in [
+            (700, "/usr/lib/systemd/systemd", true),
+            (701, "/sbin/launchd", true),
+            (702, "init", true),
+            (703, "/usr/bin/systemd-run", false),
+        ] {
+            let mut cliente = proceso(9, &["node", &guion(&raiz, "src/server.js")]);
+            cliente.padre = Some(pid);
+            let lista = [proceso(pid, &[programa, "--user"]), cliente];
+            assert_eq!(
+                de_la_instalacion(&n, &lista)[0].huerfano,
+                huerfano,
+                "{programa}"
+            );
+        }
     }
 
     /// Listados sucesivos de juguete (el último se repite) y lo que se termina.
