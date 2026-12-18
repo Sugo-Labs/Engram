@@ -208,8 +208,10 @@ fn sanear(nodos: &[Nodo], xs: &mut [f64], ys: &mut [f64], ajustes: &Ajustes) -> 
     reiniciados
 }
 
-/// `[minX, minY, maxX, maxY]` de los puntos; ceros si no hay ninguno.
-fn caja(puntos: &[Punto]) -> [f64; 4] {
+/// `[minX, minY, maxX, maxY]` de los puntos; ceros si no hay ninguno. Única definición de la caja:
+/// la colocación la usa para su resultado y el mapa la pide (por la puerta de `colocacion`) cuando
+/// sirve posiciones guardadas, que no pasan por una [`Colocacion`](super::Colocacion).
+pub fn caja(puntos: &[Punto]) -> [f64; 4] {
     if puntos.is_empty() {
         return [0.0; 4];
     }

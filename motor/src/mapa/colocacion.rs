@@ -20,12 +20,15 @@
 //! - Finito: un nodo cuya posición deja de ser finita vuelve a su posición de partida y se cuenta.
 //!
 //! Puerta pública: [`GrafoAcotado`] (validación y recorte), [`colocar_en_frio`],
-//! [`colocar_en_tibio`], [`Ajustes`] y los tipos de datos que entran y salen.
+//! [`colocar_en_tibio`], [`caja`] (caja de un conjunto de puntos), [`Ajustes`] y los tipos de datos
+//! que entran y salen.
 
 mod arbol;
 mod arranque;
 mod fuerzas;
 mod recorte;
+
+pub use fuerzas::caja;
 
 #[cfg(test)]
 mod pruebas;

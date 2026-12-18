@@ -130,3 +130,20 @@ pub(crate) fn construir(dir: &Carpeta, caso: &Json) -> Conexion {
     construir_en(&ruta, caso.campo("volcado").unwrap());
     abrir(&ruta)
 }
+
+/// Almacén vacío en modo demonio con el reloj congelado, dentro de `carpeta`. Lo comparten las
+/// pruebas de los dominios que se montan SOBRE el almacén (mapa y métodos del demonio) y no
+/// necesitan el arnés diferencial: así no hay una copia de la apertura en cada módulo.
+pub(crate) fn almacen_vacio(carpeta: &Carpeta) -> crate::almacen::Almacen {
+    use crate::almacen::{Almacen, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
+    Almacen::abrir(Opciones {
+        ruta: carpeta.fichero("prueba.db"),
+        perfil: PERFIL_POR_DEFECTO,
+        estricto: false,
+        sincronizacion: Sincronizacion::Normal,
+        modo: ModoAlmacen::Demonio,
+        reloj: || 1_780_000_000_000,
+    })
+    .unwrap()
+    .0
+}
