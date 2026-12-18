@@ -3,3 +3,7 @@ dist-core/
 motor/
 *.vsix
 node_modules/
+
+# Pintor con GPU: compilación del crate y módulo que genera scripts/construir-pintor.js
+pintor/target/
+src/grafo/vista/pintor/
