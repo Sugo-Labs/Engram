@@ -97,6 +97,7 @@ mod pruebas {
                 base_origen: origen.clone(),
                 copiada_ms: 1,
                 foto: Some(Foto::de(&origen)),
+                huella_destino: None,
             },
         )
         .unwrap();
@@ -177,6 +178,7 @@ mod pruebas {
                 base_origen: origen,
                 copiada_ms: 1,
                 foto: None,
+                huella_destino: None,
             },
         )
         .unwrap();

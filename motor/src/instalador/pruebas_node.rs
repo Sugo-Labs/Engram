@@ -61,6 +61,7 @@ impl Maquina {
             raiz_origen: o,
             copiada_ms: 1,
             foto: None,
+            huella_destino: None,
         };
         sello::escribir(Path::new(&self.entorno.raiz), &s).unwrap();
     }

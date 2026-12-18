@@ -59,7 +59,7 @@
 //! [`instalar_raiz_real`].
 
 use super::base::{self, Destino, Foto, Resultado as ResultadoBase};
-use super::comprobacion::{self, salidas_sin_fusion, Vigilado};
+use super::comprobacion::{self, salidas_sin_fusion, Comprobado, Vigilado};
 use super::config::{self, Informe};
 use super::error::ErrorRelevo;
 use super::hallazgo::{buscar, Evidencia, Hallazgo, InstalacionNode, Pistas};
@@ -249,7 +249,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             tenia_arranque,
             arranque_sin_comprobar,
             en_marcha,
-            hallados: hallados.as_deref(),
+            hallados: hallados.as_deref().map_err(String::as_str),
             bloqueado: veredicto.codigo.is_some() || clientes_bloquean,
         },
         opciones,
@@ -303,21 +303,16 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             return 1;
         }
     };
-    // Con `--dejar-atras` y memorias que faltan (el bloqueo ya lo avisó) la nueva se acepta tal cual.
-    let dejando_atras = opciones.dejar_atras
-        && corpus
-            .as_ref()
-            .is_some_and(|c| matches!(&c.recuento, Some(Ok(r)) if r.sin_trasladar > 0));
     let contexto = Contexto {
         opciones,
         mundo,
         nodo: &nodo,
         destino: &destino,
         tenia_arranque,
-        // La pasada es idempotente solo si el plan vio TODO el corpus de la 4.x en la nueva.
-        ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo) || dejando_atras,
-        dejando_atras,
-        recopiar: corpus.as_ref().is_some_and(CorpusNuevo::recopiable),
+        decision: corpus
+            .as_ref()
+            .map_or(Decision::Copiar, |c| c.decision(opciones.dejar_atras)),
+        foto_del_plan: corpus.as_ref().map(|c| c.foto.clone()),
         repaso: desde_del_sello(&destino, &nodo).is_some(),
     };
     // También si arrancó después del plan: entonces también hay que pararlo.
@@ -343,18 +338,18 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
 }
 
 /// Lo que el relevo ya sabe al empezar a actuar.
+/// Lo que el relevo ya sabe al empezar a actuar.
 struct Contexto<'a> {
     opciones: &'a Opciones,
     mundo: &'a Mundo<'a>,
     nodo: &'a InstalacionNode,
     destino: &'a Path,
     tenia_arranque: bool,
-    ya_completo: bool,
-    /// El usuario acepta dejar en la 4.x lo que falta (`--dejar-atras` con memorias que faltan).
-    dejando_atras: bool,
-    /// La nueva no tiene nada propio y le falta algo de la 4.x: su corpus se sustituye por una copia
-    /// nueva ([`CorpusNuevo::recopiable`]).
-    recopiar: bool,
+    /// Qué se hace con el corpus de la nueva: la MISMA decisión que anunció el plan.
+    decision: Decision,
+    /// Foto de la base de la 4.x tomada al contar en el plan: la comprobación final la compara si
+    /// en esta pasada no se copia (con copia, manda la de la copia).
+    foto_del_plan: Option<Foto>,
     /// Repaso de un relevo ya hecho (la nueva tiene el sello de esta 4.x).
     repaso: bool,
 }
@@ -448,7 +443,7 @@ fn copiar_e_instalar(
         Ok(Copia::DestinoPropio) => {
             consola.log(
                 Nivel::Error,
-                "La instalación nueva tiene ahora memorias propias que no tenía al empezar: su corpus no se sustituye y el de la 4.x no se ha copiado. Cierra los clientes que usan la 5.0 y repite este comando.",
+                "La instalación nueva se ha usado desde que empezó el relevo: su corpus no se sustituye y el de la 4.x no se ha copiado. Cierra los clientes que usan la 5.0 y repite este comando.",
             );
             return Salida::antes(1);
         }
@@ -478,7 +473,8 @@ fn copiar_e_instalar(
     instalar_y_confirmar(cx, foto.as_ref(), montaje, consola)
 }
 
-/// Pasos 6 a 8: primera instalación, arranque, comprobación final y confirmación.
+/// Pasos 6 a 8: primera instalación, arranque, comprobación final y confirmación. `foto` es la de
+/// la copia de esta pasada (`None` si no se copió: entonces se compara la del plan).
 fn instalar_y_confirmar(
     cx: &Contexto<'_>,
     foto: Option<&Foto>,
@@ -491,24 +487,31 @@ fn instalar_y_confirmar(
         node_parado: false,
         cerrado: false,
     };
+    let copiado = foto.is_some();
     // Instalar la raíz: ejecutable, datos de producto, cableado de clientes y `preparar`.
     consola.seccion("Instalación de Engram 5.0");
+    let instalado = (cx.mundo.instalar_raiz)(cx.destino, !cx.opciones.sin_modelo, consola);
+    let base_nueva = config::base_de_la_nueva(cx.destino)
+        .unwrap_or_else(|_| Rutas::desde_raiz(cx.destino).datos().join("memories.db"));
+    // La instalación migra la copia: se rehace su huella, termine como termine, para que la nueva
+    // se siga reconociendo como intacta si el relevo no llega al final.
+    if copiado {
+        if let Err(e) = rehacer_huella(cx.destino, &base_nueva) {
+            consola.log(Nivel::Aviso, &format!("{e}"));
+        }
+    }
     // «Instalado, falta el modelo» y «quedan clientes en la 4.x» no son fallos: el corpus está
     // copiado y el motor instalado, así que el relevo sigue (arranque, comprobación final) y se
     // cierra como hecho, con su propio código para que quien lo lance sepa qué falta.
-    let (sin_modelo, quedan_en_node) = match (cx.mundo.instalar_raiz)(
-        cx.destino,
-        !cx.opciones.sin_modelo,
-        consola,
-    ) {
+    let (sin_modelo, quedan_en_node) = match instalado {
         Instalado::Hecha => (false, None),
         Instalado::SinModelo => (true, None),
         Instalado::QuedaNode { sitios, sin_modelo } => (sin_modelo, Some(sitios)),
         Instalado::Fallo(codigo) => {
             consola.log(
-                    Nivel::Error,
-                    "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
-                );
+                Nivel::Error,
+                "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
+            );
             return tras(codigo);
         }
     };
@@ -519,8 +522,6 @@ fn instalar_y_confirmar(
             }
         }
     }
-    let base_nueva = config::base_de_la_nueva(cx.destino)
-        .unwrap_or_else(|_| Rutas::desde_raiz(cx.destino).datos().join("memories.db"));
     let vigilado = Vigilado {
         nodo: cx.nodo,
         demonio: cx.mundo.demonio_node,
@@ -528,16 +529,25 @@ fn instalar_y_confirmar(
         tiempos: cx.mundo.tiempos,
         tenia_arranque: cx.tenia_arranque,
     };
-    if let Err(codigo) = comprobacion::comprobar(
+    // Repetir arregla lo que falte si la nueva sigue siendo una copia que nadie ha usado: la de
+    // esta pasada o la de un relevo anterior (la repetición la sustituiría por otra).
+    let repetir_lo_arregla = copiado
+        || sello_de_este_origen(cx.destino, cx.nodo)
+            .is_some_and(|s| sello::destino_intacto(&s, &base_nueva));
+    let comprobado = match comprobacion::comprobar(
         &vigilado,
-        foto,
+        foto.or(cx.foto_del_plan.as_ref()),
         &base_nueva,
         &cuaderno(cx.destino),
+        // Solo lo creado desde que empezó esta pasada (antes de la foto): lo anterior ya lo contó
+        // el plan, y lo que se deja atrás con `--dejar-atras` no debe volver a contar como fallo.
         cx.mundo.ahora_ms,
+        repetir_lo_arregla,
         consola,
     ) {
-        return tras(codigo);
-    }
+        Ok(c) => c,
+        Err(codigo) => return tras(codigo),
+    };
     // Confirmado (todo copiado, instalado, el arranque sustituido si procede y la 4.x quieta): Node
     // ya no tiene nada que esperar. Si la marca no se puede retirar no se da por terminado: dejarla
     // bloquearía el demonio de Node para siempre y repetir el relevo la reintenta.
@@ -559,15 +569,26 @@ fn instalar_y_confirmar(
             );
         }
     };
+    // Hecho, pero no bueno: los dos casos se cierran igual (sin la vuelta atrás, porque no hay nada
+    // que deshacer, y con 1, como el instalador; el repaso los reevalúa).
+    let mut peros = Vec::new();
     if let Some(sitios) = quedan_en_node {
-        // Hecho, pero no bueno: lo que guarden esos clientes irá a la base vieja. Sin la vuelta
-        // atrás (no hay nada que deshacer) y con 1, como el instalador; el repaso lo reevalúa.
-        consola.log(
-            Nivel::Aviso,
-            &format!(
-                "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."
-            ),
-        );
+        peros.push(format!(
+            "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."
+        ));
+    }
+    // Sin poder listar procesos no se puede afirmar que la 4.x esté parada: callarlo daría por
+    // buena una 4.x quizá viva (antes, un listado fallido se tomaba por «no queda ninguno»).
+    if let Comprobado::SinPoderComprobar(causa) = &comprobado {
+        peros.push(format!(
+            "Relevo terminado, pero sin poder comprobar que la 4.x esté parada: no se han podido listar los procesos del sistema ({causa}). Comprueba tú que no queda ningún proceso de Node de {} y repite `engram relevo --apply` para comprobarlo: lo que guarde la 4.x desde la copia no estará en la 5.0.",
+            cx.nodo.raiz().display()
+        ));
+    }
+    if !peros.is_empty() {
+        for pero in &peros {
+            consola.log(Nivel::Aviso, pero);
+        }
         if colmena_activada(cx.nodo.config()) {
             consola.log(Nivel::Aviso, AVISO_COLMENA);
         }
@@ -670,6 +691,32 @@ struct CorpusNuevo {
     demonio_en_marcha: bool,
     /// Si tiene memorias: cuántas, y cuántas de la 4.x le faltan (o por qué no se pudo contar).
     recuento: Option<Result<Recuento, ErrorRelevo>>,
+    /// ¿Está exactamente como la dejó un relevo anterior desde ESTA 4.x (nadie ha usado la 5.0)?
+    /// Lo demuestra la huella de su `memories` guardada en el sello ([`sello::destino_intacto`]).
+    intacto: bool,
+    /// ¿Ha cambiado la base de la 4.x desde ese sello (o no se puede saber)?
+    origen_cambiado: bool,
+    /// Foto de la base de la 4.x tomada al contar (antes de abrir nada): la comprobación final la
+    /// compara aunque en esta pasada no se copie.
+    foto: Foto,
+}
+
+/// Qué se hace con el corpus de la instalación nueva. Una sola decisión para el plan, el bloqueo y
+/// la ejecución ([`CorpusNuevo::decision`]): lo que el plan anuncia es lo que se hace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Decision {
+    /// No hay corpus (o está vacío): se copia el de la 4.x.
+    Copiar,
+    /// Ya tiene todo el corpus de la 4.x: no se toca.
+    YaCompleto,
+    /// Está intacto desde un relevo anterior y la 4.x ha cambiado desde entonces: se sustituye por
+    /// una copia nueva. Sin pérdida (nadie ha usado la 5.0) y cubre también lo editado o borrado en
+    /// la 4.x, que el recuento por filas no ve.
+    Recopiar,
+    /// Se ha usado, a la 4.x le quedan memorias y el usuario acepta dejarlas (`--dejar-atras`).
+    DejarAtras,
+    /// Se ha usado y a la 4.x le quedan memorias, o no se puede examinar o contar: se detiene.
+    Detener,
 }
 
 impl CorpusNuevo {
@@ -678,8 +725,12 @@ impl CorpusNuevo {
     fn examinar(destino: &Path, nodo: &InstalacionNode, mundo: &Mundo<'_>) -> Option<Self> {
         let ruta = config::base_de_la_nueva(destino).ok()?;
         let estado = base::examinar_destino(&ruta);
+        // La foto antes de contar: lo que se escriba en la 4.x desde aquí lo verá la comprobación
+        // final, también en una pasada que no copia.
+        let foto = Foto::de(&nodo.base());
+        let sello = sello_de_este_origen(destino, nodo);
+        let desde = sello.as_ref().map(|s| s.copiada_ms);
         let recuento = (estado == Destino::ConMemorias).then(|| {
-            let desde = desde_del_sello(destino, nodo);
             let cuaderno = cuaderno(destino);
             recuento::contar(&nodo.base(), &ruta, &cuaderno, desde).map(|r| {
                 // Sin sello, la cuenta exacta si el origen no ha cambiado desde la copia: lo que
@@ -697,41 +748,60 @@ impl CorpusNuevo {
                 }
             })
         });
+        let intacto = estado == Destino::ConMemorias
+            && sello
+                .as_ref()
+                .is_some_and(|s| sello::destino_intacto(s, &ruta));
+        let origen_cambiado = !sello.as_ref().is_some_and(sello::origen_como_al_sellar);
         let mut corpus = Self {
             ruta,
             estado,
             demonio_en_marcha: false,
             recuento,
+            intacto,
+            origen_cambiado,
+            foto,
         };
         // Solo importa si el relevo va a tocar su base: vacía (se aparta) o sustituible.
-        corpus.demonio_en_marcha = (corpus.estado == Destino::SinMemorias || corpus.recopiable())
+        corpus.demonio_en_marcha = (corpus.estado == Destino::SinMemorias
+            || corpus.decision(false) == Decision::Recopiar)
             && mundo.demonio_destino.sigue_vivo(destino, &corpus.ruta);
         Some(corpus)
     }
 
-    /// ¿Tiene ya todo el corpus de la 4.x? (memorias y ninguna de la 4.x fuera).
-    fn completo(&self) -> bool {
-        matches!(&self.recuento, Some(Ok(r)) if r.sin_trasladar == 0)
-    }
-
-    /// ¿Se sustituye su corpus por una copia nueva del de la 4.x? Cuando a la 4.x le faltan cosas en
-    /// la nueva y la nueva no tiene NADA propio (todas sus memorias están en la 4.x por su
-    /// `content_hash`): es la copia de un relevo anterior que no llegó a usarse para nada suyo, como
-    /// tras cortarse el relevo antes de cablear y seguir guardando en la 4.x.
-    fn recopiable(&self) -> bool {
-        self.estado == Destino::ConMemorias
-            && matches!(&self.recuento, Some(Ok(r)) if r.sin_trasladar > 0 && r.propias == 0)
+    /// Qué se hace con este corpus (ver [`Decision`]). Con la nueva intacta gana la recopia, también
+    /// con `--dejar-atras`: no hay nada que dejar atrás.
+    fn decision(&self, dejar_atras: bool) -> Decision {
+        match (&self.estado, &self.recuento) {
+            (Destino::Libre | Destino::SinMemorias, _) => Decision::Copiar,
+            (Destino::ConMemorias, Some(Ok(r))) => {
+                if self.intacto && (r.sin_trasladar > 0 || self.origen_cambiado) {
+                    Decision::Recopiar
+                } else if r.sin_trasladar == 0 {
+                    Decision::YaCompleto
+                } else if dejar_atras {
+                    Decision::DejarAtras
+                } else {
+                    Decision::Detener
+                }
+            }
+            (Destino::ConMemorias, _) | (Destino::Dudosa(_), _) => Decision::Detener,
+        }
     }
 }
 
-/// El instante del sello de `destino` si es de ESTA 4.x y de su misma base: solo lo creado desde
-/// entonces puede faltar. Sin sello (o de otro origen) se cuenta todo.
-fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
+/// El sello de `destino` si es de ESTA 4.x y de su misma base. Sin él (o de otro origen) se cuenta
+/// todo y no se puede demostrar que la nueva esté intacta.
+fn sello_de_este_origen(destino: &Path, nodo: &InstalacionNode) -> Option<Sello> {
     sello::leer(destino)
         .ok()
         .flatten()
         .filter(|s| nodo.es_la_misma(&s.raiz_origen) && s.base_origen == nodo.base())
-        .map(|s| s.copiada_ms)
+}
+
+/// El instante del sello de `destino` si es de ESTA 4.x: solo lo creado desde entonces puede faltar.
+fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
+    sello_de_este_origen(destino, nodo).map(|s| s.copiada_ms)
 }
 
 /// Si la base de la instalación nueva (según su `.env`) es la de la 4.x o cae dentro de su carpeta,
@@ -804,12 +874,21 @@ fn bloqueo(
         return seguir(Vec::new());
     };
     let origen = nodo.base();
-    let (motivo, quedan) = match (&corpus.estado, &corpus.recuento) {
-        // Sin nada propio en la nueva, se sustituye su corpus por una copia nueva: no hay parada.
-        _ if corpus.recopiable() => return seguir(Vec::new()),
+    let decision = corpus.decision(opciones.dejar_atras);
+    let (motivo, quedan) = match (decision, &corpus.estado, &corpus.recuento) {
+        // Con la nueva intacta, `--dejar-atras` no hace falta: se sustituye y no se deja nada.
+        (Decision::Recopiar, _, _) if opciones.dejar_atras => {
+            return seguir(vec![(
+                Nivel::Aviso,
+                "--dejar-atras no hace falta: la instalación nueva está tal como la dejó el relevo (nadie la ha usado), así que se sustituye su corpus por una copia nueva del de la 4.x y no se deja nada atrás.".to_string(),
+            )]);
+        }
+        (Decision::Copiar | Decision::YaCompleto | Decision::Recopiar, _, _) => {
+            return seguir(Vec::new())
+        }
         // `--dejar-atras` (solo con `--apply`, solo aquí): la parada pasa a aviso y la pasada
         // idempotente sigue entera; esas memorias no se borran.
-        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 && opciones.dejar_atras => {
+        (Decision::DejarAtras, _, Some(Ok(r))) => {
             return seguir(vec![(
                 Nivel::Aviso,
                 format!(
@@ -819,14 +898,7 @@ fn bloqueo(
                 ),
             )]);
         }
-        (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 => (
-            format!(
-                "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
-                r.en_destino, r.sin_trasladar
-            ),
-            Some(r.sin_trasladar),
-        ),
-        (Destino::ConMemorias, Some(Err(e))) => {
+        (_, _, Some(Err(e))) => {
             return parar(
                 1,
                 vec![(
@@ -837,14 +909,21 @@ fn bloqueo(
                 )],
             );
         }
-        (Destino::Dudosa(m), _) => (
+        (_, Destino::Dudosa(m), _) => (
             format!(
                 "La base de la instalación nueva ({}) no se puede examinar ({m}): no se puede saber si a la 4.x le quedan memorias que no están en ella.",
                 corpus.ruta.display()
             ),
             None,
         ),
-        _ => return seguir(Vec::new()),
+        (_, _, Some(Ok(r))) => (
+            format!(
+                "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
+                r.en_destino, r.sin_trasladar
+            ),
+            Some(r.sin_trasladar),
+        ),
+        (_, _, None) => return seguir(Vec::new()),
     };
     parar(
         SALIDA_SIN_FUSION,
@@ -1009,8 +1088,8 @@ struct Previo<'a> {
     /// No se pudo consultar el arranque automático de Node (no es lo mismo que «no tenía»).
     arranque_sin_comprobar: bool,
     en_marcha: bool,
-    /// Los procesos de la 4.x; `None` si no se pudieron buscar.
-    hallados: Option<&'a [Hallado]>,
+    /// Los procesos de la 4.x, o por qué no se pudieron buscar.
+    hallados: Result<&'a [Hallado], &'a str>,
     /// El relevo no va a seguir (un 3 o un 5 ya decidido): el plan no anuncia acciones.
     bloqueado: bool,
 }
@@ -1059,7 +1138,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
             "El demonio de Node está en marcha y tiene el corpus abierto: se parará el Engram de Node (cierre limpio por su tubería, nunca matándolo) antes de copiar, para que la copia no sea en caliente. No se vuelve a arrancar.",
         );
     }
-    imprimir_corpus(consola, nodo, corpus);
+    imprimir_corpus(consola, nodo, corpus, opciones.dejar_atras);
     for (m, nombre) in [
         (Modelo::Embebedor, "embebedor"),
         (Modelo::Reranker, "reranker"),
@@ -1112,34 +1191,44 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
 }
 
 /// La parte del plan sobre el corpus de la instalación nueva.
-fn imprimir_corpus(consola: &mut Consola, nodo: &InstalacionNode, corpus: Option<&CorpusNuevo>) {
-    let recopiable = corpus.is_some_and(CorpusNuevo::recopiable);
-    match corpus.map(|c| (&c.estado, c.recuento.as_ref())) {
-        Some((Destino::ConMemorias, Some(Ok(r)))) if r.sin_trasladar == 0 => consola.log(
+fn imprimir_corpus(
+    consola: &mut Consola,
+    nodo: &InstalacionNode,
+    corpus: Option<&CorpusNuevo>,
+    dejar_atras: bool,
+) {
+    let decision = corpus.map_or(Decision::Copiar, |c| c.decision(dejar_atras));
+    let en_destino = corpus
+        .and_then(|c| c.recuento.as_ref())
+        .and_then(|r| r.as_ref().ok())
+        .map_or(0, |r| r.en_destino);
+    match decision {
+        Decision::YaCompleto => {
+            consola.log(
+                Nivel::Plan,
+                &format!(
+                    "La instalación nueva ya tiene todo el corpus de la 4.x ({en_destino} memorias): no se vuelve a copiar ni se toca"
+                ),
+            );
+            return;
+        }
+        Decision::Recopiar => consola.log(
             Nivel::Plan,
             &format!(
-                "La instalación nueva ya tiene todo el corpus de la 4.x ({} memorias): no se vuelve a copiar ni se toca",
-                r.en_destino
+                "La instalación nueva está tal como la dejó el relevo ({en_destino} memorias; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x."
             ),
         ),
-        Some((Destino::ConMemorias, Some(Ok(r)))) if recopiable => consola.log(
-            Nivel::Plan,
-            &format!(
-                "La instalación nueva solo tiene memorias que también están en la 4.x ({}) y a la 4.x le quedan {} más: se sustituirá su corpus por una copia nueva del de la 4.x.",
-                r.en_destino, r.sin_trasladar
-            ),
-        ),
-        // Los demás casos con memorias, y una base que no se puede examinar, los explica el
+        // Dejar atrás y detener (también una base que no se puede examinar) los explica el
         // bloqueo que viene justo después del plan.
-        Some((Destino::ConMemorias | Destino::Dudosa(_), _)) => return,
-        Some((Destino::SinMemorias, _)) => consola.log(
-            Nivel::Plan,
-            "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
-        ),
-        _ => {}
-    }
-    if corpus.is_some_and(|c| c.estado == Destino::ConMemorias && !recopiable) {
-        return;
+        Decision::DejarAtras | Decision::Detener => return,
+        Decision::Copiar => {
+            if corpus.is_some_and(|c| c.estado == Destino::SinMemorias) {
+                consola.log(
+                    Nivel::Plan,
+                    "La instalación nueva tiene un corpus vacío (sin memorias): se apartará junto a él con un nombre fechado y se sustituirá por el tuyo",
+                );
+            }
+        }
     }
     if corpus.is_some_and(|c| c.demonio_en_marcha) {
         consola.log(
@@ -1176,7 +1265,7 @@ enum Copia {
     DestinoVivo,
     /// Apareció un corpus en el destino que el plan no vio (lo creó otro proceso): no se pisa.
     DestinoOcupado(PathBuf),
-    /// La base que se iba a sustituir tiene ya algo propio (no lo tenía en el plan): no se toca.
+    /// La base que se iba a sustituir ya no está intacta (se usó desde el plan): no se toca.
     DestinoPropio,
     /// Cortada con este código, ya explicado (un proceso de la 4.x tras la copia).
     Cortada(i32),
@@ -1229,7 +1318,9 @@ fn copiar_datos(
     sellar(
         nodo,
         destino,
-        foto.is_some() || cx.dejando_atras,
+        &base_nueva,
+        foto.is_some(),
+        cx.decision == Decision::DejarAtras,
         foto.as_ref(),
         mundo.ahora_ms,
     )?;
@@ -1278,22 +1369,33 @@ fn copiar_datos(
 }
 
 /// Escribe el sello del traslado ANTES de la primera instalación (que ya lo lee): siempre tras una
-/// copia recién hecha y, si falta, en una pasada sin copia (instalaciones trasladadas antes de que
-/// existiera el sello; el instante es el de esta pasada, en la que el destino ya lo tenía todo).
-/// También rehace uno anterior sin foto del origen: con ella la salud no tiene que contar mientras
-/// la 4.x no cambie. La foto es la de la copia, o la de ahora si en esta pasada no se copió.
+/// copia recién hecha (`copiado`), con `--dejar-atras` y, si falta o no tiene foto del origen, en
+/// una pasada sin copia (el instante es el de esta pasada, en la que el destino ya lo tenía todo).
+/// La foto es la de la copia, o la de ahora si en esta pasada no se copió.
+///
+/// La huella del destino SOLO se pone tras una copia: es la prueba de que la nueva está como la dejó
+/// el relevo, y anotarla sobre una base que alguien ya ha usado (dejar atrás, pasada sin copia)
+/// permitiría sustituirla después perdiendo lo guardado en ella. En las demás pasadas se conserva
+/// la que hubiera.
 fn sellar(
     nodo: &InstalacionNode,
     destino: &Path,
+    base_nueva: &Path,
     copiado: bool,
+    dejando_atras: bool,
     foto: Option<&Foto>,
     ahora_ms: i64,
 ) -> Result<(), ErrorRelevo> {
-    let con_foto = sello::leer(destino).is_ok_and(|s| s.is_some_and(|s| s.foto.is_some()));
-    if !copiado && con_foto {
+    let previo = sello::leer(destino).ok().flatten();
+    if !copiado && !dejando_atras && previo.as_ref().is_some_and(|s| s.foto.is_some()) {
         return Ok(());
     }
     let origen = nodo.base();
+    let huella_destino = if copiado {
+        sello::huella_de_memorias(base_nueva)
+    } else {
+        previo.and_then(|s| s.huella_destino)
+    };
     sello::escribir(
         destino,
         &Sello {
@@ -1301,9 +1403,21 @@ fn sellar(
             foto: Some(foto.cloned().unwrap_or_else(|| Foto::de(&origen))),
             base_origen: origen,
             copiada_ms: ahora_ms,
+            huella_destino,
         },
     )
     .map_err(|motivo| ErrorRelevo::Destino { motivo })
+}
+
+/// Rehace la huella del destino en el sello tras la primera instalación, que migra la base: sin
+/// esto, la copia migrada ya no se reconocería como «intacta» y un relevo cortado después de
+/// instalar no podría recopiarse. Solo tras una pasada que copió (ver [`sellar`]).
+fn rehacer_huella(destino: &Path, base_nueva: &Path) -> Result<(), ErrorRelevo> {
+    let Some(mut s) = sello::leer(destino).ok().flatten() else {
+        return Ok(());
+    };
+    s.huella_destino = sello::huella_de_memorias(base_nueva);
+    sello::escribir(destino, &s).map_err(|motivo| ErrorRelevo::Destino { motivo })
 }
 
 /// Qué se hace con la base de la instalación nueva antes de copiar el corpus de Node.
@@ -1312,7 +1426,7 @@ enum Despeje {
     Copiar,
     /// Ya tiene todo el corpus de la 4.x (lo comprobó el plan): no se toca ni se copia.
     YaCompleto,
-    /// No tiene nada propio y le falta algo de la 4.x: su corpus se sustituye por una copia nueva.
+    /// Nadie la ha usado (huella del sello) y la 4.x ha cambiado: su corpus se sustituye por una copia nueva.
     Sustituir,
     /// La base está vacía o se iba a sustituir, pero su demonio está en marcha: no se toca y el
     /// relevo para.
@@ -1333,10 +1447,12 @@ fn despejar_destino(
     let mundo = cx.mundo;
     match base::examinar_destino(base_nueva) {
         Destino::Libre => Ok(Despeje::Copiar),
-        Destino::ConMemorias if cx.ya_completo => {
+        Destino::ConMemorias
+            if matches!(cx.decision, Decision::YaCompleto | Decision::DejarAtras) =>
+        {
             consola.log(
                 Nivel::Info,
-                if cx.dejando_atras {
+                if cx.decision == Decision::DejarAtras {
                     "La instalación nueva se queda con sus memorias (--dejar-atras): no se copia el corpus de la 4.x."
                 } else {
                     "La instalación nueva ya tiene todo el corpus de la 4.x: no se vuelve a copiar."
@@ -1344,9 +1460,9 @@ fn despejar_destino(
             );
             Ok(Despeje::YaCompleto)
         }
-        // Se sustituye por una copia nueva (el plan vio que no tiene nada propio), salvo que su
-        // demonio responda: tiene la base abierta.
-        Destino::ConMemorias if cx.recopiar => {
+        // Se sustituye por una copia nueva (el plan vio que está intacta), salvo que su demonio
+        // responda: tiene la base abierta.
+        Destino::ConMemorias if cx.decision == Decision::Recopiar => {
             if mundo.demonio_destino.sigue_vivo(destino, base_nueva) {
                 return Ok(Despeje::DestinoVivo);
             }
@@ -1428,10 +1544,11 @@ fn copiar_corpus(
         return Ok(Err(Copia::NodeVolvio));
     }
     if sustituir {
-        // Justo antes de cambiarla se vuelve a mirar que no tenga nada propio: el plan lo vio hace
-        // un rato y la regla es «nunca se sustituye lo que no está en la 4.x».
-        let propias = recuento::contar(&origen, base_nueva, &cuaderno, None).map(|r| r.propias);
-        if propias != Ok(0) {
+        // Justo antes de cambiarla se vuelve a demostrar que está intacta: el plan lo vio hace un
+        // rato y la regla es «solo se sustituye lo que nadie ha usado».
+        let intacta = sello_de_este_origen(destino, nodo)
+            .is_some_and(|s| sello::destino_intacto(&s, base_nueva));
+        if !intacta {
             descartar()?;
             return Ok(Err(Copia::DestinoPropio));
         }

@@ -146,7 +146,7 @@ struct ProcesosReales;
 const TOPE_TERMINAR: std::time::Duration = std::time::Duration::from_secs(10);
 
 impl Procesos for ProcesosReales {
-    fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+    fn listar(&self) -> Result<Vec<ProcesoConOrden>, String> {
         crate::proceso::listar()
     }
 

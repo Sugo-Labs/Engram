@@ -219,7 +219,7 @@ const SUFIJO_SUSTITUTA: &str = ".relevo-nueva";
 
 /// Prepara, JUNTO a la base de la instalación nueva y sin tocarla, una copia nueva y verificada
 /// del corpus de `origen` (la misma instantánea de [`instantanea`]), para sustituir después una base
-/// que no tiene nada propio ([`sustituir`]). Borra antes los restos de un intento cortado. `None` si
+/// que está tal como la dejó el relevo ([`sustituir`]). Borra antes los restos de un intento cortado. `None` si
 /// el origen no tiene corpus.
 ///
 /// # Errors
@@ -252,7 +252,7 @@ pub fn descartar_sustituta(base: &Path) {
 }
 
 /// Sustituye la base de la instalación nueva por la copia preparada con [`preparar_sustituta`].
-/// Quien llama ya ha comprobado que esa base no tiene nada propio, ha parado su demonio y tiene el
+/// Quien llama ya ha comprobado que nadie ha usado esa base (huella del sello), ha parado su demonio y tiene el
 /// cerrojo. Devuelve cuántas memorias tenía la base vieja y, si no se pudo borrar su copia de
 /// seguridad al final, su ruta (residuo que nombrar).
 ///

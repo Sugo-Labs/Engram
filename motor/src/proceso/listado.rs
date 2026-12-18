@@ -27,9 +27,28 @@ pub struct ProcesoConOrden {
     pub padre: Option<u32>,
 }
 
-/// Los procesos en marcha con su línea de órdenes. `None` si no se pudieron enumerar.
-pub fn listar() -> Option<Vec<ProcesoConOrden>> {
+/// Los procesos en marcha con su línea de órdenes.
+///
+/// # Errors
+/// Por qué no se pudieron enumerar (el programa del sistema no respondió a tiempo, falló o dio una
+/// salida que no se entiende): quien pregunta lo dice, no lo calla.
+pub fn listar() -> Result<Vec<ProcesoConOrden>, String> {
     listar_sistema()
+}
+
+/// Qué le pasó a la orden del sistema que lista los procesos, en palabras.
+#[cfg(any(windows, all(unix, not(target_os = "linux"))))]
+fn por_que(programa: &str, r: &super::Resultado) -> String {
+    use super::Desenlace;
+    let que = match r.desenlace {
+        _ if r.truncada => "dio una salida demasiado larga".to_string(),
+        Desenlace::Termino(Some(c)) => format!("salió con el código {c}"),
+        Desenlace::Termino(None) => "terminó sin código de salida".to_string(),
+        Desenlace::NoEncontrado => "no se encontró".to_string(),
+        Desenlace::Vencio => format!("no respondió en {} s", TOPE_LISTADO.as_secs()),
+        Desenlace::Fallo => "no se pudo lanzar".to_string(),
+    };
+    format!("{programa} {que}")
 }
 
 /// El padre REAL de `hijo` dentro de `lista` (un listado de [`listar`]), o `None` si no se sabe.
@@ -68,7 +87,7 @@ c = $_.CommandLine } })";
 const TOPE_LISTADO: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[cfg(windows)]
-fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
+fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
     use crate::json::Valor;
     // Por la ruta del sistema y no por el `PATH`: un `powershell` ajeno antes en el `PATH` no debe
     // ser quien diga qué procesos hay.
@@ -99,17 +118,19 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
         TOPE_LISTADO,
     );
     if !r.exito() || r.truncada {
-        return None;
+        return Err(por_que("PowerShell", &r));
     }
-    let lista = crate::json::leer(r.stdout.trim_start_matches('\u{feff}').trim()).ok()?;
-    let lista = lista.como_lista()?;
+    let ilegible = || "la lista de procesos de PowerShell no se entiende".to_string();
+    let lista = crate::json::leer(r.stdout.trim_start_matches('\u{feff}').trim())
+        .map_err(|_| ilegible())?;
+    let lista = lista.como_lista().ok_or_else(ilegible)?;
     let mut salida = Vec::with_capacity(lista.len());
     for e in lista {
         let pid = e
             .campo("p")
             .and_then(Valor::como_numero)
-            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX))?
-            as u32;
+            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX))
+            .ok_or_else(ilegible)? as u32;
         let arranque = e
             .campo("t")
             .and_then(Valor::como_texto)
@@ -130,15 +151,17 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
             padre,
         });
     }
-    Some(salida)
+    Ok(salida)
 }
 
 #[cfg(target_os = "linux")]
-fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
+fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
     /// Tope de lo que se lee de una línea de órdenes: las reales caben de sobra.
     const TOPE_CMDLINE: u64 = 1 << 20;
     let mut salida = Vec::new();
-    for entrada in std::fs::read_dir("/proc").ok()?.flatten() {
+    let entradas =
+        std::fs::read_dir("/proc").map_err(|e| format!("no se puede leer /proc: {e}"))?;
+    for entrada in entradas.flatten() {
         let Some(pid) = entrada
             .file_name()
             .to_str()
@@ -167,11 +190,11 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
             padre: Some(st.padre),
         });
     }
-    Some(salida)
+    Ok(salida)
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
+fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
     let r = super::lanzar(
         "ps",
         ["-axww", "-o", "pid=,ppid=,command="],
@@ -179,26 +202,24 @@ fn listar_sistema() -> Option<Vec<ProcesoConOrden>> {
         TOPE_LISTADO,
     );
     if !r.exito() || r.truncada {
-        return None;
+        return Err(por_que("ps", &r));
     }
-    Some(
-        r.stdout
-            .lines()
-            .filter_map(|l| {
-                let mut partes = l.split_whitespace();
-                let pid = partes.next()?.parse().ok()?;
-                let padre = partes.next()?.parse().ok();
-                Some(ProcesoConOrden {
-                    proceso: Proceso {
-                        pid,
-                        arranque: None,
-                    },
-                    argumentos: partes.map(str::to_string).collect(),
-                    padre,
-                })
+    Ok(r.stdout
+        .lines()
+        .filter_map(|l| {
+            let mut partes = l.split_whitespace();
+            let pid = partes.next()?.parse().ok()?;
+            let padre = partes.next()?.parse().ok();
+            Some(ProcesoConOrden {
+                proceso: Proceso {
+                    pid,
+                    arranque: None,
+                },
+                argumentos: partes.map(str::to_string).collect(),
+                padre,
             })
-            .collect(),
-    )
+        })
+        .collect())
 }
 
 /// Parte una línea de órdenes de Windows en argumentos con las reglas de la biblioteca C de

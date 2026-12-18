@@ -122,7 +122,7 @@ impl ProcesosFalsos {
 }
 
 impl Procesos for ProcesosFalsos {
-    fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+    fn listar(&self) -> Result<Vec<ProcesoConOrden>, String> {
         let llega = {
             let a = self.aparece_con.borrow();
             a.as_ref().is_some_and(|(f, _)| f.exists())
@@ -132,7 +132,10 @@ impl Procesos for ProcesosFalsos {
                 self.anadir(p);
             }
         }
-        self.lista.borrow().clone()
+        self.lista
+            .borrow()
+            .clone()
+            .ok_or_else(|| "el listado simulado no responde".to_string())
     }
     fn terminar(&self, p: Proceso) -> bool {
         self.diario.borrow_mut().push(format!("terminar {}", p.pid));
@@ -972,7 +975,7 @@ fn si_un_oido_no_muere_sale_con_3_sin_copiar_nada_ni_parar_a_node() {
 }
 
 #[test]
-fn sin_oidos_el_relevo_es_el_de_siempre_y_si_no_se_pueden_buscar_se_avisa_y_sigue() {
+fn sin_oidos_el_relevo_es_el_de_siempre_y_si_no_se_pueden_buscar_no_se_da_por_comprobado() {
     let b = Banco::nuevo();
     let node = DemonioFalso::nuevo(true, true, None);
     let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
@@ -982,19 +985,34 @@ fn sin_oidos_el_relevo_es_el_de_siempre_y_si_no_se_pueden_buscar_se_avisa_y_sigu
     assert!(b.procesos.diario.borrow().is_empty());
     assert_eq!(node.cierres.get(), 1);
 
+    // Sin poder listar procesos el relevo sigue (el plan lo dice, con la causa), pero al final no
+    // afirma que la 4.x esté parada: se cierra hecho (copiado, sellado, marca retirada) con 1.
     let mut b = Banco::nuevo();
     b.procesos = ProcesosFalsos::con(None);
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
-    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(codigo, 1, "{texto}");
     assert!(
-        texto.contains("No se han podido buscar los procesos de la 4.x"),
+        texto.contains(
+            "No se han podido buscar los procesos de la 4.x (el listado simulado no responde)"
+        ),
         "{texto}"
     );
     assert!(
         texto.contains("o no las uses durante el traslado"),
         "{texto}"
     );
+    assert!(
+        texto.contains("Relevo terminado, pero sin poder comprobar que la 4.x esté parada: no se han podido listar los procesos del sistema (el listado simulado no responde)."),
+        "{texto}"
+    );
+    assert!(!texto.contains("Relevo terminado. La 4.x"), "{texto}");
+    assert!(!texto.contains("node bin/service.js start"), "{texto}");
     assert_eq!(contar(&b.base_nueva()), 4);
+    assert!(sello::leer(&b.destino).unwrap().is_some(), "sellado");
+    assert!(
+        !marca::ruta_en(&b.nodo).exists(),
+        "hecho: la marca de la 4.x se retira"
+    );
 }
 
 #[test]
@@ -1341,7 +1359,7 @@ fn un_oido_que_sigue_apareciendo_se_nombra_y_sale_con_3() {
     // Terco que además «reaparece»: terminar dice que murió pero sigue en la lista.
     struct Reaparece(ProcesosFalsos);
     impl Procesos for Reaparece {
-        fn listar(&self) -> Option<Vec<ProcesoConOrden>> {
+        fn listar(&self) -> Result<Vec<ProcesoConOrden>, String> {
             self.0.listar()
         }
         fn terminar(&self, p: Proceso) -> bool {
@@ -1614,7 +1632,7 @@ fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
     .unwrap()
     .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
     .unwrap();
-    // La nueva no tiene nada propio: su corpus se sustituye por una copia nueva con lo de la 4.x.
+    // Nadie ha usado la nueva (huella del sello): su corpus se sustituye por una copia nueva con lo de la 4.x.
     let (codigo, texto) = b.correr(&o, None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert_eq!(contar(&b.base_nueva()), 5, "{texto}");
@@ -1729,7 +1747,9 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
     );
     assert!(sello::leer(&b.destino).unwrap().is_some());
 
-    // La 4.x cambió después de la copia y la nueva no tiene nada propio: se sustituye su corpus.
+    // La 4.x cambió después de la copia. Aunque la nueva no tenga nada que no esté en la 4.x, sin
+    // sello no se puede demostrar que nadie la haya usado (una memoria borrada o editada en ella no
+    // deja rastro en un recuento): no se sustituye, se detiene con 5.
     let b = Banco::nuevo();
     let origen = b.nodo.join("data").join("memories.db");
     let copia = origen.clone();
@@ -1742,10 +1762,19 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
         .unwrap()
         .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
         .unwrap();
+    let bytes = std::fs::read(b.base_nueva()).unwrap();
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
-    assert_eq!(codigo, 0, "{texto}");
-    assert!(texto.contains("le quedan 1 más"), "{texto}");
-    assert_eq!(contar(&b.base_nueva()), 5);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(
+        texto.contains("La instalación nueva ya tiene memorias (4) y a la 4.x le quedan 1 que no están en ella."),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("borra TODO lo guardado en la 5.0"),
+        "{texto}"
+    );
+    assert!(!texto.contains("se sustituirá"), "{texto}");
+    assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes, "no se toca");
 }
 
 /// Al copiar, migra la base de la nueva como lo haría la primera instalación de verdad.
@@ -1764,7 +1793,7 @@ fn migrar_al_instalar(b: &Banco) {
 }
 
 /// Recopia: relevo cortado o hecho, la 4.x sigue en uso y se repite. La nueva solo tiene la copia
-/// del propio relevo (nada propio por contenido): se sustituye por una copia nueva y verificada, y
+/// del propio relevo (la huella del sello lo demuestra): se sustituye por una copia nueva y verificada, y
 /// queda como tras un primer relevo (migrada de nuevo, su `pre-5.0.0` y su informe nuevos, sello con
 /// el instante de esta copia, sin restos).
 #[test]
@@ -1795,7 +1824,7 @@ fn una_nueva_sin_nada_propio_se_sustituye_por_una_copia_nueva_de_la_4x() {
     let (codigo, texto) = b.correr(&b.opciones(false), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("La instalación nueva solo tiene memorias que también están en la 4.x (4) y a la 4.x le quedan 3 más: se sustituirá su corpus por una copia nueva del de la 4.x."),
+        texto.contains("La instalación nueva está tal como la dejó el relevo (4 memorias; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x."),
         "{texto}"
     );
     assert_eq!(contar(&b.base_nueva()), 4);
@@ -1862,6 +1891,115 @@ fn una_nueva_con_una_memoria_editada_no_se_sustituye() {
     assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
     assert!(!texto.contains("se sustituirá"), "{texto}");
     assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes);
+}
+
+/// Inserta en la base de la 4.x una memoria creada en el instante 5 (`ahora_ms` de las pruebas es 0).
+fn escribir_en_la_4x(b: &Banco, id: i64) {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    Conexion::abrir(
+        &b.nodo.join("data").join("memories.db"),
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .preparar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (?1, 't', 'l', ?2, 5, 5, NULL)")
+    .unwrap()
+    .ejecutar(&[&id, &format!("tarde-{id}")])
+    .unwrap();
+}
+
+/// Lo borrado en la 5.0 tras el relevo no deja nada «propio» por contenido, pero la nueva ya se ha
+/// usado: antes se tomaba por recopiable y la sustitución deshacía ese borrado. Ahora solo se
+/// recopia si la huella de su `memories` es la que anotó el sello: aquí no, así que código 5.
+#[test]
+fn una_nueva_de_la_que_se_ha_borrado_algo_no_se_sustituye() {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    let b = Banco::nuevo();
+    migrar_al_instalar(&b);
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    Conexion::abrir(
+        &b.base_nueva(),
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .ejecutar("DELETE FROM memories WHERE id = 2")
+    .unwrap();
+    escribir_en_la_4x(&b, 99);
+    let bytes = std::fs::read(b.base_nueva()).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(!texto.contains("se sustituirá"), "{texto}");
+    assert!(
+        texto.contains("borra TODO lo guardado en la 5.0"),
+        "{texto}"
+    );
+    assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes, "no se toca");
+}
+
+/// Con la nueva intacta, `--dejar-atras` no deja nada atrás: gana la recopia (la misma decisión en
+/// el plan y en la ejecución) y la salida lo dice.
+#[test]
+fn con_la_nueva_intacta_dejar_atras_no_hace_falta_y_se_recopia() {
+    let b = Banco::nuevo();
+    migrar_al_instalar(&b);
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    escribir_en_la_4x(&b, 99);
+    let mut o = b.opciones(false);
+    o.dejar_atras = true;
+    let (codigo, plan) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{plan}");
+    assert!(plan.contains("se sustituirá su corpus"), "{plan}");
+    assert!(plan.contains("--dejar-atras no hace falta"), "{plan}");
+    assert!(!plan.contains("Se dejan en la 4.x"), "{plan}");
+    migrar_al_instalar(&b);
+    o.aplicar = true;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("--dejar-atras no hace falta"), "{texto}");
+    assert!(
+        texto.contains("sustituido por una copia nueva y verificada"),
+        "{texto}"
+    );
+    assert_eq!(contar(&b.base_nueva()), 5, "trae la que faltaba");
+}
+
+/// Pasada «ya completo» (no copia): si la 4.x escribe una memoria después del plan y antes de
+/// pararse, la comprobación final la ve (foto del plan, recuento) y no se da por terminado.
+#[test]
+fn en_una_pasada_sin_copia_lo_escrito_en_la_4x_durante_el_relevo_no_se_da_por_bueno() {
+    let b = Banco::nuevo();
+    migrar_al_instalar(&b);
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let node = DemonioFalso::nuevo(true, true, None);
+    let banco = &b;
+    let nodo = b.nodo.clone();
+    *node.al_cerrar.borrow_mut() = Some(Box::new(move || {
+        use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+        Conexion::abrir(
+            &nodo.join("data").join("memories.db"),
+            ModoApertura::LecturaEscritura,
+            Sincronizacion::Normal,
+        )
+        .unwrap()
+        .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (98, 't', 'l', 'al-pararse', 5, 5, NULL)")
+        .unwrap();
+    }));
+    let (codigo, texto) = banco.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("ya tiene todo el corpus de la 4.x"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("le quedan 1 memoria(s) que no están en la 5.0"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("su corpus se sustituirá por una copia nueva"),
+        "nadie ha usado la nueva: repetir lo arregla: {texto}"
+    );
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
 }
 
 /// Todos los clientes listados son huérfanos (su cliente ya se cerró): el titular lo dice y ofrece

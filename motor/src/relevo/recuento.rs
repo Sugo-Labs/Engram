@@ -53,10 +53,6 @@ pub struct Recuento {
     pub en_destino: u64,
     /// Filas del origen que no están en el destino (con `desde_ms`, solo las creadas desde entonces).
     pub sin_trasladar: u64,
-    /// Filas del destino cuyo `content_hash` NO está en el origen: contenido propio de la nueva
-    /// (alta suya, o una memoria editada en ella). Aquí la identidad no vale: lo editado en la 5.0
-    /// es suyo. Con 0, el destino no tiene nada que no esté en la 4.x.
-    pub propias: u64,
 }
 
 /// Cuenta las memorias de la base de origen `origen` que no están en `destino` (ver la cabecera).
@@ -94,15 +90,9 @@ pub fn contar(
         .filter(|f| desde_ms.is_none_or(|d| f.creada >= d))
         .filter(|f| !hashes.contains(f.hash.as_str()) && !identidades.contains(&(f.id, f.creada)))
         .count() as u64;
-    let del_origen_por_hash: HashSet<&str> = del_origen.iter().map(|f| f.hash.as_str()).collect();
-    let propias = del_destino
-        .iter()
-        .filter(|f| !del_origen_por_hash.contains(f.hash.as_str()))
-        .count() as u64;
     Ok(Recuento {
         en_destino,
         sin_trasladar,
-        propias,
     })
 }
 
@@ -199,10 +189,9 @@ mod pruebas {
             r,
             Recuento {
                 en_destino: 4,
-                sin_trasladar: 1,
-                propias: 2
+                sin_trasladar: 1
             },
-            "solo h4 falta; la editada y la propia son del destino"
+            "solo h4 falta: la editada conserva su identidad y la propia no tapa la h4"
         );
         assert_eq!(std::fs::read(&o).unwrap(), bytes, "el origen no cambia");
         assert!(!cu.exists(), "el cuaderno se borra");
@@ -230,8 +219,7 @@ mod pruebas {
             contar(&o, &d, &cu, None).unwrap(),
             Recuento {
                 en_destino: 2,
-                sin_trasladar: 0,
-                propias: 2
+                sin_trasladar: 0
             }
         );
         base_de_node(&o, 3);

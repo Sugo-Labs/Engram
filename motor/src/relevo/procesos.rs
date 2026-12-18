@@ -46,8 +46,11 @@ use std::path::{Path, PathBuf};
 /// Los procesos del sistema vistos desde el relevo. Qué procesos son de ESA instalación lo decide
 /// [`de_la_instalacion`], no quien implementa esto.
 pub trait Procesos {
-    /// Los procesos en marcha con su línea de órdenes; `None` si no se pudieron enumerar.
-    fn listar(&self) -> Option<Vec<ProcesoConOrden>>;
+    /// Los procesos en marcha con su línea de órdenes, o por qué no se pudieron enumerar.
+    ///
+    /// # Errors
+    /// La causa, en palabras (se le dice al usuario).
+    fn listar(&self) -> Result<Vec<ProcesoConOrden>, String>;
 
     /// Termina `proceso` y confirma que ya no vive. `false` si sigue vivo.
     fn terminar(&self, proceso: Proceso) -> bool;
@@ -154,8 +157,11 @@ fn gancho(nodo: &InstalacionNode, argumentos: &[String]) -> Option<PathBuf> {
     })
 }
 
-/// Los procesos de la 4.x `nodo` que hay ahora; `None` si no se pudieron enumerar.
-pub fn buscar(procesos: &dyn Procesos, nodo: &InstalacionNode) -> Option<Vec<Hallado>> {
+/// Los procesos de la 4.x `nodo` que hay ahora.
+///
+/// # Errors
+/// Por qué no se pudieron enumerar.
+pub fn buscar(procesos: &dyn Procesos, nodo: &InstalacionNode) -> Result<Vec<Hallado>, String> {
     procesos
         .listar()
         .map(|lista| de_la_instalacion(nodo, &lista))
@@ -217,12 +223,17 @@ pub fn barrer(
     let mut cerrados = 0usize;
     let mut ultimos = String::new();
     for _ in 0..VUELTAS {
-        let Some(hallados) = buscar(procesos, nodo) else {
-            consola.log(
-                Nivel::Aviso,
-                "No se han podido volver a buscar los procesos de la 4.x: se sigue sin comprobarlo.",
-            );
-            return Ok(());
+        let hallados = match buscar(procesos, nodo) {
+            Ok(h) => h,
+            Err(causa) => {
+                // No se calla: la comprobación final lo vuelve a intentar y, si tampoco puede, el
+                // relevo no se da por comprobado.
+                consola.log(
+                    Nivel::Aviso,
+                    &format!("No se han podido volver a buscar los procesos de la 4.x ({causa}): se sigue sin comprobarlo."),
+                );
+                return Ok(());
+            }
         };
         let clientes = de_clase(&hallados, Clase::Cliente);
         if !cerrar_clientes && !clientes.is_empty() {
@@ -281,16 +292,19 @@ pub fn barrer(
 }
 
 /// El bloque del plan sobre los procesos de la 4.x: qué hay y qué se hará con ellos.
-pub fn anunciar(hallados: Option<&[Hallado]>, cerrar_clientes: bool, consola: &mut Consola) {
-    let Some(hallados) = hallados else {
-        consola.log(
-            Nivel::Aviso,
-            &format!(
-                "No se han podido buscar los procesos de la 4.x: si queda abierta alguna sesión de un cliente que la usa, puede volver a arrancar su demonio o escribir en su base durante el traslado. {}.",
-                super::parada::CIERRA_LAS_SESIONES
-            ),
-        );
-        return;
+pub fn anunciar(hallados: Result<&[Hallado], &str>, cerrar_clientes: bool, consola: &mut Consola) {
+    let hallados = match hallados {
+        Ok(h) => h,
+        Err(causa) => {
+            consola.log(
+                Nivel::Aviso,
+                &format!(
+                    "No se han podido buscar los procesos de la 4.x ({causa}): si queda abierta alguna sesión de un cliente que la usa, puede volver a arrancar su demonio o escribir en su base durante el traslado. {}.",
+                    super::parada::CIERRA_LAS_SESIONES
+                ),
+            );
+            return;
+        }
     };
     let oidos = de_clase(hallados, Clase::Oido);
     if !oidos.is_empty() {

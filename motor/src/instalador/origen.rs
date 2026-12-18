@@ -101,6 +101,7 @@ mod pruebas {
                 base_origen: PathBuf::from("/n/o/data/memories.db"),
                 copiada_ms: 1,
                 foto: None,
+                huella_destino: None,
             },
         )
         .unwrap();

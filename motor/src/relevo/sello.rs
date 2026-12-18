@@ -23,10 +23,13 @@
 //! Hoja a propósito: no depende de `instalador` (el instalador lo lee a él).
 //!
 //! Puerta pública: [`Sello`], [`NOMBRE`], [`leer`], [`escribir`], [`memorias_sin_trasladar`],
-//! [`origen_como_al_sellar`].
+//! [`origen_como_al_sellar`], [`huella_de_memorias`], [`destino_intacto`].
 
 use super::base::Foto;
 use super::recuento;
+use crate::almacen::esquema::huella::huella_tabla;
+use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+use crate::cifra::hex_codificar;
 use crate::escritura_atomica;
 use crate::json::{self, Valor};
 use crate::lectura_acotada::{leer_texto_estricto, TOPE_CONFIGURACION};
@@ -52,6 +55,11 @@ pub struct Sello {
     /// escrito en ella desde entonces y no hace falta contar ([`origen_como_al_sellar`]). `None` en
     /// un sello anterior a este campo.
     pub foto: Option<Foto>,
+    /// Huella de la tabla `memories` de la base de la instalación nueva tal como la dejó el relevo
+    /// (tras copiar, y rehecha tras la primera instalación, que la migra). Si la de ahora es la
+    /// misma, nadie ha usado la 5.0 desde el relevo ([`destino_intacto`]). `None` en un sello
+    /// anterior a este campo: entonces no se puede demostrar.
+    pub huella_destino: Option<String>,
 }
 
 /// ¿Está la base de origen como al sellar? Solo `stat` de la base y sus laterales, sin abrir nada
@@ -62,6 +70,27 @@ pub fn origen_como_al_sellar(sello: &Sello) -> bool {
         .foto
         .as_ref()
         .is_some_and(|f| !f.escrita_desde(&Foto::de(&sello.base_origen)))
+}
+
+/// Huella (en hexadecimal) de la tabla `memories` de la base `base`, leída en solo lectura en su
+/// sitio, con el mismo dueño que verifica copias y migraciones (`huella_tabla`): cubre cada
+/// columna de cada fila, así que la cambia cualquier uso de la 5.0 (un recall sube sus contadores,
+/// `mark_useful`, sustituir, olvidar, cumplir una pendiente…). `None` si no se puede leer.
+pub fn huella_de_memorias(base: &Path) -> Option<String> {
+    let c = Conexion::abrir(base, ModoApertura::SoloLectura, Sincronizacion::Completa).ok()?;
+    huella_tabla(&c, "memories")
+        .ok()
+        .map(|h| format!("{}:{}", h.filas, hex_codificar(&h.huella)))
+}
+
+/// ¿Está la base de la instalación nueva `base_destino` exactamente como la dejó el relevo, es
+/// decir, nadie ha usado la 5.0 desde entonces? Solo si el sello guarda su huella y la de ahora es
+/// la misma: sin huella no se puede demostrar y la respuesta es «no».
+pub fn destino_intacto(sello: &Sello, base_destino: &Path) -> bool {
+    sello
+        .huella_destino
+        .as_ref()
+        .is_some_and(|h| huella_de_memorias(base_destino).as_ref() == Some(h))
 }
 
 /// Ruta del sello de la instalación `raiz_nueva`.
@@ -112,6 +141,10 @@ pub fn leer(raiz_nueva: &Path) -> Result<Option<Sello>, String> {
         copiada_ms: copiada as i64,
         // Opcional: un sello anterior no la tiene y sigue valiendo (se cuenta, sin atajo).
         foto: v.campo("foto").and_then(Foto::de_json),
+        huella_destino: v
+            .campo("huella_destino")
+            .and_then(Valor::como_texto)
+            .map(str::to_string),
     }))
 }
 
@@ -130,6 +163,13 @@ pub fn escribir(raiz_nueva: &Path, sello: &Sello) -> Result<(), String> {
         (
             "foto",
             sello.foto.as_ref().map_or(Valor::Nulo, Foto::a_json),
+        ),
+        (
+            "huella_destino",
+            sello
+                .huella_destino
+                .as_ref()
+                .map_or(Valor::Nulo, |h| Valor::Texto(h.clone())),
         ),
     ]);
     let texto = json::escribir(&contenido).map_err(|e| format!("{e:?}"))?;
@@ -188,6 +228,7 @@ mod pruebas {
             base_origen: c.fichero("nodo").join("data").join("memories.db"),
             copiada_ms: 1_765_000_000_123,
             foto: None,
+            huella_destino: None,
         };
         escribir(&nueva, &s).unwrap();
         assert_eq!(leer(&nueva), Ok(Some(s.clone())));
@@ -196,6 +237,7 @@ mod pruebas {
         std::fs::write(&origen, b"base").unwrap();
         let con_foto = Sello {
             foto: Some(Foto::de(&origen)),
+            huella_destino: None,
             base_origen: origen,
             ..s
         };
@@ -237,6 +279,7 @@ mod pruebas {
                 base_origen: origen.clone(),
                 copiada_ms: 1_000,
                 foto: None,
+                huella_destino: None,
             },
         )
         .unwrap();
