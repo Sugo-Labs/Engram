@@ -5,6 +5,10 @@
 //!
 //! - Pide el mapa EN FRÍO (la copia no trae posiciones guardadas), después 20 veces SIN cambios
 //!   (debe reutilizar lo guardado) y por último los pares por entidad con la revisión vigente.
+//! - Después imprime el DESGLOSE por tramo (mediana y máximo de [`REPETICIONES_DESGLOSE`]
+//!   peticiones sin cambios): lectura (nodos y pares fuertes, entidad, valor guardado y su
+//!   validación), preparación, decisión, respuesta y su escritura a texto; y lo propio de los pares
+//!   por entidad.
 //! - Escribe en la carpeta de salida `grafo.json`, `entidad.json` y `datos.js` (este deja los dos
 //!   en `self.DATOS_MAPA`, para cargarlo desde `file://` con `<script src>`, donde `fetch` no vale).
 //! - `--tibio`: además, quita de lo guardado la posición de los tres nodos de id más alto y vuelve
@@ -17,12 +21,14 @@
 //! disparadores ni contenido de memorias (aunque `grafo.json` los lleve, vive fuera del repo).
 
 use engram_motor::almacen::grafo::{
-    guardar_posiciones, leer_posiciones, Posicion, PosicionesGuardadas,
+    guardar_posiciones, leer_grafo_fuerte, leer_pares_entidad, leer_posiciones, Posicion,
+    PosicionesGuardadas,
 };
+use engram_motor::almacen::meta;
 use engram_motor::almacen::{Almacen, Opciones};
 use engram_motor::config::Config;
 use engram_motor::json::{self, Valor};
-use engram_motor::mapa::{obtener_mapa, pares_entidad};
+use engram_motor::mapa::{obtener_mapa, obtener_mapa_medido, pares_entidad_medido, Tramos};
 use engram_motor::rutas::Rutas;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -31,6 +37,9 @@ use std::time::Instant;
 
 /// Peticiones repetidas sin cambios.
 const REPETICIONES: usize = 20;
+
+/// Peticiones repetidas para el desglose por tramo.
+const REPETICIONES_DESGLOSE: usize = 30;
 
 fn main() -> ExitCode {
     match ejecutar() {
@@ -111,7 +120,8 @@ fn ejecutar() -> Result<(), String> {
         .ok_or("el mapa no trae revision")?
         .to_owned();
     let t = Instant::now();
-    let entidad = pares_entidad(&base, &revision).map_err(|e| format!("entidad: {e}"))?;
+    let (entidad, _) =
+        pares_entidad_medido(&base, &revision).map_err(|e| format!("entidad: {e}"))?;
     let t_entidad = ms(t);
     let bytes_entidad = json::escribir(&entidad).map_err(|e| e.to_string())?.len();
 
@@ -134,10 +144,123 @@ fn ejecutar() -> Result<(), String> {
         "tiempos ms: frio {frio:.1}, sin cambios mediana {mediana:.2} maximo {maximo:.2}, entidad {t_entidad:.1}"
     );
 
+    desglosar(&base, &config, &carpetas, &revision)?;
+
     if tibio {
         medir_tibio(&base, &config, &carpetas, &mapa)?;
     }
     Ok(())
+}
+
+/// Mediana y máximo de una serie de milisegundos.
+fn resumen(v: &mut [f64]) -> (f64, f64) {
+    let maximo = v.iter().copied().fold(0.0, f64::max);
+    (percentil(v, 0.5), maximo)
+}
+
+/// Una fila del desglose.
+fn fila(nombre: &str, v: &mut [f64]) {
+    let (mediana, maximo) = resumen(v);
+    println!("  {nombre:<34} mediana {mediana:>7.2}  maximo {maximo:>7.2}");
+}
+
+/// Desglose por tramo de la petición sin cambios y de los pares por entidad. La lectura se mide
+/// con las funciones públicas del almacén (cada una en su propio tramo del cerrojo, solo aquí);
+/// lo demás con los tiempos que anota la propia puerta, que es el camino real.
+fn desglosar(
+    base: &Mutex<Almacen>,
+    config: &Config,
+    carpetas: &[String],
+    revision: &str,
+) -> Result<(), String> {
+    use engram_motor::herramientas::Base;
+    let n = REPETICIONES_DESGLOSE;
+    let mut fuerte = Vec::with_capacity(n);
+    let mut entidad_l = Vec::with_capacity(n);
+    let mut guardado = Vec::with_capacity(n);
+    let mut crudo = Vec::with_capacity(n);
+    let mut total = Vec::with_capacity(n);
+    let mut texto = Vec::with_capacity(n);
+    let mut por: Vec<Vec<f64>> = vec![Vec::new(); 9];
+    let mut total_e = Vec::with_capacity(n);
+    let mut por_e: Vec<Vec<f64>> = vec![Vec::new(); 3];
+    for _ in 0..n {
+        let t = Instant::now();
+        base.con(|a| a.leer(leer_grafo_fuerte))
+            .map_err(|x| x.to_string())?;
+        fuerte.push(ms(t));
+        let t = Instant::now();
+        base.con(|a| a.leer(leer_pares_entidad))
+            .map_err(|x| x.to_string())?;
+        entidad_l.push(ms(t));
+        let t = Instant::now();
+        base.con(|a| a.leer(leer_posiciones))
+            .map_err(|x| x.to_string())?;
+        guardado.push(ms(t));
+        let t = Instant::now();
+        base.con(|a| a.leer(|l| meta::leer(l, "mapa_posiciones")))
+            .map_err(|x| x.to_string())?;
+        crudo.push(ms(t));
+
+        let t = Instant::now();
+        let (mapa, tr) = obtener_mapa_medido(base, config, carpetas).map_err(|x| x.to_string())?;
+        total.push(ms(t));
+        for (k, d) in tramos_de(&tr).into_iter().enumerate() {
+            por[k].push(d);
+        }
+        let t = Instant::now();
+        json::escribir(&mapa).map_err(|x| x.to_string())?;
+        texto.push(ms(t));
+
+        let t = Instant::now();
+        let (_, tr) = pares_entidad_medido(base, revision).map_err(|x| x.to_string())?;
+        total_e.push(ms(t));
+        let d = tramos_de(&tr);
+        por_e[0].push(d[0]);
+        por_e[1].push(d[1]);
+        por_e[2].push(d[8]);
+    }
+    println!("desglose, {n} peticiones sin cambios (ms):");
+    println!(" lectura bajo cerrojo");
+    fila("   nodos+parecido+hermanas+juntas", &mut fuerte);
+    fila("   entidad (frecuencias y filas)", &mut entidad_l);
+    fila("   valor guardado + validar", &mut guardado);
+    fila("     de ello, solo leer la clave", &mut crudo);
+    fila("   lectura total (en la puerta)", &mut por[0]);
+    println!(" preparacion");
+    fila("   agrupar proyectos", &mut por[2]);
+    fila("   pesos y fusion", &mut por[3]);
+    fila("   acotado del grafo", &mut por[4]);
+    fila("   huella", &mut por[5]);
+    fila("   preparacion total", &mut por[1]);
+    fila(" decision", &mut por[6]);
+    fila(" encendido", &mut por[7]);
+    fila(" respuesta (construir el valor)", &mut por[8]);
+    fila(" respuesta (escribir a texto)", &mut texto);
+    fila(" TOTAL obtener_mapa (sin texto)", &mut total);
+    println!("desglose de pares_entidad (ms):");
+    fila("   lectura", &mut por_e[0]);
+    fila("   preparacion", &mut por_e[1]);
+    fila("   respuesta (construir el valor)", &mut por_e[2]);
+    fila(" TOTAL pares_entidad (sin texto)", &mut total_e);
+    Ok(())
+}
+
+/// Tramos en milisegundos y en el orden que usa [`desglosar`]: lectura, preparación, agrupar,
+/// pesos, acotado, huella, decisión, encendido y respuesta (la colocación no se recorre).
+fn tramos_de(t: &Tramos) -> [f64; 9] {
+    let m = |d: std::time::Duration| d.as_secs_f64() * 1000.0;
+    [
+        m(t.lectura),
+        m(t.preparacion),
+        m(t.agrupar),
+        m(t.pesos),
+        m(t.acotado),
+        m(t.huella),
+        m(t.decision),
+        m(t.encendido),
+        m(t.respuesta),
+    ]
 }
 
 /// Imprime los recuentos del mapa (solo cifras y nombres de proyecto).

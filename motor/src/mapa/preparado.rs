@@ -20,6 +20,7 @@ use crate::almacen::{IdMemoria, Lectura};
 use crate::cifra::Huella;
 use crate::error::ErrorAlmacen;
 use crate::mapa::colocacion::{GrafoAcotado, GrafoInvalido, Nodo, Par};
+use crate::mapa::medida::{Cronometro, Tramos};
 use crate::mapa::proyectos::{agrupar, Agrupacion, Proyecto};
 use crate::mapa::relaciones::{
     combinar_pesos, peso_entidad, peso_hermanas, peso_juntas, peso_parecido,
@@ -67,7 +68,19 @@ impl Preparado {
     /// [`GrafoInvalido`] si el grafo no cumple las invariantes de la colocación (nodos sin orden
     /// de id o un peso fuera de rango): no debería ocurrir con lecturas ordenadas y pesos de
     /// `relaciones`, y se propaga en vez de asumirlo.
+    #[cfg(test)]
     pub(super) fn nuevo(datos: Datos) -> Result<Self, GrafoInvalido> {
+        Self::nuevo_medido(datos, &mut Tramos::default())
+    }
+
+    /// Como [`Preparado::nuevo`] y anota en `tramos` lo que tarda cada paso: es el único camino de
+    /// preparación, así que lo medido es lo que corre.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`Preparado::nuevo`].
+    pub(super) fn nuevo_medido(datos: Datos, tramos: &mut Tramos) -> Result<Self, GrafoInvalido> {
+        let t = Cronometro::nuevo();
         let agrupacion = agrupar(
             datos
                 .fuerte
@@ -75,6 +88,7 @@ impl Preparado {
                 .iter()
                 .map(|n| n.project_scope.as_deref()),
         );
+        tramos.agrupar = t.fin();
         let nodos: Vec<Nodo> = datos
             .fuerte
             .nodos
@@ -86,9 +100,15 @@ impl Preparado {
                 importancia: n.importancia,
             })
             .collect();
+        let t = Cronometro::nuevo();
         let pares = fundir(pesos_crudos(&datos));
+        tramos.pesos = t.fin();
+        let t = Cronometro::nuevo();
         let grafo = GrafoAcotado::nuevo(nodos, pares)?;
+        tramos.acotado = t.fin();
+        let t = Cronometro::nuevo();
         let huella = huella_del(&grafo, &agrupacion.proyectos);
+        tramos.huella = t.fin();
         Ok(Preparado {
             datos,
             agrupacion,

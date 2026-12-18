@@ -23,6 +23,7 @@ pub mod relaciones;
 mod decision;
 mod error;
 pub mod incidencias;
+mod medida;
 mod preparado;
 mod respuesta;
 
@@ -40,6 +41,9 @@ use decision::{decidir, Decision};
 use encendido::encender;
 pub use error::ErrorMapa;
 pub use incidencias::{incidencias, Incidencias};
+use medida::Cronometro;
+#[doc(hidden)]
+pub use medida::Tramos;
 use preparado::{leer_datos, Preparado};
 
 /// El mapa del corpus (lo que sirve `admin.grafo`): posiciones, textos, proyectos, relaciones
@@ -59,13 +63,36 @@ pub fn obtener_mapa<B: Base>(
     config: &Config,
     carpetas: &[String],
 ) -> Result<Valor, ErrorMapa> {
+    obtener_mapa_medido(base, config, carpetas).map(|(mapa, _)| mapa)
+}
+
+/// Lo mismo que [`obtener_mapa`] y además los tiempos por tramo. Es la única implementación de la
+/// petición: la herramienta de medida mide el camino real, no una copia que pueda divergir.
+///
+/// # Errors
+///
+/// Los de [`obtener_mapa`].
+#[doc(hidden)]
+pub fn obtener_mapa_medido<B: Base>(
+    base: &B,
+    config: &Config,
+    carpetas: &[String],
+) -> Result<(Valor, Tramos), ErrorMapa> {
+    let mut tramos = Tramos::default();
     // Tramo 1, bajo el cerrojo y solo lectura: los datos y el valor guardado.
+    let t = Cronometro::nuevo();
     let (datos, guardado) = base.con(|a| a.leer(|l| Ok((leer_datos(l)?, leer_posiciones(l)?))))?;
+    tramos.lectura = t.fin();
 
     // Fuera del cerrojo: todo lo caro.
-    let preparado = Preparado::nuevo(datos)?;
+    let t = Cronometro::nuevo();
+    let preparado = Preparado::nuevo_medido(datos, &mut tramos)?;
+    tramos.preparacion = t.fin();
+    let t = Cronometro::nuevo();
     let ids: Vec<_> = preparado.grafo().nodos().iter().map(|n| n.id).collect();
     let decision = decidir(guardado, preparado.huella(), &ids);
+    tramos.decision = t.fin();
+    let t = Cronometro::nuevo();
     let (puntos, hay_que_guardar) = resolver(&preparado, decision)?;
 
     // Tramo 2, bajo el cerrojo: una escritura corta y solo si se colocó. Los puntos se guardan sin
@@ -83,8 +110,10 @@ pub fn obtener_mapa<B: Base>(
             incidencias::contar_guardado_fallido();
         }
     }
+    tramos.colocacion = t.fin();
 
     // Fuera del cerrojo: lee directorios.
+    let t = Cronometro::nuevo();
     let claves: BTreeSet<String> = preparado
         .proyectos()
         .iter()
@@ -93,6 +122,7 @@ pub fn obtener_mapa<B: Base>(
     let enc = encender(config, carpetas, &claves);
     incidencias::contar_rutas_ignoradas(enc.rutas_ignoradas);
     incidencias::contar_listados_truncados(enc.listados_truncados);
+    tramos.encendido = t.fin();
 
     // Siempre redondeado a milésimas, recién colocado o leído: el mapa es el mismo antes y después
     // de guardarlo (guardar redondea igual) y la caja se calcula sobre lo que se sirve.
@@ -103,13 +133,16 @@ pub fn obtener_mapa<B: Base>(
             y: redondear_milesimas(p.y),
         })
         .collect();
-    Ok(respuesta::mapa(
+    let t = Cronometro::nuevo();
+    let mapa = respuesta::mapa(
         &preparado,
         &servidos,
         caja(&servidos),
         &enc.claves,
         &incidencias(),
-    ))
+    );
+    tramos.respuesta = t.fin();
+    Ok((mapa, tramos))
 }
 
 /// Pares por entidad compartida (lo que sirve `admin.grafoEntidad`), uno por pareja de nodos
@@ -120,12 +153,34 @@ pub fn obtener_mapa<B: Base>(
 ///
 /// [`ErrorMapa`] si falla la lectura del almacén o el grafo no es colocable.
 pub fn pares_entidad<B: Base>(base: &B, revision: &str) -> Result<Valor, ErrorMapa> {
+    pares_entidad_medido(base, revision).map(|(pares, _)| pares)
+}
+
+/// Lo mismo que [`pares_entidad`] y además los tiempos por tramo (lectura, preparación y
+/// respuesta; el resto queda a cero).
+///
+/// # Errors
+///
+/// Los de [`pares_entidad`].
+#[doc(hidden)]
+pub fn pares_entidad_medido<B: Base>(
+    base: &B,
+    revision: &str,
+) -> Result<(Valor, Tramos), ErrorMapa> {
+    let mut tramos = Tramos::default();
+    let t = Cronometro::nuevo();
     let datos = base.con(|a| a.leer(leer_datos))?;
-    let preparado = Preparado::nuevo(datos)?;
+    tramos.lectura = t.fin();
+    let t = Cronometro::nuevo();
+    let preparado = Preparado::nuevo_medido(datos, &mut tramos)?;
+    tramos.preparacion = t.fin();
     if preparado.huella().to_string() != revision {
-        return Ok(respuesta::caducado());
+        return Ok((respuesta::caducado(), tramos));
     }
-    Ok(respuesta::entidad(&preparado))
+    let t = Cronometro::nuevo();
+    let pares = respuesta::entidad(&preparado);
+    tramos.respuesta = t.fin();
+    Ok((pares, tramos))
 }
 
 /// Ejecuta la decisión. Devuelve las posiciones (sin redondear) y si hay que guardarlas: solo lo
