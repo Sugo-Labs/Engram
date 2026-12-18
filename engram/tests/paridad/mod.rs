@@ -50,7 +50,13 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// Tiempo máximo de un proceso antes de darlo por colgado.
-const TOPE_PROCESO: Duration = Duration::from_secs(20);
+///
+/// Con la máquina cargada (varias compilaciones o baterías a la vez) un hook sano tardaba más de
+/// 20 s en terminar y el arnés lo mataba: la prueba veía «código None» en vez de `Some(0)` (vector
+/// `stopfailure/transcript_resets_null`). Un cuelgue real (p. ej. `oido/toque_largo`, bloqueado
+/// contra una tubería sin drenar) sigue acabando en `None`, solo que más tarde; los vectores con
+/// `tope_s` propio no dependen de este valor.
+const TOPE_PROCESO: Duration = Duration::from_secs(60);
 
 /// Una invocación del hook.
 #[derive(Clone, Debug, PartialEq)]
