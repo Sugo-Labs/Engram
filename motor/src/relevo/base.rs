@@ -28,11 +28,11 @@
 //! pisa ni se borra: se aparta junto a ella con un nombre fechado ([`apartar_vacia`]).
 //!
 //! Puerta pública: [`instantanea`], [`Resultado`], [`Hecha`], [`examinar_destino`], [`Destino`],
-//! [`apartar_vacia`].
+//! [`apartar_vacia`], [`Foto`], [`preparar_sustituta`], [`sustituir`], [`descartar_sustituta`].
 
 use super::error::ErrorRelevo;
 use crate::almacen::esquema::{comprobar_fichero_propio, copia_verificada};
-use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+use crate::almacen::sqlite::{Conexion, ModoApertura, ModoPuntoControl, Sincronizacion};
 use crate::compat_js::iso_desde_ms;
 use crate::error::{ClaseSqlite, ErrorAlmacen};
 use std::path::{Path, PathBuf};
@@ -201,6 +201,160 @@ pub fn apartar_vacia(ruta: &Path, ahora_ms: i64) -> Result<PathBuf, ErrorRelevo>
         }
     }
     Ok(apartada)
+}
+
+/// Cuántas memorias tiene la base de `ruta` (solo lectura, en su sitio); `None` si no se puede leer.
+pub fn contar_memorias(ruta: &Path) -> Option<u64> {
+    let c = Conexion::abrir(ruta, ModoApertura::SoloLectura, Sincronizacion::Completa).ok()?;
+    let n = c
+        .preparar("SELECT COUNT(*) FROM memories")
+        .and_then(|mut s| s.una(&[], |f| f.entero(0)))
+        .ok()??;
+    u64::try_from(n).ok()
+}
+
+/// Sufijo de la copia nueva del origen mientras se prepara la sustitución de la base de la nueva.
+const SUFIJO_SUSTITUTA: &str = ".relevo-nueva";
+
+/// Prepara, JUNTO a la base de la instalación nueva y sin tocarla, una copia nueva y verificada
+/// del corpus de `origen` (la misma instantánea de [`instantanea`]), para sustituir después una base
+/// que no tiene nada propio ([`sustituir`]). Borra antes los restos de un intento cortado. `None` si
+/// el origen no tiene corpus.
+///
+/// # Errors
+/// Los de [`instantanea`]. La base de la nueva no se ha tocado.
+pub fn preparar_sustituta(
+    origen: &Path,
+    base: &Path,
+    cuaderno: &Path,
+) -> Result<Option<Hecha>, ErrorRelevo> {
+    descartar_sustituta(base);
+    match instantanea(origen, &con_sufijo(base, SUFIJO_SUSTITUTA), cuaderno)? {
+        Resultado::Hecha(h) => Ok(Some(h)),
+        Resultado::SinBase => Ok(None),
+        // Se acaba de borrar: solo si otro proceso la recrea a la vez. No se pisa.
+        Resultado::YaExiste => Err(ErrorRelevo::Destino {
+            motivo: format!(
+                "{} ha aparecido mientras se preparaba: no se pisa",
+                con_sufijo(base, SUFIJO_SUSTITUTA).display()
+            ),
+        }),
+    }
+}
+
+/// Borra la copia preparada por [`preparar_sustituta`] (y su temporal), si la hay: es nuestra.
+pub fn descartar_sustituta(base: &Path) {
+    let s = con_sufijo(base, SUFIJO_SUSTITUTA);
+    for sufijo in ["", ".tmp"].into_iter().chain(SUFIJOS_LATERALES) {
+        let _ = std::fs::remove_file(con_sufijo(&s, sufijo));
+    }
+}
+
+/// Sustituye la base de la instalación nueva por la copia preparada con [`preparar_sustituta`].
+/// Quien llama ya ha comprobado que esa base no tiene nada propio, ha parado su demonio y tiene el
+/// cerrojo. Devuelve cuántas memorias tenía la base vieja y, si no se pudo borrar su copia de
+/// seguridad al final, su ruta (residuo que nombrar).
+///
+/// Garantía: en la ruta de la base hay SIEMPRE una base entera, la vieja o la nueva, nunca nada ni
+/// una a medias:
+/// 1. Se vuelca la vieja (punto de control del WAL) para que su fichero principal la contenga
+///    entera: sin eso, retirar su `-wal` perdería lo no volcado. Si después queda un lateral con
+///    contenido, no se sigue.
+/// 2. Se hace una copia de seguridad de la vieja junto a ella (sincronizada). Mientras dure, la
+///    vieja existe dos veces.
+/// 3. Se borran sus laterales, ya vacíos (un `-wal` o un `-shm` de la vieja no deben aplicarse a la
+///    nueva). La vieja sigue entera en su sitio.
+/// 4. La nueva sustituye a la vieja con un solo renombrado atómico y duradero
+///    ([`crate::escritura_atomica::renombrar_duradero`]).
+/// 5. Solo entonces se borra la copia de seguridad.
+///
+/// Si algo falla antes del paso 4, la vieja sigue en su sitio, se descarta la nueva y se devuelve
+/// el error; un corte en cualquier punto deja en la ruta la vieja o la nueva, y como mucho la copia
+/// de seguridad o la nueva preparada como restos con su nombre propio.
+///
+/// # Errors
+/// [`ErrorRelevo::Destino`] si la vieja no se deja volcar o le quedan cambios sin volcar;
+/// [`ErrorRelevo::Io`] si falla la copia de seguridad, el borrado de los laterales o el
+/// renombrado. En todos los casos la base vieja queda en su sitio.
+pub fn sustituir(base: &Path, ahora_ms: i64) -> Result<(u64, Option<PathBuf>), ErrorRelevo> {
+    let nueva = con_sufijo(base, SUFIJO_SUSTITUTA);
+    let resultado = sustituir_con(base, &nueva, ahora_ms);
+    if resultado.is_err() {
+        descartar_sustituta(base);
+    }
+    resultado
+}
+
+fn sustituir_con(
+    base: &Path,
+    nueva: &Path,
+    ahora_ms: i64,
+) -> Result<(u64, Option<PathBuf>), ErrorRelevo> {
+    let no_se_vuelca = |e: &dyn std::fmt::Display| ErrorRelevo::Destino {
+        motivo: format!(
+            "la base de la instalación nueva ({}) no se deja volcar antes de sustituirla: {e}",
+            base.display()
+        ),
+    };
+    // 1. Contar sus memorias (para el mensaje) y volcarla.
+    let antes = contar_memorias(base).unwrap_or(0);
+    {
+        let c = Conexion::abrir(
+            base,
+            ModoApertura::EscrituraSinDiario,
+            Sincronizacion::Completa,
+        )
+        .map_err(|e| no_se_vuelca(&e))?;
+        c.punto_de_control(ModoPuntoControl::Truncar)
+            .map_err(|e| no_se_vuelca(&e))?;
+    }
+    // El `-shm` no guarda datos (es el índice del WAL): solo cuentan `-wal` y `-journal`.
+    if ["-wal", "-journal"]
+        .iter()
+        .any(|s| tiene_contenido(&con_sufijo(base, s)))
+    {
+        return Err(ErrorRelevo::Destino {
+            motivo: format!(
+                "la base de la instalación nueva ({}) sigue con cambios sin volcar tras cerrarla: no se sustituye",
+                base.display()
+            ),
+        });
+    }
+    // 2. Copia de seguridad de la vieja, sincronizada.
+    let seguridad = con_sufijo(
+        base,
+        &format!(".sustituida-{}", fecha_para_nombre(ahora_ms)),
+    );
+    if seguridad.exists() {
+        return Err(ErrorRelevo::Destino {
+            motivo: format!("ya existe {}: no se pisa", seguridad.display()),
+        });
+    }
+    let copiada = std::fs::copy(base, &seguridad)
+        .and_then(|_| crate::escritura_atomica::sincronizar_fichero(&seguridad));
+    if let Err(e) = copiada {
+        let _ = std::fs::remove_file(&seguridad);
+        return Err(ErrorRelevo::io("no se pudo copiar", base, &e));
+    }
+    // 3. Laterales de la vieja (vacíos): fuera.
+    for l in laterales(base) {
+        match std::fs::remove_file(&l) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                let _ = std::fs::remove_file(&seguridad);
+                return Err(ErrorRelevo::io("no se pudo borrar", &l, &e));
+            }
+        }
+    }
+    // 4. La nueva en su sitio, de una vez.
+    if let Err(e) = crate::escritura_atomica::renombrar_duradero(nueva, base) {
+        let _ = std::fs::remove_file(&seguridad);
+        return Err(ErrorRelevo::io("no se pudo colocar", base, &e));
+    }
+    // 5. La copia de seguridad ya no hace falta; si no se deja borrar, se nombra como residuo.
+    let residuo = std::fs::remove_file(&seguridad).err().map(|_| seguridad);
+    Ok((antes, residuo))
 }
 
 /// Traduce un fallo del almacén al leer o copiar el origen. Lo que dice que el ORIGEN no vale (está
@@ -661,5 +815,102 @@ pub(crate) mod pruebas {
             assert!(!con_sufijo(&ruta_apartada(&base, 9), sufijo).exists());
         }
         assert_eq!(examinar_destino(&base), Destino::SinMemorias);
+    }
+
+    /// Nombres de la carpeta de la base (para ver que no quedan restos).
+    /// Los laterales de la propia base no cuentan: los deja SQLite al leerla (aquí, al contar).
+    fn nombres(dir: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|n| n != "memories.db-wal" && n != "memories.db-shm")
+            .collect();
+        v.sort();
+        v
+    }
+
+    /// Origen con 4 memorias y destino con 2 de ellas (lo que deja un relevo cortado).
+    fn origen_y_vieja(c: &Carpeta) -> (PathBuf, PathBuf, PathBuf) {
+        let (o, d) = (c.fichero("nodo"), c.fichero("nueva"));
+        std::fs::create_dir_all(&o).unwrap();
+        std::fs::create_dir_all(&d).unwrap();
+        let (o, b, cu) = (
+            o.join("memories.db"),
+            d.join("memories.db"),
+            d.join("cuaderno.db"),
+        );
+        base_de_node(&o, 4);
+        base_de_node(&b, 2);
+        (o, b, cu)
+    }
+
+    #[test]
+    fn la_sustitucion_deja_la_nueva_en_su_sitio_y_ningun_resto() {
+        let c = Carpeta::nueva();
+        let (o, b, cu) = origen_y_vieja(&c);
+        let h = preparar_sustituta(&o, &b, &cu).unwrap().unwrap();
+        assert_eq!(contar(&b), 2, "preparar no toca la vieja");
+        let (antes, residuo) = sustituir(&b, 1_765_000_000_123).unwrap();
+        assert_eq!((antes, residuo), (2, None));
+        assert_eq!(contar(&b), 4);
+        assert_eq!(contar_memorias(&b), Some(4));
+        assert!(h.bytes > 0);
+        assert_eq!(
+            nombres(b.parent().unwrap()),
+            ["memories.db"],
+            "ni copia de seguridad ni nueva preparada"
+        );
+    }
+
+    /// Si la nueva no se deja colocar, la vieja sigue en su sitio, entera, y no quedan restos. En
+    /// Windows un fichero abierto sin compartir el borrado no se deja sustituir: así se provoca.
+    #[cfg(windows)]
+    #[test]
+    fn si_la_nueva_no_se_deja_colocar_la_vieja_sigue_en_su_sitio() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let c = Carpeta::nueva();
+        let (o, b, cu) = origen_y_vieja(&c);
+        preparar_sustituta(&o, &b, &cu).unwrap().unwrap();
+        let bytes = std::fs::read(&b).unwrap();
+        let bloqueo = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 2) // FILE_SHARE_READ | FILE_SHARE_WRITE, sin FILE_SHARE_DELETE
+            .open(&b)
+            .unwrap();
+        assert!(sustituir(&b, 7).is_err());
+        drop(bloqueo);
+        assert_eq!(std::fs::read(&b).unwrap(), bytes, "la vieja, intacta");
+        assert_eq!(contar(&b), 2);
+        assert_eq!(nombres(b.parent().unwrap()), ["memories.db"], "sin restos");
+    }
+
+    /// Una vieja con cambios sin volcar en su `-wal` se vuelca antes de sustituirla: cuenta con ellos
+    /// y no deja su `-wal` ni su `-shm` junto a la nueva.
+    #[test]
+    fn una_vieja_con_wal_se_vuelca_antes_de_sustituirla() {
+        let c = Carpeta::nueva();
+        let (o, b, cu) = origen_y_vieja(&c);
+        let dir = b.parent().unwrap().to_path_buf();
+        let viva = dir.join("viva.db");
+        base_de_node(&viva, 2);
+        let escritor = Conexion::abrir(
+            &viva,
+            ModoApertura::LecturaEscritura,
+            Sincronizacion::Normal,
+        )
+        .unwrap();
+        escritor.ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (3, 't', 'l', 'h3', 0, 0, NULL)").unwrap();
+        for sufijo in ["", "-wal", "-shm"] {
+            std::fs::copy(con_sufijo(&viva, sufijo), con_sufijo(&b, sufijo)).unwrap();
+        }
+        drop(escritor);
+        for sufijo in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(con_sufijo(&viva, sufijo));
+        }
+        assert!(tiene_contenido(&con_sufijo(&b, "-wal")));
+        preparar_sustituta(&o, &b, &cu).unwrap().unwrap();
+        assert_eq!(sustituir(&b, 8).unwrap().0, 3, "contaba lo del -wal");
+        assert_eq!(contar(&b), 4);
+        assert_eq!(nombres(&dir), ["memories.db"]);
     }
 }

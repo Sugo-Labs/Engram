@@ -33,10 +33,13 @@ pub mod restauracion;
 pub mod vec0;
 mod vectores;
 
+pub use copia_previa::{
+    apartar_previa_de_la_migracion, hacer_copia_previa, huella_antes_de_migrar, CierreMigracion,
+    CopiaPrevia,
+};
 pub(crate) use copia_previa::{
     copia_verificada, lateral, tamano, FK_CHECK, FTS_CHECK, INTEGRITY_CHECK,
 };
-pub use copia_previa::{hacer_copia_previa, huella_antes_de_migrar, CierreMigracion, CopiaPrevia};
 pub(crate) use vectores::{
     absorber, clasificar_vec0, hay_vec0_declaradas, leer_de_vec0, memorias_embebibles,
     retirar_vec0_sustituidas, DeVec0,

@@ -100,8 +100,11 @@ pub fn comprobar(
         Nivel::Error,
         &format!("El relevo no se da por terminado: {}.", fallos.join("; ")),
     );
+    // Solo se mandan las salidas del código 5 si la nueva tiene algo propio: sin nada propio, repetir
+    // el relevo sustituye su corpus por una copia nueva con lo que falte.
     let quedan = recuento::contar(&v.nodo.base(), base_nueva, cuaderno, Some(desde_ms))
         .ok()
+        .filter(|r| r.propias > 0)
         .map(|r| r.sin_trasladar);
     match quedan {
         Some(n) if n > 0 => {

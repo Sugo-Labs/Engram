@@ -28,7 +28,7 @@
 //! grafo dependen de ese orden; si cambiara se AVISA (en las pruebas no cambió).
 //!
 //! Puerta pública: [`hacer_copia_previa`] (el actualizador), [`CopiaPrevia`] y
-//! [`CierreMigracion`], [`huella_antes_de_migrar`] (el relevo); para el resto del almacén, [`copiar`] y [`cerrar`] (la migración 2),
+//! [`CierreMigracion`], [`huella_antes_de_migrar`] y [`apartar_previa_de_la_migracion`] (el relevo); para el resto del almacén, [`copiar`] y [`cerrar`] (la migración 2),
 //! [`copia_verificada`] (también la usa `Almacen::copia`) y [`carpeta_previa`].
 
 use std::fs;
@@ -426,6 +426,35 @@ fn num(n: u64) -> Valor {
 
 fn texto(s: &str) -> Valor {
     Valor::Texto(s.to_owned())
+}
+
+/// Aparta la carpeta de la copia previa de la migración 2 de `base` (`pre-5.0.0/`) a
+/// `pre-5.0.0.<sufijo>`, junto a ella, cuando la base de esa ruta se ha SUSTITUIDO por otra: así la
+/// nueva migra como la primera vez (su copia previa y su `migracion.json` sin marca de tiempo) y
+/// [`huella_antes_de_migrar`] no lee las huellas de la base anterior. No se borra nada: es la vuelta
+/// atrás de aquella base. `Ok(None)` si no había carpeta.
+///
+/// # Errors
+/// El `io::Error` del renombrado (`AlreadyExists` si el nombre apartado está ocupado: no se pisa).
+pub fn apartar_previa_de_la_migracion(
+    base: &Path,
+    sufijo: &str,
+) -> std::io::Result<Option<PathBuf>> {
+    let carpeta = carpeta_previa(base, VERSION_DE_LA_MIGRACION_2);
+    if !carpeta.is_dir() {
+        return Ok(None);
+    }
+    let mut nombre = carpeta.as_os_str().to_owned();
+    nombre.push(format!(".{sufijo}"));
+    let apartada = PathBuf::from(nombre);
+    if apartada.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("ya existe {}", apartada.display()),
+        ));
+    }
+    crate::escritura_atomica::renombrar_duradero(&carpeta, &apartada)?;
+    Ok(Some(apartada))
 }
 
 /// Nombre del informe de la migración 2 dentro de `pre-5.0.0/` (el primero: los siguientes llevan

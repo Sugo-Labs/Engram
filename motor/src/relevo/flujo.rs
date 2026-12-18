@@ -26,7 +26,10 @@
 //!    los modelos) y corpus: instantánea consistente y verificada ([`super::base`]), con la foto
 //!    de la base de origen para la comprobación final. Una base SIN memorias se aparta con nombre
 //!    fechado; una con memorias solo llega aquí si ya tiene todo el corpus de la 4.x (pasada
-//!    idempotente). Al terminar se escribe el sello del traslado ([`super::sello`]).
+//!    idempotente) o si no tiene NADA propio (todas sus memorias están en la 4.x por contenido): es
+//!    la copia de un relevo anterior y se sustituye por una nueva ([`base::sustituir`]; la vieja
+//!    sigue en su sitio hasta que la nueva ocupa el suyo). Al terminar se escribe el sello del
+//!    traslado ([`super::sello`]).
 //! 5. Modelos y ficheros del usuario ([`super::traslado`]); un modelo que no se pueda copiar con
 //!    su huella se descarta y lo descargará `engram preparar`.
 //! 6. Se suelta el cerrojo y se llama a la primera instalación (`instalar --en`), que coloca el
@@ -301,6 +304,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         // La pasada es idempotente solo si el plan vio TODO el corpus de la 4.x en la nueva.
         ya_completo: corpus.as_ref().is_some_and(CorpusNuevo::completo) || dejando_atras,
         dejando_atras,
+        recopiar: corpus.as_ref().is_some_and(CorpusNuevo::recopiable),
         repaso: desde_del_sello(&destino, &nodo).is_some(),
     };
     // También si arrancó después del plan: entonces también hay que pararlo.
@@ -336,6 +340,9 @@ struct Contexto<'a> {
     ya_completo: bool,
     /// El usuario acepta dejar en la 4.x lo que falta (`--dejar-atras` con memorias que faltan).
     dejando_atras: bool,
+    /// La nueva no tiene nada propio y le falta algo de la 4.x: su corpus se sustituye por una copia
+    /// nueva ([`CorpusNuevo::recopiable`]).
+    recopiar: bool,
     /// Repaso de un relevo ya hecho (la nueva tiene el sello de esta 4.x).
     repaso: bool,
 }
@@ -425,6 +432,13 @@ fn copiar_e_instalar(
                 "El demonio de Engram 5.0 de la instalación nueva está en marcha (un cliente que lo lanza a demanda lo ha arrancado): su corpus vacío no se ha tocado y el tuyo no se ha copiado. Cierra los clientes que lo usan (Claude Code, tu editor) y repite este comando.",
             );
             return Salida::antes(3);
+        }
+        Ok(Copia::DestinoPropio) => {
+            consola.log(
+                Nivel::Error,
+                "La instalación nueva tiene ahora memorias propias que no tenía al empezar: su corpus no se sustituye y el de la 4.x no se ha copiado. Cierra los clientes que usan la 5.0 y repite este comando.",
+            );
+            return Salida::antes(1);
         }
         Ok(Copia::DestinoOcupado(ruta)) => {
             consola.log(
@@ -603,8 +617,8 @@ struct CorpusNuevo {
     ruta: PathBuf,
     /// Qué hay en ella.
     estado: Destino,
-    /// ¿Está en marcha el demonio de la nueva? Solo se mira si la base está vacía (es el único caso
-    /// en que el relevo la toca).
+    /// ¿Está en marcha el demonio de la nueva? Solo se mira si el relevo va a tocar su base (vacía
+    /// o sustituible).
     demonio_en_marcha: bool,
     /// Si tiene memorias: cuántas, y cuántas de la 4.x le faltan (o por qué no se pudo contar).
     recuento: Option<Result<Recuento, ErrorRelevo>>,
@@ -641,8 +655,8 @@ impl CorpusNuevo {
             demonio_en_marcha: false,
             recuento,
         };
-        // Solo importa si el relevo va a tocar su base: vacía (se aparta).
-        corpus.demonio_en_marcha = corpus.estado == Destino::SinMemorias
+        // Solo importa si el relevo va a tocar su base: vacía (se aparta) o sustituible.
+        corpus.demonio_en_marcha = (corpus.estado == Destino::SinMemorias || corpus.recopiable())
             && mundo.demonio_destino.sigue_vivo(destino, &corpus.ruta);
         Some(corpus)
     }
@@ -650,6 +664,15 @@ impl CorpusNuevo {
     /// ¿Tiene ya todo el corpus de la 4.x? (memorias y ninguna de la 4.x fuera).
     fn completo(&self) -> bool {
         matches!(&self.recuento, Some(Ok(r)) if r.sin_trasladar == 0)
+    }
+
+    /// ¿Se sustituye su corpus por una copia nueva del de la 4.x? Cuando a la 4.x le faltan cosas en
+    /// la nueva y la nueva no tiene NADA propio (todas sus memorias están en la 4.x por su
+    /// `content_hash`): es la copia de un relevo anterior que no llegó a usarse para nada suyo, como
+    /// tras cortarse el relevo antes de cablear y seguir guardando en la 4.x.
+    fn recopiable(&self) -> bool {
+        self.estado == Destino::ConMemorias
+            && matches!(&self.recuento, Some(Ok(r)) if r.sin_trasladar > 0 && r.propias == 0)
     }
 }
 
@@ -706,6 +729,8 @@ fn bloqueo(
     };
     let origen = nodo.base();
     let (motivo, quedan) = match (&corpus.estado, &corpus.recuento) {
+        // Sin nada propio en la nueva, se sustituye su corpus por una copia nueva: no hay parada.
+        _ if corpus.recopiable() => return seguir(Vec::new()),
         // `--dejar-atras` (solo con `--apply`, solo aquí): la parada pasa a aviso y la pasada
         // idempotente sigue entera; esas memorias no se borran.
         (Destino::ConMemorias, Some(Ok(r))) if r.sin_trasladar > 0 && opciones.dejar_atras => {
@@ -1012,12 +1037,20 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
 
 /// La parte del plan sobre el corpus de la instalación nueva.
 fn imprimir_corpus(consola: &mut Consola, nodo: &InstalacionNode, corpus: Option<&CorpusNuevo>) {
+    let recopiable = corpus.is_some_and(CorpusNuevo::recopiable);
     match corpus.map(|c| (&c.estado, c.recuento.as_ref())) {
         Some((Destino::ConMemorias, Some(Ok(r)))) if r.sin_trasladar == 0 => consola.log(
             Nivel::Plan,
             &format!(
                 "La instalación nueva ya tiene todo el corpus de la 4.x ({} memorias): no se vuelve a copiar ni se toca",
                 r.en_destino
+            ),
+        ),
+        Some((Destino::ConMemorias, Some(Ok(r)))) if recopiable => consola.log(
+            Nivel::Plan,
+            &format!(
+                "La instalación nueva solo tiene memorias que también están en la 4.x ({}) y a la 4.x le quedan {} más: se sustituirá su corpus por una copia nueva del de la 4.x.",
+                r.en_destino, r.sin_trasladar
             ),
         ),
         // Los demás casos con memorias, y una base que no se puede examinar, los explica el
@@ -1029,13 +1062,13 @@ fn imprimir_corpus(consola: &mut Consola, nodo: &InstalacionNode, corpus: Option
         ),
         _ => {}
     }
-    if corpus.is_some_and(|c| c.estado == Destino::ConMemorias) {
+    if corpus.is_some_and(|c| c.estado == Destino::ConMemorias && !recopiable) {
         return;
     }
     if corpus.is_some_and(|c| c.demonio_en_marcha) {
         consola.log(
             Nivel::Aviso,
-            "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus vacío.",
+            "El demonio de Engram 5.0 de la instalación nueva está en marcha: se le pedirá un cierre limpio (nunca matándolo) antes de sustituir su corpus.",
         );
     }
     // Si la base no está en su sitio por defecto (`MCP_MEMORY_DB` en el `.env` de la 4.x), se dice
@@ -1067,6 +1100,8 @@ enum Copia {
     DestinoVivo,
     /// Apareció un corpus en el destino que el plan no vio (lo creó otro proceso): no se pisa.
     DestinoOcupado(PathBuf),
+    /// La base que se iba a sustituir tiene ya algo propio (no lo tenía en el plan): no se toca.
+    DestinoPropio,
     /// Cortada con este código, ya explicado (un proceso de la 4.x tras la copia).
     Cortada(i32),
 }
@@ -1097,10 +1132,18 @@ fn copiar_datos(
     let base_nueva = nueva.base_de(&cfg);
     let mut foto = None;
     match despejar_destino(destino, &base_nueva, cx, consola)? {
-        Despeje::Copiar => match copiar_corpus(nodo, &base_nueva, destino, mundo, consola)? {
-            Ok(f) => foto = f,
-            Err(corte) => return Ok(corte),
-        },
+        Despeje::Copiar => {
+            match copiar_corpus(nodo, &base_nueva, destino, false, mundo, consola)? {
+                Ok(f) => foto = f,
+                Err(corte) => return Ok(corte),
+            }
+        }
+        Despeje::Sustituir => {
+            match copiar_corpus(nodo, &base_nueva, destino, true, mundo, consola)? {
+                Ok(f) => foto = f,
+                Err(corte) => return Ok(corte),
+            }
+        }
         Despeje::YaCompleto => {}
         Despeje::DestinoVivo => return Ok(Copia::DestinoVivo),
         Despeje::Ocupado => return Ok(Copia::DestinoOcupado(base_nueva)),
@@ -1186,7 +1229,10 @@ enum Despeje {
     Copiar,
     /// Ya tiene todo el corpus de la 4.x (lo comprobó el plan): no se toca ni se copia.
     YaCompleto,
-    /// La base está vacía, pero su demonio está en marcha: no se toca y el relevo para.
+    /// No tiene nada propio y le falta algo de la 4.x: su corpus se sustituye por una copia nueva.
+    Sustituir,
+    /// La base está vacía o se iba a sustituir, pero su demonio está en marcha: no se toca y el
+    /// relevo para.
     DestinoVivo,
     /// Tiene un corpus que el plan no vio (o no se puede examinar): no se toca y el relevo para.
     Ocupado,
@@ -1215,6 +1261,14 @@ fn despejar_destino(
             );
             Ok(Despeje::YaCompleto)
         }
+        // Se sustituye por una copia nueva (el plan vio que no tiene nada propio), salvo que su
+        // demonio responda: tiene la base abierta.
+        Destino::ConMemorias if cx.recopiar => {
+            if mundo.demonio_destino.sigue_vivo(destino, base_nueva) {
+                return Ok(Despeje::DestinoVivo);
+            }
+            Ok(Despeje::Sustituir)
+        }
         Destino::ConMemorias | Destino::Dudosa(_) => Ok(Despeje::Ocupado),
         Destino::SinMemorias => {
             if mundo.demonio_destino.sigue_vivo(destino, base_nueva) {
@@ -1233,59 +1287,124 @@ fn despejar_destino(
     }
 }
 
-/// La instantánea del corpus de Node en `base_nueva`. `Ok(foto)` si se puede seguir (con la foto de
-/// la base de origen si se copió); `Err(corte)` si hay que parar: Node respondía o su base cambió
-/// durante la copia (la copia, nuestra, se descarta), o el destino ya tenía base.
+/// La instantánea del corpus de Node en `base_nueva`. Con `sustituir`, la base que hay (sin nada
+/// propio, lo vio el plan) se cambia por la copia nueva con [`base::sustituir`]: la copia se prepara
+/// junto a ella y se comprueba ANTES de tocarla. `Ok(foto)` si se puede seguir (con la foto de la
+/// base de origen si se copió); `Err(corte)` si hay que parar: Node respondía o su base cambió
+/// durante la copia (la copia, nuestra, se descarta), el destino ya tenía base, o la que se iba a
+/// sustituir tiene ya algo propio.
 fn copiar_corpus(
     nodo: &InstalacionNode,
     base_nueva: &Path,
     destino: &Path,
+    sustituir: bool,
     mundo: &Mundo<'_>,
     consola: &mut Consola,
 ) -> Result<Result<Option<Foto>, Copia>, ErrorRelevo> {
     let origen = nodo.base();
+    let cuaderno = cuaderno(destino);
     let antes = Foto::de(&origen);
-    match base::instantanea(&origen, base_nueva, &cuaderno(destino))? {
-        ResultadoBase::Hecha(h) => {
-            // Solo se descarta lo que acabamos de crear (`Hecha`): un corpus preexistente
-            // (`YaExiste`) no es nuestro y no se toca jamás. La nueva base no se ha abierto aún,
-            // así que no tiene laterales. La foto de después es la que se compara al final; la de
-            // antes delata a quien escribió MIENTRAS se copiaba (el `-shm` no cuenta: lo toca la
-            // propia lectura de SQLite).
-            let despues = Foto::de(&origen);
-            let escrita = antes.cambios(&despues).iter().any(|f| !f.ends_with("-shm"));
-            if escrita || mundo.demonio_node.sigue_vivo(nodo.raiz(), &origen) {
-                std::fs::remove_file(base_nueva)
-                    .map_err(|e| ErrorRelevo::io("no se pudo descartar", base_nueva, &e))?;
-                return Ok(Err(Copia::NodeVolvio));
-            }
-            consola.log(
-                Nivel::Exito,
-                &format!(
-                    "Corpus copiado y verificado ({}, esquema {}, SHA-256 {}…){}",
-                    formatear_bytes(h.bytes as f64),
-                    h.esquema_origen,
-                    h.sha256.chars().take(12).collect::<String>(),
-                    if h.en_caliente {
-                        "; tenía cambios sin volcar y se copiaron también"
-                    } else {
-                        ""
-                    }
-                ),
-            );
-            Ok(Ok(Some(despues)))
+    let resultado = if sustituir {
+        match base::preparar_sustituta(&origen, base_nueva, &cuaderno)? {
+            Some(h) => ResultadoBase::Hecha(h),
+            None => ResultadoBase::SinBase,
         }
+    } else {
+        base::instantanea(&origen, base_nueva, &cuaderno)?
+    };
+    let h = match resultado {
+        ResultadoBase::Hecha(h) => h,
         ResultadoBase::SinBase => {
             consola.log(
                 Nivel::Info,
                 "La instalación de Node no tiene corpus (o está vacío): nada que copiar.",
             );
-            Ok(Ok(None))
+            return Ok(Ok(None));
         }
         // Algo creó la base entre el examen y la copia (con el cerrojo tomado no debería poder):
         // anomalía, nunca un éxito sin corpus.
-        ResultadoBase::YaExiste => Ok(Err(Copia::DestinoOcupado(base_nueva.to_path_buf()))),
+        ResultadoBase::YaExiste => return Ok(Err(Copia::DestinoOcupado(base_nueva.to_path_buf()))),
+    };
+    // Solo se descarta lo que acabamos de crear: un corpus preexistente no es nuestro y no se toca
+    // jamás. La copia no se ha abierto aún, así que no tiene laterales. La foto de después es la que
+    // se compara al final; la de antes delata a quien escribió MIENTRAS se copiaba (el `-shm` no
+    // cuenta: lo toca la propia lectura de SQLite).
+    let descartar = || {
+        if sustituir {
+            base::descartar_sustituta(base_nueva);
+            Ok(())
+        } else {
+            std::fs::remove_file(base_nueva)
+                .map_err(|e| ErrorRelevo::io("no se pudo descartar", base_nueva, &e))
+        }
+    };
+    let despues = Foto::de(&origen);
+    let escrita = antes.cambios(&despues).iter().any(|f| !f.ends_with("-shm"));
+    if escrita || mundo.demonio_node.sigue_vivo(nodo.raiz(), &origen) {
+        descartar()?;
+        return Ok(Err(Copia::NodeVolvio));
     }
+    if sustituir {
+        // Justo antes de cambiarla se vuelve a mirar que no tenga nada propio: el plan lo vio hace
+        // un rato y la regla es «nunca se sustituye lo que no está en la 4.x».
+        let propias = recuento::contar(&origen, base_nueva, &cuaderno, None).map(|r| r.propias);
+        if propias != Ok(0) {
+            descartar()?;
+            return Ok(Err(Copia::DestinoPropio));
+        }
+        let (antes_m, residuo) = base::sustituir(base_nueva, mundo.ahora_ms)?;
+        consola.log(
+            Nivel::Exito,
+            &format!(
+                "Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes {antes_m} memorias, ahora {}).",
+                base::contar_memorias(base_nueva)
+                    .map_or_else(|| "?".to_string(), |n| n.to_string())
+            ),
+        );
+        if let Some(r) = residuo {
+            consola.log(
+                Nivel::Aviso,
+                &format!(
+                    "No se pudo borrar la copia de seguridad de la base sustituida: bórrala a mano: {}",
+                    r.display()
+                ),
+            );
+        }
+        // Su copia previa de la migración era de la base sustituida: se aparta para que la nueva
+        // migre como la primera vez y nadie lea las huellas de la anterior.
+        let sufijo = format!("sustituida-{}", base::fecha_para_nombre(mundo.ahora_ms));
+        match crate::almacen::esquema::apartar_previa_de_la_migracion(base_nueva, &sufijo) {
+            Ok(Some(p)) => consola.log(
+                Nivel::Info,
+                &format!(
+                    "La copia previa de la migración de la base sustituida queda apartada en {}.",
+                    p.display()
+                ),
+            ),
+            Ok(None) => {}
+            Err(e) => consola.log(
+                Nivel::Aviso,
+                &format!(
+                    "No se pudo apartar la copia previa de la migración de la base sustituida ({e}): la nueva migrará igual, con su copia previa fechada."
+                ),
+            ),
+        }
+    }
+    consola.log(
+        Nivel::Exito,
+        &format!(
+            "Corpus copiado y verificado ({}, esquema {}, SHA-256 {}…){}",
+            formatear_bytes(h.bytes as f64),
+            h.esquema_origen,
+            h.sha256.chars().take(12).collect::<String>(),
+            if h.en_caliente {
+                "; tenía cambios sin volcar y se copiaron también"
+            } else {
+                ""
+            }
+        ),
+    );
+    Ok(Ok(Some(despues)))
 }
 
 fn contar_env(consola: &mut Consola, i: &Informe) {

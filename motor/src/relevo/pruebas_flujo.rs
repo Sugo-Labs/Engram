@@ -1427,19 +1427,16 @@ fn si_la_4x_vuelve_tras_la_copia_no_se_da_por_terminado_y_se_dice_que_falta() {
         texto.contains("su base ha cambiado desde la copia"),
         "{texto}"
     );
-    assert!(texto.contains("le quedan 1 memoria(s)"), "{texto}");
-    assert!(
-        texto.contains("engram desinstalar --apply --borrar-datos"),
-        "{texto}"
-    );
+    // La nueva solo tiene la copia del propio relevo: repetir lo arregla (no se mandan las salidas
+    // del código 5).
+    assert!(texto.contains("Después repite este comando"), "{texto}");
+    assert!(!texto.contains("--dejar-atras"), "{texto}");
     assert!(!m.exists(), "la marca propia se retira al fallar");
-    // Y la repetición lo ve en el plan: se detiene sin tocar nada.
+    // Y la repetición sustituye la copia por una nueva con lo que faltaba.
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
-    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
-    assert!(
-        texto.contains("le quedan 1 que no están en ella"),
-        "{texto}"
-    );
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("se sustituirá su corpus"), "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 5);
 }
 
 #[test]
@@ -1599,8 +1596,10 @@ fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
     .unwrap()
     .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
     .unwrap();
+    // La nueva no tiene nada propio: su corpus se sustituye por una copia nueva con lo de la 4.x.
     let (codigo, texto) = b.correr(&o, None, false, 0);
-    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 5, "{texto}");
     // Sin la 4.x en disco: nada que repasar.
     std::fs::rename(&b.nodo, b.c.fichero("borrada")).unwrap();
     let (codigo, texto) = b.correr(&o, None, false, 0);
@@ -1712,7 +1711,7 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
     );
     assert!(sello::leer(&b.destino).unwrap().is_some());
 
-    // La 4.x cambió después de la copia: la regla de siempre, y se detiene.
+    // La 4.x cambió después de la copia y la nueva no tiene nada propio: se sustituye su corpus.
     let b = Banco::nuevo();
     let origen = b.nodo.join("data").join("memories.db");
     let copia = origen.clone();
@@ -1726,11 +1725,125 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
         .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
         .unwrap();
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
-    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("le quedan 1 más"), "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 5);
+}
+
+/// Al copiar, migra la base de la nueva como lo haría la primera instalación de verdad.
+fn migrar_al_instalar(b: &Banco) {
+    let base = b.base_nueva();
+    *b.al_instalar.borrow_mut() = Some(Box::new(move || {
+        use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+        let c = Conexion::abrir(
+            &base,
+            ModoApertura::LecturaEscritura,
+            Sincronizacion::Normal,
+        )
+        .unwrap();
+        crate::almacen::esquema::preparar(&c).unwrap();
+    }));
+}
+
+/// Recopia: relevo cortado o hecho, la 4.x sigue en uso y se repite. La nueva solo tiene la copia
+/// del propio relevo (nada propio por contenido): se sustituye por una copia nueva y verificada, y
+/// queda como tras un primer relevo (migrada de nuevo, su `pre-5.0.0` y su informe nuevos, sello con
+/// el instante de esta copia, sin restos).
+#[test]
+fn una_nueva_sin_nada_propio_se_sustituye_por_una_copia_nueva_de_la_4x() {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    let b = Banco::nuevo();
+    migrar_al_instalar(&b);
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let datos = b.destino.join("data");
+    assert!(datos.join("pre-5.0.0").join("migracion.json").is_file());
+    let origen = b.nodo.join("data").join("memories.db");
+    let c = Conexion::abrir(
+        &origen,
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap();
+    for id in 11..=13 {
+        c.preparar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (?1, 't', 'l', ?2, 5, 5, NULL)")
+            .unwrap()
+            .ejecutar(&[&id, &format!("nueva-{id}")])
+            .unwrap();
+    }
+    c.punto_de_control(crate::almacen::sqlite::ModoPuntoControl::Truncar)
+        .unwrap();
+    drop(c);
+    // El plan lo anuncia sin tocar nada.
+    let (codigo, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("le quedan 1 que no están en ella"),
+        texto.contains("La instalación nueva solo tiene memorias que también están en la 4.x (4) y a la 4.x le quedan 3 más: se sustituirá su corpus por una copia nueva del de la 4.x."),
         "{texto}"
     );
+    assert_eq!(contar(&b.base_nueva()), 4);
+    // Con --apply: sustituida, migrada otra vez y con los recuentos iguales a los de la 4.x.
+    migrar_al_instalar(&b);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes 4 memorias, ahora 7)."),
+        "{texto}"
+    );
+    assert_eq!(contar(&b.base_nueva()), 7);
+    assert_eq!(contar(&origen), 7);
+    // Su migración es la de la base nueva: el informe anota las 7 de antes de migrarla.
+    let anotada =
+        crate::almacen::esquema::huella_antes_de_migrar(&b.base_nueva(), "memories").unwrap();
+    assert_eq!(anotada.filas, 7);
+    let nombres: Vec<String> = std::fs::read_dir(&datos)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        nombres
+            .iter()
+            .any(|n| n.starts_with("pre-5.0.0.sustituida-")),
+        "la copia previa de la base anterior se aparta, no se borra: {nombres:?}"
+    );
+    assert!(
+        !nombres
+            .iter()
+            .any(|n| n.contains(".relevo-nueva") || n.starts_with("memories.db.sustituida")),
+        "sin restos: {nombres:?}"
+    );
+    assert_eq!(
+        sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
+        Ok(Some(0))
+    );
+}
+
+/// Una memoria editada en la nueva es contenido suyo: no se sustituye nada, código 5.
+#[test]
+fn una_nueva_con_una_memoria_editada_no_se_sustituye() {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    Conexion::abrir(
+        &b.base_nueva(),
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .ejecutar("UPDATE memories SET lesson = 'editada', content_hash = 'h2-editada' WHERE id = 2")
+    .unwrap();
+    Conexion::abrir(
+        &b.nodo.join("data").join("memories.db"),
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap()
+    .ejecutar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (99, 't', 'l', 'tarde', 5, 5, NULL)")
+    .unwrap();
+    let bytes = std::fs::read(b.base_nueva()).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
+    assert!(!texto.contains("se sustituirá"), "{texto}");
+    assert_eq!(std::fs::read(b.base_nueva()).unwrap(), bytes);
 }
 
 /// Todos los clientes listados son huérfanos (su cliente ya se cerró): el titular lo dice y ofrece
