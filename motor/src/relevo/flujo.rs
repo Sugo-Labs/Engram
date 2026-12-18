@@ -73,10 +73,10 @@ use super::parada::{self, parar_destino, parar_node, Demonio, Tiempos, CIERRA_LA
 use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
 use super::sello::{self, Sello};
-use super::LA_4X_QUEDA;
 use super::traslado::{
     prever, trasladar, Clase as ClaseTraslado, Previsto, Resultado as ResultadoTraslado,
 };
+use super::LA_4X_QUEDA;
 use crate::actualizador::cerrojo::{self, Testigo, TestigoRelevo};
 use crate::colmena::colmena_activada;
 use crate::formato::formatear_bytes;

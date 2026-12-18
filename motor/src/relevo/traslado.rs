@@ -376,10 +376,7 @@ mod pruebas {
         let c = Carpeta::nueva();
         let (o, d) = (c.fichero("o.gguf"), c.fichero("d.gguf"));
         gguf(&o, 2);
-        assert_eq!(
-            prever(&o, &d, Clase::Modelo).unwrap(),
-            Previsto::Copiar
-        );
+        assert_eq!(prever(&o, &d, Clase::Modelo).unwrap(), Previsto::Copiar);
         assert!(!d.exists());
         trasladar(&o, &d, Clase::Modelo).unwrap();
         assert_eq!(prever(&o, &d, Clase::Modelo).unwrap(), Previsto::YaEsta);
