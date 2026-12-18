@@ -276,7 +276,7 @@ fn un_json_ilegible_no_se_toca_y_no_impide_lo_demas() {
     let r = b.ejecutar(Quien::Desinstalar, &e);
     assert_eq!(r.codigo, 1, "{}", salida(&r));
     assert!(
-        r.stdout.contains("ATENCIÓN: JSON ilegible"),
+        r.stdout.contains("no se puede leer (JSON ilegible"),
         "se avisa en el plan: {}",
         salida(&r)
     );
