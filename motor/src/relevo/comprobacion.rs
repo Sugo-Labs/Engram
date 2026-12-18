@@ -7,12 +7,14 @@
 //! terminado» con la 4.x viva y con memorias que se quedaban atrás. Se comprueba:
 //! (a) que el demonio de la 4.x no ha vuelto (la misma vigilancia que tras pararlo);
 //! (b) que no queda ningún proceso de esa 4.x (el clasificador de [`super::procesos`]);
-//! (c) que la base de origen y sus laterales tienen el mismo tamaño y fecha que al copiarla.
+//! (c) que la base de origen y sus laterales tienen el mismo tamaño y fecha que en la foto (la de
+//!     la copia o, en una pasada que no copia, la del plan); si han cambiado, se vuelve a contar y
+//!     solo falla si le quedan memorias que no están en la 5.0.
 //! Si algo falla: código 3, se nombra qué ha fallado y se dice que lo guardado en la 4.x desde la
 //! copia no está en la 5.0, con lo que haya que hacer según cuántas memorias le queden.
 //!
-//! Si no se pueden listar los procesos no se calla ni se da por bueno: [`Comprobado::SinPoderComprobar`]
-//! con la causa, y el relevo se cierra hecho pero con 1.
+//! Si no se pueden listar los procesos no se calla ni se da por bueno:
+//! [`Comprobado::SinPoderComprobar`] con la causa, y el relevo se cierra hecho pero con 1.
 //!
 //! Puerta pública: [`comprobar`], [`Comprobado`], [`Vigilado`], [`salidas_sin_fusion`].
 
