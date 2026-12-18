@@ -30,6 +30,10 @@ pub(crate) struct SistemaFalso {
     apagado: Cell<bool>,
     /// Cuántas escrituras se pidieron en UTF-16 con marca (el lanzador `.vbs`).
     pub(crate) escrituras_utf16: Cell<u32>,
+    /// `systemctl` no puede hablar con el bus de usuario (contenedores, sesiones ssh mínimas).
+    sin_bus: bool,
+    /// Texto de la unidad de systemd que ya hay en disco (la de otra instalación), si la hay.
+    unidad: Option<String>,
 }
 
 impl SistemaFalso {
@@ -45,6 +49,8 @@ impl SistemaFalso {
             reg_sin_lanzar: false,
             apagado: Cell::new(false),
             escrituras_utf16: Cell::new(0),
+            sin_bus: false,
+            unidad: None,
         }
     }
 
@@ -61,6 +67,14 @@ impl SistemaFalso {
         self
     }
 
+    /// Linux sin bus de usuario de systemd, con la unidad `unidad` ya escrita por otra instalación:
+    /// `systemctl` falla con «Failed to connect to bus» y la unidad se puede leer.
+    pub(crate) fn con_unidad_y_sin_bus(mut self, unidad: String) -> Self {
+        self.sin_bus = true;
+        self.unidad = Some(unidad);
+        self
+    }
+
     /// Con un demonio que responde y que obedece (o no) al apagado limpio.
     pub(crate) fn con_demonio(mut self, obedece: bool) -> Self {
         self.demonio_vivo = Cell::new(true);
@@ -74,6 +88,13 @@ impl Sistema for SistemaFalso {
         self.notas
             .borrow_mut()
             .push(format!("{programa} {}", args.join(" ")));
+        if programa == "systemctl" && self.sin_bus {
+            return Ejecucion {
+                status: Some(1),
+                stderr: "Failed to connect to bus: No medium found".to_string(),
+                ..Ejecucion::default()
+            };
+        }
         if programa == "reg" && args.first().map(String::as_str) == Some("query") {
             if self.relanza && self.apagado.get() {
                 self.demonio_vivo.set(true);
@@ -118,6 +139,9 @@ impl Sistema for SistemaFalso {
     }
     fn borrar_fichero(&self, _r: &Path) -> Result<(), ErrorServicio> {
         Ok(())
+    }
+    fn leer_fichero(&self, _r: &Path) -> Option<String> {
+        self.unidad.clone()
     }
     fn existe(&self, _r: &Path) -> bool {
         true

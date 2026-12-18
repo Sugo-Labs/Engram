@@ -51,7 +51,9 @@
 //! lo completa, salvo que el mensaje diga otra cosa), o el relevo está HECHO pero la instalación
 //! dejó clientes que siguen arrancando la 4.x (`primera::Instalado::QuedaNode`; el repaso lo
 //! reevalúa), o está HECHO pero no se pudieron listar los procesos para comprobar que la 4.x esté
-//! parada; 2 no hay una instalación de Node que relevar, hay varias o el uso es erróneo; 3 la 4.x
+//! parada, o está HECHO pero el sistema no tiene gestor de servicios de usuario para el arranque
+//! automático (Linux sin bus de systemd: se dice cómo arrancar el demonio a mano); 2 no hay una
+//! instalación de Node que relevar, hay varias o el uso es erróneo; 3 la 4.x
 //! sigue viva o en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no para
 //! o vuelve, su base con memorias nuevas tras la copia), `MCP_MEMORY_DB` está en el entorno o en la
 //! configuración de un cliente de esa 4.x, o la base de la nueva es la de la 4.x o cae dentro de
@@ -82,6 +84,7 @@ use super::traslado::{
 use super::LA_4X_QUEDA;
 use crate::actualizador::cerrojo::{self, Testigo, TestigoRelevo};
 use crate::colmena::colmena_activada;
+use crate::error::ErrorServicio;
 use crate::formato::formatear_bytes;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::opciones::Opciones as InstalarOpciones;
@@ -570,10 +573,13 @@ fn instalar_y_confirmar(
             return tras(codigo);
         }
     };
+    let mut sin_supervisor = false;
     if cx.tenia_arranque {
         if let Some(montaje) = montaje {
-            if !sustituir_arranque(&montaje, consola) {
-                return tras(1);
+            match sustituir_arranque(&montaje, consola) {
+                Arranque::Sustituido => {}
+                Arranque::SinSupervisor => sin_supervisor = true,
+                Arranque::Fallido => return tras(1),
             }
         }
     }
@@ -631,6 +637,9 @@ fn instalar_y_confirmar(
         peros.push(format!(
             "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."
         ));
+    }
+    if sin_supervisor {
+        peros.push(SIN_ARRANQUE_AUTOMATICO.to_string());
     }
     // Sin poder listar procesos no se puede afirmar que la 4.x esté parada: callarlo daría por
     // buena una 4.x quizá viva (antes, un listado fallido se tomaba por «no queda ninguno»).
@@ -1842,9 +1851,27 @@ fn contar_traslado(consola: &mut Consola, que: &str, r: &ResultadoTraslado, si_f
     }
 }
 
+/// Cómo acabó el paso de sustituir la entrada de arranque de Node.
+enum Arranque {
+    /// Sustituida (el demonio puede no haber arrancado ahora: eso es un aviso, no un fallo).
+    Sustituido,
+    /// El sistema no tiene un gestor de servicios de usuario utilizable (Linux sin bus de usuario de
+    /// systemd o sin systemd): no es un fallo del relevo, es un límite del entorno.
+    SinSupervisor,
+    /// La sustitución falló por otra causa (la entrada de Node queda como estaba).
+    Fallido,
+}
+
+/// Lo que dice el relevo cuando todo quedó hecho salvo el arranque automático por falta de gestor de
+/// servicios. Causa raíz: ese caso (contenedores, sesiones ssh mínimas) salía con 1 como un fallo
+/// cualquiera, sin soltar la marca de Node ni decir qué estaba ya hecho, y el usuario no sabía si
+/// repetir el relevo o dar por perdido el traslado. Sale con el mismo código que el resto de los
+/// «hecho, con avisos» ([`instalar_y_confirmar`]).
+const SIN_ARRANQUE_AUTOMATICO: &str = "Relevo terminado, pero sin arranque automático: tus datos están copiados y verificados y tus clientes apuntan ya a la instalación nueva, pero este sistema no tiene un gestor de servicios de usuario que se pueda usar (systemd de usuario sin bus o sin systemd, habitual en contenedores y sesiones ssh mínimas), así que el demonio de la 5.0 no arranca solo. Arráncalo a mano con `engram demonio` cuando lo necesites, o activa systemd de usuario y ejecuta `engram servicio install`.";
+
 /// Paso anunciado: sustituye la entrada de arranque de Node por la de la instalación nueva y
-/// arranca su demonio. `false` si la sustitución falló (la de Node queda como estaba).
-fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> bool {
+/// arranca su demonio. Ver [`Arranque`] para lo que puede pasar.
+fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> Arranque {
     consola.seccion("Arranque automático");
     consola.log(
         Nivel::Aviso,
@@ -1854,11 +1881,21 @@ fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> b
     // `instalar` y no `registrar_propio`: la guarda de entrada ajena existe justo para que NADA
     // más que este paso anunciado sustituya la entrada de otra instalación.
     if let Err(e) = servicio.instalar(sistema.as_ref(), &mut emitir) {
+        if matches!(
+            e,
+            ErrorServicio::SinBusDeUsuario | ErrorServicio::SinSystemd
+        ) {
+            consola.log(
+                Nivel::Aviso,
+                &format!("No hay gestor de servicios de usuario: la entrada de arranque de Node no se sustituye ({e})"),
+            );
+            return Arranque::SinSupervisor;
+        }
         consola.log(
             Nivel::Error,
             &format!("No se pudo registrar el arranque de la instalación nueva: {e}"),
         );
-        return false;
+        return Arranque::Fallido;
     }
     let mut emitir = |m: Mensaje| consola.linea(m.texto.trim_end());
     if let Err(e) = servicio.arrancar(sistema.as_ref(), &mut emitir) {
@@ -1867,7 +1904,7 @@ fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> b
             &format!("Registrado, pero el demonio no arrancó ahora ({e}); arrancará al iniciar sesión o con `engram servicio start`."),
         );
     }
-    true
+    Arranque::Sustituido
 }
 
 /// La primera instalación real: `instalar --en`, que hereda la terminal.

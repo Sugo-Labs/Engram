@@ -287,6 +287,8 @@ struct Banco {
     bases_en_clientes: RefCell<Vec<BaseEnCliente>>,
     /// Lo que hace la primera instalación de juguete además de anotar la llamada (una vez).
     al_instalar: RefCell<Option<Box<dyn FnOnce()>>>,
+    /// El sistema de juguete es un Linux sin bus de usuario de systemd, con la unidad de Node escrita.
+    linux_sin_bus: Cell<bool>,
 }
 
 impl Banco {
@@ -298,6 +300,7 @@ impl Banco {
             base_del_entorno: RefCell::new(None),
             bases_en_clientes: RefCell::default(),
             al_instalar: RefCell::new(None),
+            linux_sin_bus: Cell::new(false),
             reg_roto: std::cell::Cell::new(false),
             queda_node: Cell::new(None),
             c,
@@ -354,7 +357,27 @@ impl Banco {
         let entrada =
             arranque_de_node.map(|r| format!("{}\\data\\daemon-launcher.vbs", r.display()));
         let reg_roto = self.reg_roto.get();
+        let sin_bus = self.linux_sin_bus.get();
+        let raiz_de_node = self.nodo.to_string_lossy().into_owned();
         let arranque = move |destino: &Path| -> Option<Montaje> {
+            if sin_bus {
+                let def = Definicion {
+                    raiz: destino.to_string_lossy().into_owned(),
+                    orden: OrdenLanzada::demonio_de_rust(
+                        &destino.join("bin").join("engram").to_string_lossy(),
+                    ),
+                    home: Some("/home/prueba".to_string()),
+                    xdg_config: None,
+                    log_demonio: String::new(),
+                };
+                let unidad_de_node = format!("[Service]\nWorkingDirectory={raiz_de_node}\n");
+                let sistema =
+                    SistemaFalso::nuevo(None, notas.clone()).con_unidad_y_sin_bus(unidad_de_node);
+                return Some((
+                    crear(PlataformaServicio::Linux, def).unwrap(),
+                    Box::new(sistema),
+                ));
+            }
             let def = Definicion {
                 raiz: destino.to_string_lossy().into_owned(),
                 orden: OrdenLanzada::demonio_de_rust(
@@ -1257,6 +1280,7 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
         base_del_entorno: RefCell::new(None),
         bases_en_clientes: RefCell::default(),
         al_instalar: RefCell::new(None),
+        linux_sin_bus: Cell::new(false),
     };
     let o = Opciones {
         desde: None,
@@ -1712,6 +1736,39 @@ fn con_la_colmena_activa_en_la_4x_se_avisa_del_broker_y_de_los_nodos_5x() {
     let b = Banco::nuevo();
     let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
     assert!(!texto.contains("bróker"), "{texto}");
+}
+
+/// Linux sin bus de usuario de systemd (contenedores, sesiones ssh mínimas): no se puede registrar el
+/// arranque automático, pero todo lo demás está hecho. El relevo debe cerrarse como «hecho con
+/// avisos» (mismo código que los demás: 1) diciendo qué quedó hecho, qué falta y cómo arrancar el
+/// demonio a mano; antes salía con 1 como un fallo cualquiera, con la vuelta atrás y sin explicar
+/// nada de lo ya hecho, y dejaba el relevo sin confirmar.
+#[test]
+fn sin_bus_de_usuario_el_relevo_se_cierra_hecho_y_dice_que_falta_el_arranque_automatico() {
+    let b = Banco::nuevo();
+    b.linux_sin_bus.set(true);
+    let m = b.nodo.join("data").join(marca::NOMBRE);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(
+        texto.contains("Relevo terminado, pero sin arranque automático"),
+        "{texto}"
+    );
+    assert!(texto.contains("copiados y verificados"), "{texto}");
+    assert!(
+        texto.contains("clientes apuntan ya a la instalación nueva"),
+        "{texto}"
+    );
+    assert!(texto.contains("`engram demonio`"), "{texto}");
+    // Hecho de verdad: instalada, sellada, marca retirada y sin la vuelta atrás de un fallo.
+    assert_eq!(*b.llamadas.borrow(), [false]);
+    assert!(sello::leer(&b.destino).unwrap().is_some(), "{texto}");
+    assert!(!m.exists(), "{texto}");
+    assert!(!texto.contains("no vuelve a arrancar sola"), "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 4);
+    // El repaso, ya sin nada por hacer salvo el arranque, sigue diciendo lo mismo y no se rompe.
+    let (codigo, _) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 1);
 }
 
 /// Un hook suelto de la 4.x (una sesión abierta conserva sus hooks y cada uno relanza su demonio)
