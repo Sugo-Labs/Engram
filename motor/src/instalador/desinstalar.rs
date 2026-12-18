@@ -117,12 +117,26 @@ fn hay_trabajo(plan: &Plan) -> bool {
         .any(|a| matches!(a.tipo, Tipo::Retirar | Tipo::Borrar | Tipo::Parar))
 }
 
-/// Cuántas acciones pide revisar a mano.
-fn por_revisar(plan: &Plan) -> usize {
-    plan.acciones
+/// Lo que el plan pide revisar a mano, una línea por cosa con su título (cliente y fichero) y qué
+/// hacer. El cierre lo repite entero y no solo la cifra: un cliente que el desinstalador no edita y
+/// sigue apuntando a esta instalación (1) se perdía entre las líneas del plan, y el usuario se
+/// quedaba con ese cliente arrancando un programa que ya no existe.
+fn avisar_lo_de_a_mano(plan: &Plan, consola: &mut Consola) {
+    let manuales: Vec<_> = plan
+        .acciones
         .iter()
         .filter(|a| a.tipo == Tipo::Manual)
-        .count()
+        .collect();
+    if manuales.is_empty() {
+        return;
+    }
+    consola.log(
+        Nivel::Aviso,
+        &format!("{} cosa(s) para revisar a mano:", manuales.len()),
+    );
+    for a in manuales {
+        consola.log(Nivel::Aviso, &format!("· {}: {}", a.titulo, a.descripcion));
+    }
 }
 
 /// Ejecuta la desinstalación y devuelve el código de salida (ver la cabecera del módulo).
@@ -165,18 +179,12 @@ pub fn ejecutar(
             },
         );
     }
-    let revisar = por_revisar(&plan);
     if !hay_trabajo(&plan) {
         consola.log(
             Nivel::Exito,
             "No queda nada de Engram que deshacer en los clientes de esta máquina.",
         );
-        if revisar > 0 {
-            consola.log(
-                Nivel::Aviso,
-                &format!("{revisar} cosa(s) para revisar a mano (ver arriba)."),
-            );
-        }
+        avisar_lo_de_a_mano(&plan, consola);
         return 0;
     }
     if !aplica {
@@ -235,13 +243,13 @@ pub fn ejecutar(
         Nivel::Exito,
         "Engram ya no está cableado en tus clientes. Reinicia Claude Code y tus demás clientes para que dejen de cargar los hooks y el servidor.",
     );
-    cierre(opciones, entorno, revisar, consola);
+    cierre(opciones, entorno, &plan, consola);
     0
 }
 
 /// Lo que el usuario debe saber al terminar: dónde quedan sus datos, qué carpeta borrar a mano y
 /// qué revisar.
-fn cierre(opciones: &Opciones, entorno: &Entorno, revisar: usize, consola: &mut Consola) {
+fn cierre(opciones: &Opciones, entorno: &Entorno, plan: &Plan, consola: &mut Consola) {
     let rutas = Rutas::desde_raiz(&entorno.raiz);
     if !opciones.borrar_datos && rutas.datos().is_dir() {
         consola.log(
@@ -264,12 +272,7 @@ fn cierre(opciones: &Opciones, entorno: &Entorno, revisar: usize, consola: &mut 
             ),
         );
     }
-    if revisar > 0 {
-        consola.log(
-            Nivel::Aviso,
-            &format!("{revisar} cosa(s) para revisar a mano (ver el plan arriba)."),
-        );
-    }
+    avisar_lo_de_a_mano(plan, consola);
 }
 
 /// Ejecuta la orden sobre el proceso en marcha: la raíz sale del ejecutable, el servicio es el real
@@ -659,6 +662,40 @@ mod pruebas {
         let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
         assert_eq!(codigo, 0, "{texto}");
         assert!(!Path::new(&e.raiz).join("recursos").exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 1: un cliente que el desinstalador no edita y apunta aquí (Windsurf) no bloquea (sale con 0)
+    /// y el cierre lo repite con cliente, fichero y entrada, no solo con la cifra.
+    #[test]
+    fn el_cierre_repite_los_clientes_sin_editar_que_apuntan_aqui() {
+        let (e, base) = maquina("cierre-a-mano");
+        let windsurf = Path::new(&e.home)
+            .join(".codeium")
+            .join("windsurf")
+            .join("mcp_config.json");
+        std::fs::create_dir_all(windsurf.parent().unwrap()).unwrap();
+        let exe = e.exe_actual.replace('\\', "\\\\");
+        let texto =
+            format!(r#"{{"mcpServers":{{"engram":{{"command":"{exe}","args":["mcp"]}}}}}}"#);
+        std::fs::write(&windsurf, &texto).unwrap();
+        let (codigo, salida, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert_eq!(codigo, 0, "{salida}");
+        let cierre = salida
+            .split("Desinstalación completada")
+            .nth(1)
+            .unwrap_or_default();
+        assert!(
+            cierre.contains("1 cosa(s) para revisar a mano:"),
+            "{salida}"
+        );
+        assert!(
+            cierre.contains("Windsurf arranca esta instalación")
+                && cierre.contains("«engram» de «mcpServers»")
+                && cierre.contains(&windsurf.to_string_lossy().into_owned()),
+            "{salida}"
+        );
+        assert_eq!(std::fs::read_to_string(&windsurf).unwrap(), texto);
         let _ = std::fs::remove_dir_all(&base);
     }
 

@@ -414,3 +414,76 @@ fn lo_que_no_se_interpreta_se_lee_como_texto_y_nada_se_repite() {
         v[0].descripcion
     );
 }
+
+/// 1: al desinstalar, los clientes que el instalador no edita (Claude Desktop, Windsurf, VS Code
+/// de usuario con comentarios, Codex en TOML) cableados a ESTA instalación salen como «revisar a
+/// mano» con cliente, fichero y entrada; no se tocan ni cuentan como error. Uno que apunta a otra
+/// instalación no sale.
+#[test]
+fn desinstalar_avisa_de_los_clientes_sin_editar_que_apuntan_aqui() {
+    let mut m = Maquina::nueva("des-detectar", false);
+    let appdata = m.base.join("appdata").to_string_lossy().into_owned();
+    m.entorno
+        .variables
+        .insert("APPDATA".into(), appdata.clone());
+    let home = m.base.join("home").to_string_lossy().into_owned();
+    let exe = m.entorno.ejecutable_instalado();
+    let propia = entrada_propia(&m);
+    let ruta_de =
+        |i: usize| rutas(&CLIENTES[i], m.entorno.plataforma, &home, Some(&appdata))[0].clone();
+    let (desktop, windsurf, vscode, codex) = (ruta_de(3), ruta_de(4), ruta_de(5), ruta_de(6));
+    let ficheros = [
+        (
+            &desktop,
+            format!(r#"{{"mcpServers":{{"memoria":{propia},"otro":{{"command":"x"}}}}}}"#),
+            "Claude Desktop",
+            "«memoria» de «mcpServers»",
+        ),
+        (
+            &windsurf,
+            format!(r#"{{"mcpServers":{{"engram":{propia}}}}}"#),
+            "Windsurf",
+            "«engram» de «mcpServers»",
+        ),
+        (
+            &vscode,
+            format!("{{\n  // mío\n  \"servers\": {{ \"engram\": {propia} }}\n}}"),
+            "VS Code",
+            "de «servers» que apunta a",
+        ),
+        (
+            &codex,
+            format!("[mcp_servers.engram]\ncommand = '{exe}'\nargs = [\"mcp\"]\n"),
+            "Codex",
+            "de «mcp_servers» que apunta a",
+        ),
+    ];
+    for (ruta, texto, _, _) in &ficheros {
+        escribir_en(Path::new(ruta.as_str()), texto);
+    }
+    let plan = plan_retirada::planificar(&m.entorno, None, false, true);
+    for (ruta, _, nombre, entrada) in &ficheros {
+        let a = una(&plan.acciones, Path::new(ruta.as_str()));
+        assert_eq!(a.len(), 1, "{nombre}: {:?}", plan.acciones);
+        assert_eq!(a[0].tipo, Tipo::Manual);
+        let d = &a[0].descripcion;
+        assert!(
+            d.starts_with(&format!("{nombre} arranca esta instalación"))
+                && d.contains(ruta.as_str())
+                && d.contains(entrada),
+            "{d}"
+        );
+        assert!(a[0].titulo.contains(nombre), "{}", a[0].titulo);
+    }
+    aplicar(&m, plan.acciones.clone());
+    for (ruta, texto, _, _) in &ficheros {
+        assert_eq!(&std::fs::read_to_string(ruta.as_str()).unwrap(), texto);
+    }
+    // Lo de otra instalación no es nuestro: no sale.
+    escribir_en(
+        Path::new(&windsurf),
+        r#"{"mcpServers":{"engram":{"command":"C:\\otra\\bin\\engram.exe","args":["mcp"]}}}"#,
+    );
+    let plan = plan_retirada::planificar(&m.entorno, None, false, true);
+    assert!(una(&plan.acciones, Path::new(&windsurf)).is_empty());
+}

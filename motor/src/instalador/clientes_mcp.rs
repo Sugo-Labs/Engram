@@ -37,11 +37,12 @@ use super::mcp::{
 };
 use super::mcp_antigravity::RUTA_BAJO_HOME;
 use super::ordenes_propias::{
-    raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP,
+    menciona_la_instalacion, raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp,
+    CLAVE_SERVIDOR_MCP,
 };
 use super::origen::Origen;
-use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
-use crate::json::{Objeto, Valor};
+use super::respaldo::{escribir_json_con_formato, examinar_json, leer_texto_laxo, Examen};
+use crate::json::{escribir, Objeto, Valor};
 use crate::tuberia::Plataforma;
 
 /// Dónde guarda un cliente su fichero de servidores.
@@ -184,36 +185,82 @@ pub fn rutas(
     }
 }
 
-/// La desinstalación en los clientes de la tabla que el instalador ESCRIBE (los del README de la
-/// 4.x): se retira la entrada de esta instalación y la que no es suya (la de Node, otra carpeta)
-/// queda a mano, con la misma regla que el `.mcp.json`. Antigravity tiene su propio paso; los de
-/// solo detectar nunca recibieron nada del instalador.
+/// La desinstalación en los clientes de la tabla. Los que el instalador ESCRIBE (los del README de
+/// la 4.x): se retira la entrada de esta instalación y la que no es suya (la de Node, otra carpeta)
+/// queda a mano, con la misma regla que el `.mcp.json`. Antigravity tiene su propio paso. Los de
+/// solo detectar no se editan nunca, pero si el usuario los cableó a ESTA instalación se avisa
+/// ([`aviso_sin_editar`]).
 pub(super) fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
     let appdata = entorno.variable("APPDATA");
+    let bin = entorno.bin();
     let mut acciones = Vec::new();
-    for c in CLIENTES
-        .iter()
-        .filter(|c| c.trato == TratoCliente::SustituirOrigen)
-    {
+    for c in &CLIENTES {
         for ruta in rutas(c, entorno.plataforma, &entorno.home, appdata) {
             let titulo = format!(
                 "Servidor MCP de {} ({})",
                 c.nombre,
                 ruta_corta(&entorno.home, &ruta)
             );
-            acciones.extend(planificar_retirada_en(
-                entorno,
-                &titulo,
-                &ruta,
-                c.clave,
-                Efecto::RetirarMcpCliente {
-                    ruta: ruta.clone(),
-                    clave: c.clave,
-                },
-            ));
+            match c.trato {
+                TratoCliente::SustituirOrigen => acciones.extend(planificar_retirada_en(
+                    entorno,
+                    &titulo,
+                    &ruta,
+                    c.clave,
+                    Efecto::RetirarMcpCliente {
+                        ruta: ruta.clone(),
+                        clave: c.clave,
+                    },
+                )),
+                TratoCliente::SoloDetectar => {
+                    acciones.extend(aviso_sin_editar(c, &titulo, &ruta, &bin));
+                }
+                TratoCliente::SustituirCualquiera => {}
+            }
         }
     }
     acciones
+}
+
+/// Aviso de desinstalación para un cliente que el instalador no edita (Claude Desktop, Windsurf,
+/// el `mcp.json` de usuario de VS Code, Codex) cuyo fichero menciona ESTA instalación (`bin`):
+/// cliente, fichero y entrada que hay que quitar a mano. No bloquea ni es un error: el usuario lo
+/// cableó por su cuenta y es suyo; pero si nadie lo dice, ese cliente se queda arrancando un
+/// programa que ya no existe (causa raíz de 1: estos clientes no se miraban al desinstalar).
+///
+/// Se decide por el TEXTO, con la misma regla para todos los formatos (JSON, JSON con comentarios,
+/// TOML) y también si el fichero no se puede leer; de un JSON que se lee se nombran además las
+/// entradas que apuntan aquí, para decir exactamente cuál quitar.
+fn aviso_sin_editar(c: &ClienteMcp, titulo: &str, ruta: &str, bin: &str) -> Option<Accion> {
+    if !menciona_la_instalacion(&leer_texto_laxo(ruta), bin) {
+        return None;
+    }
+    let nombres: Vec<String> = match (c.formato, examinar_json(ruta)) {
+        (FormatoFichero::Toml, _) | (_, Err(_) | Ok(Examen::Ausente | Examen::Vacio)) => Vec::new(),
+        (_, Ok(Examen::Objeto(o, _))) => o
+            .obtener(c.clave)
+            .and_then(Valor::como_objeto)
+            .map(|s| {
+                s.iter()
+                    .filter(|(_, v)| escribir(v).is_ok_and(|t| menciona_la_instalacion(&t, bin)))
+                    .map(|(k, _)| k.to_string())
+                    .collect()
+            })
+            .unwrap_or_default(),
+    };
+    let que = if nombres.is_empty() {
+        format!("la entrada de «{}» que apunta a {bin}", c.clave)
+    } else {
+        format!("la entrada «{}» de «{}»", nombres.join("», «"), c.clave)
+    };
+    Some(Accion::manual(
+        titulo,
+        ruta,
+        &format!(
+            "{} arranca esta instalación y el desinstalador no edita su fichero: quita a mano de {ruta} {que}; si no, {} intentará arrancar un programa que ya no existe.",
+            c.nombre, c.nombre
+        ),
+    ))
 }
 
 /// `ruta` con el directorio personal como `~` y barras `/`, para los títulos.
