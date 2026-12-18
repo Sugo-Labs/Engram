@@ -80,6 +80,12 @@ runs:
       shell: bash
       run: node extension/vscode/test/smoke.js
 
+    - name: Pruebas unitarias de la extensión de VS Code
+      # Las partes puras de la extensión (sin `vscode`) se prueban aparte del smoke; sin este paso
+      # sus `*.test.js` no los ejecutaba nadie. `bash`: el glob lo expande igual en los tres sistemas.
+      shell: bash
+      run: node --test extension/vscode/test/*.test.js
+
     - name: Pruebas de Rust
       shell: bash
       # Renuncia explícita a las pruebas que necesitan modelos y referencias ausentes (ver arriba).

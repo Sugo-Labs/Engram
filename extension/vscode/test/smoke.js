@@ -613,6 +613,12 @@ export async function hallarInstalacionesNode(semilla) {
   return globalThis.__hallazgo === undefined ? null : globalThis.__hallazgo;
 }
 export async function detectarInstalacion() { return null; }
+// Dueño real de «qué es una raíz válida» (el core): extension.js se lo pregunta desde que un ajuste
+// projectRoot inválido cae a la detección. Sin esta exportación inicializarCore lanzaba antes de
+// construir el núcleo y la terminal nunca llegaba a abrirse. La carpeta vacía del smoke NO es una
+// instalación: se responde false, igual que el core real, y la extensión se queda con el ajuste.
+// (Este texto vive dentro de una plantilla: sin acentos graves ni dólares.)
+export function esInstalacionValida(raiz) { return (globalThis.__raicesValidas || []).includes(raiz); }
 export const lanzarInteractivo = (ejecutable, args, o) => globalThis.__nuevoProceso(ejecutable, args, o.onSalida);
 const llamadas = globalThis.__llamadas = [];
 export class EngramCore extends EventEmitter {
