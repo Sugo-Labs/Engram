@@ -97,6 +97,17 @@ pub enum ErrorServicio {
         /// Raíz de la instalación a la que pertenece la entrada.
         ruta: String,
     },
+    /// El demonio aceptó el cierre pero su proceso no terminó en el plazo (aún cierra la base).
+    /// Jamás se le mata: con él vivo no se lanza otro ni se da la parada por hecha.
+    DemonioNoSalio {
+        /// Plazo esperado, en segundos.
+        segundos: u64,
+    },
+    /// Se lanzó el demonio pero no responde por su tubería dentro del plazo.
+    DemonioNoResponde {
+        /// Plazo esperado, en segundos.
+        segundos: u64,
+    },
 }
 
 impl fmt::Display for ErrorServicio {
@@ -166,6 +177,14 @@ impl fmt::Display for ErrorServicio {
             ErrorServicio::EntradaAjena { ruta } => write!(
                 f,
                 "la entrada de arranque registrada es de otra instalación (ruta {ruta}) y no se toca sin que lo decidas: si es la de Node, `engram relevo` la sustituye por la de esta instalación diciéndolo; si no, retírala con las herramientas de esa instalación."
+            ),
+            ErrorServicio::DemonioNoSalio { segundos } => write!(
+                f,
+                "el daemon no ha terminado en {segundos} s tras pedirle el cierre: no se toca nada con él en marcha (no se mata, tiene la base abierta). Cierra los clientes que lo usan (Claude Code, tu editor) y repite la orden."
+            ),
+            ErrorServicio::DemonioNoResponde { segundos } => write!(
+                f,
+                "el daemon se lanzó pero no responde tras {segundos} s: mira su registro con `engram servicio status`."
             ),
         }
     }

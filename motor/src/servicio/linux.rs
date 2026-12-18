@@ -273,20 +273,18 @@ impl Servicio for ServicioLinux {
         Ok(())
     }
 
-    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_arranque(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         self.verificar_systemd(sistema)?;
         self.systemctl(sistema, &["start", &self.unidad], "start")?;
-        emitir(Mensaje::exito("daemon arrancado (systemctl --user start)."));
-        Ok(())
+        Ok(Mensaje::exito("daemon arrancado (systemctl --user start)."))
     }
 
-    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_parada(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         self.verificar_systemd(sistema)?;
         // `stop` envía SIGTERM: el demonio lo trata como cierre limpio y systemd distingue una
         // parada manual de un fallo, así que no lo relanza.
         self.systemctl(sistema, &["stop", &self.unidad], "stop")?;
-        emitir(Mensaje::exito("daemon detenido (systemctl --user stop)."));
-        Ok(())
+        Ok(Mensaje::exito("daemon detenido (systemctl --user stop)."))
     }
 
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {

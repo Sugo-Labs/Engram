@@ -23,10 +23,10 @@
 use super::accion::{Accion, Efecto, Tipo};
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
-use crate::plazos::limite_tras;
+use crate::servicio::ciclo::parar_de_verdad;
 use crate::servicio::consola::Montaje;
-use crate::servicio::Mensaje;
-use std::time::{Duration, Instant};
+use crate::servicio::{Espera, Mensaje};
+use std::time::Duration;
 
 /// Plazos de la parada del demonio.
 #[derive(Debug, Clone, Copy)]
@@ -40,8 +40,8 @@ pub struct Tiempos {
 impl Tiempos {
     /// Los plazos del producto.
     pub const REALES: Tiempos = Tiempos {
-        parada: Duration::from_secs(30),
-        sondeo: Duration::from_millis(200),
+        parada: Espera::PARADA.tope,
+        sondeo: Espera::PARADA.sondeo,
     };
 }
 
@@ -102,18 +102,22 @@ pub fn aplicar_parada(
         super::consola::Nivel::Info,
         "Pido el cierre limpio al demonio por su tubería (admin.shutdown).",
     );
-    sistema.apagar_demonio("desinstalar");
-    let limite = limite_tras(Instant::now(), tiempos.parada);
-    while sistema.consultar_demonio().is_some() {
-        if Instant::now() >= limite {
-            return Err(ErrorInstalador::Externo(format!(
-                "El demonio sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite la desinstalación. No se ha tocado nada más.",
-                tiempos.parada.as_secs()
-            )));
-        }
-        std::thread::sleep(tiempos.sondeo);
-    }
-    Ok(())
+    // La espera a que el demonio haya salido (tubería muda y proceso muerto) es del dueño de la parada.
+    let espera = Espera {
+        tope: tiempos.parada,
+        sondeo: tiempos.sondeo,
+    };
+    parar_de_verdad(sistema.as_ref(), espera, &mut || {
+        sistema.apagar_demonio("desinstalar");
+        Ok(Mensaje::detalle("cierre pedido por la tubería"))
+    })
+    .map(|_| ())
+    .map_err(|_| {
+        ErrorInstalador::Externo(format!(
+            "El demonio sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite la desinstalación. No se ha tocado nada más.",
+            tiempos.parada.as_secs()
+        ))
+    })
 }
 
 /// Aplica la retirada de la entrada de arranque (solo la propia: la guarda es del servicio).

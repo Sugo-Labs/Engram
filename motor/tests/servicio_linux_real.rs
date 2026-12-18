@@ -189,13 +189,16 @@ fn ciclo_completo_con_una_unidad_de_prueba() {
     assert_ne!(pid1, "0");
 
     // Parar: queda inactiva (parada manual: systemd no la relanza).
-    svc.parar(&sis, &mut emitir).expect("parar");
+    // Se usan los PEDIR: la unidad de prueba lanza `sleep`, que jamás responde por la tubería, y
+    // `parar`/`arrancar` esperan a que el demonio responda o salga de verdad.
+    svc.pedir_parada(&sis).expect("parar");
     assert_eq!(consulta(&sis, &["is-active", UNIDAD_DE_PRUEBA]), "inactive");
 
     // Arrancar y reiniciar: vuelve a estar activa y con otro proceso.
-    svc.arrancar(&sis, &mut emitir).expect("arrancar");
+    svc.pedir_arranque(&sis).expect("arrancar");
     assert_eq!(consulta(&sis, &["is-active", UNIDAD_DE_PRUEBA]), "active");
-    svc.reiniciar(&sis, &mut emitir).expect("reiniciar");
+    svc.pedir_parada(&sis).expect("parar para reiniciar");
+    svc.pedir_arranque(&sis).expect("arrancar tras parar");
     assert_eq!(consulta(&sis, &["is-active", UNIDAD_DE_PRUEBA]), "active");
     let pid2 = consulta(
         &sis,

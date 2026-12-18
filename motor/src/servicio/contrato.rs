@@ -2,20 +2,21 @@
 //! `ServicioBase` y de `fabrica.js`).
 //!
 //! Cada sistema implementa [`Servicio`] en su módulo (`windows`, `linux`, `macos`); lo que es
-//! idéntico en los tres (`reiniciar` es parar y arrancar; `estado` es ¿registrado?, ¿demonio vivo? y
-//! la ficha del registro) vive aquí UNA vez como método por defecto. [`crear`] es el único sitio
-//! donde se reparte por plataforma.
+//! idéntico en los tres (`parar` y `arrancar` esperan y comprueban; `reiniciar` es parar y arrancar;
+//! `estado` es ¿registrado?, ¿demonio vivo? y la ficha del registro) vive aquí UNA vez como método
+//! por defecto. [`crear`] es el único sitio donde se reparte por plataforma.
 //!
 //! Servicio SIEMPRE por usuario (sin root, `LocalSystem` ni administrador): la base y el corpus
 //! son datos del usuario.
 //!
 //! Puerta pública: [`Servicio`], [`PlataformaServicio`], [`Registro`], [`Estado`], [`crear`].
 
+use super::ciclo;
 use super::definicion::Definicion;
 use super::linux::ServicioLinux;
 use super::macos::ServicioMac;
-use super::mensaje::Emisor;
-use super::sistema::Sistema;
+use super::mensaje::{Emisor, Mensaje};
+use super::sistema::{Espera, Sistema};
 use super::windows::ServicioWindows;
 use crate::demonio::resumen_log::{resumir, FichaLog};
 use crate::error::ErrorServicio;
@@ -118,19 +119,53 @@ pub trait Servicio {
         emitir: Emisor<'_>,
     ) -> Result<(), ErrorServicio>;
 
-    /// Arranca el demonio por el mecanismo del sistema.
+    /// PIDE el arranque por el mecanismo del sistema, sin esperar a que el demonio responda: lo
+    /// que pasa a continuación (comprobarlo) es de [`Servicio::arrancar`]. Devuelve el mensaje de
+    /// éxito, que solo se dice si el demonio llega a responder.
     ///
     /// # Errors
     ///
     /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
-    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+    fn pedir_arranque(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio>;
 
-    /// Detiene el demonio (limpio si se puede).
+    /// PIDE la detención por el cauce de cada sistema (limpio si se puede), sin esperar a que el
+    /// demonio haya salido: eso es de [`Servicio::parar`]. Devuelve el mensaje que resume lo
+    /// pedido, que solo se dice una vez confirmada la salida.
     ///
     /// # Errors
     ///
     /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
-    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+    fn pedir_parada(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio>;
+
+    /// Arranca el demonio y COMPRUEBA, con tope, que responde por su tubería antes de decir que está
+    /// lanzado. Común a los tres sistemas ([`ciclo::arrancar_comprobado`]).
+    ///
+    /// # Errors
+    ///
+    /// Los de [`pedir_arranque`](Servicio::pedir_arranque);
+    /// [`ErrorServicio::DemonioNoResponde`] si no contesta a tiempo.
+    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        let m = ciclo::arrancar_comprobado(sistema, Espera::ARRANQUE, &mut || {
+            self.pedir_arranque(sistema)
+        })?;
+        emitir(m);
+        Ok(())
+    }
+
+    /// Detiene el demonio y ESPERA, con tope, a que haya salido de verdad (tubería muda y proceso
+    /// terminado) antes de decir que está apagado. Común a los tres sistemas
+    /// ([`ciclo::parar_de_verdad`]); jamás mata al que no sale.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`pedir_parada`](Servicio::pedir_parada);
+    /// [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer el tope.
+    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        let m =
+            ciclo::parar_de_verdad(sistema, Espera::PARADA, &mut || self.pedir_parada(sistema))?;
+        emitir(m);
+        Ok(())
+    }
 
     /// ¿Registrado? Cada sistema lo averigua con su consulta nativa.
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro;
@@ -201,8 +236,9 @@ pub trait Servicio {
         }
     }
 
-    /// `restart` = `stop` y luego `start`. Común a los tres sistemas: reiniciar es pararlo limpio
-    /// y volverlo a arrancar por el mismo mecanismo.
+    /// `restart` = `stop` y luego `start`, cada uno con su comprobación: no se lanza el nuevo hasta
+    /// que el viejo ha salido de verdad, ni se dice «lanzado» hasta que responde. Común a los tres
+    /// sistemas.
     ///
     /// # Errors
     ///

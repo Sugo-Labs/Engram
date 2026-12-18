@@ -9,12 +9,15 @@
 //! Cada método es una de las operaciones que hacía `base.js` con `fs`, `spawnSync` o el cliente de
 //! la tubería, con el mismo orden de llamada en los servicios.
 //!
-//! Puerta pública: [`Sistema`], [`Ejecucion`], [`LecturaRegistro`].
+//! Puerta pública: [`Sistema`], [`Ejecucion`], [`LecturaRegistro`], [`Espera`], [`pid_declarado`],
+//! [`demonio_sigue_vivo`].
 
-use crate::compat_js::recortar_js;
+use crate::compat_js::{es_entero_js, recortar_js};
 use crate::error::ErrorServicio;
 use crate::json::Valor;
+use std::cell::Cell;
 use std::path::Path;
+use std::time::Duration;
 
 /// Lo que hay en un valor del registro de Windows. Tres desenlaces y no dos: un fallo al consultar
 /// no es un «no existe» (el relevo concluía que Node no tenía arranque automático).
@@ -174,6 +177,82 @@ pub trait Sistema {
     /// confirma que ha muerto. `false` si no había tal proceso o no se pudo terminar. El dueño de
     /// cómo se termina un proceso es `crate::proceso::terminar`; aquí solo se cruza la frontera.
     fn terminar_proceso(&self, pid: u32) -> bool;
+
+    /// PID que declara el demonio vivo en su `admin.status`; `None` si no responde o no lo trae.
+    /// Se lee ANTES de pedirle el cierre: tras dejar de contestar ya no hay a quién preguntárselo
+    /// y el proceso todavía cierra la base. Los dobles lo sustituyen para no anotar una consulta
+    /// que Node no hace.
+    fn pid_del_demonio(&self) -> Option<u32> {
+        self.consultar_demonio().as_ref().and_then(pid_declarado)
+    }
+
+    /// Espera, con tope, a que el demonio haya SALIDO: su tubería ya no contesta y su proceso (el
+    /// `pid` previo o el último que declaró) ya no vive. `false` si sigue ahí al vencer `espera`.
+    /// Es el único sitio donde «parado» deja de significar «aceptó el cierre»; los dobles lo
+    /// sustituyen para no dormir en tiempo real.
+    fn esperar_salida_del_demonio(&self, pid: Option<u32>, espera: Espera) -> bool {
+        let recordado = Cell::new(pid);
+        crate::plazos::esperar_hasta(espera.tope, espera.sondeo, || {
+            !demonio_sigue_vivo(self, &recordado)
+        })
+    }
+
+    /// Espera, con tope, a que el demonio recién lanzado RESPONDA por su tubería. `false` si no lo
+    /// hace a tiempo. Los dobles lo sustituyen para no dormir en tiempo real.
+    fn esperar_respuesta_del_demonio(&self, espera: Espera) -> bool {
+        crate::plazos::esperar_hasta(espera.tope, espera.sondeo, || {
+            self.consultar_demonio().is_some()
+        })
+    }
+}
+
+/// Cuánto se espera a un demonio y cada cuánto se le mira: el tope vale para parar y para arrancar,
+/// con los valores que ya usaban el actualizador, el instalador y el relevo (ahora de un solo dueño).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Espera {
+    /// Plazo máximo.
+    pub tope: Duration,
+    /// Intervalo de sondeo.
+    pub sondeo: Duration,
+}
+
+impl Espera {
+    /// Parar: al cerrar, el demonio rehace aristas y purga sesiones antes de soltar la base.
+    pub const PARADA: Espera = Espera {
+        tope: Duration::from_secs(30),
+        sondeo: Duration::from_millis(200),
+    };
+
+    /// Arrancar: en frío tras una migración (carga del modelo, apertura de una base grande).
+    pub const ARRANQUE: Espera = Espera {
+        tope: Duration::from_secs(60),
+        sondeo: Duration::from_millis(200),
+    };
+}
+
+/// El PID de un `admin.status`: entero positivo que cabe en un `u32`. Cualquier otra cosa (`1.5`,
+/// texto, ausente) no es de ningún proceso y no se actúa sobre ella. Única lectura del campo.
+pub fn pid_declarado(estado: &Valor) -> Option<u32> {
+    estado
+        .campo("pid")
+        .and_then(Valor::como_numero)
+        .filter(|p| es_entero_js(*p) && *p > 0.0 && *p <= f64::from(u32::MAX))
+        .map(|p| p as u32)
+}
+
+/// ¿Sigue vivo el demonio de `sistema`? Responde por su tubería o, ya sin respuesta, el último PID
+/// que declaró (`pid`, que se actualiza en cada respuesta) sigue existiendo: el proceso cierra la
+/// base DESPUÉS de dejar de contestar, y copiarla o sustituirla antes sería tocarla en caliente. Un
+/// PID que no se puede consultar cuenta como terminado. Solo lee: preguntar no lo arranca.
+pub fn demonio_sigue_vivo(sistema: &(impl Sistema + ?Sized), pid: &Cell<Option<u32>>) -> bool {
+    if let Some(estado) = sistema.consultar_demonio() {
+        if let Some(p) = pid_declarado(&estado) {
+            pid.set(Some(p));
+        }
+        return true;
+    }
+    pid.get()
+        .is_some_and(|p| crate::proceso::sigue_vivo(p) == Some(true))
 }
 
 /// Interpreta lo que dejó `reg query <clave> /v <nombre>`: código 0 es que el valor existe; otro
@@ -203,6 +282,40 @@ fn dato_de_reg_query<'a>(stdout: &'a str, nombre: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_pid_declarado_solo_es_un_entero_positivo_que_cabe_en_u32() {
+        let con = |t: &str| crate::json::leer(t).unwrap();
+        assert_eq!(pid_declarado(&con(r#"{"pid":42}"#)), Some(42));
+        for malo in [
+            r#"{"pid":1.5}"#,
+            r#"{"pid":0}"#,
+            r#"{"pid":-3}"#,
+            r#"{"pid":"7"}"#,
+            r#"{"pid":5000000000}"#,
+            "{}",
+        ] {
+            assert_eq!(pid_declarado(&con(malo)), None, "{malo}");
+        }
+    }
+
+    /// Responder por la tubería es estar vivo y recuerda el PID; sin respuesta, vive mientras viva
+    /// su proceso (cierra la base DESPUÉS de callar); un PID que no existe cuenta como terminado.
+    #[test]
+    fn el_demonio_sigue_vivo_por_su_tuberia_o_por_su_proceso() {
+        use crate::servicio::doble::SistemaFalso;
+        let falso = SistemaFalso::nuevo(None, std::rc::Rc::default());
+        let pid = Cell::new(None);
+        assert!(!demonio_sigue_vivo(&falso, &pid));
+        pid.set(Some(std::process::id()));
+        assert!(demonio_sigue_vivo(&falso, &pid), "su proceso aún vive");
+        pid.set(Some(u32::MAX - 1));
+        assert!(!demonio_sigue_vivo(&falso, &pid), "PID inexistente");
+        falso.demonio_vivo.set(true);
+        falso.terco.set(true);
+        assert!(demonio_sigue_vivo(&falso, &pid));
+        assert_eq!(pid.get(), Some(4242), "recuerda el PID que declara");
+    }
 
     #[test]
     fn el_texto_de_reg_query_da_los_tres_desenlaces() {

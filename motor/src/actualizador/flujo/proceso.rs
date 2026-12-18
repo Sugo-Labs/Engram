@@ -11,8 +11,9 @@
 //!   único del cliente, así que una raíz 5.0 sin Node arranca su `bin/engram demonio` y jamás
 //!   compone un `node ...` por su cuenta.
 //!
-//! Parar es esperar a que TERMINE: que la tubería deje de contestar no basta (el proceso aún
-//! cierra la base); se espera además a que su PID desaparezca, con tope. Nunca se mata nada.
+//! Parar es esperar a que TERMINE, y esa espera es de `servicio::ciclo`: que la tubería deje de
+//! contestar no basta (el proceso aún cierra la base), se espera además a que su PID desaparezca,
+//! con tope. Nunca se mata nada.
 //!
 //! Solo para las pruebas de proceso, con la característica `canal-de-pruebas` (que el producto no
 //! activa), `ENGRAM_DEMONIO_PRUEBAS` elige el demonio sin tocar el supervisor real del usuario:
@@ -31,10 +32,10 @@ use crate::actualizador::manifiesto::ManifiestoVerificado;
 use crate::actualizador::objetivo::Objetivo;
 use crate::actualizador::version::Version;
 use crate::config::Config;
-use crate::json::Valor;
-use crate::proceso::{lanzar, sigue_vivo};
+use crate::proceso::lanzar;
 use crate::red::http::Opciones;
-use crate::servicio::{Servicio, Sistema, SistemaReal};
+use crate::servicio::ciclo::parar_de_verdad;
+use crate::servicio::{Espera, Mensaje, Servicio, Sistema, SistemaReal};
 use crate::tuberia::{Cliente, TipoCliente};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -43,13 +44,11 @@ use std::time::{Duration, Instant};
 const TOPE_MIGRAR: Duration = Duration::from_secs(600);
 /// Tope de `instalar --apply`.
 const TOPE_INSTALAR: Duration = Duration::from_secs(600);
-/// Cuánto se espera a que el demonio termine tras pedirle parar.
-const TOPE_PARADA: Duration = Duration::from_secs(30);
 /// Presupuesto del arranque del demonio en la prueba del nuevo (el de un hook es de 3 s; aquí
 /// arranca en frío tras una migración y no hay prisa).
-const PRESUPUESTO_ARRANQUE: Duration = Duration::from_secs(60);
+const PRESUPUESTO_ARRANQUE: Duration = Espera::ARRANQUE.tope;
 /// Intervalo de sondeo al esperar al demonio.
-const SONDEO: Duration = Duration::from_millis(200);
+const SONDEO: Duration = Espera::ARRANQUE.sondeo;
 
 /// Por dónde se arranca y para el demonio.
 enum Camino {
@@ -221,42 +220,28 @@ impl Puertos for PuertosDelProceso<'_> {
     }
 
     fn parar_demonio(&mut self) -> Result<(), String> {
-        let Some(estado) = self.sistema.consultar_demonio() else {
+        if self.sistema.consultar_demonio().is_none() {
             return Ok(());
-        };
-        let pid = estado
-            .campo("pid")
-            .and_then(Valor::como_numero)
-            .filter(|n| n.fract() == 0.0 && *n > 0.0 && *n <= f64::from(u32::MAX))
-            .map(|n| n as u32);
+        }
+        // Parar es esperar a que TERMINE (tubería muda y proceso muerto, con tope; nunca se mata):
+        // la espera es del dueño de `servicio::ciclo`. Con servicio la pide `Servicio::parar`; por
+        // la tubería, aquí, con la misma regla.
         let camino = self
             .camino
             .get_or_insert_with(|| elegir_camino(&self.config, &self.sistema));
         match camino {
-            Camino::Servicio(s) => s
-                .parar(&self.sistema, &mut |_| {})
-                .map_err(|e| e.to_string())?,
-            // Si ya no contesta al pedírselo, la espera de abajo lo confirma.
+            Camino::Servicio(s) => s.parar(&self.sistema, &mut |_| {}),
+            // Si ya no contesta al pedírselo, la espera lo confirma.
             Camino::Tuberia | Camino::Ninguno => {
-                let _ = self.sistema.apagar_demonio("actualizar");
+                let sistema = &self.sistema;
+                parar_de_verdad(sistema, Espera::PARADA, &mut || {
+                    let _ = sistema.apagar_demonio("actualizar");
+                    Ok(Mensaje::detalle("cierre pedido por la tubería"))
+                })
+                .map(|_| ())
             }
         }
-        let limite = Instant::now() + TOPE_PARADA;
-        loop {
-            // Un PID que no se puede consultar cuenta como terminado: la tubería ya no contesta.
-            let terminado = self.sistema.consultar_demonio().is_none()
-                && pid.is_none_or(|p| sigue_vivo(p) != Some(true));
-            if terminado {
-                return Ok(());
-            }
-            if Instant::now() >= limite {
-                return Err(format!(
-                    "no terminó en {} s; no se toca nada con él en marcha",
-                    TOPE_PARADA.as_secs()
-                ));
-            }
-            std::thread::sleep(SONDEO);
-        }
+        .map_err(|e| e.to_string())
     }
 
     fn arrancar_demonio(&mut self) -> Result<Version, String> {
@@ -319,6 +304,7 @@ fn resumen(r: &crate::proceso::Resultado) -> String {
 mod pruebas_camino {
     use super::*;
     use crate::error::ErrorServicio;
+    use crate::json::Valor;
     use crate::servicio::{crear, Definicion, Ejecucion, OrdenLanzada, PlataformaServicio};
 
     /// Sistema que solo contesta a `reg query` con la salida dada; nada más se toca.

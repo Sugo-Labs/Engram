@@ -11,8 +11,8 @@
 
 use super::hallazgo::InstalacionNode;
 use crate::instalador::consola::{Consola, Nivel};
-use crate::plazos::limite_tras;
-use crate::servicio::{linux, macos};
+use crate::plazos::{esperar_hasta, limite_tras};
+use crate::servicio::{linux, macos, Espera};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -47,8 +47,8 @@ pub struct Tiempos {
 impl Tiempos {
     /// Los plazos del producto.
     pub const REALES: Tiempos = Tiempos {
-        parada: Duration::from_secs(30),
-        sondeo: Duration::from_millis(200),
+        parada: Espera::PARADA.tope,
+        sondeo: Espera::PARADA.sondeo,
         vigilancia: Duration::from_secs(2),
         vigilancia_con_arranque: Duration::from_secs(12),
     };
@@ -84,14 +84,7 @@ pub fn parar_su_servicio() -> String {
 /// Una sola espera para los dos demonios del relevo: misma regla, mismo cauce, nunca se mata.
 fn pedir_y_esperar_parada(demonio: &dyn Demonio, raiz: &Path, base: &Path, t: Tiempos) -> bool {
     demonio.pedir_cierre(raiz, base);
-    let limite = limite_tras(Instant::now(), t.parada);
-    while demonio.sigue_vivo(raiz, base) {
-        if Instant::now() >= limite {
-            return false;
-        }
-        std::thread::sleep(t.sondeo);
-    }
-    true
+    esperar_hasta(t.parada, t.sondeo, || !demonio.sigue_vivo(raiz, base))
 }
 
 /// ¿Vuelve a responder el demonio de Node durante la ventana de vigilancia? La ventana es más larga

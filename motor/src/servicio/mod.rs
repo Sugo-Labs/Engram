@@ -18,6 +18,7 @@
 //! Un módulo por cometido:
 //!
 //! - [`definicion`]: qué es un servicio (orden, rutas) y `path.join` de Node.
+//! - [`ciclo`]: dueño de parar de verdad (esperar a que el demonio salga) y de arrancar comprobado.
 //! - [`contrato`]: el trait [`Servicio`], el estado y el único despacho por sistema ([`crear`]).
 //! - [`windows`], [`linux`], [`macos`]: artefactos y operaciones de cada sistema.
 //! - [`sistema`] y [`sistema_real`]: la frontera y su implementación de producción.
@@ -32,6 +33,7 @@
 //! Puerta pública: [`ejecutar_proceso`], [`Servicio`], [`Sistema`], [`Definicion`], [`OrdenLanzada`],
 //! [`PlataformaServicio`], [`crear`].
 
+pub mod ciclo;
 pub mod consola;
 pub mod contrato;
 pub mod definicion;
@@ -53,5 +55,5 @@ pub use consola::{ejecutar_con, ejecutar_proceso};
 pub use contrato::{crear, Estado, PlataformaServicio, Registro, Servicio};
 pub use definicion::{Definicion, OrdenLanzada};
 pub use mensaje::{Emisor, Mensaje, Nivel};
-pub use sistema::{Ejecucion, LecturaRegistro, Sistema};
+pub use sistema::{demonio_sigue_vivo, pid_declarado, Ejecucion, Espera, LecturaRegistro, Sistema};
 pub use sistema_real::SistemaReal;

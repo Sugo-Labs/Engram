@@ -14,7 +14,7 @@
 
 use engram_motor::error::ErrorServicio;
 use engram_motor::json::Valor;
-use engram_motor::servicio::{Ejecucion, Sistema};
+use engram_motor::servicio::{pid_declarado, Ejecucion, Espera, Sistema};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
@@ -40,6 +40,18 @@ pub struct Escenario {
     pub demonio: Option<Valor>,
     /// ¿Acepta el apagado limpio?
     pub apagado_ok: bool,
+    /// Cuántos sondeos, tras aceptar el cierre, ven AÚN vivo al demonio viejo (0: sale en el
+    /// primero). Modela el cierre real, que rehace aristas y purga sesiones antes de soltar la base.
+    pub sondeos_vivo_tras_cierre: u32,
+    /// El demonio viejo no sale nunca tras aceptar el cierre.
+    pub no_sale: bool,
+    /// Cuántos sondeos tarda el demonio nuevo en responder (0: responde en el primero).
+    pub sondeos_hasta_responder: u32,
+    /// El demonio nuevo no llega a responder.
+    pub no_responde: bool,
+    /// Anota cada sondeo de las esperas. Apagado por defecto: Node no espera y su oráculo congelado
+    /// no tiene esas llamadas, así que las secuencias comparadas con él no pueden llevarlas.
+    pub anotar_esperas: bool,
 }
 
 /// Doble que anota cada petición como una lista de textos (`["ejecutar", "reg", "add", ...]`), el
@@ -64,6 +76,25 @@ impl SistemaDoble {
 
     fn anotar(&self, partes: Vec<String>) {
         self.anotaciones.borrow_mut().push(partes);
+    }
+
+    /// Simula en tiempo VIRTUAL (sin dormir) los sondeos de una espera: el sondeo `n` (desde 1) da
+    /// `listo(n)`. Respeta el tope y el intervalo que pide el llamador, así que una espera sin tope
+    /// razonable también se ve aquí.
+    fn simular_espera(&self, espera: Espera, que: &str, listo: impl Fn(u32) -> bool) -> bool {
+        let sondeo = espera.sondeo.as_millis().max(1);
+        let sondeos = u32::try_from(espera.tope.as_millis() / sondeo).unwrap_or(u32::MAX);
+        for n in 1..=sondeos.saturating_add(1) {
+            let ok = listo(n);
+            if self.escenario.anotar_esperas {
+                let estado = if ok { "listo" } else { "pendiente" };
+                self.anotar(vec!["sondear".into(), que.into(), estado.into()]);
+            }
+            if ok {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -130,6 +161,28 @@ impl Sistema for SistemaDoble {
     fn apagar_demonio(&self, motivo: &str) -> bool {
         self.anotar(vec!["apagar_demonio".into(), motivo.to_string()]);
         self.escenario.apagado_ok
+    }
+
+    /// Sin anotar: Node no consulta el PID antes de pedir el cierre.
+    fn pid_del_demonio(&self) -> Option<u32> {
+        self.escenario.demonio.as_ref().and_then(pid_declarado)
+    }
+
+    /// Espera VIRTUAL: sin demonio sale al primer sondeo; con él, tras los sondeos del escenario o
+    /// nunca (`no_sale`).
+    fn esperar_salida_del_demonio(&self, _pid: Option<u32>, espera: Espera) -> bool {
+        let e = &self.escenario;
+        self.simular_espera(espera, "salida", |n| {
+            e.demonio.is_none() || (!e.no_sale && n > e.sondeos_vivo_tras_cierre)
+        })
+    }
+
+    /// Espera VIRTUAL: el demonio nuevo responde tras los sondeos del escenario o nunca.
+    fn esperar_respuesta_del_demonio(&self, espera: Espera) -> bool {
+        let e = &self.escenario;
+        self.simular_espera(espera, "respuesta", |n| {
+            !e.no_responde && n > e.sondeos_hasta_responder
+        })
     }
 
     /// Node terminaba el proceso con `taskkill` y sus escenarios declaran ese fallo como el de ese

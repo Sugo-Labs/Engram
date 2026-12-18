@@ -4,7 +4,7 @@
 //!
 //! Solo existe en pruebas.
 
-use super::sistema::{Ejecucion, Sistema};
+use super::sistema::{Ejecucion, Espera, Sistema};
 use crate::error::ErrorServicio;
 use crate::json::{Objeto, Valor};
 use std::cell::{Cell, RefCell};
@@ -151,6 +151,15 @@ impl Sistema for SistemaFalso {
         self.notas
             .borrow_mut()
             .push(format!("terminar_proceso {pid}"));
+        true
+    }
+    /// Sin esperar de verdad: el demonio falso ha salido si ya no está marcado como vivo (el terco
+    /// no sale jamás). La espera real, con sondeo y tope, es del contrato por defecto.
+    fn esperar_salida_del_demonio(&self, _pid: Option<u32>, _espera: Espera) -> bool {
+        !self.demonio_vivo.get()
+    }
+    /// El demonio falso responde en cuanto se le lanza.
+    fn esperar_respuesta_del_demonio(&self, _espera: Espera) -> bool {
         true
     }
 }

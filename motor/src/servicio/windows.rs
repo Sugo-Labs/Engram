@@ -31,7 +31,7 @@
 use super::contrato::{Registro, Servicio};
 use super::definicion::{unir, Definicion};
 use super::mensaje::{Emisor, Mensaje};
-use super::sistema::{LecturaRegistro, Sistema};
+use super::sistema::{pid_declarado, LecturaRegistro, Sistema};
 use crate::demonio::modelos::{VALOR_PRECALENTAMIENTO, VARIABLE_PRECALENTAMIENTO};
 use crate::error::ErrorServicio;
 use std::path::Path;
@@ -248,10 +248,10 @@ impl Servicio for ServicioWindows {
         Ok(())
     }
 
-    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_arranque(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         // Se lanza el MISMO `.vbs` que el inicio de sesión: si estuviera mal se descubre AQUÍ y no
         // en el próximo login. El VBS hace Run(..., 0, False), así que `wscript` vuelve en cuanto
-        // lanza la orden (no se comprueba que el demonio arrancó: R-10).
+        // lanza la orden: que el demonio llegue a responder lo comprueba `Servicio::arrancar`.
         let vbs = artefactos(&self.def).ruta_vbs;
         if !sistema.existe(Path::new(&vbs)) {
             return Err(ErrorServicio::SinLanzador { ruta: vbs });
@@ -263,42 +263,34 @@ impl Servicio for ServicioWindows {
                 detalle: r.detalle(),
             });
         }
-        emitir(Mensaje::exito(format!(
+        Ok(Mensaje::exito(format!(
             "daemon lanzado (oculto) vía {NOMBRE_VBS}."
-        )));
-        Ok(())
+        )))
     }
 
-    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_parada(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         // Apagado LIMPIO por la tubería. No hay supervisor que relance en Windows, así que basta
-        // y es lo preferible a matar el proceso.
+        // y es lo preferible a matar el proceso. Que el demonio haya SALIDO lo espera quien llama.
         if sistema.apagar_demonio("service stop") {
-            emitir(Mensaje::exito(
+            return Ok(Mensaje::exito(
                 "daemon apagado limpiamente (admin.shutdown).",
             ));
-            return Ok(());
         }
         // Si no respondió al apagado pero `admin.status` da su PID, se termina por PID. (Node lo
         // dejaba como defensivo porque creía que `admin.status` no traía pid: R-10, hoy lo trae.)
         // Cómo se termina un proceso lo decide `crate::proceso` (antes había aquí un `taskkill`
         // propio: D-741); un PID que no cabe en un `u32` no es de ningún proceso.
-        let pid = sistema
-            .consultar_demonio()
-            .and_then(|s| s.campo("pid").and_then(|p| p.como_numero()))
-            .filter(|p| crate::compat_js::es_entero_js(*p) && *p > 0.0)
-            .and_then(|p| u32::try_from(p as u64).ok());
+        let pid = sistema.consultar_demonio().as_ref().and_then(pid_declarado);
         if let Some(pid) = pid {
             if sistema.terminar_proceso(pid) {
-                emitir(Mensaje::aviso(format!(
+                return Ok(Mensaje::aviso(format!(
                     "daemon terminado por PID {pid} (no respondió al apagado limpio)."
                 )));
-                return Ok(());
             }
         }
-        emitir(Mensaje::aviso(
+        Ok(Mensaje::aviso(
             "no había daemon en marcha que detener (o no respondió por IPC).",
-        ));
-        Ok(())
+        ))
     }
 
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {

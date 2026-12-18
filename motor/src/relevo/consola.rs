@@ -21,9 +21,9 @@ use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::entorno::Entorno;
 use crate::instalador::rastro_node::{pistas_de_clientes, PistasDeClientes};
 use crate::json::{escribir, objeto, Valor};
-use crate::proceso::{sigue_vivo, Proceso, ProcesoConOrden};
+use crate::proceso::{Proceso, ProcesoConOrden};
 use crate::rutas::{instalacion, VARIABLE_BD};
-use crate::servicio::{Sistema, SistemaReal};
+use crate::servicio::{demonio_sigue_vivo, Sistema, SistemaReal};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
@@ -122,16 +122,9 @@ impl DemonioReal {
 
 impl Demonio for DemonioReal {
     fn sigue_vivo(&self, raiz: &Path, base: &Path) -> bool {
-        if let Some(estado) = Self::sistema(raiz, base).consultar_demonio() {
-            if let Some(pid) = estado.campo("pid").and_then(Valor::como_numero) {
-                if pid.fract() == 0.0 && pid > 0.0 && pid <= f64::from(u32::MAX) {
-                    self.pid.set(Some(pid as u32));
-                }
-            }
-            return true;
-        }
-        // Sin respuesta, un PID que no se puede consultar cuenta como terminado.
-        self.pid.get().is_some_and(|p| sigue_vivo(p) == Some(true))
+        // La regla (tubería o PID declarado, un PID ilegible cuenta como terminado) es del dueño de
+        // la parada del demonio; aquí solo se guarda el PID entre sondeos.
+        demonio_sigue_vivo(&Self::sistema(raiz, base), &self.pid)
     }
 
     fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool {

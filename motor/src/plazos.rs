@@ -15,7 +15,7 @@
 //!
 //! También de vaciar acotado la entrada pendiente antes de cerrar un socket ([`vaciar_acotado`]).
 //!
-//! Puerta pública: [`TOPE_DE_PLAZO`], [`instante_tras`], [`limite_tras`], [`escalar`],
+//! Puerta pública: [`TOPE_DE_PLAZO`], [`instante_tras`], [`limite_tras`], [`esperar_hasta`], [`escalar`],
 //! [`restante_hasta`], [`escribir_antes_de`], [`vaciar_acotado`].
 
 use std::io::{self, ErrorKind, Write};
@@ -50,6 +50,26 @@ pub fn limite_tras(desde: Instant, espera: Duration) -> Instant {
 #[must_use]
 pub fn restante_hasta(limite: Instant) -> Duration {
     limite.saturating_duration_since(Instant::now())
+}
+
+/// Sondea `cumplida` cada `sondeo` hasta que sea cierta o pasen `tope`. `true` si se cumplió.
+///
+/// Única espera con sondeo del motor para «hasta que un proceso termine o responda»: la parada del
+/// demonio, su arranque y la del relevo la usan, en vez de llevar cada una su bucle. La condición se
+/// mira SIEMPRE antes de comprobar el plazo, así que un `tope` cero equivale a «¿ya?» (y una
+/// condición cumplida a la última no se pierde por llegar justo al vencimiento). Cota: el plazo.
+#[must_use]
+pub fn esperar_hasta(tope: Duration, sondeo: Duration, mut cumplida: impl FnMut() -> bool) -> bool {
+    let limite = limite_tras(Instant::now(), tope);
+    loop {
+        if cumplida() {
+            return true;
+        }
+        if Instant::now() >= limite {
+            return false;
+        }
+        std::thread::sleep(sondeo);
+    }
 }
 
 /// Escribe `datos` enteros en `flujo` antes de `limite`.
@@ -152,6 +172,23 @@ pub fn escalar(d: Duration, factor: f64) -> Duration {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn esperar_hasta_corta_al_cumplirse_y_al_vencer() {
+        let mut vueltas = 0;
+        let cumplida = esperar_hasta(Duration::from_secs(5), Duration::from_millis(1), || {
+            vueltas += 1;
+            vueltas == 3
+        });
+        assert!(cumplida && vueltas == 3);
+        // Con el plazo ya vencido la condición se mira una vez y se da por perdida.
+        let mut miradas = 0;
+        let cumplida = esperar_hasta(Duration::ZERO, Duration::from_millis(1), || {
+            miradas += 1;
+            false
+        });
+        assert!(!cumplida && miradas == 1);
+    }
 
     #[test]
     fn el_instante_se_recorta_al_tope_y_no_entra_en_panico() {

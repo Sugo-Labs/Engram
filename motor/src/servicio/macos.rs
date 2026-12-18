@@ -237,7 +237,7 @@ impl Servicio for ServicioMac {
         Ok(())
     }
 
-    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_arranque(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         let ruta = artefactos(&self.def).ruta_plist;
         let uid = sistema.uid()?;
         // Se asegura que esté cargado (tolerando «already bootstrapped») y `kickstart -k` lo
@@ -253,23 +253,21 @@ impl Servicio for ServicioMac {
                 detalle: recortar_js(&r.stderr).to_string(),
             });
         }
-        emitir(Mensaje::exito("daemon arrancado (launchctl kickstart)."));
-        Ok(())
+        Ok(Mensaje::exito("daemon arrancado (launchctl kickstart)."))
     }
 
-    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    fn pedir_parada(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio> {
         // Con KeepAlive un SIGTERM se relanzaría; `bootout` lo descarga de la sesión actual (el plist
         // queda en disco y vuelve en el próximo login). Es la única parada efectiva sin desinstalar.
-        if Self::descargar(sistema, &artefactos(&self.def).ruta_plist)? {
-            emitir(Mensaje::exito(
-                "daemon detenido (launchctl bootout; volverá al próximo login).",
-            ));
-        } else {
-            emitir(Mensaje::aviso(
-                "solicitud de parada enviada (el agente no estaba cargado o ya se detuvo).",
-            ));
-        }
-        Ok(())
+        Ok(
+            if Self::descargar(sistema, &artefactos(&self.def).ruta_plist)? {
+                Mensaje::exito("daemon detenido (launchctl bootout; volverá al próximo login).")
+            } else {
+                Mensaje::aviso(
+                    "solicitud de parada enviada (el agente no estaba cargado o ya se detuvo).",
+                )
+            },
+        )
     }
 
     fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro {

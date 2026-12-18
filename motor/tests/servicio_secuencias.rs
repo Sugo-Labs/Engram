@@ -269,6 +269,131 @@ fn reiniciar_no_arranca_si_parar_falla() {
         .any(|l| l.contains("systemctl --user start")));
 }
 
+// ── Parar de verdad y arrancar comprobado ────────────────────────────────────────────────────────
+//
+// Causa raíz: `restart` decía «apagado» y «lanzado» con el demonio viejo todavía cerrando la base;
+// el nuevo se encontraba al viejo vivo y se retiraba. La parada espera a que el viejo SALGA, el
+// arranque a que el nuevo RESPONDA, y ninguna de las dos mata a nadie. Las esperas del doble son
+// de tiempo virtual: estas pruebas no duermen.
+
+/// Escenario de Windows con lanzador, demonio con PID que acepta el apagado y sondeos anotados.
+fn windows_con_demonio_que_cierra() -> Escenario {
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.existe_artefacto = true;
+    e.apagado_ok = true;
+    e.demonio = Some(leer(r#"{"pid":42}"#).unwrap());
+    e.anotar_esperas = true;
+    e
+}
+
+fn cuenta(r: &[String], linea: &str) -> usize {
+    r.iter().filter(|l| l.as_str() == linea).count()
+}
+
+#[test]
+fn reiniciar_no_lanza_el_nuevo_hasta_que_el_viejo_ha_salido() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = windows_con_demonio_que_cierra();
+    e.sondeos_vivo_tras_cierre = 3;
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "restart", &d);
+    assert_eq!(error, None);
+    let r = resumen(&d);
+    let pidio = r
+        .iter()
+        .position(|l| l == "apagar_demonio service stop")
+        .unwrap();
+    let salio = r.iter().position(|l| l == "sondear salida listo").unwrap();
+    let lanzo = r
+        .iter()
+        .position(|l| l.starts_with("ejecutar wscript.exe "))
+        .unwrap();
+    assert_eq!(cuenta(&r, "sondear salida pendiente"), 3, "{r:?}");
+    assert!(pidio < salio && salio < lanzo, "{r:?}");
+    // Y solo cuando el nuevo responde se dice «lanzado».
+    assert_eq!(r.last().unwrap(), "sondear respuesta listo");
+    assert!(
+        salida.starts_with("✓ daemon apagado limpiamente"),
+        "{salida}"
+    );
+    assert!(salida.ends_with("vía daemon-launcher.vbs.\n"), "{salida}");
+}
+
+#[test]
+fn reiniciar_con_un_demonio_que_no_sale_falla_sin_lanzar_nada_ni_matar() {
+    for plataforma in [PlataformaServicio::Windows, PlataformaServicio::Linux] {
+        let s = servicio(plataforma);
+        let mut e = windows_con_demonio_que_cierra();
+        e.artefacto = escenario(plataforma).artefacto;
+        e.no_sale = true;
+        let d = SistemaDoble::nuevo(e);
+        let (salida, error) = correr(s.as_ref(), "restart", &d);
+        let error = error.expect("debe fallar");
+        assert!(
+            error.contains("no ha terminado en 30 s") && error.contains("no se mata"),
+            "{error}"
+        );
+        let r = resumen(&d);
+        assert!(
+            !r.iter().any(|l| l.contains("wscript")
+                || l.contains("systemctl --user start")
+                || l.contains("terminar_proceso")),
+            "{r:?}"
+        );
+        // «Apagado» no se dijo: el demonio sigue ahí.
+        assert_eq!(salida, "");
+    }
+}
+
+#[test]
+fn parar_no_dice_apagado_hasta_que_ha_salido() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = windows_con_demonio_que_cierra();
+    e.sondeos_vivo_tras_cierre = 2;
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "stop", &d);
+    assert_eq!(error, None);
+    assert_eq!(
+        resumen(&d),
+        [
+            "apagar_demonio service stop",
+            "sondear salida pendiente",
+            "sondear salida pendiente",
+            "sondear salida listo"
+        ]
+    );
+    assert_eq!(salida, "✓ daemon apagado limpiamente (admin.shutdown).\n");
+}
+
+#[test]
+fn arrancar_espera_a_que_el_nuevo_responda_antes_de_decir_lanzado() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = windows_con_demonio_que_cierra();
+    e.sondeos_hasta_responder = 2;
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "start", &d);
+    assert_eq!(error, None);
+    let r = resumen(&d);
+    assert_eq!(cuenta(&r, "sondear respuesta pendiente"), 2, "{r:?}");
+    assert_eq!(r.last().unwrap(), "sondear respuesta listo");
+    assert_eq!(
+        salida,
+        "✓ daemon lanzado (oculto) vía daemon-launcher.vbs.\n"
+    );
+}
+
+#[test]
+fn si_el_nuevo_no_responde_se_dice_en_vez_de_lanzado() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = windows_con_demonio_que_cierra();
+    e.no_responde = true;
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "restart", &d);
+    let error = error.expect("debe fallar");
+    assert!(error.contains("no responde tras 60 s"), "{error}");
+    assert!(!salida.contains("daemon lanzado"), "{salida}");
+}
+
 // ── Linux ────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
