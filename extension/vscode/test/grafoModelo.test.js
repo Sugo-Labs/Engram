@@ -117,6 +117,22 @@ test('estilo: radios en el rango, opacidades 1 / 0,6 / 0,25 y leyenda normalizad
 test('estilo: el tema manda y, si no define la variable, se usa el respaldo', () => {
   const t = estilo.leerTema({ getPropertyValue: (v) => (v === '--vscode-descriptionForeground' ? ' #123456 ' : '') });
   assert.equal(t.neutro, '#123456');
-  assert.equal(t.clases.parecido, '#3794ff');
-  assert.equal(estilo.colorDeProyecto(t, 9), t.paleta[1]);
+  assert.equal(t.clases.parecido, '#5b9bd5');
+  assert.equal(t.paleta.length, 6);
+  assert.equal(estilo.colorDeProyecto(t, 7), t.paleta[1]);
+});
+
+// Causa raíz del ajuste visual: líneas y proyectos compartían variables del tema (Hermanas y un
+// proyecto verde salían iguales). Las líneas llevan su gama propia y ningún proyecto puede usarla.
+test('estilo: ninguna variable de las clases de línea aparece en la paleta de proyectos', () => {
+  const vistas = new Set();
+  const t = estilo.leerTema({ getPropertyValue: (v) => { vistas.add(v); return ''; } });
+  const delasClases = new Set(estilo.CLASES.map((c) => c.variable));
+  assert.equal(delasClases.size, estilo.CLASES.length);
+  const colores = Object.values(t.clases).concat(t.paleta, [t.neutro]);
+  assert.equal(new Set(colores).size, colores.length, 'ningún color de respaldo se repite entre líneas y proyectos');
+  const paleta = new Set(); // variables de PALETA = las leídas que no son de clase ni el neutro
+  vistas.forEach((v) => { if (!delasClases.has(v) && v !== '--vscode-descriptionForeground') paleta.add(v); });
+  assert.equal(paleta.size, t.paleta.length);
+  delasClases.forEach((v) => assert.ok(!paleta.has(v), v + ' está en la paleta'));
 });

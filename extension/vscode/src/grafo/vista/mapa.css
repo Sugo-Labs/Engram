@@ -25,3 +25,17 @@ body { background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode
 .gv-muestra { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .gv-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gv-numero { flex: none; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+/*
+ * Gama de colores de las LÍNEAS (clases de relación), propia y más apagada que los colores vivos
+ * del tema, que quedan para los proyectos: así ninguna línea se confunde con un proyecto. Dueño de
+ * los valores: este bloque; dueño de qué clase lleva cuál: estilo.js (tabla CLASES, que lo lee con
+ * su respaldo oscuro). VS Code pone en el `body` una de estas clases según el tema, y por eso las
+ * propiedades se definen aquí en el `body` y estilo.js las lee del `body`. Hoja propia, sin estilos
+ * en línea: compatible con la CSP de la vista. Por clase: parecido = azul, hermanas = turquesa,
+ * juntas = arena, entidad = gris.
+ */
+body.vscode-dark { --engram-linea-parecido: #5b9bd5; --engram-linea-hermanas: #3fb8a5; --engram-linea-juntas: #c9b48a; --engram-linea-entidad: #8a8a8a; }
+body.vscode-light { --engram-linea-parecido: #2f6fad; --engram-linea-hermanas: #1a8a7a; --engram-linea-juntas: #94713a; --engram-linea-entidad: #7a7a7a; }
+body.vscode-high-contrast { --engram-linea-parecido: #6cb6ff; --engram-linea-hermanas: #4fd6c0; --engram-linea-juntas: #e0c890; --engram-linea-entidad: #b0b0b0; }
+body.vscode-high-contrast-light { --engram-linea-parecido: #0f4a85; --engram-linea-hermanas: #0b6157; --engram-linea-juntas: #6b4e1e; --engram-linea-entidad: #555555; }

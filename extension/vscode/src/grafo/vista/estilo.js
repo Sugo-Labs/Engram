@@ -26,24 +26,30 @@
      * Las cuatro clases de relación, en el orden de la leyenda. `fuerte` decide qué clases cuentan
      * para la luz de nivel 2 y cuáles se pintan de entrada. `factor` atenúa la clase sobre la luz de
      * su línea (la de entidad es muy numerosa: más tenue para no apelmazar el mapa).
+     *
+     * Los colores de línea son una gama PROPIA y apagada (`--engram-linea-*`, definida por tipo de
+     * tema en mapa.css), disjunta de la paleta de proyectos: antes compartían los azules, verdes,
+     * naranjas y morados del tema y una línea «Hermanas» se confundía con un proyecto verde. La
+     * disjunción la fija una prueba (ninguna variable de CLASES puede estar en PALETA).
      */
     var CLASES = [
-        { clave: 'parecido', etiqueta: 'Parecido', fuerte: true, factor: 0.55, variable: '--vscode-charts-blue', respaldo: '#3794ff' },
-        { clave: 'hermanas', etiqueta: 'Hermanas', fuerte: true, factor: 0.55, variable: '--vscode-charts-green', respaldo: '#89d185' },
-        { clave: 'juntas', etiqueta: 'Recordados juntos', fuerte: true, factor: 0.55, variable: '--vscode-charts-orange', respaldo: '#d18616' },
-        { clave: 'entidad', etiqueta: 'Entidad compartida', fuerte: false, factor: 0.3, variable: '--vscode-charts-purple', respaldo: '#b180d7' }
+        { clave: 'parecido', etiqueta: 'Parecido', fuerte: true, factor: 0.55, variable: '--engram-linea-parecido', respaldo: '#5b9bd5' },
+        { clave: 'hermanas', etiqueta: 'Hermanas', fuerte: true, factor: 0.55, variable: '--engram-linea-hermanas', respaldo: '#3fb8a5' },
+        { clave: 'juntas', etiqueta: 'Recordados juntos', fuerte: true, factor: 0.55, variable: '--engram-linea-juntas', respaldo: '#c9b48a' },
+        { clave: 'entidad', etiqueta: 'Entidad compartida', fuerte: false, factor: 0.3, variable: '--engram-linea-entidad', respaldo: '#8a8a8a' }
     ];
 
-    /** Variables (con respaldo) de la paleta de proyectos encendidos, y del neutro del resto. */
+    /**
+     * Variables (con respaldo) de la paleta de proyectos encendidos (seis colores vivos del tema,
+     * sin ninguno de la gama de líneas), y del neutro del resto.
+     */
     var PALETA = [
         { variable: '--vscode-charts-orange', respaldo: '#d18616' },
         { variable: '--vscode-charts-green', respaldo: '#89d185' },
         { variable: '--vscode-charts-purple', respaldo: '#b180d7' },
         { variable: '--vscode-charts-red', respaldo: '#f14c4c' },
         { variable: '--vscode-charts-yellow', respaldo: '#cca700' },
-        { variable: '--vscode-terminal-ansiCyan', respaldo: '#11a8cd' },
-        { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' },
-        { variable: '--vscode-charts-blue', respaldo: '#3794ff' }
+        { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' }
     ];
     var NEUTRO = { variable: '--vscode-descriptionForeground', respaldo: '#9d9d9d' };
 
@@ -107,9 +113,12 @@
 
     /**
      * Resuelve todos los colores del mapa contra el tema vigente. Se vuelve a llamar cuando el tema
-     * cambia (VS Code reescribe las variables en la raíz del documento del webview).
+     * cambia (VS Code reescribe las variables en la raíz del documento del webview y pone la clase del tipo
+     * de tema en el `body`).
      *
-     * @param {{getPropertyValue: function(string): string}} estilo `getComputedStyle(raíz)`.
+     * @param {{getPropertyValue: function(string): string}} estilo `getComputedStyle(body)`: desde el `body` se ven
+     *        tanto las variables del tema (heredadas de la raíz) como las `--engram-linea-*`, que mapa.css
+     *        define bajo la clase de tema del propio `body` y que la raíz no puede ver.
      * @returns {{paleta: string[], neutro: string, clases: Object<string, string>}}
      */
     function leerTema(estilo) {

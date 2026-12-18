@@ -27,6 +27,17 @@
         return e;
     }
 
+    /**
+     * Estilo computado desde el que se leen los colores. Es el del `body` y no el de la raíz porque
+     * mapa.css define la gama de líneas bajo `body.vscode-*` (la clase de tipo de tema vive ahí) y
+     * una propiedad de `body` no es visible desde `html`; las variables que VS Code escribe en la
+     * raíz sí llegan al `body` por herencia, así que un solo punto de lectura sirve para todo.
+     * @returns {CSSStyleDeclaration}
+     */
+    function estiloTema() {
+        return getComputedStyle(document.body);
+    }
+
     function boton(texto, alPulsar) {
         var b = el('button', 'gv-boton', texto);
         b.type = 'button';
@@ -48,7 +59,7 @@
     function crear(contenedor, puente) {
         var modelo = modeloMod.crearModelo();
         var clases = estilo.clasesPorDefecto();
-        var tema = estilo.leerTema(getComputedStyle(document.documentElement));
+        var tema = estilo.leerTema(estiloTema());
         var vista = { escala: 1, ox: 0, oy: 0 };
         var limites = { min: 0.1, max: 100 };
         var rejilla = null;
@@ -248,7 +259,7 @@
         // El tema cambia reescribiendo las variables (`style` de <html>) y la clase de <body>
         // (vscode-light/dark/high-contrast): se vigilan los dos y se relee todo.
         var observadorTema = new MutationObserver(function () {
-            tema = estilo.leerTema(getComputedStyle(document.documentElement));
+            tema = estilo.leerTema(estiloTema());
             pintarLeyenda();
             pedirRepintado();
         });
