@@ -21,6 +21,7 @@ use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::fecha::{ahora_ms, iso_desde_ms};
 use crate::config::Config;
+use crate::consola::instalacion::{config_de_consola, Instalacion};
 use crate::json::{escribir_sangrado, objeto, Valor};
 use crate::rutas::Rutas;
 
@@ -254,7 +255,13 @@ fn con_preferencias(
 
 /// Punto de entrada del ejecutable: cablea el entorno real y devuelve el código de salida.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
-    let config = Config::desde_proceso();
+    // Causa raíz: sin el `.env` de la instalación, una base fijada solo ahí no se veía (ver
+    // `config_de_consola`).
+    let config = config_de_consola(
+        Config::desde_proceso(),
+        Instalacion::detectar().as_ref(),
+        &mut std::io::stderr(),
+    );
     let raiz = || {
         Rutas::detectar()
             .map(|r| r.raiz().to_path_buf())

@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use crate::argumentos::{Gramatica, Opcion};
 use crate::config::Config;
+use crate::consola::instalacion::{config_de_consola, Instalacion};
 use crate::error::ErrorTuberia;
 use crate::json::Valor;
 use crate::json::{escribir, objeto};
@@ -287,7 +288,13 @@ fn abrir_real(url: &str) {
 
 /// Punto de entrada del ejecutable: el mundo real y los flujos del proceso.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
-    let config = Config::desde_proceso();
+    // Causa raíz: el panel debe hablar con el mismo demonio y base que el resto, y eso puede
+    // fijarse solo en el `.env` de la instalación (ver `config_de_consola`).
+    let config = config_de_consola(
+        Config::desde_proceso(),
+        Instalacion::detectar().as_ref(),
+        &mut std::io::stderr(),
+    );
     let ruta_bd: PathBuf = match Rutas::base_de_la_instalacion(&config) {
         Ok(r) => r,
         Err(e) => {

@@ -45,6 +45,7 @@ use crate::actualizador::flujo::{self, Desenlace, Hito, Instalacion, Modo};
 use crate::actualizador::{comprobar_del_proceso, Resultado, Version};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::config::Config;
+use crate::consola::instalacion::{config_de_consola, Instalacion as InstalacionDeConsola};
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::json::{escribir, objeto, Objeto, Valor};
 use crate::rutas::Rutas;
@@ -525,6 +526,15 @@ fn desenlace_json(d: &Desenlace, instalada: Version) -> String {
     escribir(&Valor::Objeto(o)).unwrap_or_else(|_| "{}".to_string())
 }
 
+/// Configuración con la que corre `engram actualizar` en el proceso real: el entorno del proceso con
+/// el `.env` de la instalación debajo (regla única en [`config_de_consola`]).
+///
+/// Causa raíz: se leía solo el entorno del proceso, así que un ajuste que vive solo en el `.env`
+/// (p. ej. `ENGRAM_DISABLE_UPDATE_CHECK`) lo respetaba el demonio y no esta orden.
+fn config_de_proceso(instalacion: Option<&InstalacionDeConsola>) -> Config {
+    config_de_consola(Config::desde_proceso(), instalacion, &mut std::io::stderr())
+}
+
 /// Punto de entrada del ejecutable: la instalación del proceso (de dónde está el ejecutable), la
 /// comprobación real y el flujo con los puertos del proceso.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
@@ -534,7 +544,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
     // de darse, haría que cualquier release cuente como más nueva (lo seguro: ofrecer actualizar,
     // nunca ocultar una).
     let instalada = Version::del_ejecutable().unwrap_or(Version::nueva(0, 0, 0));
-    let config = Config::desde_proceso();
+    let config = config_de_proceso(InstalacionDeConsola::detectar().as_ref());
     let rutas = Rutas::detectar();
     let comprobar = || match &rutas {
         Ok(r) => comprobar_del_proceso(&config, &r.cache_de_actualizacion()),
@@ -600,6 +610,23 @@ mod pruebas {
 
     fn v(t: &str) -> Version {
         Version::leer(t).unwrap()
+    }
+
+    /// Causa raíz: `actualizar` leía solo el entorno del proceso y no veía el interruptor de la
+    /// comprobación puesto en el `.env` de la instalación (que sí respeta el demonio).
+    #[test]
+    fn el_env_de_la_instalacion_desactiva_la_comprobacion() {
+        let raiz =
+            std::env::temp_dir().join(format!("engram-actualizar-env-{}", std::process::id()));
+        std::fs::create_dir_all(&raiz).unwrap();
+        std::fs::write(
+            raiz.join(".env"),
+            format!("{}=1\n", crate::actualizador::comprobar::INTERRUPTOR),
+        )
+        .unwrap();
+        let config = config_de_proceso(Some(&InstalacionDeConsola::de_raiz(&raiz)));
+        std::fs::remove_dir_all(&raiz).unwrap();
+        assert!(crate::actualizador::comprobar::desactivada(&config));
     }
 
     /// Lo que pasó en una ejecución: código, salidas, modos con los que se llamó al flujo y
