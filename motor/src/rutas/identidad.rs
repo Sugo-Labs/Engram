@@ -12,7 +12,7 @@
 //! montarlas: producción usa [`resolver_real`].
 //!
 //! Puerta pública: [`Resolutor`], [`resolver_real`], [`canonica`], [`canonica_con`], [`clave`],
-//! [`misma_ruta`], [`misma_ruta_con`], [`dentro_de_con`].
+//! [`misma_ruta`], [`misma_ruta_con`], [`dentro_de_con`], [`resto_dentro_de_con`].
 
 use std::path::{Path, PathBuf};
 
@@ -111,21 +111,48 @@ pub fn misma_ruta_con(a: &Path, b: &Path, resolutor: Resolutor) -> bool {
 /// directorio de trabajo de quien pregunta y la volvería «absoluta» sin serlo donde está escrita;
 /// se compara tal cual y nunca cae dentro de una raíz absoluta. Una `raiz` vacía no contiene nada.
 pub fn dentro_de_con(ruta: &str, raiz: &str, resolutor: Resolutor) -> bool {
+    dentro(ruta, raiz, resolutor).is_some()
+}
+
+/// Lo que queda de `ruta` dentro de `raiz` (con la regla de [`dentro_de_con`]), sin barra inicial
+/// y con la grafía de la ruta (resuelta si tiene raíz): `Some("")` si es la misma, `None` si cae
+/// fuera. Lo pide quien necesita la parte relativa (el relevo, para recolocar una ruta de un `.env`
+/// en la instalación nueva) sin repetir la regla de contención.
+///
+/// La parte se recorta de la forma sin pasar a minúsculas con el largo de la comparada: [`clave`]
+/// solo quita el principio (prefijo literal) y la barra final, así que miden lo mismo. Si un
+/// carácter cambiara de largo al pasar a minúsculas (no ocurre en rutas habituales), `None` antes
+/// que acertar mal.
+pub fn resto_dentro_de_con(ruta: &str, raiz: &str, resolutor: Resolutor) -> Option<String> {
+    let (forma, largo) = dentro(ruta, raiz, resolutor)?;
+    let normal = forma.replace('\\', "/");
+    let normal = normal.trim_end_matches('/');
+    let inicio = normal.len().checked_sub(largo)?;
+    Some(normal.get(inicio..)?.trim_start_matches('/').to_string())
+}
+
+/// La regla de contención (ver [`dentro_de_con`]): si `ruta` cae dentro de `raiz`, su forma
+/// comparada (resuelta si tiene raíz, sin pasar por [`clave`]) y el largo de lo que sobra.
+fn dentro(ruta: &str, raiz: &str, resolutor: Resolutor) -> Option<(String, usize)> {
     let ruta = ruta.trim();
     let raiz = raiz.trim();
     if raiz.is_empty() {
-        return false;
+        return None;
     }
-    let ruta = if Path::new(ruta).has_root() {
-        clave(&canonica_con(Path::new(ruta), resolutor).to_string_lossy())
+    let forma = if Path::new(ruta).has_root() {
+        canonica_con(Path::new(ruta), resolutor)
+            .to_string_lossy()
+            .into_owned()
     } else {
-        clave(ruta)
+        ruta.to_string()
     };
     let base = clave(&canonica_con(Path::new(raiz), resolutor).to_string_lossy());
-    !base.is_empty()
-        && ruta
-            .strip_prefix(&base)
-            .is_some_and(|resto| resto.is_empty() || resto.starts_with('/'))
+    if base.is_empty() {
+        return None;
+    }
+    let comparada = clave(&forma);
+    let resto = comparada.strip_prefix(&base)?;
+    (resto.is_empty() || resto.starts_with('/')).then_some((forma, resto.len()))
 }
 
 #[cfg(test)]
@@ -179,6 +206,15 @@ mod pruebas {
         assert!(!d(r"Z:\Engram2\x", r"Z:\Engram"));
         assert!(!d("data/x.db", r"Z:\Engram"));
         assert!(!d(r"Z:\Engram", ""));
+        // La parte relativa sale de la misma regla, con la grafía de la ruta resuelta.
+        let r = |r: &str, base: &str| resto_dentro_de_con(r, base, unidades);
+        assert_eq!(
+            r(r"Z:\Engram\Data\M.gguf", r"\\servidor\recurso\Engram").as_deref(),
+            Some("Data/M.gguf")
+        );
+        assert_eq!(r(r"Z:\Engram", r"Z:\Engram").as_deref(), Some(""));
+        assert_eq!(r(r"Z:\Engram2\x", r"Z:\Engram"), None);
+        assert_eq!(r("data/x.db", r"Z:\Engram"), None);
     }
 
     #[test]

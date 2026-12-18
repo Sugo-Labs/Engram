@@ -27,7 +27,7 @@
 use crate::actualizador::version::Version;
 use crate::config::Config;
 use crate::modelos::descarga::Modelo;
-use crate::rutas::identidad::{canonica, clave, misma_ruta};
+use crate::rutas::identidad::{canonica, clave, misma_ruta, resolver_real, resto_dentro_de_con};
 use crate::rutas::{Rutas, VARIABLE_BD};
 use std::path::{Path, PathBuf};
 
@@ -132,34 +132,10 @@ impl InstalacionNode {
     /// Ruta de `ruta` relativa a esta instalación si cae dentro de ella (sin tocar el disco: una
     /// ruta de un `.env` puede apuntar a algo que ya no existe). `None` si cae fuera o es relativa.
     pub fn contiene(&self, ruta: &str) -> Option<PathBuf> {
-        // Una absoluta se compara por su identidad real (enlaces y nombres cortos resueltos, como
-        // la raíz de `buscar`); la relativa no se toca: canonicalizarla la resolvería contra el
-        // directorio actual y la haría «absoluta» sin serlo en el `.env` de donde sale.
-        let ruta = ruta.trim();
-        let canonica_de_ruta;
-        let ruta = if Path::new(ruta).is_absolute() {
-            canonica_de_ruta = canonica(Path::new(ruta)).to_string_lossy().into_owned();
-            canonica_de_ruta.as_str()
-        } else {
-            ruta
-        };
-        let raiz = clave(&self.raiz.to_string_lossy());
-        let ruta_clave = clave(ruta);
-        let resto = ruta_clave.strip_prefix(&raiz)?;
-        // Un prefijo de texto no es contención: `/a/engram2` no está dentro de `/a/engram`.
-        if !(resto.is_empty() || resto.starts_with('/')) {
-            return None;
-        }
-        // La relativa se toma de la ruta ORIGINAL (conserva las mayúsculas) con el largo de `resto`:
-        // `clave` solo recorta el principio (prefijo literal) y la barra final, así que el resto
-        // mide lo mismo en las dos formas. Si un carácter cambiara de largo al pasar a minúsculas
-        // (no ocurre en rutas habituales) `get` falla y se dice «no contiene» antes que acertar mal.
-        let original = ruta.trim().replace('\\', "/");
-        let original = original.trim_end_matches('/');
-        let inicio = original.len().checked_sub(resto.len())?;
-        Some(PathBuf::from(
-            original.get(inicio..)?.trim_start_matches('/'),
-        ))
+        // La regla de contención es una sola, la del instalador (identidad real de la ruta y la
+        // barra como frontera): antes había aquí una copia que miraba `is_absolute` donde aquella
+        // mira `has_root` y no resolvía la raíz; dos reglas para la misma pregunta.
+        resto_dentro_de_con(ruta, &self.raiz.to_string_lossy(), resolver_real).map(PathBuf::from)
     }
 
     /// ¿Es `ruta` esta misma instalación? Compara identidades reales: la raíz se guarda
