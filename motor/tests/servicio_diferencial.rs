@@ -384,6 +384,9 @@ impl Mundo {
                 .collect(),
             demonio: self.demonio.map(|d| leer(d).unwrap()),
             apagado_ok: self.apagado,
+            // Node no espera ni anota sondeos: el resto del doble conserva su valor neutro para que
+            // la secuencia comparada con el oráculo congelado no gane llamadas que él no tiene.
+            ..Default::default()
         }
     }
 }
