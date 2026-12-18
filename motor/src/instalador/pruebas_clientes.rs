@@ -56,6 +56,43 @@ fn un_json_roto_solo_cuenta_si_menciona_el_origen_y_el_ejecutable_va_primero() {
         .any(|a| a.ruta == ws.to_string_lossy() && a.tipo == Tipo::Fusionar));
 }
 
+/// 9: un JSON roto DENTRO de la carpeta de la 4.x que la menciona solo se avisa en el plan (como
+/// cualquier sitio de dentro): no es un pendiente, así que ni bloquea ni sale en la salud. Fuera de
+/// ella, el mismo fichero sí bloquea.
+#[test]
+fn un_json_roto_dentro_de_la_4x_ni_bloquea_ni_es_pendiente() {
+    use super::origen::Origen;
+    use super::politica_node::{pendientes, ContextoPlan};
+    let m = Maquina::nueva("roto-dentro", false);
+    m.sellar();
+    let (dentro, fuera) = (m.proyecto("n/o/sub"), m.proyecto("p1"));
+    let servidor = m.origen().join("src").join("server.js");
+    let roto = format!(
+        r#"{{ "mcpServers": {{ "engram": {{ "args": [{}] roto"#,
+        js(&servidor.to_string_lossy())
+    );
+    escribir_en(&dentro.join(".mcp.json"), &roto);
+    m.proyectos(&[&dentro], None);
+    let plan = m.plan_node(Ambito::Global);
+    assert_eq!(plan.len(), 1, "{plan:?}");
+    assert!(
+        plan[0].tipo == Tipo::Manual && plan[0].descripcion.contains("dentro de la 4.x"),
+        "{plan:?}"
+    );
+    let quedan = || {
+        pendientes(
+            &inventariar(&Alcance::de_entorno(&m.entorno)),
+            Origen::de_la_instalacion(&m.entorno.raiz).as_ref(),
+            &ContextoPlan::default(),
+        )
+    };
+    assert!(quedan().is_empty(), "{:?}", quedan());
+    escribir_en(&fuera.join(".mcp.json"), &roto);
+    m.proyectos(&[&dentro, &fuera], None);
+    let q = quedan();
+    assert!(q.len() == 1 && q[0].bloquea, "{q:?}");
+}
+
 /// Corre el instalador completo con `--apply` y devuelve su código de salida y su texto.
 fn instalar(m: &Maquina) -> (i32, String) {
     let (mut consola, memoria) = Consola::en_memoria();

@@ -163,6 +163,24 @@ fn menciona(i: &Ilegible, origen: Option<&Origen>) -> bool {
     origen.is_some_and(|o| i.raices.iter().any(|r| o.es(r)))
 }
 
+/// Qué se hace con un fichero ilegible: `None` si no cuenta (no menciona el origen o ya lo atiende
+/// otro paso); si no, el motivo. Dueño único para el plan y los pendientes.
+///
+/// Causa raíz (9): los rastros dentro de la carpeta de la 4.x tenían su excepción
+/// ([`Motivo::DentroDeLaCuatro`]) y los ilegibles no: un fichero roto DENTRO del origen (su propio
+/// `.mcp.json`, sus ajustes) bloqueaba la instalación y avisaba en la salud para siempre, aunque el
+/// traslado promete no tocar esa carpeta. Ahora recibe la misma excepción: aviso en el plan, ni
+/// bloquea ni cuenta como pendiente.
+fn trato_ilegible(i: &Ilegible, origen: Option<&Origen>, cx: &ContextoPlan) -> Option<Motivo> {
+    if !menciona(i, origen) || cx.cubre(&i.ruta) {
+        return None;
+    }
+    if origen.is_some_and(|o| o.contiene(&i.ruta)) {
+        return Some(Motivo::DentroDeLaCuatro);
+    }
+    Some(Motivo::Ilegible(i.causa.clone()))
+}
+
 /// Qué es el sitio, para el usuario.
 fn que(r: &Rastro) -> String {
     let carpeta = r.carpeta.as_deref().unwrap_or("");
@@ -210,11 +228,16 @@ fn texto_motivo(m: &Motivo, r: &Rastro, exe: &str) -> String {
         Motivo::AmbitoLocal => format!("en {} Claude Code arranca la 4.x en lugar de la 5.0 (esta entrada manda sobre la de usuario). El instalador no edita ~/.claude.json: abre un terminal en esa carpeta y ejecuta  claude mcp remove engram --scope local", r.carpeta.as_deref().unwrap_or("")),
         Motivo::Ilegible(causa) => texto_ilegible(causa, raiz),
         Motivo::SoloAvisar => format!("{} sigue arrancando la 4.x ({raiz}). El instalador no modifica este fichero: deja la entrada «engram» así: {}", que(r), fragmento(r, exe)),
-        Motivo::DentroDeLaCuatro => format!("esta carpeta está dentro de la 4.x ({raiz}), que el traslado no modifica: si abres aquí tu cliente seguirá arrancando la 4.x. Bórrala cuando ya no la necesites."),
+        Motivo::DentroDeLaCuatro => texto_dentro(raiz),
         Motivo::HooksSinUsuario => format!("estos hooks lanzan la 4.x ({raiz}) y los de la 5.0 no están a nivel de usuario, así que no se quitan solos: reinstala eligiendo ámbito global o quita a mano los que contienen \"{raiz}/bin/hook-\"."),
         Motivo::AjustesVscode => format!("estos ajustes de VS Code arrancan la 4.x ({raiz}): quita la entrada «engram» de «claude.mcp.servers»."),
         Motivo::SinTraslado => format!("apunta a la 4.x ({raiz}), pero esta instalación no registra haberla trasladado: no se toca. Si ya no la usas, quita esa entrada."),
     }
+}
+
+/// Texto de un sitio dentro de la carpeta de la 4.x `raiz`.
+fn texto_dentro(raiz: &str) -> String {
+    format!("esta carpeta está dentro de la 4.x ({raiz}), que el traslado no modifica: si abres aquí tu cliente seguirá arrancando la 4.x. Bórrala cuando ya no la necesites.")
 }
 
 /// Texto de un fichero ilegible que menciona la 4.x `raiz`.
@@ -300,12 +323,14 @@ pub fn planificar(
             (Trato::Sustituir | Trato::QuitarHooks, None) => {}
         }
     }
+    let raiz = origen.map(Origen::raiz).unwrap_or_default();
     for i in &inventario.ilegibles {
-        if menciona(i, origen) && !cx.cubre(&i.ruta) {
-            let raiz = origen.map(Origen::raiz).unwrap_or_default();
-            let texto = texto_ilegible(&i.causa, raiz);
-            acciones.push(aviso(QUE_ILEGIBLE, &i.ruta, &texto));
-        }
+        let texto = match trato_ilegible(i, origen, cx) {
+            None => continue,
+            Some(Motivo::Ilegible(causa)) => texto_ilegible(&causa, raiz),
+            Some(_) => texto_dentro(raiz),
+        };
+        acciones.push(aviso(QUE_ILEGIBLE, &i.ruta, &texto));
     }
     acciones
 }
@@ -377,7 +402,8 @@ pub fn pendientes(
         }
     }
     for i in &inventario.ilegibles {
-        if menciona(i, origen) && !cx.cubre(&i.ruta) {
+        // Dentro de la 4.x solo se avisa en el plan: no es un pendiente (ver `trato_ilegible`).
+        if matches!(trato_ilegible(i, origen, cx), Some(Motivo::Ilegible(_))) {
             lista.push(Pendiente {
                 ruta: i.ruta.clone(),
                 que: QUE_ILEGIBLE.to_string(),
