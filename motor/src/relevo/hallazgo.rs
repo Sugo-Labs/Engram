@@ -14,9 +14,9 @@
 //! entradas viejas que Node dejó en la configuración de los clientes (las recoge
 //! `instalador::rastro_node`; aquí solo se validan) y la raíz que dejó registrada una entrada de
 //! arranque de otra instalación. Tras ellas, y solo si ninguna dio candidata (lo decide
-//! [`super::origen`], que es quien rellena estas dos pistas): la raíz de origen del sello de un
-//! relevo ya hecho y las raíces de los procesos de la 4.x que siguen vivos. No se escanea el disco: un
-//! candidato que nadie señala no existe.
+//! [`super::origen`], que rellena esta pista): la raíz de origen del sello de un relevo ya hecho.
+//! NO se miran los procesos en marcha: que uno esté vivo no debe decidir el origen de una migración
+//! de datos. No se escanea el disco: un candidato que nadie señala no existe.
 //!
 //! Una carpeta indicada expresamente MANDA SIEMPRE (un solo criterio para `engram relevo --desde`,
 //! `--trasladar-desde` y la búsqueda de `--hallar`): las demás 4.x que se vean no la sustituyen ni
@@ -47,8 +47,6 @@ pub enum Evidencia {
     EntradaDeCliente,
     /// Es la raíz de origen que anotó el sello de un relevo ya hecho en la instalación nueva.
     SelloDelTraslado,
-    /// Un proceso de la 4.x sigue en marcha desde ella.
-    ProcesoVivo,
 }
 
 impl Evidencia {
@@ -60,7 +58,6 @@ impl Evidencia {
             Self::EntradaDeArranque => "una entrada de arranque del sistema apunta a ella",
             Self::EntradaDeCliente => "una entrada de un cliente (MCP o hooks) apunta a ella",
             Self::SelloDelTraslado => "es el origen anotado en el sello de un relevo ya hecho",
-            Self::ProcesoVivo => "hay procesos de la 4.x en marcha desde ella",
         }
     }
 }
@@ -83,9 +80,6 @@ pub struct Pistas {
     /// Raíz de origen que anotó el sello de la instalación nueva, si la hay. Tras un relevo hecho los
     /// clientes ya no apuntan a la 4.x y esta es la única señal que queda de ella.
     pub sello: Option<PathBuf>,
-    /// Raíces de las 4.x con procesos en marcha (la línea de órdenes de un `node` apunta a su
-    /// `server.js` o a su demonio). Las rellena [`super::origen`]; aquí solo se validan.
-    pub procesos_vivos: Vec<PathBuf>,
 }
 
 /// Una instalación de Node confirmada.
@@ -316,9 +310,6 @@ pub fn buscar(pistas: &Pistas) -> Hallazgo {
     }
     if let Some(dir) = &pistas.sello {
         h.anadir(dir, Evidencia::SelloDelTraslado, entorno);
-    }
-    for dir in &pistas.procesos_vivos {
-        h.anadir(dir, Evidencia::ProcesoVivo, entorno);
     }
     if let Some(indicada) = &pistas.indicada {
         let indicada = canonica(indicada);

@@ -35,14 +35,13 @@
 //! pide, hasta que no quede ninguno) y de los textos sobre esos procesos.
 //!
 //! Puerta pública: [`Procesos`], [`Clase`], [`Hallado`], [`de_la_instalacion`], [`buscar`],
-//! [`raices_de_la_4x`], [`de_clase`], [`barrer`], [`anunciar`], [`avisar_de_clientes`].
+//! [`de_clase`], [`barrer`], [`anunciar`], [`avisar_de_clientes`].
 
 use super::hallazgo::InstalacionNode;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::editores::Editor;
 use crate::instalador::ordenes_propias::GUION_OIDO;
 use crate::proceso::{padre_de, Proceso, ProcesoConOrden};
-use crate::rutas::identidad::clave;
 use std::path::{Path, PathBuf};
 
 /// Los procesos del sistema vistos desde el relevo. Qué procesos son de ESA instalación lo decide
@@ -208,78 +207,12 @@ fn gancho(nodo: &InstalacionNode, argumentos: &[String]) -> Option<PathBuf> {
             .file_name()?
             .to_string_lossy()
             .into_owned();
-        if !es_nombre_de_gancho(&nombre) {
+        let minusculas = nombre.to_lowercase();
+        if !(minusculas.starts_with("hook-") && minusculas.ends_with(".js")) {
             return None;
         }
         let relativo = Path::new("bin").join(&nombre);
         nodo.es_su_guion(a, &relativo).then_some(relativo)
-    })
-}
-
-/// ¿Se llama `nombre` como un hook de la 4.x (`hook-*.js`)? Dueño único de ese patrón: lo usan el
-/// reconocimiento de un hook de una instalación conocida ([`gancho`]) y la búsqueda de instalaciones
-/// por sus procesos ([`raices_de_la_4x`]).
-fn es_nombre_de_gancho(nombre: &str) -> bool {
-    let minusculas = nombre.to_lowercase();
-    minusculas.starts_with("hook-") && minusculas.ends_with(".js")
-}
-
-/// Tope de raíces distintas que [`raices_de_la_4x`] devuelve: cada una se valida después mirando el
-/// disco, y una máquina con cientos de procesos de Node no debe convertir la búsqueda en un barrido.
-const MAX_RAICES_VIVAS: usize = 16;
-
-/// La raíz candidata de la 4.x a la que pertenece el guion `argumento`, o `None` si no es el guion
-/// de ninguna. Es la lectura inversa de [`CATALOGO`] (el mismo catálogo, sin una segunda lista): el
-/// guion es `<raíz>/<carpeta>/<nombre>`, así que su raíz es el abuelo. Solo cuenta la ruta
-/// absoluta; que esa raíz sea de verdad una instalación de Engram 4.x lo decide
-/// [`super::hallazgo`] al validarla.
-fn raiz_del_guion(argumento: &str) -> Option<PathBuf> {
-    let ruta = Path::new(argumento.trim());
-    if !ruta.is_absolute() {
-        return None;
-    }
-    let nombre = clave(&ruta.file_name()?.to_string_lossy());
-    let carpeta = ruta.parent()?;
-    let nombre_de_carpeta = clave(&carpeta.file_name()?.to_string_lossy());
-    let del_catalogo = CATALOGO
-        .iter()
-        .any(|(c, n, _)| clave(c) == nombre_de_carpeta && clave(n) == nombre);
-    let es_hook = nombre_de_carpeta == clave("bin") && es_nombre_de_gancho(&nombre);
-    (del_catalogo || es_hook)
-        .then(|| carpeta.parent().map(Path::to_path_buf))
-        .flatten()
-}
-
-/// Las raíces de las instalaciones 4.x que tienen un proceso de `lista` en marcha: un `node` cuya
-/// línea de órdenes lleva, como argumento entero, el guion de un proceso de la 4.x (servidor MCP,
-/// oído, demonio…). Es la señal que queda de una 4.x tras un relevo hecho, cuando los clientes ya no
-/// apuntan a ella y su sello puede haberse perdido. Sin repetir y con tope ([`MAX_RAICES_VIVAS`]); no
-/// comprueba nada en disco.
-pub fn raices_de_la_4x(lista: &[ProcesoConOrden]) -> Vec<PathBuf> {
-    let mut raices: Vec<PathBuf> = Vec::new();
-    for p in lista.iter().filter(|p| es_node(p)) {
-        for a in &p.argumentos {
-            let Some(raiz) = raiz_del_guion(a) else {
-                continue;
-            };
-            let clave_de = |r: &Path| clave(&r.to_string_lossy());
-            if !raices.iter().any(|x| clave_de(x) == clave_de(&raiz)) {
-                raices.push(raiz);
-            }
-            if raices.len() >= MAX_RAICES_VIVAS {
-                return raices;
-            }
-        }
-    }
-    raices
-}
-
-/// ¿Es `p` un intérprete de Node (`node`, `node.exe`, `nodejs`)? Sin esto, un editor abierto sobre un
-/// `src/server.js` cualquiera (su línea de órdenes también lo lleva) pasaría por proceso de la 4.x.
-fn es_node(p: &ProcesoConOrden) -> bool {
-    nombre_del_programa(p).is_some_and(|n| {
-        let n = n.to_lowercase();
-        matches!(n.strip_suffix(".exe").unwrap_or(&n), "node" | "nodejs")
     })
 }
 

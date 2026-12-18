@@ -198,7 +198,7 @@ fn pistas_de_clientes_del_proceso() -> PistasDeClientes {
 pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
     let cwd = std::env::current_dir()
         .map_err(|e| format!("No se puede leer el directorio de trabajo: {e}"))?;
-    // Misma búsqueda que `engram relevo` (sello del destino y procesos vivos incluidos): si esta
+    // Misma búsqueda que `engram relevo` (sello del destino incluido): si esta
     // viera menos, `--hallar` «perdería» la 4.x tras recablear los clientes y la propuesta del
     // instalador no la ofrecería.
     Ok(buscar_el_origen(
@@ -211,7 +211,6 @@ pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
             ..Pistas::default()
         },
         carpeta_de_la_5().as_deref(),
-        &ProcesosReales,
     ))
 }
 

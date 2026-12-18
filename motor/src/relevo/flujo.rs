@@ -3,8 +3,8 @@
 //! Orden de los pasos y por qué (cada uno es idempotente y ninguno toca la carpeta de Node):
 //! 1. Hallazgo y precondiciones, SIN escribir: una carpeta destino ajena detiene el relevo antes de
 //!    copiar nada. Sin `--desde` y sin ninguna 4.x a la vista (tras un relevo hecho ningún cliente
-//!    apunta ya a ella), se busca la de su sello y la de los procesos vivos de la 4.x
-//!    ([`super::origen`]); un relevo ya hecho desde esa 4.x se dice («ya se hizo el …») y se repasa.
+//!    apunta ya a ella), se busca la de su sello
+//!    ([`super::origen`]; los procesos en marcha nunca deciden el origen); un relevo ya hecho desde esa 4.x se dice («ya se hizo el …») y se repasa.
 //!    El plan enseña lo que hay: demonio de Node en marcha, procesos de esa 4.x
 //!    ([`super::procesos`]), estado del corpus de la nueva y Colmena. Detienen el relevo ya en el
 //!    plan (también en simulación, porque nada lo arreglaría): `MCP_MEMORY_DB` definida en el
@@ -1053,7 +1053,7 @@ fn sin_origen(opciones: &Opciones, destino: &Path, consola: &mut Consola) -> i32
     let Some(s) = sello else {
         consola.log(
             Nivel::Error,
-            "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con --desde <carpeta>. Para instalar desde cero: engram instalar --en <carpeta>.",
+            "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con `engram relevo --desde <carpeta de tu 4.x>`. Para instalar desde cero: engram instalar --en <carpeta>.",
         );
         return 2;
     };
@@ -1101,7 +1101,6 @@ fn elegir(
             ..Pistas::default()
         },
         Some(destino),
-        mundo.procesos,
     );
     for (dir, motivo) in &descartadas {
         consola.log(

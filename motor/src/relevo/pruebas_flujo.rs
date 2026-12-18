@@ -1833,50 +1833,25 @@ fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
     assert_eq!(b.correr(&o, None, false, 0).0, 2);
 }
 
-/// Los clientes ya apuntan a la 5.0 y no hay sello (o se perdió), pero la 4.x sigue con procesos
-/// vivos: se la encuentra por ellos. Causa raíz: la búsqueda no miraba los procesos y el relevo
-/// decía «no he encontrado una instalación de Node» con dos `node …/src/server.js` de la 4.x en
-/// marcha.
+/// Los procesos vivos de la 4.x NO deciden el origen: con los clientes ya en la 5.0 y sin sello, el
+/// relevo no elige una 4.x porque tenga procesos en marcha (en una prueba o en una máquina con la
+/// 4.x real viva podría actuar sobre ella). Ni siquiera lista procesos para buscarla; dice cómo
+/// seguir con `--desde`.
 #[test]
-fn sin_desde_ni_sello_la_4x_se_encuentra_por_sus_procesos_vivos() {
+fn los_procesos_vivos_de_la_4x_no_deciden_el_origen_y_el_mensaje_pide_desde() {
     let mut b = Banco::nuevo();
     b.procesos = ProcesosFalsos::con(Some(vec![cliente(&b, 41, None), cliente(&b, 42, None)]));
-    let mut o = b.opciones(false);
-    o.desde = None;
-    let (codigo, texto) = b.correr(&o, None, false, 0);
-    assert_eq!(codigo, 0, "{texto}");
-    assert!(!texto.contains("No he encontrado"), "{texto}");
-    assert!(texto.contains("Plan"), "{texto}");
-    assert!(texto.contains("Hay 2 cliente(s) abiertos"), "{texto}");
-    // Con --apply los clientes abiertos siguen deteniendo el relevo, como siempre.
-    o.aplicar = true;
-    let (codigo, texto) = b.correr(&o, None, false, 0);
-    assert_eq!(codigo, 3, "{texto}");
-    assert!(!b.destino.exists());
-}
-
-/// Dos 4.x con procesos vivos: no se elige a ciegas, se listan con su motivo y se pide `--desde`.
-#[test]
-fn varias_4x_vivas_se_listan_y_se_pide_desde() {
-    let mut b = Banco::nuevo();
-    let otra = b.c.fichero("otra");
-    fabricar(&otra, "4.22.0");
-    b.procesos = ProcesosFalsos::con(Some(vec![
-        cliente(&b, 41, None),
-        proceso(50, &["node", &guion(&otra, "src/server.js")]),
-    ]));
-    let mut o = b.opciones(false);
+    let mut o = b.opciones(true);
     o.desde = None;
     let (codigo, texto) = b.correr(&o, None, false, 0);
     assert_eq!(codigo, 2, "{texto}");
-    assert!(texto.contains("Indica cuál con --desde"), "{texto}");
     assert!(
-        texto.contains("hay procesos de la 4.x en marcha"),
+        texto.contains("engram relevo --desde <carpeta de tu 4.x>"),
         "{texto}"
     );
-    assert!(texto.contains("versión 4.22.0"), "{texto}");
-    assert!(texto.contains("versión 4.23.0"), "{texto}");
+    assert_eq!(b.procesos.listados.get(), 0, "no se listan procesos");
     assert!(!b.destino.exists());
+    assert!(b.procesos.diario.borrow().is_empty());
 }
 
 /// Un relevo ya hecho desde una 4.x que sigue en disco y a la que no apunta ya nadie: el sello la
