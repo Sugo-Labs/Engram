@@ -30,11 +30,12 @@ use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
 use crate::almacen::pendientes::handoff::leer_handoff;
 use crate::almacen::pendientes::listar_pendientes;
+use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::sesiones::{tocar, Toque};
 use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
 use crate::espejo_preferencias::{regenerar_de_base, Espejo};
 use crate::formato::agenda::{otros_ambitos, render_handoff, render_pendientes};
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::render_base_e_indice;
 use crate::herramientas::contexto::Base;
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 
@@ -235,16 +236,16 @@ fn bloque_de_arranque<B: Base>(
     cliente: &str,
     ambito: Option<&str>,
 ) -> Result<String, String> {
-    let prefs: Vec<Preferencia> = e
+    let conjunto = e
         .base
-        .con(|x| x.leer(Preferencia::activas))
+        .con(|x| x.leer(leer_conjunto))
         .map_err(|x| x.mensaje_cliente())?;
 
     // Reconciliación del espejo: write-if-changed en cada BOOT. Solo cuenta como «espejo activo»
     // el que quedó escrito y operativo.
     let mut espejo_activo = false;
     if let Some(espejo) = Espejo::desde_config(e.config).filter(Espejo::activo) {
-        if let Some(linea) = regenerar_de_base(e.config, e.ruta_bd, &prefs) {
+        if let Some(linea) = regenerar_de_base(e.config, e.ruta_bd, &conjunto) {
             e.avisar(linea);
         }
         espejo_activo = espejo.ruta().exists();
@@ -287,7 +288,7 @@ fn bloque_de_arranque<B: Base>(
     // sujeta a tope, y los clientes con tope nunca activan este carril.
     if a.prefs_inline {
         texto.push_str("\n\n---\n\n");
-        texto.push_str(&render_preferencias_markdown(&prefs));
+        texto.push_str(&render_base_e_indice(&conjunto));
     }
     Ok(texto)
 }

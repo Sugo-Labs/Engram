@@ -10,12 +10,11 @@
 use super::super::respuesta::json;
 use super::{cuerpo_o_vacio, rechazo};
 use crate::almacen::estadisticas::contar_todas_las_filas;
-use crate::almacen::memorias::listar_por_tipo;
+use crate::almacen::preferencias::{leer_conjunto_fechado, nombre_visible, Conjunto};
 use crate::almacen::IdMemoria;
 use crate::compat_js::{analizar_entero_js, es_entero_js, iso_desde_ms, recortar_js};
 use crate::demonio::estado::Estado;
 use crate::demonio::metodos::herramienta::regenerar_espejo;
-use crate::formato::preferencias::Preferencia;
 use crate::herramientas::agenda::{editar, eliminar, guardar, ErrorEdicion};
 use crate::herramientas::consulta::{estadisticas_json, listado};
 use crate::json::{objeto, Objeto, Valor};
@@ -84,15 +83,13 @@ pub(super) fn memorias(estado: &Estado, p: &PeticionHttp) -> RespuestaHttp {
     json(200, &Valor::Objeto(o))
 }
 
-/// `GET /mcp/get_preferences`: la lista ESTRUCTURADA (no el markdown de la herramienta) con las
+/// `GET /mcp/get_preferences`: la lista ESTRUCTURADA (no el markdown de la herramienta) en el orden
+/// canónico del conjunto, con la `capa` de cada preferencia (`base` para la implícita) y las
 /// fechas en ISO (`null` si no hay marca). No se arrastran campos de colmena ni de supersesión:
 /// no aplican a una preferencia (carril PUSH, fuera del KNN).
 pub(super) fn preferencias(estado: &Estado) -> RespuestaHttp {
-    let filas = match estado
-        .base
-        .con(|a| a.leer(|l| listar_por_tipo(l, "preference")))
-    {
-        Ok(f) => f,
+    let (conjunto, fechas) = match estado.base.con(|a| a.leer(leer_conjunto_fechado)) {
+        Ok(c) => c,
         Err(e) => return lectura_fallida(&e.mensaje_cliente()),
     };
     let iso = |ms: i64| {
@@ -102,15 +99,28 @@ pub(super) fn preferencias(estado: &Estado) -> RespuestaHttp {
             Valor::Texto(iso_desde_ms(ms))
         }
     };
-    let lista = filas
+    let lista = conjunto
+        .entradas
         .into_iter()
-        .map(|m| {
+        .map(|e| {
+            // Una entrada del conjunto siempre trae sus fechas (se leen juntas); sin ellas, `null`.
+            let f = fechas.get(&e.id);
             objeto([
-                ("id", m.id.a_json()),
-                ("trigger", Valor::Texto(m.trigger)),
-                ("lesson", Valor::Texto(m.lesson)),
-                ("created_at_iso", iso(m.created_at)),
-                ("updated_at_iso", iso(m.updated_at)),
+                ("id", e.id.a_json()),
+                (
+                    "capa",
+                    Valor::Texto(nombre_visible(e.capa.as_ref()).to_owned()),
+                ),
+                ("trigger", Valor::Texto(e.trigger)),
+                ("lesson", Valor::Texto(e.lesson)),
+                (
+                    "created_at_iso",
+                    f.map_or(Valor::Nulo, |f| iso(f.creada_en)),
+                ),
+                (
+                    "updated_at_iso",
+                    f.map_or(Valor::Nulo, |f| iso(f.actualizada_en)),
+                ),
             ])
         })
         .collect();
@@ -140,8 +150,8 @@ fn rechazo_de_preferencia(mensaje: &str) -> RespuestaHttp {
 
 /// Vuelca el espejo de preferencias tras un cambio: el fichero que importa el cliente es lo que
 /// entrega las preferencias, y un cambio sin volcado no llegaría a ninguna sesión.
-fn volcar_espejo(estado: &Estado, activas: &[Preferencia]) {
-    regenerar_espejo(estado, activas);
+fn volcar_espejo(estado: &Estado, conjunto: &Conjunto) {
+    regenerar_espejo(estado, conjunto);
 }
 
 /// El id de la preferencia en el almacén, `None` si el número no puede ser un id.
@@ -161,7 +171,7 @@ pub(super) fn guardar_preferencia(estado: &Estado, p: &PeticionHttp) -> Respuest
     };
     match guardar(&estado.base, trigger, lesson) {
         Ok(g) => {
-            volcar_espejo(estado, &g.activas);
+            volcar_espejo(estado, &g.conjunto);
             json(
                 200,
                 &objeto([
@@ -196,8 +206,8 @@ pub(super) fn editar_preferencia(estado: &Estado, p: &PeticionHttp) -> Respuesta
         Err(ErrorEdicion::Almacen(e)) => return rechazo_de_preferencia(&e.mensaje_cliente()),
     };
     let hubo_cambios = e.espejo.is_some();
-    if let Some(activas) = &e.espejo {
-        volcar_espejo(estado, activas);
+    if let Some(conjunto) = &e.espejo {
+        volcar_espejo(estado, conjunto);
     }
     let mut o = Objeto::new();
     o.insertar("success", Valor::Booleano(true));
@@ -228,8 +238,8 @@ pub(super) fn eliminar_preferencia(estado: &Estado, p: &PeticionHttp) -> Respues
         Err(m) => return rechazo_de_preferencia(&m),
     };
     match eliminar(&estado.base, id_de_preferencia(id)) {
-        Ok((borrada, activas)) => {
-            volcar_espejo(estado, &activas);
+        Ok((borrada, conjunto)) => {
+            volcar_espejo(estado, &conjunto);
             json(
                 200,
                 &objeto([

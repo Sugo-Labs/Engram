@@ -29,12 +29,12 @@
 //! [`Efectos`], [`EventoCanario`].
 
 use super::entorno::EntornoHerramientas;
+use crate::almacen::preferencias::Conjunto;
 use crate::almacen::{Almacen, IdMemoria};
 use crate::demonio::sesiones::Ambito;
 use crate::embeddings::proveedor::ProveedorEmbebedor;
 use crate::embeddings::Embebedor;
 use crate::error::{ErrorAlmacen, ErrorEmbeddings};
-use crate::formato::preferencias::Preferencia;
 use crate::json::Objeto;
 use crate::recall::FuenteDeConsulta;
 use crate::reranker::proveedor::Puntuador;
@@ -168,9 +168,9 @@ pub struct Efectos {
     pub registro: Vec<String>,
     /// Eventos del canario.
     pub canario: Vec<EventoCanario>,
-    /// Regenerar el espejo de preferencias con estas (las activas tras el cambio, leídas en la
+    /// Regenerar el espejo de preferencias con este conjunto (el vigente tras el cambio, leído en la
     /// misma transacción que lo hizo). `None`: la llamada no cambió preferencias.
-    pub espejo: Option<Vec<Preferencia>>,
+    pub espejo: Option<Conjunto>,
     /// Rearmar el reloj de toques: cambiaron las pendientes y su próxima hora puede ser otra
     /// (`kernel.relojToques.rearmar()` de Node). Sin reloj (fuera del demonio) no hace nada.
     pub rearmar_reloj: bool,

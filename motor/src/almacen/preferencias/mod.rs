@@ -23,7 +23,7 @@
 //!
 //! Puerta pública: [`TOPE_DE_CAPA`], [`SOBRECOSTE_POR_ENTRADA`], [`Revision`], [`Origen`],
 //! [`IdEntrada`], [`Entrada`], [`FormaDeCapa`], [`Conjunto`], [`leer_conjunto`],
-//! [`medida_de_capa`], [`comparar_entradas`], [`nombre_visible`], [`capa_desde_texto`] y lo que
+//! [`leer_conjunto_fechado`], [`Fechas`], [`medida_de_capa`], [`comparar_entradas`], [`nombre_visible`], [`capa_desde_texto`] y lo que
 //! reexportan los submódulos ([`Plan`], [`Operacion`], [`NuevaEntrada`], [`Trigger`],
 //! [`Leccion`], [`Motivo`], [`Resumen`], [`simular`], [`Simulacion`], [`Tocada`], [`Cuenta`], [`Destino`],
 //! [`Instantanea`], [`revision_vigente`], [`listar_revisiones`], [`leer_revision`],
@@ -52,7 +52,7 @@ pub use simulacion::{simular, Simulacion, Tocada};
 pub use textos::{Leccion, Motivo, Resumen, Trigger};
 
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use super::capas::{listar_capas, Capa, CuandoDeCapa, NombreDeCapa, PatronesDeCapa, CAPA_BASE};
@@ -73,7 +73,7 @@ pub const SOBRECOSTE_POR_ENTRADA: usize = 48;
 /// Preferencias vigentes con su capa y su orden. Las supersedidas no cuentan (mismo criterio que
 /// el espejo y `get_preferences`); el orden no va en el SQL porque su único dueño es
 /// [`comparar_entradas`].
-const LEER_ENTRADAS: &str = "SELECT id, capa, orden, trigger, lesson FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
+const LEER_ENTRADAS: &str = "SELECT id, capa, orden, trigger, lesson, created_at, updated_at FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
 
 /// Envoltorio de un [`MotivoPreferencias`] en el error del almacén (único punto que lo construye).
 pub(crate) fn error(motivo: MotivoPreferencias) -> ErrorAlmacen {
@@ -317,6 +317,16 @@ pub struct Conjunto {
 }
 
 impl Conjunto {
+    /// El conjunto de una base sin preferencias ni capas (revisión 0): lo que usan quienes tienen
+    /// que seguir adelante cuando la base no existe o no se pudo leer.
+    pub fn vacio() -> Conjunto {
+        Conjunto {
+            revision: Revision::CERO,
+            capas: Vec::new(),
+            entradas: Vec::new(),
+        }
+    }
+
     /// Su instantánea (capas sin fechas y entradas), que es lo que se guarda en una revisión y lo
     /// que se compara al comprobar una aplicación o una restauración.
     pub fn instantanea(&self) -> Instantanea {
@@ -334,6 +344,28 @@ impl Conjunto {
 /// que no está en el registro; [`MotivoPreferencias::RevisionInvalida`] si el historial guarda una
 /// revisión negativa.
 pub fn leer_conjunto(l: &Lectura<'_>) -> Result<Conjunto, ErrorAlmacen> {
+    leer_conjunto_fechado(l).map(|(conjunto, _)| conjunto)
+}
+
+/// Fechas de una entrada en milisegundos epoch. Las entradas del conjunto no las llevan (no
+/// forman parte de lo que una revisión guarda ni compara); solo las pide quien las ENSEÑA (panel y
+/// REST), y las recibe en la misma lectura que el orden y la capa para no leer dos veces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fechas {
+    /// Alta (`created_at`).
+    pub creada_en: i64,
+    /// Última modificación (`updated_at`), también cuando se «toca» sin cambiar el texto.
+    pub actualizada_en: i64,
+}
+
+/// Como [`leer_conjunto`], más las fechas de cada entrada por id. Mismos errores.
+///
+/// # Errors
+///
+/// Los de [`leer_conjunto`].
+pub fn leer_conjunto_fechado(
+    l: &Lectura<'_>,
+) -> Result<(Conjunto, HashMap<IdMemoria, Fechas>), ErrorAlmacen> {
     let revision = revision_vigente(l)?;
     let capas = listar_capas(l)?;
     let registradas: HashSet<&NombreDeCapa> = capas.iter().map(|c| &c.nombre).collect();
@@ -344,10 +376,16 @@ pub fn leer_conjunto(l: &Lectura<'_>) -> Result<Conjunto, ErrorAlmacen> {
             f.opcional(2, |f, i| f.entero(i))?,
             f.texto(3)?.to_owned(),
             f.texto(4)?.to_owned(),
+            Fechas {
+                creada_en: f.entero(5)?,
+                actualizada_en: f.entero(6)?,
+            },
         ))
     })?;
     let mut entradas = Vec::with_capacity(filas.len());
-    for (id, capa, orden, trigger, lesson) in filas {
+    let mut fechas = HashMap::with_capacity(filas.len());
+    for (id, capa, orden, trigger, lesson, sus_fechas) in filas {
+        fechas.insert(id, sus_fechas);
         let capa = match capa {
             None => None,
             Some(texto) => {
@@ -376,11 +414,14 @@ pub fn leer_conjunto(l: &Lectura<'_>) -> Result<Conjunto, ErrorAlmacen> {
         });
     }
     entradas.sort_by(comparar_entradas);
-    Ok(Conjunto {
-        revision,
-        capas,
-        entradas,
-    })
+    Ok((
+        Conjunto {
+            revision,
+            capas,
+            entradas,
+        },
+        fechas,
+    ))
 }
 
 #[cfg(test)]

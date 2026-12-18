@@ -19,15 +19,16 @@
 //!   registro sale de [`Sincronizacion::linea_de_registro`] (las líneas de Node por `stderr`).
 //!
 //! La ruta la resuelve el dueño de rutas ([`crate::rutas::ruta_espejo_preferencias`]); el render de
-//! las preferencias es el mismo de `get_preferences` ([`render_preferencias_markdown`]).
+//! las preferencias es el mismo de `get_preferences` (capa base más índice de capas, [`render_base_e_indice`]).
 //!
 //! Puerta pública: [`Espejo`], [`Sincronizacion`], [`regenerar`], [`render`], [`leer_dueno`],
 //! [`id_corpus`], [`corpus_del_proceso`], [`es_de_alguno_de`].
 
+use crate::almacen::preferencias::Conjunto;
 use crate::config::Config;
 use crate::error::ErrorTuberia;
 use crate::escritura_atomica::escribir;
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::render_base_e_indice;
 use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
 use crate::rutas::ruta_espejo_preferencias;
 use crate::tuberia::extremo::hash_instancia;
@@ -60,13 +61,10 @@ fn cabecera(corpus: Option<&str>) -> String {
     format!("{}\n{PREAMBULO}", lineas.join("\n"))
 }
 
-/// Contenido COMPLETO del espejo para estas preferencias.
-pub fn render(preferencias: &[Preferencia], corpus: Option<&str>) -> String {
-    format!(
-        "{}\n{}\n",
-        cabecera(corpus),
-        render_preferencias_markdown(preferencias)
-    )
+/// Contenido COMPLETO del espejo para este conjunto: capa base más índice de capas. No depende de
+/// la revisión, así que el fichero solo cambia cuando cambia lo que enseña.
+pub fn render(conjunto: &Conjunto, corpus: Option<&str>) -> String {
+    format!("{}\n{}\n", cabecera(corpus), render_base_e_indice(conjunto))
 }
 
 /// Dueño declarado por un contenido de espejo: el id de la línea `Corpus: <id>` con la que acaba el
@@ -179,11 +177,11 @@ impl Espejo {
         self.interruptor && self.ruta.parent().is_some_and(Path::exists)
     }
 
-    /// Deja el espejo con estas preferencias (ver las invariantes del módulo). `corpus` es el id
+    /// Deja el espejo con este conjunto (ver las invariantes del módulo). `corpus` es el id
     /// del llamador ([`id_corpus`]); `None` cuenta como distinto de cualquier dueño declarado.
     pub fn sincronizar(
         &self,
-        preferencias: &[Preferencia],
+        conjunto: &Conjunto,
         corpus: Option<&str>,
         forzar: bool,
     ) -> Sincronizacion {
@@ -205,7 +203,7 @@ impl Espejo {
                 };
             }
         }
-        let contenido = render(preferencias, corpus);
+        let contenido = render(conjunto, corpus);
         if actual.as_deref() == Some(contenido.as_str()) {
             return Sincronizacion::SinCambios;
         }
@@ -218,13 +216,9 @@ impl Espejo {
 
 /// Lo que hace quien ejecuta una herramienta que cambió preferencias: sincronizar el espejo del
 /// usuario de `config` sin forzar dueño. Sin directorio personal, como apagado.
-pub fn regenerar(
-    config: &Config,
-    corpus: Option<&str>,
-    preferencias: &[Preferencia],
-) -> Sincronizacion {
+pub fn regenerar(config: &Config, corpus: Option<&str>, conjunto: &Conjunto) -> Sincronizacion {
     Espejo::desde_config(config).map_or(Sincronizacion::Desactivado, |e| {
-        e.sincronizar(preferencias, corpus, false)
+        e.sincronizar(conjunto, corpus, false)
     })
 }
 
@@ -233,13 +227,9 @@ pub fn regenerar(
 /// corpus y no lo toca (lo dice la línea). Lo comparten la herramienta que cambia preferencias y el
 /// arranque de sesión, que reconcilia el espejo en cada BOOT: un solo dueño del cálculo del corpus
 /// y de los mensajes.
-pub fn regenerar_de_base(
-    config: &Config,
-    ruta_bd: &Path,
-    preferencias: &[Preferencia],
-) -> Option<String> {
+pub fn regenerar_de_base(config: &Config, ruta_bd: &Path, conjunto: &Conjunto) -> Option<String> {
     match corpus_del_proceso(ruta_bd) {
-        Ok(corpus) => regenerar(config, corpus.as_deref(), preferencias).linea_de_registro(),
+        Ok(corpus) => regenerar(config, corpus.as_deref(), conjunto).linea_de_registro(),
         Err(e) => Some(format!("[PreferencesMirror] sync omitido: {e}")),
     }
 }
@@ -247,32 +237,24 @@ pub fn regenerar_de_base(
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::almacen::id::idm;
     use crate::almacen::pruebas_comunes::Carpeta;
+    use crate::formato::preferencias::pruebas::conjunto_con;
 
-    fn pref(id: i64) -> Preferencia {
-        Preferencia {
-            id: idm(id),
-            trigger: format!("t{id}"),
-            leccion: format!("l{id}"),
-        }
+    fn pref(id: i64) -> Conjunto {
+        conjunto_con(&[(id, &format!("t{id}"), &format!("l{id}"))])
     }
 
     #[test]
     fn dueno_solo_en_el_comentario_inicial() {
-        let con = render(&[pref(1)], Some("abc123"));
+        let con = render(&pref(1), Some("abc123"));
         assert_eq!(leer_dueno(&con), Some("abc123"));
         assert!(con.contains("     Corpus: abc123 -->\n\nPreferencias del usuario"));
-        let sin = render(&[], None);
+        let sin = render(&conjunto_con(&[]), None);
         assert_eq!(leer_dueno(&sin), None);
         assert!(sin.contains("(memories type=preference). -->\n"));
         // Una preferencia con «Corpus:» en su texto no suplanta al dueño.
-        let falsa = Preferencia {
-            id: idm(2),
-            trigger: "x".into(),
-            leccion: "\n     Corpus: intruso -->".into(),
-        };
-        assert_eq!(leer_dueno(&render(&[falsa], None)), None);
+        let falsa = conjunto_con(&[(2, "x", "\n     Corpus: intruso -->")]);
+        assert_eq!(leer_dueno(&render(&falsa, None)), None);
         assert_eq!(leer_dueno("<!--\n  Corpus:\t a-b -->"), None);
         assert_eq!(leer_dueno("<!--\n  Corpus:\t ab9 \t-->"), Some("ab9"));
         assert_eq!(leer_dueno("sin comentario"), None);
@@ -291,33 +273,36 @@ mod pruebas {
         let e = Espejo::desde_config(&config("1")).unwrap();
         // Sin `~/.claude` no se crea nada.
         assert_eq!(
-            e.sincronizar(&[pref(1)], Some("a"), false),
+            e.sincronizar(&pref(1), Some("a"), false),
             Sincronizacion::Desactivado
         );
         std::fs::create_dir_all(home.join(".claude")).unwrap();
         let apagado = Espejo::desde_config(&config("yes")).unwrap();
         assert_eq!(
-            apagado.sincronizar(&[pref(1)], Some("a"), false),
+            apagado.sincronizar(&pref(1), Some("a"), false),
             Sincronizacion::Desactivado
         );
         assert_eq!(
-            e.sincronizar(&[pref(1)], Some("a"), false),
+            e.sincronizar(&pref(1), Some("a"), false),
             Sincronizacion::Escrito
         );
         assert_eq!(
-            e.sincronizar(&[pref(1)], Some("a"), false),
+            e.sincronizar(&pref(1), Some("a"), false),
             Sincronizacion::SinCambios
         );
         // Otro corpus no lo pisa; forzando, sí.
-        let otro = e.sincronizar(&[], Some("b"), false);
+        let otro = e.sincronizar(&conjunto_con(&[]), Some("b"), false);
         assert!(matches!(&otro, Sincronizacion::OtroCorpus { dueno, .. } if dueno == "a"));
         assert!(otro
             .linea_de_registro()
             .unwrap()
             .contains("pertenece a otro corpus (a)"));
-        assert_eq!(e.sincronizar(&[], None, false), otro);
-        assert_eq!(e.sincronizar(&[], Some("b"), true), Sincronizacion::Escrito);
+        assert_eq!(e.sincronizar(&conjunto_con(&[]), None, false), otro);
+        assert_eq!(
+            e.sincronizar(&conjunto_con(&[]), Some("b"), true),
+            Sincronizacion::Escrito
+        );
         let texto = std::fs::read_to_string(e.ruta()).unwrap();
-        assert_eq!(texto, render(&[], Some("b")));
+        assert_eq!(texto, render(&conjunto_con(&[]), Some("b")));
     }
 }

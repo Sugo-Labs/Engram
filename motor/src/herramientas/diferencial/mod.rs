@@ -337,8 +337,10 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         let args = if sin_args { None } else { paso.campo("args") };
         let respuesta = ejecutar(h, &mut cx, args);
         // El efecto del espejo, escrito como lo escribe el demonio: su línea va al registro.
-        if let Some(prefs) = cx.efectos.espejo.take() {
-            if let Some(linea) = regenerar(&config, corpus.as_deref(), &prefs).linea_de_registro() {
+        if let Some(conjunto) = cx.efectos.espejo.take() {
+            if let Some(linea) =
+                regenerar(&config, corpus.as_deref(), &conjunto).linea_de_registro()
+            {
                 cx.efectos.registro.push(linea);
             }
         }

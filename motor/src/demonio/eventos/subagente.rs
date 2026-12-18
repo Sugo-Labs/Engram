@@ -23,9 +23,10 @@
 
 use super::{EntornoEvento, Entrada};
 use crate::agentes::carga_claude_md;
+use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::recuperacion::topics_distintos;
 use crate::compat_js::{a_cadena_js, es_verdadero_js, longitud_utf16, recortar_js};
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::render_base_e_indice;
 use crate::formato::spark::{render_bloque, OpcionesRender};
 use crate::herramientas::contexto::Base;
 use crate::herramientas::recall::comun::recuperar_con_vector;
@@ -159,14 +160,11 @@ fn bloque_de_preferencias<B: Base>(
     if modo == "pointer" {
         return Ok(Some(PUNTERO_PREFERENCIAS.to_string()));
     }
-    let prefs: Vec<Preferencia> = e
+    let conjunto = e
         .base
-        .con(|a| a.leer(Preferencia::activas))
+        .con(|a| a.leer(leer_conjunto))
         .map_err(|x| x.mensaje_cliente())?;
-    let en_linea = format!(
-        "{CABECERA_EN_LINEA}\n\n{}",
-        render_preferencias_markdown(&prefs)
-    );
+    let en_linea = format!("{CABECERA_EN_LINEA}\n\n{}", render_base_e_indice(&conjunto));
     if modo == "inline" {
         return Ok(Some(en_linea));
     }

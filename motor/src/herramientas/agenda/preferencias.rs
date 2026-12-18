@@ -3,11 +3,12 @@
 //!
 //! Una preferencia es el carril PUSH de reglas del usuario: vive SIN vector (no entra en el recall)
 //! y se entrega por el espejo de fichero que importa el cliente. Por eso todo cambio deja en
-//! `Efectos::espejo` las preferencias activas tras él, leídas en la MISMA transacción que lo hizo, y
+//! `Efectos::espejo` el conjunto de preferencias tras él, leídas en la MISMA transacción que lo hizo, y
 //! quien llama regenera el fichero ([`crate::espejo_preferencias`]). Un `edit` sin cambios efectivos
 //! no toca nada, tampoco el espejo.
 //!
-//! El render es el mismo de `get_preferences` y del espejo ([`render_preferencias_markdown`]).
+//! El render es el mismo de `get_preferences` y del espejo ([`render_base_e_indice`]): capa base más
+//! índice de capas.
 //!
 //! Argumentos de otro tipo: en `set_preference`, DH-1; en `edit_preference`, el `trigger` o la
 //! `lesson` que no son texto dan el mensaje propio de Node («no puede quedar vacío»); el `id`, como
@@ -25,17 +26,17 @@ use super::super::argumentos::{debe_ser_numero, debe_ser_texto, id_obligatorio, 
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
 use crate::almacen::memorias::{borrar, cambiar, por_id_ligera, CamposEditables};
-use crate::almacen::preferencias::guardar_preferencia;
+use crate::almacen::preferencias::{guardar_preferencia, leer_conjunto, Conjunto, Entrada};
 use crate::almacen::{IdMemoria, Lectura};
 use crate::compat_js::{es_verdadero_js, recortar_js};
 use crate::error::ErrorAlmacen;
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::render_base_e_indice;
 use crate::json::{objeto, Valor};
 
-/// `get_preferences`: el render Markdown de las activas.
+/// `get_preferences`: el render Markdown de la capa base más el índice de las demás capas.
 pub fn get_preferences<B: Base>(cx: &mut Contexto<'_, B>, _args: &Valor) -> Respuesta {
-    match cx.base.con(|a| a.leer(Preferencia::activas)) {
-        Ok(p) => Respuesta::Texto(render_preferencias_markdown(&p)),
+    match cx.base.con(|a| a.leer(leer_conjunto)) {
+        Ok(c) => Respuesta::Texto(render_base_e_indice(&c)),
         Err(e) => Respuesta::Error(format!("get_preferences: {}", e.mensaje_cliente())),
     }
 }
@@ -56,7 +57,7 @@ pub fn set_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respue
     };
     match guardar(cx.base, trigger, lesson) {
         Ok(g) => {
-            cx.efectos.espejo = Some(g.activas);
+            cx.efectos.espejo = Some(g.conjunto);
             let verbo = if g.creada { "creada" } else { "actualizada" };
             Respuesta::Texto(format!(
                 "✅ Preferencia #{} {verbo}.
@@ -76,8 +77,8 @@ pub struct Guardada {
     pub id: IdMemoria,
     /// `false` si ya existía idéntica y solo se tocó (upsert idempotente, no es un error).
     pub creada: bool,
-    /// Las activas tras el cambio, leídas en la MISMA transacción: lo que debe volcar el espejo.
-    pub activas: Vec<Preferencia>,
+    /// El conjunto tras el cambio, leído en la MISMA transacción: lo que debe volcar el espejo.
+    pub conjunto: Conjunto,
 }
 
 /// Crea la preferencia o, si ya existe idéntica, la toca (sube en el orden). El texto ya viene
@@ -92,7 +93,7 @@ pub fn guardar<B: Base>(base: &B, trigger: &str, lesson: &str) -> Result<Guardad
             Ok(Guardada {
                 id: r.id,
                 creada: r.creada,
-                activas: Preferencia::activas(&t.lectura())?,
+                conjunto: leer_conjunto(&t.lectura())?,
             })
         })
     })
@@ -152,10 +153,10 @@ pub struct Edicion {
     pub id: IdMemoria,
     /// Campos realmente cambiados (`trigger`, `lesson`), en ese orden. Vacío: sin cambios efectivos.
     pub campos: Vec<&'static str>,
-    /// Activas tras el cambio (solo si lo hubo: un `edit` sin cambios no toca el espejo).
-    pub espejo: Option<Vec<Preferencia>>,
+    /// El conjunto tras el cambio (solo si lo hubo: un `edit` sin cambios no toca el espejo).
+    pub espejo: Option<Conjunto>,
     /// La preferencia tal como queda, si sigue activa.
-    pub final_: Option<Preferencia>,
+    pub final_: Option<Entrada>,
 }
 
 /// Por qué falla [`editar`]: la regla de «al menos un campo» es del núcleo, pero su TEXTO es de
@@ -210,17 +211,17 @@ pub fn editar<B: Base>(
                     ..Default::default()
                 };
                 cambiar(t, id, &editables, None, None)?;
-                Some(Preferencia::activas(&t.lectura())?)
+                Some(leer_conjunto(&t.lectura())?)
             };
             let lista = match &espejo {
-                Some(p) => p.clone(),
-                None => Preferencia::activas(&t.lectura())?,
+                Some(c) => c.clone(),
+                None => leer_conjunto(&t.lectura())?,
             };
             Ok(Edicion {
                 id,
                 campos,
                 espejo,
-                final_: lista.into_iter().find(|p| p.id == id),
+                final_: lista.entradas.into_iter().find(|p| p.id == id),
             })
         })
     })?)
@@ -255,7 +256,7 @@ pub fn edit_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respu
     let (t, l) = e
         .final_
         .map_or(("(?)".to_string(), "(?)".to_string()), |p| {
-            (p.trigger, p.leccion)
+            (p.trigger, p.lesson)
         });
     cx.efectos.espejo = e.espejo;
     Respuesta::Texto(format!(
@@ -267,7 +268,7 @@ pub fn edit_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respu
 }
 
 /// Borra una preferencia (físico e irreversible) tras comprobar que lo es, y devuelve si borró y
-/// las activas que quedan (lo que debe volcar el espejo). `id` es `None` si el que llegó no
+/// el conjunto que queda (lo que debe volcar el espejo). `id` es `None` si el que llegó no
 /// corresponde a ninguna fila posible.
 ///
 /// # Errors
@@ -275,12 +276,12 @@ pub fn edit_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respu
 pub fn eliminar<B: Base>(
     base: &B,
     id: Option<IdMemoria>,
-) -> Result<(bool, Vec<Preferencia>), ErrorAlmacen> {
+) -> Result<(bool, Conjunto), ErrorAlmacen> {
     base.con(|a| {
         a.escribir(|t| {
             let (id, _, _) = exigir_preferencia(&t.lectura(), id, "eliminar")?;
             let borrada = borrar(t, id)?;
-            Ok((borrada, Preferencia::activas(&t.lectura())?))
+            Ok((borrada, leer_conjunto(&t.lectura())?))
         })
     })
 }
@@ -292,8 +293,8 @@ pub fn delete_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Res
         Err(r) => return r,
     };
     match eliminar(cx.base, id) {
-        Ok((_, prefs)) => {
-            cx.efectos.espejo = Some(prefs);
+        Ok((_, conjunto)) => {
+            cx.efectos.espejo = Some(conjunto);
             Respuesta::Json(objeto([
                 ("id", args.campo("id").cloned().unwrap_or(Valor::Nulo)),
                 ("deleted", Valor::Booleano(true)),

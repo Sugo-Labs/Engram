@@ -37,6 +37,7 @@ use super::admin::{no_implementado, respuesta_reload};
 use super::texto_recortado;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
+use crate::almacen::preferencias::Conjunto;
 use crate::almacen::IdMemoria;
 use crate::compat_js::ahora_ms;
 use crate::demonio::estado::Estado;
@@ -46,7 +47,6 @@ use crate::demonio::reparto::{Peticion, Resultado};
 use crate::demonio::sesiones::{Ambito, Sesiones};
 use crate::error::ErrorTuberia;
 use crate::espejo_preferencias::regenerar_de_base;
-use crate::formato::preferencias::Preferencia;
 use crate::herramientas::respuesta::forma_mcp;
 use crate::herramientas::{
     ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, SesionDeRender,
@@ -267,8 +267,8 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
     for linea in &cx.efectos.registro {
         p.estado.log(linea);
     }
-    if let Some(prefs) = &cx.efectos.espejo {
-        regenerar_espejo(p.estado, prefs);
+    if let Some(conjunto) = &cx.efectos.espejo {
+        regenerar_espejo(p.estado, conjunto);
     }
     if cx.efectos.rearmar_reloj {
         p.estado.rearmar_toques();
@@ -285,9 +285,9 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
 /// demonio (ver [`regenerar_de_base`]). Lo piden también las rutas de preferencias del REST local,
 /// que no tienen conexión de tubería: un solo sitio sabe de quién es el fichero y cómo se avisa en
 /// el log.
-pub(in crate::demonio) fn regenerar_espejo(estado: &Estado, prefs: &[Preferencia]) {
+pub(in crate::demonio) fn regenerar_espejo(estado: &Estado, conjunto: &Conjunto) {
     let opciones = &estado.opciones;
-    if let Some(linea) = regenerar_de_base(&opciones.config, &opciones.ruta_bd, prefs) {
+    if let Some(linea) = regenerar_de_base(&opciones.config, &opciones.ruta_bd, conjunto) {
         estado.log(&linea);
     }
 }
