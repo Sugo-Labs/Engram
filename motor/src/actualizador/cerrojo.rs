@@ -24,7 +24,12 @@
 //! lanzarlo) usa [`ocupado`]: consulta con una toma COMPARTIDA y momentánea, así que dos consultas
 //! a la vez no se ven como actualización entre sí.
 //!
-//! Puerta pública: [`tomar`], [`ocupado`], [`Testigo`], [`ErrorCerrojo`], [`ruta_en`], [`FICHERO`].
+//! Un segundo cerrojo, el del RELEVO (`data/relevo.lock`, [`tomar_relevo`] y [`relevo_en_curso`]),
+//! con el mismo mecanismo: el que el demonio respeta al arrancar mientras un relevo trabaja sobre su
+//! instalación (ver [`tomar_relevo`] por qué no puede ser este).
+//!
+//! Puerta pública: [`tomar`], [`ocupado`], [`Testigo`], [`ErrorCerrojo`], [`ruta_en`], [`FICHERO`],
+//! [`tomar_relevo`], [`relevo_en_curso`], [`TestigoRelevo`], [`FICHERO_RELEVO`].
 
 use std::fmt;
 use std::fs::{File, OpenOptions, TryLockError};
@@ -98,14 +103,19 @@ impl Testigo {
 /// [`ErrorCerrojo::Ocupado`] si otro lo tiene; [`ErrorCerrojo::Io`] si no se pudo crear la
 /// carpeta, abrir el fichero o pedir el cerrojo.
 pub fn tomar(datos: &Path) -> Result<Testigo, ErrorCerrojo> {
+    tomar_fichero(datos, FICHERO).map(|fichero| Testigo {
+        _fichero: fichero,
+        datos: datos.to_path_buf(),
+    })
+}
+
+/// Toma en exclusiva el cerrojo `nombre` de la carpeta `datos` (creándola si falta), sin esperar.
+fn tomar_fichero(datos: &Path, nombre: &str) -> Result<File, ErrorCerrojo> {
     std::fs::create_dir_all(datos).map_err(|e| error_io(datos, &e))?;
-    let ruta = ruta_en(datos);
+    let ruta = datos.join(nombre);
     let fichero = abrir(&ruta, true).map_err(|e| error_io(&ruta, &e))?;
     match fichero.try_lock() {
-        Ok(()) => Ok(Testigo {
-            _fichero: fichero,
-            datos: datos.to_path_buf(),
-        }),
+        Ok(()) => Ok(fichero),
         Err(TryLockError::WouldBlock) => Err(ErrorCerrojo::Ocupado { ruta }),
         Err(TryLockError::Error(e)) => Err(error_io(&ruta, &e)),
     }
@@ -127,18 +137,61 @@ pub fn tomar(datos: &Path) -> Result<Testigo, ErrorCerrojo> {
 /// [`ErrorCerrojo::Io`] si el fichero existe pero no se pudo abrir o consultar; quien llama decide
 /// (los clientes dejan pasar: una consulta rota no debe impedir arrancar el demonio).
 pub fn ocupado(datos: &Path) -> Result<bool, ErrorCerrojo> {
-    let ruta = ruta_en(datos);
-    let fichero = match abrir(&ruta, false) {
+    consultar(&ruta_en(datos))
+}
+
+/// La consulta compartida y momentánea de [`ocupado`] sobre el cerrojo de `ruta`.
+fn consultar(ruta: &Path) -> Result<bool, ErrorCerrojo> {
+    let fichero = match abrir(ruta, false) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(error_io(&ruta, &e)),
+        Err(e) => return Err(error_io(ruta, &e)),
     };
     match fichero.try_lock_shared() {
         // El manejador se suelta al salir y con él la toma compartida.
         Ok(()) => Ok(false),
         Err(TryLockError::WouldBlock) => Ok(true),
-        Err(TryLockError::Error(e)) => Err(error_io(&ruta, &e)),
+        Err(TryLockError::Error(e)) => Err(error_io(ruta, &e)),
     }
+}
+
+/// Nombre del cerrojo del RELEVO dentro de la carpeta `data/` de la instalación nueva.
+pub const FICHERO_RELEVO: &str = "relevo.lock";
+
+/// Prueba de que hay un relevo en curso sobre una instalación (ver [`tomar_relevo`]). El cerrojo
+/// se suelta al soltarla o al morir el proceso.
+#[derive(Debug)]
+#[must_use = "el cerrojo del relevo se suelta al soltar el testigo"]
+pub struct TestigoRelevo {
+    // El cerrojo vive mientras vive este manejador: no se lee, se conserva.
+    _fichero: File,
+}
+
+/// Toma el cerrojo del relevo sobre la instalación cuya carpeta de datos es `datos` (la crea si
+/// falta). Lo toma el relevo, junto al de [`tomar`], ANTES de parar el demonio de la instalación
+/// nueva y lo suelta antes de su primera instalación.
+///
+/// Por qué un segundo fichero: un gestor de servicios (launchd con `KeepAlive`, systemd tras un
+/// fallo) relanza el demonio sin pasar por ningún cliente, así que el propio demonio debe negarse
+/// a abrir la base mientras dure el relevo. No puede mirar el cerrojo de [`tomar`]: el actualizador
+/// rearranca el demonio a través del servicio con ese cerrojo tomado, y el demonio se negaría.
+/// Mismo mecanismo (cerrojo del sistema), así que la misma caducidad: muere con el proceso, sin
+/// marcas huérfanas que fechar ni PID que comprobar.
+///
+/// # Errors
+/// [`ErrorCerrojo::Ocupado`] si otro relevo lo tiene; [`ErrorCerrojo::Io`] si no se pudo crear la
+/// carpeta, abrir el fichero o pedir el cerrojo.
+pub fn tomar_relevo(datos: &Path) -> Result<TestigoRelevo, ErrorCerrojo> {
+    tomar_fichero(datos, FICHERO_RELEVO).map(|fichero| TestigoRelevo { _fichero: fichero })
+}
+
+/// ¿Hay un relevo en curso sobre la instalación? La consulta del demonio al arrancar (ver
+/// [`tomar_relevo`]); como [`ocupado`], compartida, momentánea y sin crear nada.
+///
+/// # Errors
+/// [`ErrorCerrojo::Io`] si el fichero existe pero no se pudo abrir o consultar.
+pub fn relevo_en_curso(datos: &Path) -> Result<bool, ErrorCerrojo> {
+    consultar(&datos.join(FICHERO_RELEVO))
 }
 
 /// Abre el fichero del cerrojo. Sin truncar: el contenido no importa y truncar un fichero que otro
@@ -212,5 +265,28 @@ mod pruebas {
         let fichero = c.fichero("soy-un-fichero");
         std::fs::write(&fichero, "x").unwrap();
         assert!(matches!(tomar(&fichero), Err(ErrorCerrojo::Io { .. })));
+    }
+
+    #[test]
+    fn el_cerrojo_del_relevo_es_otro_fichero_y_se_consulta_igual() {
+        let c = Carpeta::nueva();
+        let datos = c.fichero("data");
+        assert_eq!(relevo_en_curso(&datos), Ok(false));
+        assert!(
+            !datos.join(FICHERO_RELEVO).exists(),
+            "la consulta no crea nada"
+        );
+        let relevo = tomar_relevo(&datos).unwrap();
+        assert_eq!(relevo_en_curso(&datos), Ok(true));
+        // Independiente del de la actualización: el actualizador puede tomar el suyo y consultarlo.
+        assert_eq!(ocupado(&datos), Ok(false));
+        let testigo = tomar(&datos).unwrap();
+        assert!(matches!(
+            tomar_relevo(&datos),
+            Err(ErrorCerrojo::Ocupado { .. })
+        ));
+        drop(testigo);
+        drop(relevo);
+        assert_eq!(relevo_en_curso(&datos), Ok(false));
     }
 }

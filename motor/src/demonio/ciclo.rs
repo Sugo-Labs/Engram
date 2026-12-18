@@ -66,6 +66,7 @@ use super::opciones::Opciones;
 use super::registro::Registro;
 use super::rest;
 use super::testigo::Testigo;
+use crate::actualizador::cerrojo;
 use crate::actualizador::diario::Apertura;
 use crate::error::ErrorDemonio;
 use crate::json::Valor;
@@ -109,8 +110,9 @@ impl Demonio {
     /// [`ErrorDemonio::EndpointAjeno`] si el extremo lo ocupa otro proceso;
     /// [`ErrorDemonio::TestigoInseguro`] si no se puede crear el testigo en exclusiva;
     /// [`ErrorDemonio::Arranque`] si falla otra pieza del arranque, incluido un diario del
-    /// actualizador que dice que una sustitución quedó a medias (entonces no se enlaza ni se abre
-    /// nada).
+    /// actualizador que dice que una sustitución quedó a medias o un relevo en curso sobre la
+    /// instalación (`actualizador::cerrojo::relevo_en_curso`): entonces no se enlaza ni se abre
+    /// nada.
     pub fn arrancar(opciones: Opciones) -> Result<Self, ErrorDemonio> {
         let contexto = ContextoRutas::del_proceso();
         let ruta_bd = opciones.ruta_bd.to_string_lossy().into_owned();
@@ -138,8 +140,21 @@ impl Demonio {
         // sustitución a medias `bin/` y la base pueden estar mezcladas, y un demonio que
         // escribiera ahora estorbaría a `engram actualizar --recuperar`. La regla es del diario
         // (`Apertura`); aquí solo se acata, y antes del enlace no hay nada que deshacer.
-        if let Some(aviso) = Apertura::en(&Rutas::desde_raiz(&opciones.raiz).datos()).aviso() {
+        let datos = Rutas::desde_raiz(&opciones.raiz).datos();
+        if let Some(aviso) = Apertura::en(&datos).aviso() {
             let fallo = ErrorDemonio::Arranque(format!("el almacén no se abre: {aviso}"));
+            registrar_fallo_de_arranque(&registro, &fallo);
+            return Err(fallo);
+        }
+        // Guarda del relevo, también antes de enlazar y de abrir: mientras un relevo sustituye la
+        // base, un gestor de servicios (launchd con `KeepAlive`, systemd tras un fallo) relanzaba
+        // el demonio recién parado y el relevo salía con 3. Se sale con fallo de arranque (1), que
+        // ambos gestores reintentan (systemd a los 5 s; launchd con su espaciado), así que el
+        // demonio vuelve solo al terminar el relevo. Una consulta rota no impide arrancar.
+        if cerrojo::relevo_en_curso(&datos).unwrap_or(false) {
+            let fallo = ErrorDemonio::Arranque(
+                "hay un relevo desde la 4.x en curso sobre esta instalación: el demonio no arranca hasta que termine".to_string(),
+            );
             registrar_fallo_de_arranque(&registro, &fallo);
             return Err(fallo);
         }

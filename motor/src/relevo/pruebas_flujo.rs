@@ -8,6 +8,7 @@ use super::parada::{Demonio, Tiempos};
 use super::procesos::pruebas::{guion, proceso};
 use super::procesos::Procesos;
 use super::sello;
+use crate::actualizador::cerrojo;
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::cifra::Huella;
 use crate::instalador::consola::Consola;
@@ -1510,8 +1511,20 @@ fn el_cerrojo_de_la_nueva_se_toma_antes_de_parar_su_demonio_y_se_suelta_al_insta
     let libre_al_instalar = Rc::new(Cell::new(false));
     let l = libre_al_instalar.clone();
     let raiz = b.destino.clone();
+    let datos = b.destino.join("data");
+    let d = datos.clone();
     *b.al_instalar.borrow_mut() = Some(Box::new(move || {
-        l.set(crate::tuberia::arranque::permiso_de_arranque(&raiz).is_ok());
+        l.set(
+            crate::tuberia::arranque::permiso_de_arranque(&raiz).is_ok()
+                && cerrojo::relevo_en_curso(&d) == Ok(false),
+        );
+    }));
+    // El cerrojo del relevo, el que mira el propio demonio al arrancar (también cuando lo relanza
+    // su gestor de servicios), está tomado ya cuando se le pide el cierre.
+    let relevo_al_cerrar = Rc::new(Cell::new(false));
+    let r = relevo_al_cerrar.clone();
+    *destino.al_cerrar.borrow_mut() = Some(Box::new(move || {
+        r.set(cerrojo::relevo_en_curso(&datos) == Ok(true));
     }));
     let (codigo, texto) = b.correr_con_destino(&b.opciones(true), None, &node, &destino, 0);
     assert_eq!(codigo, 0, "{texto}");
@@ -1520,8 +1533,12 @@ fn el_cerrojo_de_la_nueva_se_toma_antes_de_parar_su_demonio_y_se_suelta_al_insta
         "con el cerrojo tomado, un cliente 5.0 no puede relanzarlo"
     );
     assert!(
+        relevo_al_cerrar.get(),
+        "con el del relevo tomado, el demonio no arranca aunque lo relance su gestor"
+    );
+    assert!(
         libre_al_instalar.get(),
-        "la instalación lo toma por su cuenta"
+        "los dos se sueltan antes de instalar: la instalación arranca el demonio"
     );
 }
 

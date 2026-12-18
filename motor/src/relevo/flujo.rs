@@ -12,8 +12,9 @@
 //! 2. Solo con `--apply`. Clientes abiertos de esa 4.x (servidor MCP, panel, REST…) = precondición:
 //!    escriben en la base vieja sin pasar por la tubería de su demonio, así que el relevo NO empieza
 //!    con ellos vivos, salvo con `--cerrar-clientes`. Después, el cerrojo de la instalación nueva
-//!    (el del actualizador) si ya existe su carpeta de datos: con él tomado, ni los hooks ni el oído
-//!    ni el puente de una sesión 5.0 abierta pueden relanzar su demonio mientras se para y se copia.
+//!    (el del actualizador y el del relevo) si ya existe su carpeta de datos: con ellos tomados, ni
+//!    los hooks ni el oído ni el puente de una sesión 5.0 abierta pueden relanzar su demonio, y el
+//!    propio demonio no arranca aunque lo relance un gestor de servicios, mientras se para y se copia.
 //!    Se para el demonio de la nueva si su corpus vacío se va a sustituir, y se pone la marca
 //!    «traslado en curso» ([`marca`]; una ya presente y válida se respeta). Quien la pone la retira
 //!    si el relevo no termina bien; una ya presente no es suya y no la retira salvo al confirmar.
@@ -26,13 +27,13 @@
 //!    los modelos) y corpus: instantánea consistente y verificada ([`super::base`]), con la foto
 //!    de la base de origen para la comprobación final. Una base SIN memorias se aparta con nombre
 //!    fechado; una con memorias solo llega aquí si ya tiene todo el corpus de la 4.x (pasada
-//!    idempotente) o si no tiene NADA propio (todas sus memorias están en la 4.x por contenido): es
-//!    la copia de un relevo anterior y se sustituye por una nueva ([`base::sustituir`]; la vieja
-//!    sigue en su sitio hasta que la nueva ocupa el suyo). Al terminar se escribe el sello del
-//!    traslado ([`super::sello`]).
+//!    idempotente) o si nadie la ha usado desde un relevo anterior (la huella de su `memories` es la
+//!    que anotó el sello): es la copia de ese relevo y se sustituye por una nueva
+//!    ([`base::sustituir`]; la vieja sigue en su sitio hasta que la nueva ocupa el suyo). Al
+//!    terminar se escribe el sello del traslado ([`super::sello`]).
 //! 5. Modelos y ficheros del usuario ([`super::traslado`]); un modelo que no se pueda copiar con
 //!    su huella se descarta y lo descargará `engram preparar`.
-//! 6. Se suelta el cerrojo y se llama a la primera instalación (`instalar --en`), que coloca el
+//! 6. Se sueltan los cerrojos y se llama a la primera instalación (`instalar --en`), que coloca el
 //!    ejecutable, cablea los clientes y prepara la base (la primera apertura MIGRA la copia).
 //! 7. Solo si Node ya tenía arranque automático, se sustituye su entrada por la de esta instalación,
 //!    anunciándolo; sin entrada previa no se registra nada.
@@ -70,7 +71,7 @@ use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
 use super::sello::{self, Sello};
 use super::traslado::{trasladar, Clase as ClaseTraslado, Resultado as ResultadoTraslado};
-use crate::actualizador::cerrojo::{self, Testigo};
+use crate::actualizador::cerrojo::{self, Testigo, TestigoRelevo};
 use crate::colmena::colmena_activada;
 use crate::formato::formatear_bytes;
 use crate::instalador::consola::{Consola, Nivel};
@@ -269,7 +270,8 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         return 3;
     }
     // El cerrojo de la nueva ANTES de parar su demonio y hasta terminar la copia: con él tomado,
-    // una sesión 5.0 abierta no puede relanzarlo (`tuberia::arranque::lanzar_demonio` lo respeta).
+    // una sesión 5.0 abierta no puede relanzarlo (`tuberia::arranque::lanzar_demonio` lo respeta)
+    // ni el demonio arranca aunque lo relance su gestor de servicios (mira el del relevo).
     // Si su carpeta de datos aún no existe, no hay 5.0 que relanzar: se toma al crearla.
     let datos = Rutas::desde_raiz(&destino).datos();
     let testigo = if datos.is_dir() {
@@ -338,7 +340,6 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
 }
 
 /// Lo que el relevo ya sabe al empezar a actuar.
-/// Lo que el relevo ya sabe al empezar a actuar.
 struct Contexto<'a> {
     opciones: &'a Opciones,
     mundo: &'a Mundo<'a>,
@@ -354,10 +355,23 @@ struct Contexto<'a> {
     repaso: bool,
 }
 
-/// Toma el cerrojo de la instalación nueva (`datos` es su carpeta de datos).
-fn tomar_cerrojo(datos: &Path) -> Result<Testigo, ErrorRelevo> {
-    cerrojo::tomar(datos).map_err(|e| ErrorRelevo::Destino {
+/// Los dos cerrojos de la instalación nueva mientras el relevo trabaja en ella: el de la
+/// actualización (lo respetan los clientes antes de lanzar el demonio) y el del relevo (lo respeta
+/// el propio demonio al arrancar, también cuando lo relanza un gestor de servicios). Se toman y se
+/// sueltan juntos, así que no hay dos vidas que mantener al día.
+struct Cerrojos {
+    _actualizacion: Testigo,
+    _relevo: TestigoRelevo,
+}
+
+/// Toma los [`Cerrojos`] de la instalación nueva (`datos` es su carpeta de datos).
+fn tomar_cerrojo(datos: &Path) -> Result<Cerrojos, ErrorRelevo> {
+    let error = |e: cerrojo::ErrorCerrojo| ErrorRelevo::Destino {
         motivo: format!("no se pudo tomar el cerrojo de la instalación nueva: {e}"),
+    };
+    Ok(Cerrojos {
+        _actualizacion: cerrojo::tomar(datos).map_err(error)?,
+        _relevo: cerrojo::tomar_relevo(datos).map_err(error)?,
     })
 }
 
@@ -365,7 +379,7 @@ fn tomar_cerrojo(datos: &Path) -> Result<Testigo, ErrorRelevo> {
 fn parar_y_trasladar(
     cx: &Contexto<'_>,
     en_marcha: bool,
-    testigo: Option<Testigo>,
+    testigo: Option<Cerrojos>,
     montaje: Option<Montaje>,
     consola: &mut Consola,
 ) -> Salida {
@@ -412,7 +426,7 @@ fn parar_y_trasladar(
 /// Pasos 3 (segunda limpieza) a 8, con el demonio de Node ya parado.
 fn copiar_e_instalar(
     cx: &Contexto<'_>,
-    testigo: Option<Testigo>,
+    testigo: Option<Cerrojos>,
     montaje: Option<Montaje>,
     barrer: impl Fn(&mut Consola) -> Result<(), i32>,
     consola: &mut Consola,
@@ -1276,7 +1290,7 @@ enum Copia {
 /// volver, antes de la primera instalación, que lo toma por su cuenta.
 fn copiar_datos(
     cx: &Contexto<'_>,
-    testigo: Option<Testigo>,
+    testigo: Option<Cerrojos>,
     consola: &mut Consola,
 ) -> Result<Copia, ErrorRelevo> {
     let (nodo, destino, mundo) = (cx.nodo, cx.destino, cx.mundo);

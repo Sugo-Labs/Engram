@@ -246,3 +246,38 @@ fn un_fichero_que_no_se_puede_abrir_impide_arrancar_y_no_deja_testigo_ni_extremo
     a.arrancar();
     assert!(a.log().contains("almacén abierto"), "{}", a.log());
 }
+
+/// Con un relevo en curso sobre la instalación (su cerrojo tomado), el demonio no arranca ni abre
+/// la base aunque lo lance un gestor de servicios sin pasar por ningún cliente: lo dice en su
+/// registro y sale con fallo de arranque, que el gestor reintenta. Al soltarse, arranca.
+#[test]
+fn con_un_relevo_en_curso_el_demonio_no_arranca_ni_abre_la_base() {
+    use engram_motor::actualizador::cerrojo;
+    use engram_motor::demonio::Opciones as OpcionesDemonio;
+    let _x = serie();
+    let a = Armado::nuevo("da-relevo");
+    // La raíz de la instalación es la carpeta del montaje (no la del repositorio): ahí vive su
+    // `data/` con el cerrojo del relevo.
+    let opciones = || {
+        let mut o = OpcionesDemonio::nuevas(&a.bd, &a.dir, a.config.clone());
+        o.ruta_env = a.dir.join(".env");
+        o
+    };
+    let relevo = cerrojo::tomar_relevo(&a.dir.join("data")).unwrap();
+    let Err(e) = Demonio::arrancar(opciones()) else {
+        panic!("no debía arrancar con un relevo en curso");
+    };
+    assert!(matches!(e, ErrorDemonio::Arranque(_)), "{e}");
+    assert!(e.mensaje().contains("relevo desde la 4.x en curso"), "{e}");
+    assert!(
+        a.log().contains("relevo desde la 4.x en curso"),
+        "{}",
+        a.log()
+    );
+    assert!(!a.bd.exists(), "la base no se abre ni se crea");
+    assert!(!a.ruta_testigo().exists());
+    drop(relevo);
+    let d = Demonio::arrancar(opciones()).unwrap();
+    assert!(a.bd.exists());
+    d.apagar("fin de la prueba");
+}

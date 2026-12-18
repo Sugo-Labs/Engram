@@ -8,7 +8,8 @@
 //! Códigos de salida (los de Node): 0 tras un cierre limpio y también cuando ya había un demonio
 //! propio vivo (no es una avería); 1 si no pudo arrancar; [`CODIGO_BASE_OCUPADA`] (3) si otro
 //! demonio posee ya esa base por otra ruta o con otro usuario (el servicio de arranque no lo
-//! relanza: reintentar no lo arregla).
+//! relanza: reintentar no lo arregla). Con un relevo en curso sobre la instalación sale con 1 sin
+//! abrir la base, a propósito: así el gestor de servicios lo reintenta y vuelve al acabar el relevo.
 //!
 //! Un pánico en cualquier hilo se registra (con su ubicación) en `daemon.log` además de stderr:
 //! un servicio sin consola perdería el rastro del único dato con el que se diagnostica. Los
