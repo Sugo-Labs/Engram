@@ -17,7 +17,9 @@
 //! 3. Los proyectos que conoce Claude Code (`projects`): los mismos ficheros que en 1 y su ámbito
 //!    local (`projects.<carpeta>.mcpServers`).
 //! 4. Los demás clientes de la tabla ([`super::clientes_mcp::CLIENTES`]: Cursor, Gemini CLI, Claude
-//!    Desktop, Windsurf, VS Code de usuario, Codex), en todas sus rutas posibles.
+//!    Desktop, Windsurf, VS Code de usuario, Codex), en todas sus rutas posibles. El TOML de Codex
+//!    y el JSON que no se interpreta de un cliente que solo se detecta (VS Code admite comentarios)
+//!    se leen como texto: sus rastros llevan `de_engram` falso.
 //!
 //! Cada fichero se lee una vez aunque lo nombren dos caminos (el directorio personal puede ser a la
 //! vez un proyecto). En los servidores MCP se miran las claves `engram` y la del nombre anterior
@@ -28,7 +30,7 @@
 //! Puerta pública: [`Alcance`], [`Lugar`], [`Rastro`], [`Ilegible`], [`Inventario`],
 //! [`inventariar`].
 
-use super::clientes_mcp::{rutas, ClienteMcp, FormatoFichero, ANTIGRAVITY, CLIENTES};
+use super::clientes_mcp::{rutas, ClienteMcp, FormatoFichero, TratoCliente, ANTIGRAVITY, CLIENTES};
 use super::entorno::Entorno;
 use super::estilo_ruta::norm_path;
 use super::hooks_antigravity::{recoger_ordenes, ruta_hooks_en, CLAVE_BLOQUE};
@@ -134,12 +136,15 @@ pub struct Inventario {
 
 impl Inventario {
     /// Las raíces a las que apuntan las entradas, sin repetir (la misma carpeta con otra grafía o
-    /// mayúsculas cuenta una vez) y en el orden en que se encontraron: las pistas del relevo.
+    /// mayúsculas cuenta una vez) y en el orden en que se encontraron, primero las de las entradas
+    /// y después las que mencionan los ficheros ilegibles: las pistas del relevo (que valida cada
+    /// una contra el disco, así que una mención suelta no cuela una carpeta cualquiera).
     pub fn raices(&self) -> Vec<PathBuf> {
         let mut vistas = HashSet::new();
         self.rastros
             .iter()
             .map(|r| &r.raiz)
+            .chain(self.ilegibles.iter().flat_map(|i| &i.raices))
             .filter(|r| vistas.insert(norm_path(r)))
             .map(PathBuf::from)
             .collect()
@@ -154,18 +159,37 @@ struct Recorrido<'a> {
     rastros: HashSet<(Lugar, String, String, String)>,
 }
 
+/// Lo que hay en un fichero del recorrido.
+enum Leido {
+    /// Un objeto JSON.
+    Objeto(Objeto),
+    /// Nada que mirar: ausente, vacío o ya leído.
+    Nada,
+    /// No se pudo interpretar (la causa).
+    Roto(String),
+}
+
 impl Recorrido<'_> {
+    /// Lo que hay en `ruta`, si no se ha leído ya.
+    fn examinar(&mut self, ruta: &str) -> Leido {
+        if !self.ficheros.insert(norm_path(ruta)) {
+            return Leido::Nada;
+        }
+        match examinar_json(ruta) {
+            Ok(Examen::Objeto(o, _)) => Leido::Objeto(o),
+            Ok(Examen::Ausente | Examen::Vacio) => Leido::Nada,
+            Err(e) => Leido::Roto(e.to_string()),
+        }
+    }
+
     /// El objeto JSON de `ruta` si no se ha leído ya. Ausente o vacío: `None` sin más (la mayoría
     /// de las máquinas no tienen la mayoría de estos ficheros); ilegible: se anota.
     fn leer(&mut self, ruta: &str) -> Option<Objeto> {
-        if !self.ficheros.insert(norm_path(ruta)) {
-            return None;
-        }
-        match examinar_json(ruta) {
-            Ok(Examen::Objeto(o, _)) => Some(o),
-            Ok(Examen::Ausente | Examen::Vacio) => None,
-            Err(e) => {
-                self.ilegible(ruta, e.to_string());
+        match self.examinar(ruta) {
+            Leido::Objeto(o) => Some(o),
+            Leido::Nada => None,
+            Leido::Roto(causa) => {
+                self.ilegible(ruta, causa);
                 None
             }
         }
@@ -179,8 +203,15 @@ impl Recorrido<'_> {
         });
     }
 
-    fn anotar(&mut self, lugar: Lugar, ruta: &str, carpeta: Option<&str>, raiz: Option<String>) {
-        let Some(raiz) = raiz else { return };
+    /// Anota un rastro sin repetir; `de_engram` es falso si solo se leyó como texto.
+    fn anotar_como(
+        &mut self,
+        lugar: Lugar,
+        ruta: &str,
+        carpeta: Option<&str>,
+        raiz: String,
+        de_engram: bool,
+    ) {
         let clave = (
             lugar,
             norm_path(ruta),
@@ -193,8 +224,21 @@ impl Recorrido<'_> {
                 ruta: ruta.to_string(),
                 carpeta: carpeta.map(str::to_string),
                 raiz,
-                de_engram: true,
+                de_engram,
             });
+        }
+    }
+
+    fn anotar(&mut self, lugar: Lugar, ruta: &str, carpeta: Option<&str>, raiz: Option<String>) {
+        if let Some(raiz) = raiz {
+            self.anotar_como(lugar, ruta, carpeta, raiz, true);
+        }
+    }
+
+    /// Las raíces que se leen como TEXTO en `ruta` (un fichero que no se interpreta).
+    fn texto(&mut self, lugar: Lugar, ruta: &str) {
+        for raiz in raices_node_en_texto(&leer_texto_laxo(ruta)) {
+            self.anotar_como(lugar, ruta, None, raiz, false);
         }
     }
 
@@ -219,15 +263,23 @@ impl Recorrido<'_> {
         }
     }
 
-    /// El fichero `ruta` del cliente `c` de la tabla.
+    /// El fichero `ruta` del cliente `c` de la tabla. Un TOML se lee siempre como texto; un JSON que
+    /// no se interpreta (o un JSONC con comentarios) también, si es de un cliente que solo se
+    /// detecta: no se va a editar y VS Code lo lee sin problema, así que no es «ilegible». El de un
+    /// cliente que se edita sí lo es.
     fn cliente(&mut self, c: &'static ClienteMcp, ruta: &str) {
-        match c.formato {
-            FormatoFichero::Json | FormatoFichero::Jsonc => {
-                if let Some(o) = self.leer(ruta) {
-                    self.servidores(Lugar::Cliente(c), ruta, None, o.obtener(c.clave));
-                }
+        let lugar = Lugar::Cliente(c);
+        if c.formato == FormatoFichero::Toml {
+            if self.ficheros.insert(norm_path(ruta)) {
+                self.texto(lugar, ruta);
             }
-            FormatoFichero::Toml => {}
+            return;
+        }
+        match self.examinar(ruta) {
+            Leido::Objeto(o) => self.servidores(lugar, ruta, None, o.obtener(c.clave)),
+            Leido::Nada => {}
+            Leido::Roto(_) if c.trato == TratoCliente::SoloDetectar => self.texto(lugar, ruta),
+            Leido::Roto(causa) => self.ilegible(ruta, causa),
         }
     }
 

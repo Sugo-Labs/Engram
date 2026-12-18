@@ -380,4 +380,50 @@ mod pruebas {
         assert!(!texto.contains('\n'));
         assert_eq!(crate::json::leer(&texto).unwrap(), j);
     }
+
+    /// Un usuario que solo tiene Cursor cableado con la 4.x (como manda el README de la 4.x) la ve
+    /// encontrada por esa única pista: el rastro de los clientes incluye la tabla de clientes.
+    #[test]
+    fn un_usuario_que_solo_tiene_cursor_ve_su_4x_como_entrada_de_cliente() {
+        use crate::almacen::pruebas_comunes::Carpeta;
+        use crate::relevo::hallazgo::{pruebas::fabricar, Evidencia};
+        let c = Carpeta::nueva();
+        let nodo = c.fichero("nodo");
+        fabricar(&nodo, "4.22.0");
+        let home = c.fichero("home");
+        std::fs::create_dir_all(home.join(".cursor")).unwrap();
+        let servidor = nodo.join("src").join("server.js");
+        std::fs::write(
+            home.join(".cursor").join("mcp.json"),
+            format!(
+                r#"{{"mcpServers":{{"engram":{{"command":"node","args":[{}]}}}}}}"#,
+                escribir(&Valor::Texto(servidor.to_string_lossy().into_owned())).unwrap()
+            ),
+        )
+        .unwrap();
+        let ws = c.fichero("ws");
+        std::fs::create_dir_all(&ws).unwrap();
+        let texto = |p: &Path| p.to_string_lossy().into_owned();
+        let entorno = Entorno {
+            plataforma: crate::tuberia::Plataforma::actual(),
+            home: texto(&home),
+            cwd: texto(&ws),
+            cwd_origen: texto(&ws),
+            raiz: texto(&c.fichero("raiz")),
+            variables: Default::default(),
+            reloj: crate::instalador::entorno::Reloj::escalonado(0, 1),
+            ejecutor_claude: Box::new(|_| None),
+            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
+            exe_actual: String::new(),
+            version: "5.0.0".into(),
+        };
+        let h = buscar(&Pistas {
+            entradas_de_cliente: raices_candidatas(&entorno),
+            ..Pistas::default()
+        });
+        assert_eq!(h.encontradas.len(), 1, "{:?}", h.descartadas);
+        assert!(h.encontradas[0].es_la_misma(&nodo));
+        assert_eq!(h.encontradas[0].evidencias(), [Evidencia::EntradaDeCliente]);
+    }
 }

@@ -8,6 +8,8 @@ use super::clientes_mcp::{rutas, CLIENTES};
 use super::consola::Consola;
 use super::deteccion::detectar;
 use super::entradas::Ambito;
+use super::estilo_ruta::norm_path;
+use super::inventario_node::{inventariar, Alcance};
 use super::opciones::Opciones;
 use super::plan::planificar;
 use super::plan_retirada;
@@ -292,4 +294,82 @@ fn desinstalar_retira_lo_propio_de_cursor_y_de_la_raiz() {
     let plan = plan_retirada::planificar(&m.entorno, None, false, true);
     let a = una(&plan.acciones, &cursor);
     assert!(a.len() == 1 && a[0].tipo == Tipo::Manual, "{a:?}");
+}
+
+/// Detección por texto: Codex (cadenas básicas y literales; una ruta relativa no cuenta), VS Code
+/// con comentarios y un `.mcp.json` roto dan sus raíces, y la misma raíz en el ámbito local y en el
+/// proyecto cuenta una vez. Lo leído como texto solo se avisa si es del origen, con el fragmento de
+/// su formato.
+#[test]
+fn lo_que_no_se_interpreta_se_lee_como_texto_y_nada_se_repite() {
+    let mut m = Maquina::nueva("texto", false);
+    m.sellar();
+    let appdata = m.base.join("appdata").to_string_lossy().into_owned();
+    m.entorno
+        .variables
+        .insert("APPDATA".into(), appdata.clone());
+    let home = m.base.join("home");
+    let servidor_origen = m.origen().join("src").join("server.js");
+    let origen_txt = servidor_origen.to_string_lossy().into_owned();
+    let codex = home.join(".codex").join("config.toml");
+    escribir_en(
+        &codex,
+        &format!(
+            "# it's mine\n[mcp_servers.engram]\ncommand = \"node\"\nargs = ['{origen_txt}']\n[mcp_servers.otro]\nargs = [\"C:\\\\n\\\\x\\\\src\\\\server.js\", 'C:\\n\\y\\src\\server.js', \"src/server.js\"]\n"
+        ),
+    );
+    let hs = home.to_string_lossy().into_owned();
+    let vscode = rutas(&CLIENTES[5], m.entorno.plataforma, &hs, Some(&appdata))[0].clone();
+    escribir_en(
+        Path::new(&vscode),
+        &format!(
+            "{{\n  // don't touch\n  \"servers\": {{ \"engram\": {{ \"command\": \"node\", \"args\": [{}] }} }}\n}}",
+            js(&origen_txt)
+        ),
+    );
+    let (p1, p2) = (m.proyecto("p1"), m.proyecto("p2"));
+    let nodo = entrada_node(&m.origen(), "{}");
+    escribir_en(
+        &p1.join(".mcp.json"),
+        &format!(r#"{{"mcpServers":{{"engram":{nodo}}}}}"#),
+    );
+    let roto = m.base.join("rota").join("src").join("server.js");
+    escribir_en(
+        &p2.join(".mcp.json"),
+        &format!("{{ \"args\": [{}] roto", js(&roto.to_string_lossy())),
+    );
+    m.proyectos(&[&p1, &p2], Some(&nodo));
+
+    let raices: Vec<String> = inventariar(&Alcance::de_entorno(&m.entorno))
+        .raices()
+        .iter()
+        .map(|r| r.to_string_lossy().into_owned())
+        .collect();
+    let origen = m.origen().to_string_lossy().into_owned();
+    let rota = m.base.join("rota").to_string_lossy().into_owned();
+    for esperada in [origen.as_str(), r"C:\n\x", r"C:\n\y", rota.as_str()] {
+        assert_eq!(
+            raices
+                .iter()
+                .filter(|r| norm_path(r) == norm_path(esperada))
+                .count(),
+            1,
+            "{esperada}: {raices:?}"
+        );
+    }
+    assert_eq!(raices.len(), 4, "{raices:?}");
+
+    let plan = m.plan_node(Ambito::Global);
+    let exe = m.entorno.ejecutable_instalado();
+    let c = una(&plan, &codex);
+    assert_eq!(c.len(), 1, "solo la del origen: {plan:?}");
+    assert!(c[0].descripcion.contains(&format!(
+        "[mcp_servers.engram]\ncommand = '{exe}'\nargs = [\"mcp\"]"
+    )));
+    let v = una(&plan, Path::new(&vscode));
+    assert!(
+        v[0].descripcion.contains(r#""type": "stdio""#),
+        "{}",
+        v[0].descripcion
+    );
 }
