@@ -68,7 +68,7 @@ fn arrancar_abre_y_migra_el_fichero_y_lo_deja_en_el_registro() {
     a.arrancar();
     let log = a.log();
     assert!(
-        log.contains("[engramd] almacén abierto · esquema 2 · 0 memorias"),
+        log.contains("[engramd] almacén abierto · esquema 3 · 0 memorias"),
         "{log}"
     );
     // El demonio habla con el almacén solo a través de `con`: la salud sale de la puerta.
@@ -78,7 +78,7 @@ fn arrancar_abre_y_migra_el_fichero_y_lo_deja_en_el_registro() {
         .base
         .con(|alm| alm.salud())
         .expect("el almacén responde");
-    assert_eq!(salud.version_esquema, 2);
+    assert_eq!(salud.version_esquema, 3);
     assert!(!salud.necesita_migracion);
     assert_eq!(salud.modo, ModoAlmacen::Demonio);
 }

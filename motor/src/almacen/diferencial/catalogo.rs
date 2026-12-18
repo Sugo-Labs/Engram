@@ -39,6 +39,10 @@ pub(super) enum Divergencia {
     /// `user_version` pasa de 1 a 2 y las `vec0` y sus sombras se sustituyen por las dos tablas
     /// de vectores.
     Mig2,
+    /// No es una DA del §9.2: lo que la migración 3 (capas de preferencias, 5.1.0) añade por diseño:
+    /// cuatro tablas y dos columnas de `memories` que Node no tiene. El estado se compara sin ellas
+    /// (`estado.rs`) y el esquema, apartándolas.
+    Mig3,
 }
 
 /// Si el arnés puede ver una divergencia.
@@ -54,7 +58,7 @@ pub(super) enum Observable {
 
 impl Divergencia {
     /// Todas, en orden del catálogo.
-    pub(super) const TODAS: [Divergencia; 14] = [
+    pub(super) const TODAS: [Divergencia; 15] = [
         Divergencia::Da1,
         Divergencia::Da2,
         Divergencia::Da3,
@@ -69,6 +73,7 @@ impl Divergencia {
         Divergencia::Da12,
         Divergencia::Da13,
         Divergencia::Mig2,
+        Divergencia::Mig3,
     ];
 
     /// Identificador del §9.2.
@@ -88,6 +93,7 @@ impl Divergencia {
             Divergencia::Da12 => "DA-12",
             Divergencia::Da13 => "DA-13",
             Divergencia::Mig2 => "MIG-2",
+            Divergencia::Mig3 => "MIG-3",
         }
     }
 
@@ -108,6 +114,7 @@ impl Divergencia {
             Divergencia::Da12 => "la reflexión solo considera memorias con vector de trigger; Node tomaba todas las activas y fallaba con las que no lo tienen (F-12, aprobada el 29/11/2026)",
             Divergencia::Da13 => "z-sigmoide dual del recall con la exponencial propia: cota medida de 4 ulp en la puntuación y el mismo orden final (D-88, aceptada el 05/12/2026)",
             Divergencia::Mig2 => "migración 2: user_version 2 y tablas de vectores propias en lugar de las vec0",
+            Divergencia::Mig3 => "migración 3: tablas de capas y marcas de hook, y las columnas capa y orden de memories, que Node no tiene",
         }
     }
 
@@ -121,7 +128,8 @@ impl Divergencia {
             | Divergencia::Da5
             | Divergencia::Da6
             | Divergencia::Da12
-            | Divergencia::Mig2 => Observable::Reconocible,
+            | Divergencia::Mig2
+            | Divergencia::Mig3 => Observable::Reconocible,
             Divergencia::Da7 => Observable::NoComparable(
                 "sin efecto visible: solo cambia el momento en que se toma el cerrojo de escritura",
             ),
