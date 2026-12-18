@@ -28,6 +28,7 @@ use super::origen::Origen;
 use super::plan::{cablea_claude, contexto_node, planificar};
 use super::politica_node::{describir, pendientes, Pendiente};
 use super::presentacion::{cableado_manual, imprimir_plan, verificar, Veredicto};
+use super::resultado::{self, Resultado};
 use crate::compat_js::recortar_js;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::rutas::instalacion;
@@ -303,6 +304,13 @@ fn recorrer(
     let veredicto = verificar(consola, entorno, &quedan);
     cableado_manual(consola, entorno, &deteccion, &entradas);
     cierre_node(consola, &plan, &resumen, &quedan);
+    // Para quien relanzó esta instalación (`instalar --en`, el relevo): el desenlace con su tipo,
+    // porque «quedan clientes en la 4.x» y «falló un paso» comparten el código 1.
+    let sitios = quedan.iter().filter(|q| q.bloquea).count() as u64;
+    let r = Resultado::de(resumen.errores as u64, veredicto, sitios);
+    if let Err(e) = resultado::escribir(raiz, &r) {
+        consola.log(Nivel::Aviso, &e);
+    }
 
     if resumen.errores > 0 {
         consola.seccion("Instalación terminada con errores");

@@ -43,8 +43,10 @@
 //! cómo volver a arrancar su demonio; tras uno POSTERIOR pueden apuntar ya a la 5.0 y se remite a la
 //! vuelta atrás del README.
 //!
-//! Códigos de salida: 0 hecho, simulación o nada que repasar; 1 falló un paso (repetir el relevo lo completa, salvo
-//! que el mensaje diga otra cosa); 2 no hay una instalación de Node que relevar, hay varias o el
+//! Códigos de salida: 0 hecho, simulación o nada que repasar; 1 falló un paso (repetir el relevo
+//! lo completa, salvo que el mensaje diga otra cosa), o el relevo está HECHO pero la instalación
+//! dejó clientes que siguen arrancando la 4.x (`primera::Instalado::QuedaNode`; el repaso lo
+//! reevalúa); 2 no hay una instalación de Node que relevar, hay varias o el
 //! uso es erróneo; 3 la 4.x sigue viva o en uso (clientes abiertos, un proceso que no se deja
 //! cerrar, un demonio que no para o vuelve, la base de origen cambiada) o `MCP_MEMORY_DB` está en el
 //! entorno; 4 hecho, pero falta bajar el modelo ([`primera::SALIDA_SIN_MODELO`]); 5
@@ -73,7 +75,7 @@ use crate::colmena::colmena_activada;
 use crate::formato::formatear_bytes;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::opciones::Opciones as InstalarOpciones;
-use crate::instalador::primera;
+use crate::instalador::primera::{self, Instalado};
 use crate::modelos::descarga::Modelo;
 use crate::rutas::{instalacion, Rutas, VARIABLE_BD};
 use crate::servicio::{consola::Montaje, Mensaje};
@@ -133,8 +135,8 @@ pub struct Mundo<'a> {
     /// Monta el servicio de arranque de la instalación nueva (`None` si el sistema no lo admite).
     pub arranque: &'a dyn Fn(&Path) -> Option<Montaje>,
     /// Primera instalación sobre la raíz nueva (`instalar --en --apply`); el `bool` es si prepara el
-    /// modelo al terminar (falso con `--sin-modelo`). Devuelve su código de salida.
-    pub instalar_raiz: &'a dyn Fn(&Path, bool, &mut Consola) -> i32,
+    /// modelo al terminar (falso con `--sin-modelo`). Devuelve su desenlace con su tipo.
+    pub instalar_raiz: &'a dyn Fn(&Path, bool, &mut Consola) -> Instalado,
 }
 
 /// Cómo acabó la parte que actúa del relevo: el código y si ya se llamó a la primera instalación
@@ -145,6 +147,10 @@ struct Salida {
     /// ¿Lo paró este relevo? Solo entonces se dice cómo volver a arrancarlo (si falló su parada,
     /// sigue en marcha y decir «sigue parado» sería falso).
     node_parado: bool,
+    /// ¿Se cerró como hecho (todo copiado e instalado, la 4.x quieta y su marca retirada)? Puede
+    /// cerrarse con un código distinto de 0: falta el modelo, o quedan clientes en la 4.x. Si no,
+    /// la marca propia se suelta y se dice cómo volver.
+    cerrado: bool,
 }
 
 impl Salida {
@@ -153,6 +159,7 @@ impl Salida {
             codigo,
             tras_cablear: false,
             node_parado: false,
+            cerrado: false,
         }
     }
 }
@@ -310,12 +317,11 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     // También si arrancó después del plan: entonces también hay que pararlo.
     let en_marcha = en_marcha || mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
     let salida = parar_y_trasladar(&contexto, en_marcha, testigo, montaje, consola);
-    // Una sola regla: quien pone la marca la retira si el relevo no termina bien. En éxito (y en
-    // «instalado, falta el modelo», que ya pasó por la confirmación) la retiró la confirmación.
+    // Una sola regla: quien pone la marca la retira si el relevo no termina bien. Si se cerró como
+    // hecho (también con el modelo por bajar o con clientes en la 4.x) la retiró la confirmación.
     // Si no, nadie más la quitaría y Node se quedaría sin demonio ni memoria en silencio hasta
     // repetir el relevo con éxito. Una marca ya presente no es nuestra.
-    let exito = salida.codigo == 0 || salida.codigo == primera::SALIDA_SIN_MODELO;
-    if !exito {
+    if !salida.cerrado {
         soltar_marca_propia(&nodo, marca_propia, consola);
         if salida.tras_cablear {
             consola.log(Nivel::Info, VOLVER_TRAS_CABLEAR);
@@ -477,20 +483,29 @@ fn instalar_y_confirmar(
         codigo,
         tras_cablear: true,
         node_parado: false,
+        cerrado: false,
     };
     // Instalar la raíz: ejecutable, datos de producto, cableado de clientes y `preparar`.
     consola.seccion("Instalación de Engram 5.0");
-    let codigo = (cx.mundo.instalar_raiz)(cx.destino, !cx.opciones.sin_modelo, consola);
-    // «Instalado, falta el modelo» no es un fallo: el relevo sigue (arranque, aviso final) y lo
-    // propaga como su propio código de salida, para que quien lo lance sepa que falta `preparar`.
-    let sin_modelo = codigo == primera::SALIDA_SIN_MODELO;
-    if codigo != 0 && !sin_modelo {
-        consola.log(
-            Nivel::Error,
-            "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
-        );
-        return tras(codigo);
-    }
+    // «Instalado, falta el modelo» y «quedan clientes en la 4.x» no son fallos: el corpus está
+    // copiado y el motor instalado, así que el relevo sigue (arranque, comprobación final) y se
+    // cierra como hecho, con su propio código para que quien lo lance sepa qué falta.
+    let (sin_modelo, quedan_en_node) = match (cx.mundo.instalar_raiz)(
+        cx.destino,
+        !cx.opciones.sin_modelo,
+        consola,
+    ) {
+        Instalado::Hecha => (false, None),
+        Instalado::SinModelo => (true, None),
+        Instalado::QuedaNode { sitios, sin_modelo } => (sin_modelo, Some(sitios)),
+        Instalado::Fallo(codigo) => {
+            consola.log(
+                    Nivel::Error,
+                    "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
+                );
+            return tras(codigo);
+        }
+    };
     if cx.tenia_arranque {
         if let Some(montaje) = montaje {
             if !sustituir_arranque(&montaje, consola) {
@@ -524,15 +539,42 @@ fn instalar_y_confirmar(
         consola.log(Nivel::Error, &format!("{e}"));
         return tras(1);
     }
-    anunciar_exito(cx.nodo, consola);
-    if sin_modelo {
+    let cerrado = |codigo| Salida {
+        codigo,
+        tras_cablear: true,
+        node_parado: false,
+        cerrado: true,
+    };
+    let aviso_modelo = |consola: &mut Consola| {
+        if sin_modelo {
+            consola.log(
+                Nivel::Aviso,
+                "Relevo hecho, pero falta bajar el modelo: ejecuta `engram preparar` con red (el motor no responderá hasta entonces).",
+            );
+        }
+    };
+    if let Some(sitios) = quedan_en_node {
+        // Hecho, pero no bueno: lo que guarden esos clientes irá a la base vieja. Sin la vuelta
+        // atrás (no hay nada que deshacer) y con 1, como el instalador; el repaso lo reevalúa.
         consola.log(
             Nivel::Aviso,
-            "Relevo hecho, pero falta bajar el modelo: ejecuta `engram preparar` con red (el motor no responderá hasta entonces).",
+            &format!(
+                "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."
+            ),
         );
-        return tras(primera::SALIDA_SIN_MODELO);
+        if colmena_activada(cx.nodo.config()) {
+            consola.log(Nivel::Aviso, AVISO_COLMENA);
+        }
+        aviso_modelo(consola);
+        return cerrado(1);
     }
-    tras(0)
+    anunciar_exito(cx.nodo, consola);
+    aviso_modelo(consola);
+    cerrado(if sin_modelo {
+        primera::SALIDA_SIN_MODELO
+    } else {
+        0
+    })
 }
 
 /// Los textos del éxito: dónde queda la 4.x, qué conserva y cómo volver atrás.
@@ -1499,10 +1541,10 @@ fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> b
 }
 
 /// La primera instalación real: `instalar --en`, que hereda la terminal.
-pub fn instalar_raiz_real(destino: &Path, con_modelo: bool, consola: &mut Consola) -> i32 {
+pub fn instalar_raiz_real(destino: &Path, con_modelo: bool, consola: &mut Consola) -> Instalado {
     let aplicar = InstalarOpciones {
         apply: true,
         ..InstalarOpciones::default()
     };
-    primera::ejecutar(destino, &aplicar, con_modelo, consola)
+    primera::instalar(destino, &aplicar, con_modelo, consola)
 }

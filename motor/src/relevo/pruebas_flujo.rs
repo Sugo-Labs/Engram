@@ -11,7 +11,7 @@ use super::sello;
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::cifra::Huella;
 use crate::instalador::consola::Consola;
-use crate::instalador::primera;
+use crate::instalador::primera::{self, Instalado};
 use crate::proceso::{Proceso, ProcesoConOrden};
 use crate::relevo::base::pruebas::{base_de_node, contar};
 use crate::relevo::hallazgo::pruebas::fabricar;
@@ -264,6 +264,8 @@ struct Banco {
     procesos: ProcesosFalsos,
     /// `reg query` no llega a lanzarse (la consulta del arranque queda sin comprobar).
     reg_roto: std::cell::Cell<bool>,
+    /// La instalación de juguete deja estos sitios en la 4.x (`QuedaNode`) en vez de su código.
+    queda_node: Cell<Option<u64>>,
     /// `MCP_MEMORY_DB` del entorno de juguete.
     base_del_entorno: RefCell<Option<String>>,
     /// Lo que hace la primera instalación de juguete además de anotar la llamada (una vez).
@@ -279,6 +281,7 @@ impl Banco {
             base_del_entorno: RefCell::new(None),
             al_instalar: RefCell::new(None),
             reg_roto: std::cell::Cell::new(false),
+            queda_node: Cell::new(None),
             c,
             nodo,
             destino,
@@ -355,6 +358,7 @@ impl Banco {
         let llamadas = self.llamadas.clone();
         let al_instalar = &self.al_instalar;
         let procesos = &self.procesos;
+        let queda_node = &self.queda_node;
         let instalar = move |_d: &Path, con_modelo: bool, _c: &mut Consola| {
             llamadas.borrow_mut().push(con_modelo);
             if let Some(f) = al_instalar.borrow_mut().take() {
@@ -363,7 +367,13 @@ impl Banco {
             if let Some(p) = procesos.aparece_al_instalar.borrow_mut().take() {
                 procesos.anadir(p);
             }
-            codigo_instalar
+            match queda_node.get() {
+                Some(sitios) => Instalado::QuedaNode {
+                    sitios,
+                    sin_modelo: false,
+                },
+                None => instalado(codigo_instalar),
+            }
         };
         let mundo = Mundo {
             directorio_de_trabajo: self.c.fichero("ws"),
@@ -519,7 +529,7 @@ fn la_marca_nueva_tiene_el_formato_del_contrato_mientras_dura_el_relevo() {
     let (mut consola, _memoria) = Consola::en_memoria();
     let instalar = |_d: &Path, _c: bool, _k: &mut Consola| {
         *antes.borrow_mut() = std::fs::read_to_string(&leer).unwrap_or_default();
-        7
+        Instalado::Fallo(7)
     };
     let mundo = Mundo {
         directorio_de_trabajo: b.c.fichero("ws"),
@@ -1185,6 +1195,7 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
         notas: Rc::default(),
         procesos: ProcesosFalsos::ninguno(),
         reg_roto: std::cell::Cell::new(false),
+        queda_node: Cell::new(None),
         base_del_entorno: RefCell::new(None),
         al_instalar: RefCell::new(None),
     };
@@ -1357,7 +1368,7 @@ fn un_oido_que_sigue_apareciendo_se_nombra_y_sale_con_3() {
         procesos: &r,
         tiempos: TIEMPOS,
         arranque: &|_: &Path| None,
-        instalar_raiz: &|_: &Path, _: bool, _: &mut Consola| 0,
+        instalar_raiz: &|_: &Path, _: bool, _: &mut Consola| Instalado::Hecha,
     };
     assert_eq!(ejecutar(&b.opciones(true), &mundo, &mut consola), 3);
     let texto = memoria.texto();
@@ -1911,4 +1922,63 @@ fn el_plan_nombra_la_base_si_no_esta_en_su_sitio() {
     let b = Banco::nuevo();
     let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
     assert!(!texto.contains("Copiar el corpus (de "), "{texto}");
+}
+
+/// El desenlace de la instalación de juguete a partir de un código, como lo traduce el dueño de la
+/// tabla (`primera`): 0 hecha, el del modelo, y cualquier otro un fallo.
+fn instalado(codigo: i32) -> Instalado {
+    match codigo {
+        0 => Instalado::Hecha,
+        c if c == primera::SALIDA_SIN_MODELO => Instalado::SinModelo,
+        c => Instalado::Fallo(c),
+    }
+}
+
+/// La instalación deja clientes en la 4.x: el relevo se CIERRA como hecho (marca retirada, sello,
+/// comprobación final) y sale con 1 y su cierre, sin la vuelta atrás. El repaso, ya sin clientes en
+/// la 4.x, da 0.
+#[test]
+fn con_clientes_que_quedan_en_la_4x_el_relevo_se_cierra_hecho_y_el_repaso_da_0() {
+    let b = Banco::nuevo();
+    let m = b.nodo.join("data").join(marca::NOMBRE);
+    b.queda_node.set(Some(2));
+    let node = DemonioFalso::nuevo(true, true, None);
+    let (codigo, texto) = b.correr_con(&b.opciones(true), None, &node, 0);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(
+        texto.contains("Relevo terminado, pero quedan 2 sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."),
+        "{texto}"
+    );
+    assert!(!texto.contains("La instalación no terminó"), "{texto}");
+    assert!(
+        !texto.contains("Volver a la 4.x"),
+        "sin vuelta atrás: {texto}"
+    );
+    assert!(!texto.contains("sigue parado"), "{texto}");
+    assert!(!m.exists(), "la marca se retira: el relevo está hecho");
+    assert!(sello::leer(&b.destino).unwrap().is_some(), "sellada");
+    assert_eq!(contar(&b.base_nueva()), 4);
+    // Arreglados los clientes, el repaso lo comprueba y da 0.
+    b.queda_node.set(None);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("Relevo terminado. La 4.x"), "{texto}");
+    // Y si siguen ahí, el repaso vuelve a decirlo con 1.
+    b.queda_node.set(Some(1));
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(texto.contains("quedan 1 sitio(s)"), "{texto}");
+}
+
+/// Un paso de la instalación que falla de verdad sigue siendo un fallo: marca soltada y vuelta.
+#[test]
+fn un_fallo_de_la_instalacion_no_se_confunde_con_clientes_en_la_4x() {
+    let b = Banco::nuevo();
+    let m = b.nodo.join("data").join(marca::NOMBRE);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 1);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(texto.contains("La instalación no terminó"), "{texto}");
+    assert!(texto.contains("«Volver a la 4.x»"), "{texto}");
+    assert!(!texto.contains("Relevo terminado"), "{texto}");
+    assert!(!m.exists(), "la marca propia se suelta");
 }

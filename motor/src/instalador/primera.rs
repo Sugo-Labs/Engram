@@ -50,12 +50,14 @@
 //! - El del `instalar` relanzado si falla, y 1 si la carpeta no admite la instalación o algo de
 //!   lo anterior a ese relevo no se pudo hacer.
 //!
-//! Puerta pública: [`escribir_ruta_por_defecto`], [`ejecutar`], [`examinar`], [`Destino`] y [`SALIDA_SIN_MODELO`].
+//! Puerta pública: [`escribir_ruta_por_defecto`], [`ejecutar`], [`instalar`], [`Instalado`],
+//! [`examinar`], [`Destino`] y [`SALIDA_SIN_MODELO`].
 
 use super::consola::{Consola, Nivel};
 use super::datos_producto;
 use super::entorno::nombre_ejecutable;
 use super::opciones::Opciones;
+use super::resultado::{self, Veredicto};
 use crate::actualizador::cerrojo;
 use crate::actualizador::intercambio::{arranca, colocar_desechando, preparar, Bin, Comprobacion};
 use crate::actualizador::version::Version;
@@ -227,6 +229,53 @@ fn preparar_modelo(bin: &Bin, carpeta: &Path, consola: &mut Consola) -> bool {
     r.exito()
 }
 
+/// Cómo terminó `instalar --en`, con su tipo: lo que el relevo necesita distinguir y el código de
+/// salida no separa (ver [`super::resultado`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Instalado {
+    /// Hecha (o nada que hacer: simulación, versión mayor ya instalada).
+    Hecha,
+    /// Instalada, pero falta el modelo ([`SALIDA_SIN_MODELO`]).
+    SinModelo,
+    /// Instalada, pero quedan `sitios` que siguen arrancando la 4.x trasladada. `sin_modelo`: además
+    /// falta el modelo.
+    QuedaNode {
+        /// Cuántos sitios.
+        sitios: u64,
+        /// ¿Falta además el modelo?
+        sin_modelo: bool,
+    },
+    /// No terminó: el código del `instalar` relanzado, o 1.
+    Fallo(i32),
+}
+
+impl Instalado {
+    /// El código de salida de `instalar --en` (la tabla de la cabecera): «quedan clientes en la
+    /// 4.x» sale con 1, como un paso fallido, porque así lo ve el usuario de `instalar`.
+    pub fn codigo(self) -> i32 {
+        match self {
+            Self::Hecha => 0,
+            Self::SinModelo => SALIDA_SIN_MODELO,
+            Self::QuedaNode { .. } => 1,
+            Self::Fallo(c) => c,
+        }
+    }
+}
+
+/// El desenlace del `instalar` relanzado: su código y el resultado que dejó (si lo dejó). Un 0 es
+/// hecha; un no-0 con «quedan clientes en la 4.x» (y sin errores, que el resultado ya descuenta)
+/// es [`Instalado::QuedaNode`]; cualquier otro, un fallo con su código.
+fn del_hijo(codigo: i32, dejado: Option<Veredicto>) -> Instalado {
+    match (codigo, dejado) {
+        (0, _) => Instalado::Hecha,
+        (_, Some(Veredicto::QuedaNode { sitios })) => Instalado::QuedaNode {
+            sitios,
+            sin_modelo: false,
+        },
+        (c, _) => Instalado::Fallo(c),
+    }
+}
+
 /// Orden `instalar --en <carpeta>` con las banderas del instalador (`opciones`) y `con_modelo` (falso con
 /// `--sin-modelo`). Devuelve el código de salida (el del `instalar` relanzado si se aplicó).
 pub fn ejecutar(
@@ -235,11 +284,21 @@ pub fn ejecutar(
     con_modelo: bool,
     consola: &mut Consola,
 ) -> i32 {
+    instalar(carpeta, opciones, con_modelo, consola).codigo()
+}
+
+/// Como [`ejecutar`], con el desenlace tipado (lo usa el relevo).
+pub fn instalar(
+    carpeta: &Path,
+    opciones: &Opciones,
+    con_modelo: bool,
+    consola: &mut Consola,
+) -> Instalado {
     match recorrer(carpeta, opciones, con_modelo, consola) {
-        Ok(codigo) => codigo,
+        Ok(instalado) => instalado,
         Err(motivo) => {
             eprintln!("\n\u{274C} Error durante la instalación:\n{motivo}");
-            1
+            Instalado::Fallo(1)
         }
     }
 }
@@ -249,7 +308,7 @@ fn recorrer(
     opciones: &Opciones,
     con_modelo: bool,
     consola: &mut Consola,
-) -> Result<i32, String> {
+) -> Result<Instalado, String> {
     let apply = opciones.aplica();
     // Absoluta antes de nada: el relevo se lanza con otro directorio de trabajo.
     let carpeta = std::path::absolute(carpeta)
@@ -285,7 +344,7 @@ fn recorrer(
                  ({semilla}): no se copia nada ni se cambia nada."
             ),
         );
-        return Ok(0);
+        return Ok(Instalado::Hecha);
     }
     let copiar = colocacion == Colocacion::Copiar;
     consola.log(
@@ -325,7 +384,7 @@ fn recorrer(
     );
     if !apply {
         consola.log(Nivel::Info, "Añade --apply para hacerlo.");
-        return Ok(0);
+        return Ok(Instalado::Hecha);
     }
 
     // El marcador va PRIMERO (ver la cabecera): `marcar` crea la raíz y `data/`, y crear antes
@@ -359,6 +418,8 @@ fn recorrer(
     let con_origen = origen
         .into_iter()
         .flat_map(|o| [OPCION_DESDE.to_string(), o]);
+    // Uno de otra pasada no puede hacerse pasar por el de esta.
+    resultado::borrar(&carpeta);
     let r = lanzar_visible(
         &bin.ejecutable().to_string_lossy(),
         std::iter::once("instalar".to_string())
@@ -375,16 +436,53 @@ fn recorrer(
         | Desenlace::Vencio
         | Desenlace::Fallo => 1,
     };
-    if codigo == 0 && con_modelo && !preparar_modelo(&bin, &carpeta, consola) {
-        return Ok(SALIDA_SIN_MODELO);
+    // «Quedan clientes en la 4.x» comparte el 1 con un paso fallido: lo separa el resultado que deja
+    // el hijo, con su tipo. Lo instalado sirve en los dos primeros casos, así que se prepara el modelo.
+    let dejado = resultado::leer(&carpeta).map(|r| r.veredicto);
+    resultado::borrar(&carpeta);
+    let instalado = del_hijo(codigo, dejado);
+    if matches!(instalado, Instalado::Fallo(_)) {
+        return Ok(instalado);
     }
-    Ok(codigo)
+    if con_modelo && !preparar_modelo(&bin, &carpeta, consola) {
+        return Ok(match instalado {
+            Instalado::QuedaNode { sitios, .. } => Instalado::QuedaNode {
+                sitios,
+                sin_modelo: true,
+            },
+            _ => Instalado::SinModelo,
+        });
+    }
+    Ok(instalado)
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use std::path::PathBuf;
+
+    /// «Quedan clientes en la 4.x» se separa de un fallo por el resultado del hijo, no por el
+    /// código (los dos salen con 1); y el código de `instalar --en` no cambia por ello.
+    #[test]
+    fn el_desenlace_del_hijo_separa_quedan_clientes_de_un_fallo() {
+        let queda = Some(Veredicto::QuedaNode { sitios: 2 });
+        assert_eq!(del_hijo(0, None), Instalado::Hecha);
+        assert_eq!(
+            del_hijo(1, queda),
+            Instalado::QuedaNode {
+                sitios: 2,
+                sin_modelo: false
+            }
+        );
+        assert_eq!(
+            del_hijo(1, Some(Veredicto::ConErrores)),
+            Instalado::Fallo(1)
+        );
+        assert_eq!(del_hijo(1, None), Instalado::Fallo(1));
+        assert_eq!(del_hijo(7, Some(Veredicto::Hecha)), Instalado::Fallo(7));
+        assert_eq!(del_hijo(1, queda).codigo(), 1);
+        assert_eq!(Instalado::SinModelo.codigo(), SALIDA_SIN_MODELO);
+    }
 
     #[test]
     fn el_retroceso_es_el_del_diario() {

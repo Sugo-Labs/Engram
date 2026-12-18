@@ -14,7 +14,8 @@
 //! - Una pieza por familia de acción: [`env_fichero`], [`ficheros_md`] + [`bloques`],
 //!   [`hooks_claude`], [`hooks_antigravity`], [`mcp`], [`permisos`], [`skills`] + [`enlace`],
 //!   [`ejecutable`], [`poda`]; el reconocedor de órdenes propias vive en [`ordenes_propias`].
-//! - Orquestación: [`plan`], [`aplicar`], [`flujo`], [`opciones`], [`presentacion`].
+//! - Orquestación: [`plan`], [`aplicar`], [`flujo`], [`opciones`], [`presentacion`], [`resultado`]
+//!   (el desenlace que el `instalar` relanzado deja a quien lo lanzó).
 //! - Lo que aún arranca una 4.x (Node) tras el traslado: [`inventario_node`] (recorrido único, solo
 //!   lee; [`rastro_node`] es la vista que usa el relevo para encontrarla), [`origen`] (qué 4.x se
 //!   trasladó, por el sello), [`politica_node`] (qué se hace con cada sitio y sus textos) y los que
@@ -88,6 +89,7 @@ mod pruebas_diagnostico;
 mod pruebas_node;
 pub mod rastro_node;
 pub mod respaldo;
+pub mod resultado;
 pub mod skills;
 pub mod ubicacion_claude;
 pub mod version_claude;
