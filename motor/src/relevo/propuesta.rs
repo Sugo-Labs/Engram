@@ -191,17 +191,20 @@ fn bloque_del_plan(encontradas: &[InstalacionNode], eleccion: &Eleccion, consola
 }
 
 /// El traslado: el relevo con la 4.x `nodo` hacia `carpeta`. El código de salida es el del relevo.
+/// Con `aplicar` en `false` es el relevo sin `--apply`: enseña su plan y no toca nada; es el mismo
+/// plan que `engram relevo` (un solo dueño del plan: el relevo), no una descripción propia.
 fn trasladar(
     nodo: &InstalacionNode,
     carpeta: &Path,
     l: &Leidos,
+    aplicar: bool,
     mundo: &Mundo<'_>,
     consola: &mut Consola,
 ) -> i32 {
     let opciones = OpcionesRelevo {
         desde: Some(nodo.raiz().to_path_buf()),
         en: Some(carpeta.to_path_buf()),
-        aplicar: true,
+        aplicar,
         sin_modelo: l.hay("sin-modelo"),
         sin_arranque: false,
         cerrar_clientes: l.hay("cerrar-clientes"),
@@ -240,7 +243,7 @@ fn decidir_una(
         None
     };
     match respuesta {
-        Some(true) => trasladar(nodo, carpeta, l, mundo, consola),
+        Some(true) => trasladar(nodo, carpeta, l, true, mundo, consola),
         Some(false) => {
             instalar_sin_trasladar(std::slice::from_ref(nodo), Some(carpeta), mundo, consola)
         }
@@ -311,10 +314,20 @@ fn proponer_en(
     }
     if !aplica {
         let codigo = (mundo.instalar)();
-        if codigo == 0 {
-            bloque_del_plan(encontradas, &eleccion, consola);
+        if codigo != 0 {
+            return codigo;
         }
-        return codigo;
+        bloque_del_plan(encontradas, &eleccion, consola);
+        // Quien pide trasladar en simulación quiere ver QUÉ haría el traslado: se le enseña el plan
+        // del relevo (antes se fijaba `aplicar: true` al pedir el traslado y la simulación solo
+        // contaba que existía). Sin elección explícita no hay traslado decidido; con varias 4.x no
+        // se elige por el usuario.
+        return match (&eleccion, encontradas.as_slice()) {
+            (Eleccion::Trasladar | Eleccion::TrasladarDesde(_), [nodo]) => {
+                trasladar(nodo, carpeta, l, false, mundo, consola)
+            }
+            _ => 0,
+        };
     }
     let [nodo] = encontradas.as_slice() else {
         listar_varias(encontradas, consola);
@@ -324,7 +337,7 @@ fn proponer_en(
         Eleccion::Preguntar => decidir_una(nodo, carpeta, l, mundo, consola),
         // `--trasladar-desde` y `--trasladar`: sin preguntar.
         Eleccion::Trasladar | Eleccion::TrasladarDesde(_) => {
-            trasladar(nodo, carpeta, l, mundo, consola)
+            trasladar(nodo, carpeta, l, true, mundo, consola)
         }
         Eleccion::SinTrasladar => (mundo.instalar)(),
     }
@@ -594,6 +607,26 @@ mod pruebas {
         // Con una elección explícita el bloque lo dice en afirmativo.
         let (_, salida) = d.en(&["--trasladar"], false);
         assert!(salida.contains("se trasladarán"), "{salida}");
+    }
+
+    /// Con una elección explícita de trasladar, la simulación enseña el plan del relevo (el mismo
+    /// que `engram relevo` sin `--apply`: el relevo sin aplicar), y no lo aplica. Sin elección o con
+    /// `--sin-trasladar` no hay nada que enseñar del relevo.
+    #[test]
+    fn la_simulacion_de_trasladar_enseña_el_plan_del_relevo_sin_aplicarlo() {
+        let d = Doble::nuevo(&UNA);
+        let (codigo, salida) = d.en(&["--trasladar", "--sin-modelo"], false);
+        assert_eq!(codigo, 0, "{salida}");
+        let t = d.traslados.borrow();
+        assert_eq!(t.len(), 1, "se pide el plan del relevo: {salida}");
+        assert!(!t[0].aplicar && t[0].sin_modelo, "{:?}", t[0]);
+        assert!(t[0].desde.as_deref().is_some_and(|r| r.ends_with("nodo")));
+        drop(t);
+
+        let d = Doble::nuevo(&UNA);
+        d.en(&[], false);
+        d.en(&["--sin-trasladar"], false);
+        assert!(d.traslados.borrow().is_empty());
     }
 
     #[test]

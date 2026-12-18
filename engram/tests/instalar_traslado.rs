@@ -208,6 +208,22 @@ fn el_plan_cuenta_la_4x_hallada_y_no_modifica_nada() {
     assert_eq!(huella_arbol(&c.nodo()), antes);
 }
 
+/// La simulación de `--trasladar` enseña el plan del relevo (el de `engram relevo` sin `--apply`) y
+/// no crea la instalación ni toca ni un byte de la 4.x.
+#[test]
+fn la_simulacion_de_trasladar_enseña_el_plan_del_relevo_y_no_cambia_nada() {
+    let c = Cajon::nuevo("traslado-b-plan-relevo", "4.23.0");
+    c.dejar_rastro(&c.nodo());
+    let antes = huella_arbol(&c.nodo());
+    let o = c.instalar(&["--trasladar"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    let salida = stdout_de(&o);
+    assert!(salida.contains("Copiar el corpus"), "{salida}");
+    assert!(salida.contains("Copiar el modelo embebedor"), "{salida}");
+    assert!(!c.destino().exists());
+    assert_eq!(huella_arbol(&c.nodo()), antes);
+}
+
 #[test]
 fn sin_trasladar_instala_deja_node_intacto_y_da_la_orden_del_relevo() {
     let c = Cajon::nuevo("traslado-c-sin", "4.23.0");
