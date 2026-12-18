@@ -8,9 +8,10 @@
 //!   de la biblioteca C de Windows ([`argumentos_de_linea_windows`]). Un proceso que no se deja
 //!   leer (de otro usuario o protegido) sale sin argumentos ni arranque.
 //! - Linux: `/proc/<pid>/cmdline`, que ya separa los argumentos con bytes nulos.
-//! - macOS: `ps -axww -o pid=,command=`, que los une con espacios: un argumento con espacios
-//!   llega partido en varios. Quien busca una ruta concreta simplemente no la encuentra (nunca la
-//!   confunde con otra), y el instante de arranque va vacío.
+//! - macOS: `ps -axww -o pid=,ppid=,command=`, que une los argumentos con espacios. La orden se
+//!   lee entera tras las columnas fijas (`analizar_linea_ps`), pero sin saber dónde acaba cada
+//!   argumento se parte por blancos: un argumento con espacios llega en varios trozos y quien busca
+//!   una ruta así no la encuentra (nunca la confunde con otra). El instante de arranque va vacío.
 //!
 //! Cada proceso trae también el PID de su padre, para poder decir QUIÉN lo lanzó ([`padre_de`]).
 
@@ -146,22 +147,56 @@ fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
     if !r.exito() || r.truncada {
         return Err(por_que("ps", &r));
     }
-    Ok(r.stdout
+    Ok(procesos_de_ps(&r.stdout))
+}
+
+/// Una línea de `ps -o pid=,ppid=,command=`.
+#[cfg(any(all(unix, not(target_os = "linux")), test))]
+struct LineaPs<'a> {
+    pid: u32,
+    /// `None` si la columna no es un número.
+    padre: Option<u32>,
+    /// La línea de órdenes ENTERA, tal cual: todo lo que va tras las dos columnas fijas.
+    orden: &'a str,
+}
+
+/// Analiza una línea de `ps`; `None` si no es la de un proceso (sin PID legible o sin columna del
+/// padre). La orden se toma entera tras las columnas fijas y no trozo a trozo: partirla por blancos
+/// y volver a unirla perdía los dobles espacios y los tabuladores de una ruta.
+#[cfg(any(all(unix, not(target_os = "linux")), test))]
+fn analizar_linea_ps(linea: &str) -> Option<LineaPs<'_>> {
+    /// La primera columna de `texto` (tras los blancos de alineación) y lo que le sigue, sin los
+    /// blancos que las separan.
+    fn columna(texto: &str) -> Option<(&str, &str)> {
+        let texto = texto.trim_start();
+        let (col, resto) = texto.split_once(char::is_whitespace).unwrap_or((texto, ""));
+        (!col.is_empty()).then(|| (col, resto.trim_start()))
+    }
+    let (pid, resto) = columna(linea)?;
+    let (padre, orden) = columna(resto)?;
+    Some(LineaPs {
+        pid: pid.parse().ok()?,
+        padre: padre.parse().ok(),
+        orden,
+    })
+}
+
+/// Los procesos de la salida de `ps`. `ps` no dice dónde acaba cada argumento, así que la orden se
+/// parte por blancos: un argumento con espacios llega en varios trozos (ver la cabecera del módulo).
+#[cfg(any(all(unix, not(target_os = "linux")), test))]
+fn procesos_de_ps(salida: &str) -> Vec<ProcesoConOrden> {
+    salida
         .lines()
-        .filter_map(|l| {
-            let mut partes = l.split_whitespace();
-            let pid = partes.next()?.parse().ok()?;
-            let padre = partes.next()?.parse().ok();
-            Some(ProcesoConOrden {
-                proceso: Proceso {
-                    pid,
-                    arranque: None,
-                },
-                argumentos: partes.map(str::to_string).collect(),
-                padre,
-            })
+        .filter_map(analizar_linea_ps)
+        .map(|l| ProcesoConOrden {
+            proceso: Proceso {
+                pid: l.pid,
+                arranque: None,
+            },
+            argumentos: l.orden.split_whitespace().map(str::to_string).collect(),
+            padre: l.padre,
         })
-        .collect())
+        .collect()
 }
 
 /// Parte una línea de órdenes de Windows en argumentos con las reglas de la biblioteca C de
@@ -360,6 +395,45 @@ mod pruebas {
         let real = real.expect("el hijo vivía al listar");
         assert!(visto.proceso.arranque.is_some(), "{visto:?}");
         assert!(visto.proceso.coincide(real.arranque), "{visto:?} {real:?}");
+    }
+
+    /// Salida de `ps -axww -o pid=,ppid=,command=` de ejemplo: columnas alineadas con blancos y una
+    /// orden con una ruta con espacios (dobles incluidos), una vacía, una con padre ilegible y una
+    /// línea que no es de un proceso.
+    const SALIDA_PS: &str = "    1     0 /sbin/launchd\n  \
+        812   640 /usr/local/bin/node /Users/usuario/Mis  Apps/engram/src/server.js --stdio\n  \
+        913     1 \n   \
+        77 x\t/bin/zsh -l\n  basura\n";
+
+    /// Tras las dos columnas fijas va la línea de órdenes ENTERA, con sus espacios tal cual.
+    #[test]
+    fn la_linea_de_ps_conserva_la_orden_entera_tras_las_columnas_fijas() {
+        let lineas: Vec<LineaPs<'_>> = SALIDA_PS.lines().filter_map(analizar_linea_ps).collect();
+        let esperado = [
+            (1, Some(0), "/sbin/launchd"),
+            (
+                812,
+                Some(640),
+                "/usr/local/bin/node /Users/usuario/Mis  Apps/engram/src/server.js --stdio",
+            ),
+            (913, Some(1), ""),
+            (77, None, "/bin/zsh -l"),
+        ];
+        let vistas: Vec<(u32, Option<u32>, &str)> =
+            lineas.iter().map(|l| (l.pid, l.padre, l.orden)).collect();
+        assert_eq!(vistas, esperado);
+        let procesos = procesos_de_ps(SALIDA_PS);
+        assert_eq!(procesos.len(), 4);
+        assert_eq!(procesos[0].argumentos, a(&["/sbin/launchd"]));
+        assert_eq!(
+            procesos[0].proceso,
+            Proceso {
+                pid: 1,
+                arranque: None
+            }
+        );
+        assert_eq!(procesos[1].padre, Some(640));
+        assert!(procesos[2].argumentos.is_empty());
     }
 
     fn con(pid: u32, arranque: Option<u64>, padre: Option<u32>) -> ProcesoConOrden {
