@@ -183,6 +183,20 @@ pub fn pares_entidad_medido<B: Base>(
     Ok((pares, tramos))
 }
 
+/// El grafo tal como lo recibe la colocación (mismo camino de preparación que [`obtener_mapa`]),
+/// para que la herramienta de medida pruebe la colocación con datos reales sin escribir nada.
+///
+/// # Errors
+///
+/// [`ErrorMapa`] si falla la lectura del almacén o el grafo no es colocable.
+#[doc(hidden)]
+pub fn grafo_colocable<B: Base>(base: &B) -> Result<colocacion::GrafoAcotado, ErrorMapa> {
+    let datos = base.con(|a| a.leer(leer_datos))?;
+    Ok(Preparado::nuevo_medido(datos, &mut Tramos::default())?
+        .grafo()
+        .clone())
+}
+
 /// Ejecuta la decisión. Devuelve las posiciones (sin redondear) y si hay que guardarlas: solo lo
 /// recién colocado se guarda, lo reutilizado ya está guardado.
 fn resolver(preparado: &Preparado, decision: Decision) -> Result<(Vec<Punto>, bool), ErrorMapa> {
