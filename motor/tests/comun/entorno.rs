@@ -34,7 +34,20 @@ use std::process::Command;
 
 /// Lo único que se hereda del entorno de quien lanza: lo que el sistema exige para arrancar un
 /// proceso. Todo lo demás (incluido `HOME`) se aísla.
-pub const DEL_SISTEMA: [&str; 5] = ["PATH", "SystemRoot", "windir", "ComSpec", "PATHEXT"];
+///
+/// `SystemDrive` (una letra de unidad, no una ruta del dueño) está porque todo Windows real la
+/// tiene y sin ella el sistema se comporta distinto: cada `Get-CimInstance Win32_Process` (el
+/// listado de procesos del relevo) tardaba unas cuatro veces más, y con varios relevos a la vez en
+/// una máquina lenta la orden superaba su plazo y la prueba fallaba por un entorno que ningún
+/// usuario tiene.
+pub const DEL_SISTEMA: [&str; 6] = [
+    "PATH",
+    "SystemRoot",
+    "SystemDrive",
+    "windir",
+    "ComSpec",
+    "PATHEXT",
+];
 
 /// Servidor de modelos que no existe: puerto 1 de la propia máquina, donde nadie escucha. Lo usan
 /// [`variables`] (procesos lanzados) y el montaje en proceso (`armado`) para que ninguna prueba

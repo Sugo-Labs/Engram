@@ -33,6 +33,7 @@ fn envenenado() -> Vec<(OsString, OsString)> {
     vec![
         par("PATH", "ruta-de-path"),
         par("SystemRoot", "C:\\Windows"),
+        par("SystemDrive", "C:"),
         par("HOME", "/hogar/real"),
         par("USERPROFILE", "C:\\Users\\real"),
         par("TEMP", "/temporal/real"),
@@ -74,6 +75,8 @@ fn las_variables_solo_llevan_el_sistema_minimo_y_lo_del_cajon() {
             .unwrap()
     };
     assert_eq!(valor("PATH"), OsString::from("ruta-de-path"));
+    // Sin ella, Windows lista los procesos varias veces más despacio (ver `DEL_SISTEMA`).
+    assert_eq!(valor("SystemDrive"), OsString::from("C:"));
     for k in ["HOME", "USERPROFILE"] {
         assert_eq!(valor(k), hogar_de(&cajon).into_os_string(), "{k}");
     }
@@ -102,9 +105,9 @@ fn un_proceso_aislado_no_recibe_nada_del_entorno_del_lanzador() {
     let cajon = comun::dir_temporal("aislamiento-hijo");
     let _limpieza = comun::Limpieza(cajon.clone());
     let tmp = cajon.join("tmp");
-    // `PATH` y `SystemRoot` reales: el proceso hijo tiene que poder arrancar en este sistema.
+    // Las variables del sistema, las reales: el proceso hijo tiene que poder arrancar en este sistema.
     let mut origen = envenenado();
-    origen.retain(|(k, _)| k != "PATH" && k != "SystemRoot");
+    origen.retain(|(k, _)| k != "PATH" && k != "SystemRoot" && k != "SystemDrive");
     origen.extend(del_sistema_de(std::env::vars_os()));
     let mut orden = aislada_desde(std::env::current_exe().unwrap(), &cajon, &tmp, origen);
     orden
