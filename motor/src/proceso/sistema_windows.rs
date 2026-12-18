@@ -1,6 +1,6 @@
 //! Frontera con Windows de las utilidades de proceso: manejadores de proceso, tiempos de creación,
-//! la instantánea de procesos de Toolhelp, esperas sobre varios manejadores y un evento para
-//! despertarlas. FFI directa a `kernel32`, sin crates.
+//! la instantánea de procesos de Toolhelp, la línea de órdenes de otro proceso, esperas sobre
+//! varios manejadores y un evento para despertarlas. FFI directa a `kernel32` y `ntdll`, sin crates.
 //!
 //! Por qué manejadores y no PIDs: Windows reutiliza los PIDs, y un manejador abierto apunta al
 //! proceso concreto (lo mantiene en la tabla del núcleo aunque termine), así que esperar sobre él
@@ -31,6 +31,12 @@ const WAIT_TIMEOUT: u32 = 258;
 const ERROR_INVALID_PARAMETER: i32 = 87;
 const ERROR_ACCESS_DENIED: i32 = 5;
 const MAX_PATH: usize = 260;
+/// `ProcessCommandLineInformation` de `NtQueryInformationProcess` (Windows 8.1 y posteriores): la
+/// línea de órdenes con solo `PROCESS_QUERY_LIMITED_INFORMATION`, sin leer la memoria del proceso.
+const CLASE_LINEA_DE_ORDENES: u32 = 60;
+/// Procesos como mucho en una instantánea: la tabla real no pasa de unos miles; el tope evita un
+/// bucle sin fin si el sistema devolviera siempre éxito.
+const TOPE_PROCESOS: usize = 1_000_000;
 /// Código de salida con que se termina un proceso: cualquiera distinto de 0 y de 2 (el 2 es el del
 /// toque de un oído, y un proceso terminado desde fuera nunca debe pasar por uno).
 const CODIGO_TERMINADO: u32 = 1;
@@ -56,6 +62,31 @@ struct EntradaProceso {
 struct TiempoFichero {
     bajo: u32,
     alto: u32,
+}
+
+/// `UNICODE_STRING`: `largo` en BYTES (no en letras) y `letras` apuntando dentro del búfer que se
+/// pasó a la consulta.
+#[repr(C)]
+struct TextoUnicode {
+    largo: u16,
+    capacidad: u16,
+    letras: *const u16,
+}
+
+/// Bytes del búfer de una línea de órdenes: la cabecera más el máximo que cabe en un
+/// `UNICODE_STRING` (su largo es un `u16`). Con él la consulta nunca se queda corta y no hace falta
+/// reintentar con otro tamaño.
+const BYTES_LINEA: usize = std::mem::size_of::<TextoUnicode>() + u16::MAX as usize + 1;
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtQueryInformationProcess(
+        h: Handle,
+        clase: u32,
+        info: *mut c_void,
+        largo: u32,
+        devuelto: *mut u32,
+    ) -> i32;
 }
 
 #[link(name = "kernel32")]
@@ -138,10 +169,9 @@ pub(super) fn abrir(pid: u32, uso: Uso) -> Apertura {
         Uso::Vigilar => SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
         Uso::Terminar => SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE,
     };
-    // SAFETY: llamada sin punteros; el manejador devuelto (o nulo) pasa a ser nuestro.
-    let h = unsafe { OpenProcess(acceso, 0, pid) };
-    match propio(h) {
+    match abrir_con(pid, acceso) {
         Some(m) => Apertura::Abierto(m),
+        // Nada entre `OpenProcess` y aquí toca el último error del hilo.
         None => match std::io::Error::last_os_error().raw_os_error() {
             Some(ERROR_INVALID_PARAMETER) => Apertura::NoExiste,
             Some(ERROR_ACCESS_DENIED) => Apertura::SinPermiso,
@@ -153,6 +183,13 @@ pub(super) fn abrir(pid: u32, uso: Uso) -> Apertura {
             _ => Apertura::Fallo,
         },
     }
+}
+
+/// Abre el proceso `pid` con exactamente los permisos `acceso`; `None` si el sistema lo rechaza
+/// (el motivo queda en el último error del hilo).
+fn abrir_con(pid: u32, acceso: u32) -> Option<Manejador> {
+    // SAFETY: llamada sin punteros; el manejador devuelto (o nulo) pasa a ser nuestro.
+    propio(unsafe { OpenProcess(acceso, 0, pid) })
 }
 
 /// Tiempo de creación del proceso del manejador `h` (centenas de ns desde 1601, UTC).
@@ -196,6 +233,59 @@ impl Manejador {
         unsafe { TerminateProcess(self.0, CODIGO_TERMINADO) != 0 }
     }
 
+    /// Línea de órdenes del proceso (abierto al menos con `PROCESS_QUERY_LIMITED_INFORMATION`),
+    /// leída en `bufer` (de [`bufer_de_linea`], que se reutiliza de un proceso a otro). `None` si el
+    /// sistema no la da (proceso protegido, del sistema o ya terminado).
+    fn linea_de_ordenes(&self, bufer: &mut [u64]) -> Option<String> {
+        let bytes = bufer.len().checked_mul(8)?;
+        let cabecera = std::mem::size_of::<TextoUnicode>();
+        if bytes < cabecera {
+            return None;
+        }
+        let mut devuelto = 0u32;
+        // SAFETY: manejador de proceso válido; `bufer` es memoria nuestra, escribible, de `bytes`
+        // bytes (el largo que se declara) y alineada a 8, más que lo que pide un `UNICODE_STRING`.
+        let estado = unsafe {
+            NtQueryInformationProcess(
+                self.0,
+                CLASE_LINEA_DE_ORDENES,
+                bufer.as_mut_ptr().cast(),
+                u32::try_from(bytes).ok()?,
+                &mut devuelto,
+            )
+        };
+        // Un NTSTATUS negativo es error o aviso (también «búfer corto», imposible con `BYTES_LINEA`).
+        if estado < 0 {
+            return None;
+        }
+        // SAFETY: `bufer` está alineado a 8 y tiene al menos `cabecera` bytes, todos inicializados
+        // (ceros nuestros o lo que escribió el sistema); `TextoUnicode` admite cualquier patrón.
+        let texto = unsafe { std::ptr::read(bufer.as_ptr().cast::<TextoUnicode>()) };
+        let largo = usize::from(texto.largo);
+        if largo == 0 {
+            return Some(String::new());
+        }
+        // Las letras se copian por posición y no a través del puntero: solo se acepta uno que caiga
+        // DENTRO del búfer, alineado y con el largo entero dentro (entrada de otro proceso: no fiable).
+        let inicio = (texto.letras as usize).checked_sub(bufer.as_ptr() as usize)?;
+        if inicio % 2 != 0 || largo % 2 != 0 || inicio.checked_add(largo)? > bytes {
+            return None;
+        }
+        let crudos: Vec<u8> = bufer
+            .iter()
+            .flat_map(|palabra| palabra.to_ne_bytes())
+            .skip(inicio)
+            .take(largo)
+            .collect();
+        let letras: Vec<u16> = crudos
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|par| u16::from_ne_bytes(*par))
+            .collect();
+        Some(String::from_utf16_lossy(&letras))
+    }
+
     /// Señala el evento (solo para manejadores de [`evento`]).
     pub(super) fn senalar(&self) {
         // SAFETY: manejador de evento válido; señalarlo no tiene otro efecto.
@@ -211,14 +301,24 @@ pub(super) fn creacion_propia() -> Option<u64> {
     creacion_de(unsafe { GetCurrentProcess() })
 }
 
-/// PID → PID del padre de todos los procesos, según una instantánea de Toolhelp. El padre es el que
-/// lo creó y puede haber muerto (y su PID estar reutilizado): quien recorre la cadena lo comprueba
-/// con el tiempo de creación.
-pub(super) fn padres() -> Option<HashMap<u32, u32>> {
+/// Pares (PID, PID del padre) de todos los procesos, según una instantánea de Toolhelp. El padre es
+/// el que lo creó y puede haber muerto (y su PID estar reutilizado): quien lo interpreta lo
+/// comprueba con el tiempo de creación.
+///
+/// # Errors
+/// Por qué no se pudo tomar o recorrer la instantánea.
+fn instantanea() -> Result<Vec<(u32, u32)>, String> {
     // SAFETY: llamada sin punteros; la instantánea devuelta pasa a ser nuestra.
-    let instantanea = propio(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) })?;
+    let Some(instantanea) = propio(unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) })
+    else {
+        return Err(format!(
+            "el sistema no dio la instantánea de procesos ({})",
+            std::io::Error::last_os_error()
+        ));
+    };
     let mut entrada = EntradaProceso {
-        tamano: u32::try_from(std::mem::size_of::<EntradaProceso>()).ok()?,
+        tamano: u32::try_from(std::mem::size_of::<EntradaProceso>())
+            .map_err(|_| "la entrada de procesos no cabe en su campo de tamaño".to_string())?,
         uso: 0,
         pid: 0,
         monton: 0,
@@ -229,19 +329,76 @@ pub(super) fn padres() -> Option<HashMap<u32, u32>> {
         banderas: 0,
         exe: [0; MAX_PATH],
     };
-    let mut mapa = HashMap::new();
+    let mut pares = Vec::new();
     // SAFETY: instantánea válida y `entrada` con su `tamano` puesto, como exige la API.
     let mut hay = unsafe { Process32FirstW(instantanea.0, &mut entrada) } != 0;
-    // Cota: la tabla de procesos no pasa de unos miles; el tope evita un bucle sin fin si el
-    // sistema devolviera siempre éxito.
-    let mut vueltas = 0u32;
-    while hay && vueltas < 1_000_000 {
-        mapa.insert(entrada.pid, entrada.padre);
-        vueltas += 1;
+    while hay {
+        // Pasar del tope no es una tabla real sino un sistema que no deja de dar éxito: una lista
+        // cortada se tomaría por completa, así que se dice.
+        if pares.len() >= TOPE_PROCESOS {
+            return Err(format!(
+                "la instantánea de procesos pasa de {TOPE_PROCESOS} entradas"
+            ));
+        }
+        pares.push((entrada.pid, entrada.padre));
         // SAFETY: igual que en `Process32FirstW`.
         hay = unsafe { Process32NextW(instantanea.0, &mut entrada) } != 0;
     }
-    Some(mapa)
+    Ok(pares)
+}
+
+/// PID → PID del padre de todos los procesos ([`instantanea`]); `None` si no se pudo tomar.
+pub(super) fn padres() -> Option<HashMap<u32, u32>> {
+    Some(instantanea().ok()?.into_iter().collect())
+}
+
+/// Un proceso en marcha según el sistema, con lo que necesita el listado.
+pub(super) struct ProcesoNativo {
+    /// Su PID.
+    pub(super) pid: u32,
+    /// El PID de su padre según Toolhelp (puede ser ya de otro: lo interpreta el listado).
+    pub(super) padre: u32,
+    /// Tiempo de creación (centenas de ns desde 1601, UTC); `None` si no se deja abrir.
+    pub(super) creacion: Option<u64>,
+    /// Línea de órdenes tal cual; `None` si no se deja abrir o leer.
+    pub(super) linea: Option<String>,
+}
+
+/// Búfer para [`Manejador::linea_de_ordenes`]: en palabras de 8 bytes, para que quede alineado
+/// para la cabecera `UNICODE_STRING`, y con sitio para la línea más larga posible.
+fn bufer_de_linea() -> Vec<u64> {
+    vec![0; BYTES_LINEA.div_ceil(8)]
+}
+
+/// Lo que se sabe de `pid` (con padre `padre`) abriéndolo solo para consulta: un proceso que no se
+/// deja abrir o leer (de otro usuario, protegido, ya terminado) sale sin arranque ni línea, nunca
+/// como error del listado entero.
+fn leer_proceso(pid: u32, padre: u32, bufer: &mut [u64]) -> ProcesoNativo {
+    // Solo consulta limitada: es lo que más procesos ajenos o protegidos conceden, y basta para el
+    // tiempo de creación y la línea de órdenes.
+    let manejador = abrir_con(pid, PROCESS_QUERY_LIMITED_INFORMATION);
+    ProcesoNativo {
+        pid,
+        padre,
+        creacion: manejador.as_ref().and_then(Manejador::creacion),
+        linea: manejador.and_then(|m| m.linea_de_ordenes(bufer)),
+    }
+}
+
+/// Todos los procesos en marcha con su padre, su creación y su línea de órdenes, preguntando al
+/// sistema directamente: una instantánea de Toolhelp y, por cada proceso, una consulta limitada.
+/// Sustituye a PowerShell con `Get-CimInstance Win32_Process`, que costaba medio segundo o más por
+/// listado (decenas en máquinas lentas) y dejaba al relevo sin comprobar si PowerShell estaba
+/// bloqueado o no arrancaba.
+///
+/// # Errors
+/// Por qué no se pudo tomar la instantánea (un proceso suelto ilegible no es error).
+pub(super) fn procesos() -> Result<Vec<ProcesoNativo>, String> {
+    let mut bufer = bufer_de_linea();
+    Ok(instantanea()?
+        .into_iter()
+        .map(|(pid, padre)| leer_proceso(pid, padre, &mut bufer))
+        .collect())
 }
 
 /// Evento de reinicio manual, sin señalar: lo que despierta a un hilo que espera sobre procesos.
@@ -277,5 +434,29 @@ pub(super) fn esperar_cualquiera(manejadores: &[&Manejador], ms: u32) -> Despert
     match usize::try_from(r.wrapping_sub(WAIT_OBJECT_0)) {
         Ok(i) if i < crudos.len() => Despertar::Senalado(i),
         _ => Despertar::Fallo,
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// Un PID que no existe (múltiplo de 4, como todos los de Windows, que ignora los dos bits bajos)
+    /// y uno que no se deja leer (el proceso inactivo del sistema) salen sin línea ni arranque, sin
+    /// romper nada; el propio proceso sale entero.
+    #[test]
+    fn un_proceso_inexistente_o_inaccesible_sale_vacio_y_el_propio_entero() {
+        let mut bufer = bufer_de_linea();
+        for pid in [u32::MAX - 3, 0] {
+            let p = leer_proceso(pid, 7, &mut bufer);
+            assert_eq!((p.pid, p.padre), (pid, 7));
+            assert_eq!((p.creacion, p.linea), (None, None), "PID {pid}");
+        }
+        let yo = leer_proceso(std::process::id(), 0, &mut bufer);
+        assert_eq!(yo.creacion, creacion_propia());
+        let linea = yo.linea.unwrap_or_default();
+        let exe = std::env::current_exe().unwrap();
+        let nombre = exe.file_name().unwrap().to_string_lossy();
+        assert!(linea.contains(nombre.as_ref()), "{linea}");
     }
 }

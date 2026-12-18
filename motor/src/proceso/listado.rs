@@ -1,10 +1,12 @@
 //! Los procesos en marcha con su línea de órdenes, para localizar procesos por lo que ejecutan.
 //!
-//! Se usa poco (el relevo, una vez por ejecución), así que se prefiere lo que ya trae el sistema a
-//! leer la memoria de otros procesos:
-//! - Windows: PowerShell con `Get-CimInstance Win32_Process` (presente en Windows 10 y 11; `wmic`
-//!   está retirado). Da la línea de órdenes como un solo texto, que se parte en argumentos con las
-//!   reglas de la biblioteca C de Windows ([`argumentos_de_linea_windows`]).
+//! Se pregunta al sistema directamente, sin leer la memoria de otros procesos:
+//! - Windows: instantánea de Toolhelp y, por proceso, una consulta limitada (tiempo de creación y
+//!   línea de órdenes de `NtQueryInformationProcess`), en `sistema_windows`. Milisegundos frente al
+//!   medio segundo o más de PowerShell con `Get-CimInstance`, y sin depender de que PowerShell
+//!   arranque. Da la línea de órdenes como un solo texto, que se parte en argumentos con las reglas
+//!   de la biblioteca C de Windows ([`argumentos_de_linea_windows`]). Un proceso que no se deja
+//!   leer (de otro usuario o protegido) sale sin argumentos ni arranque.
 //! - Linux: `/proc/<pid>/cmdline`, que ya separa los argumentos con bytes nulos.
 //! - macOS: `ps -axww -o pid=,command=`, que los une con espacios: un argumento con espacios
 //!   llega partido en varios. Quien busca una ruta concreta simplemente no la encuentra (nunca la
@@ -30,14 +32,15 @@ pub struct ProcesoConOrden {
 /// Los procesos en marcha con su línea de órdenes.
 ///
 /// # Errors
-/// Por qué no se pudieron enumerar (el programa del sistema no respondió a tiempo, falló o dio una
-/// salida que no se entiende): quien pregunta lo dice, no lo calla.
+/// Por qué no se pudieron enumerar (el sistema no dio la tabla de procesos, o el programa que la
+/// da no respondió a tiempo, falló o dio una salida que no se entiende): quien pregunta lo dice, no
+/// lo calla.
 pub fn listar() -> Result<Vec<ProcesoConOrden>, String> {
     listar_sistema()
 }
 
 /// Qué le pasó a la orden del sistema que lista los procesos, en palabras.
-#[cfg(any(windows, all(unix, not(target_os = "linux"))))]
+#[cfg(all(unix, not(target_os = "linux")))]
 fn por_que(programa: &str, r: &super::Resultado) -> String {
     use super::Desenlace;
     let que = match r.desenlace {
@@ -70,88 +73,27 @@ pub fn padre_de<'a>(
     })
 }
 
-/// Guion de PowerShell: una lista JSON de
-/// `{p: pid, q: pid del padre, t: "<creación en FILETIME>", c: "<línea>"}`.
-/// La creación va como texto porque un FILETIME no cabe en un número JSON sin perder precisión; la
-/// salida se fuerza a UTF-8 porque la consola usaría la página de códigos del sistema y rompería
-/// cualquier ruta con caracteres no ASCII.
-#[cfg(windows)]
-const GUION_LISTADO: &str = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; \
-ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | ForEach-Object { \
-[pscustomobject]@{ p = [uint32]$_.ProcessId; q = [uint32]$_.ParentProcessId; \
-t = $(if ($_.CreationDate) { [string]$_.CreationDate.ToFileTimeUtc() } else { $null }); \
-c = $_.CommandLine } })";
-
-/// Tope del listado: PowerShell tarda en arrancar (uno o dos segundos en una máquina cargada).
-#[cfg(any(windows, all(unix, not(target_os = "linux"))))]
+/// Tope del listado de `ps`.
+#[cfg(all(unix, not(target_os = "linux")))]
 const TOPE_LISTADO: std::time::Duration = std::time::Duration::from_secs(60);
 
 #[cfg(windows)]
 fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
-    use crate::json::Valor;
-    // Por la ruta del sistema y no por el `PATH`: un `powershell` ajeno antes en el `PATH` no debe
-    // ser quien diga qué procesos hay.
-    let programa = std::env::var_os("SystemRoot")
-        .map(|r| {
-            std::path::PathBuf::from(r)
-                .join("System32")
-                .join("WindowsPowerShell")
-                .join("v1.0")
-                .join("powershell.exe")
+    Ok(super::sistema_windows::procesos()?
+        .into_iter()
+        .map(|p| ProcesoConOrden {
+            proceso: Proceso {
+                pid: p.pid,
+                arranque: p.creacion,
+            },
+            argumentos: p
+                .linea
+                .as_deref()
+                .map(argumentos_de_linea_windows)
+                .unwrap_or_default(),
+            padre: Some(p.padre),
         })
-        .filter(|p| p.is_file())
-        .map_or_else(
-            || "powershell".to_string(),
-            |p| p.to_string_lossy().into_owned(),
-        );
-    let r = super::lanzar(
-        &programa,
-        [
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            GUION_LISTADO,
-        ],
-        None,
-        TOPE_LISTADO,
-    );
-    if !r.exito() || r.truncada {
-        return Err(por_que("PowerShell", &r));
-    }
-    let ilegible = || "la lista de procesos de PowerShell no se entiende".to_string();
-    let lista = crate::json::leer(r.stdout.trim_start_matches('\u{feff}').trim())
-        .map_err(|_| ilegible())?;
-    let lista = lista.como_lista().ok_or_else(ilegible)?;
-    let mut salida = Vec::with_capacity(lista.len());
-    for e in lista {
-        let pid = e
-            .campo("p")
-            .and_then(Valor::como_numero)
-            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX))
-            .ok_or_else(ilegible)? as u32;
-        let arranque = e
-            .campo("t")
-            .and_then(Valor::como_texto)
-            .and_then(|t| t.parse().ok());
-        let argumentos = e
-            .campo("c")
-            .and_then(Valor::como_texto)
-            .map(argumentos_de_linea_windows)
-            .unwrap_or_default();
-        let padre = e
-            .campo("q")
-            .and_then(Valor::como_numero)
-            .filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX))
-            .map(|n| n as u32);
-        salida.push(ProcesoConOrden {
-            proceso: Proceso { pid, arranque },
-            argumentos,
-            padre,
-        });
-    }
-    Ok(salida)
+        .collect())
 }
 
 #[cfg(target_os = "linux")]
@@ -363,6 +305,61 @@ mod pruebas {
             yo.padre,
             super::super::ancestros::ancestros().first().map(|p| p.pid)
         );
+    }
+
+    /// Hijo de [`el_listado_da_la_linea_de_un_hijo_con_espacios_comillas_y_no_ascii`]: solo se
+    /// queda vivo (60 s como mucho, por si la prueba muere antes) para que lo listen.
+    #[test]
+    #[ignore = "hijo de las pruebas del listado"]
+    fn hijo_dormido() {
+        if super::super::pruebas_hijos::es_hijo() {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+            std::process::exit(0);
+        }
+    }
+
+    /// Un hijo propio lanzado con argumentos difíciles (espacios, comillas, barra final y letras no
+    /// ASCII) sale en el listado con sus argumentos exactos, su padre (este proceso) y su arranque.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn el_listado_da_la_linea_de_un_hijo_con_espacios_comillas_y_no_ascii() {
+        use super::super::pruebas_hijos::orden_de_hijo;
+        let extra = [
+            "con espacio",
+            r#"comilla"dentro"#,
+            r"carpeta con espacio\",
+            "ñandú €",
+        ];
+        let c = crate::almacen::pruebas_comunes::Carpeta::nueva();
+        let mut hijo = orden_de_hijo("proceso::listado::pruebas::hijo_dormido", c.ruta())
+            .args(extra)
+            .spawn()
+            .unwrap();
+        let lista = listar();
+        let real = super::super::vida::identificar(hijo.id());
+        let _ = hijo.kill();
+        let _ = hijo.wait();
+        let lista = lista.expect("el listado de procesos debe funcionar");
+        let visto = lista
+            .iter()
+            .find(|p| p.proceso.pid == hijo.id())
+            .expect("el hijo está en el listado");
+        let exe = std::env::current_exe().unwrap();
+        assert_eq!(
+            std::path::Path::new(&visto.argumentos[0]).file_name(),
+            exe.file_name(),
+            "{visto:?}"
+        );
+        let mut esperado = super::super::pruebas_hijos::argumentos_de_hijo(
+            "proceso::listado::pruebas::hijo_dormido",
+        )
+        .to_vec();
+        esperado.extend(extra.iter().map(|a| (*a).to_string()));
+        assert_eq!(visto.argumentos[1..], esperado[..]);
+        assert_eq!(visto.padre, Some(std::process::id()));
+        let real = real.expect("el hijo vivía al listar");
+        assert!(visto.proceso.arranque.is_some(), "{visto:?}");
+        assert!(visto.proceso.coincide(real.arranque), "{visto:?} {real:?}");
     }
 
     fn con(pid: u32, arranque: Option<u64>, padre: Option<u32>) -> ProcesoConOrden {

@@ -15,17 +15,10 @@ use super::sistema_unix::{presencia, Presencia};
 #[cfg(windows)]
 use super::sistema_windows::{abrir, Apertura, Uso};
 
-/// ¿Son `a` y `b` el instante de arranque del mismo proceso? En Windows el listado de procesos
-/// (WMI) da el instante con precisión de microsegundos y la consulta directa con centenas de
-/// nanosegundos: se admite 1 ms, imposible de alcanzar por un proceso distinto que herede el PID
-/// (el primero tuvo que morir antes).
-#[cfg(windows)]
-fn mismo_instante(a: u64, b: u64) -> bool {
-    a.abs_diff(b) <= 10_000
-}
-
-/// En Linux las dos fuentes son la misma (`/proc`): el instante coincide exacto.
-#[cfg(all(not(windows), any(target_os = "linux", test)))]
+/// ¿Son `a` y `b` el instante de arranque del mismo proceso? Todas las fuentes de un sistema son la
+/// misma (en Windows `GetProcessTimes`, también la del listado; en Linux `/proc`), así que coincide
+/// exacto. Una fuente con otra precisión (como lo era WMI) obligaría a volver a admitir margen.
+#[cfg(any(windows, target_os = "linux", test))]
 fn mismo_instante(a: u64, b: u64) -> bool {
     a == b
 }
