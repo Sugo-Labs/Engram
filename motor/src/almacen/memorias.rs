@@ -26,7 +26,7 @@
 
 use super::grafo::poner_entidades;
 use super::id::IdMemoria;
-use super::modelo::{columnas_memoria, CampoFila, Memoria, MemoriaLigera};
+use super::modelo::{columnas_memoria, tipos_no_embebibles_sql, CampoFila, Memoria, MemoriaLigera};
 use super::pendientes::handoff::hash_de_handoff;
 use super::pendientes::hash_de_pendiente;
 use super::sqlite::{Conexion, NumeroJs};
@@ -97,6 +97,12 @@ const TOTAL_MEMORIAS: &str = "SELECT COUNT(*) FROM memories";
 const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash, type, project_scope, wake_origin, wake_session FROM memories";
 const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
 const TOTAL_VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
+/// Filas que SÍ llevan vector de lesson: todas menos los tipos que viven fuera del espacio de
+/// similitud (`TIPOS_NO_EMBEBIBLES` de `modelo`, su único dueño).
+const TOTAL_EMBEBIBLES: &str = concat!(
+    "SELECT COUNT(*) FROM memories WHERE COALESCE(type, 'memory') NOT IN ",
+    tipos_no_embebibles_sql!()
+);
 
 /// Id de la fila de `memories` con ese `content_hash`, si la hay: la búsqueda que decide si un
 /// alta es duplicada.
@@ -215,8 +221,15 @@ pub struct Cobertura {
     pub total_memorias: i64,
     /// Memorias con vector de lesson.
     pub vectores_lesson: i64,
-    /// Entero entre 0 y 100 como `Math.round`; 0 con el corpus vacío.
+    /// Entero entre 0 y 100 como `Math.round`; 0 con el corpus vacío. Sobre TODAS las filas, como
+    /// Node: es lo que compara la prueba diferencial; el doctor enseña [`Self::porcentaje_embebible`].
     pub porcentaje: f64,
+    /// Filas que pueden tener vector de lesson (todas salvo preferencias y relevos de sesión). Es el
+    /// denominador de la cifra «lesson N/M» del doctor: dividir por filas que nunca llevan vector
+    /// hacía parecer incompleta una cobertura que no lo está.
+    pub total_embebibles: i64,
+    /// Como [`Self::porcentaje`], pero sobre [`Self::total_embebibles`]; 0 si no hay ninguna.
+    pub porcentaje_embebible: f64,
 }
 
 /// Memoria por id, con todas las columnas (`getById`).
@@ -684,14 +697,23 @@ pub fn cobertura_leccion(l: &Lectura<'_>) -> Result<Cobertura, ErrorAlmacen> {
         .preparar(TOTAL_VECTORES_LESSON)?
         .una(&[], |f| f.entero(0))?
         .unwrap_or(0);
-    let porcentaje = if total > 0 {
-        redondear_js((con as f64 / total as f64) * 100.0)
-    } else {
-        0.0
+    let embebibles = l
+        .conexion()
+        .preparar(TOTAL_EMBEBIBLES)?
+        .una(&[], |f| f.entero(0))?
+        .unwrap_or(0);
+    let sobre = |den: i64| {
+        if den > 0 {
+            redondear_js((con as f64 / den as f64) * 100.0)
+        } else {
+            0.0
+        }
     };
     Ok(Cobertura {
         total_memorias: total,
         vectores_lesson: con,
-        porcentaje,
+        porcentaje: sobre(total),
+        total_embebibles: embebibles,
+        porcentaje_embebible: sobre(embebibles),
     })
 }

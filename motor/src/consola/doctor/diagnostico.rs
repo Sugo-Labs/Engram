@@ -200,7 +200,13 @@ impl Diagnostico {
                     "has_lesson_vectors",
                     Valor::Numero(c.vectores_lesson as f64),
                 ),
-                ("coverage_percent", Valor::Numero(c.porcentaje)),
+                // El porcentaje es sobre las filas embebibles (H3); `total_memories` sigue siendo
+                // el recuento de todas las filas y `embeddable_memories` el denominador.
+                (
+                    "embeddable_memories",
+                    Valor::Numero(c.total_embebibles as f64),
+                ),
+                ("coverage_percent", Valor::Numero(c.porcentaje_embebible)),
             ]),
             Err(e) => objeto([("error", texto(e))]),
         };

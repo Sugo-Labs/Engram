@@ -142,7 +142,9 @@ pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
                 &c.total_memorias.to_string(),
                 "",
             );
-            let color = if c.porcentaje == 0.0 {
+            // El denominador son las filas que pueden llevar vector (no las preferencias ni los
+            // relevos de sesión): con todas las filas la cifra daba «12/14» sobre un corpus completo.
+            let color = if c.porcentaje_embebible == 0.0 {
                 p.yellow
             } else {
                 p.green
@@ -153,11 +155,11 @@ pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
                 "  vectores dual (lesson)",
                 &format!(
                     "{}/{} ({}%)",
-                    c.vectores_lesson, c.total_memorias, c.porcentaje
+                    c.vectores_lesson, c.total_embebibles, c.porcentaje_embebible
                 ),
                 color,
             );
-            if c.porcentaje == 0.0 && c.total_memorias > 0 {
+            if c.porcentaje_embebible == 0.0 && c.total_embebibles > 0 {
                 fila(
                     &mut t,
                     p,

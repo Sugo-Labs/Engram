@@ -72,6 +72,28 @@ fn bloque_corpus(texto: &str) -> String {
     resto[..fin].to_owned()
 }
 
+/// El bloque sin la línea de la cobertura de lesson, que difiere a propósito de la de Node (H3).
+fn sin_la_linea_de_lesson(bloque: &str) -> String {
+    bloque
+        .lines()
+        .filter(|l| !l.contains("vectores dual (lesson)"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Filas embebibles que debe contar el doctor en cada base del banco: todas, salvo en «datos»,
+/// que lleva dos preferencias (14 filas, 12 embebibles).
+fn embebibles_esperadas(base: &str, total: f64) -> f64 {
+    if base == "datos" {
+        12.0
+    } else {
+        total
+    }
+}
+
+/// DIVERGENCIA DELIBERADA con Node (H3): la cifra «lesson N/M» divide por las filas que pueden
+/// llevar vector, no por todas (Node decía 12/14 = 86 % en un corpus con sus 12 vectores todos
+/// presentes). El resto del bloque del corpus, igual que Node.
 #[test]
 fn el_corpus_es_el_de_node() {
     let banco = Banco::cargar();
@@ -90,19 +112,48 @@ fn el_corpus_es_el_de_node() {
         if json {
             let node = leer(&c.stdout).unwrap();
             let rust = leer(&out).unwrap();
+            let (n, r) = (
+                node.campo("corpus_status").unwrap(),
+                rust.campo("corpus_status").unwrap(),
+            );
+            for clave in ["total_memories", "has_lesson_vectors"] {
+                assert_eq!(r.campo(clave), n.campo(clave), "{}: {clave}", c.nombre);
+            }
+            let numero = |v: &Valor, k: &str| v.campo(k).and_then(Valor::como_numero).unwrap();
+            let (total, con) = (numero(r, "total_memories"), numero(r, "has_lesson_vectors"));
+            let emb = numero(r, "embeddable_memories");
             assert_eq!(
-                rust.campo("corpus_status"),
-                node.campo("corpus_status"),
-                "{}: corpus_status",
+                emb,
+                embebibles_esperadas(c.base.as_deref().unwrap(), total),
+                "{}",
                 c.nombre
             );
-        } else {
+            let pct = if emb > 0.0 {
+                (con / emb * 100.0).round()
+            } else {
+                0.0
+            };
             assert_eq!(
-                bloque_corpus(&out),
-                bloque_corpus(&c.stdout),
+                numero(r, "coverage_percent"),
+                pct,
+                "{}: porcentaje",
+                c.nombre
+            );
+            if emb == total {
+                // Sin filas no embebibles no hay divergencia: el porcentaje es el de Node.
+                assert_eq!(r.campo("coverage_percent"), n.campo("coverage_percent"));
+            }
+        } else {
+            let (rust, node) = (bloque_corpus(&out), bloque_corpus(&c.stdout));
+            assert_eq!(
+                sin_la_linea_de_lesson(&rust),
+                sin_la_linea_de_lesson(&node),
                 "{}: sección del corpus",
                 c.nombre
             );
+            // «datos»: 12 vectores sobre 12 filas embebibles (de 14), no 12/14.
+            assert!(rust.contains("12/12 (100%)"), "{rust}");
+            assert!(node.contains("12/14 (86%)"), "{node}");
         }
     }
 }
