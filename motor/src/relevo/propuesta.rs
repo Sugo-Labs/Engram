@@ -202,7 +202,7 @@ fn trasladar(
         aplicar: true,
         sin_modelo: l.hay("sin-modelo"),
         sin_arranque: false,
-        cerrar_clientes: false,
+        cerrar_clientes: l.hay("cerrar-clientes"),
     };
     (mundo.trasladar)(&opciones, consola)
 }
@@ -737,6 +737,18 @@ mod pruebas {
             d.busquedas.borrow().last().unwrap().as_deref(),
             Some(Path::new(&nodo))
         );
+    }
+
+    /// `--cerrar-clientes` llega al relevo (que la propone cuando se detiene por clientes abiertos);
+    /// sin ella, el relevo se detiene como siempre.
+    #[test]
+    fn cerrar_clientes_llega_al_relevo_solo_si_se_pide() {
+        let d = Doble::nuevo(&UNA);
+        d.en(&["--apply", "--trasladar"], false);
+        d.en(&["--apply", "--trasladar", "--cerrar-clientes"], false);
+        let t = d.traslados.borrow();
+        assert_eq!(t.len(), 2);
+        assert!(!t[0].cerrar_clientes && t[1].cerrar_clientes);
     }
 
     #[test]

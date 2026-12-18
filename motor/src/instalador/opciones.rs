@@ -27,7 +27,7 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "cablea los clientes y genera los ficheros de configuración",
 )
 .con_detalle(
-    "Sin --apply solo se enseña el plan; --yes no pregunta (usa los valores por defecto) pero tampoco aplica, y --apply implica --yes. Otros modos:\n  --detectar          informe de qué cliente corre este proceso (no instala nada)\n  --en <carpeta>      primera instalación desde un ejecutable suelto: crea la raíz, sigue con\n                      `instalar --apply` y prepara el modelo; sale con 4 si queda instalado pero\n                      falta el modelo\n  --ruta-por-defecto  imprime la carpeta que sugiere para instalar\n\nSi con --en hay una instalación 4.x de Engram (Node), con --apply se te pregunta si trasladas sus memorias, modelos y configuración; su carpeta no se modifica. Para no preguntar: --trasladar, --trasladar-desde o --sin-trasladar.\n\nCon --apply también pone (o sustituye por la de este ejecutable) la extensión de VS Code en tus editores; para repetir solo ese paso: `engram instalar-extension` (con --vsix <fichero> si no tienes conexión).",
+    "Sin --apply solo se enseña el plan; --yes no pregunta (usa los valores por defecto) pero tampoco aplica, y --apply implica --yes. Otros modos:\n  --detectar          informe de qué cliente corre este proceso (no instala nada)\n  --en <carpeta>      primera instalación desde un ejecutable suelto: crea la raíz, sigue con\n                      `instalar --apply` y prepara el modelo; sale con 4 si queda instalado pero\n                      falta el modelo\n  --ruta-por-defecto  imprime la carpeta que sugiere para instalar\n\nSi con --en hay una instalación 4.x de Engram (Node), con --apply se te pregunta si trasladas sus memorias, modelos y configuración; su carpeta no se modifica. Para no preguntar: --trasladar, --trasladar-desde o --sin-trasladar. Si el traslado se detiene porque hay clientes de la 4.x abiertos y ya los has cerrado, repite con --cerrar-clientes.\n\nCon --apply también pone (o sustituye por la de este ejecutable) la extensión de VS Code en tus editores; para repetir solo ese paso: `engram instalar-extension` (con --vsix <fichero> si no tienes conexión).",
 )
 .con_opciones(&[
     Opcion::YES,
@@ -66,6 +66,10 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
         "sin-trasladar",
         "Con --en: instala sin trasladar nada y sin preguntar.",
     ),
+    Opcion::bandera(
+        "cerrar-clientes",
+        "Con --trasladar (o --trasladar-desde) y --apply: el traslado cierra los procesos de clientes de la 4.x en vez de detenerse (si ya has cerrado tus clientes y siguen ahí).",
+    ),
     Opcion::valor(
         "desde",
         "carpeta",
@@ -84,6 +88,9 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
     ("trasladar", &["en"]),
     ("trasladar-desde", &["en"]),
     ("sin-trasladar", &["en"]),
+    // Las dos condiciones a la vez: el cierre solo lo hace un traslado que se aplica.
+    ("cerrar-clientes", &["trasladar", "trasladar-desde"]),
+    ("cerrar-clientes", &["apply"]),
 ]);
 
 /// Opciones del instalador ya leídas.
@@ -212,6 +219,35 @@ mod pruebas {
         }
         assert!(!rechaza(&["--en", "x", "--trasladar-desde", "n"]));
         assert!(!rechaza(&["--detectar", "--json", "--verbose"]));
+        // `--cerrar-clientes` solo con un traslado que se aplica.
+        for sin in [
+            &["--en", "x", "--apply", "--cerrar-clientes"][..],
+            &["--en", "x", "--trasladar", "--cerrar-clientes"],
+            &[
+                "--en",
+                "x",
+                "--apply",
+                "--sin-trasladar",
+                "--cerrar-clientes",
+            ],
+        ] {
+            assert!(rechaza(sin), "{sin:?}");
+        }
+        assert!(!rechaza(&[
+            "--en",
+            "x",
+            "--apply",
+            "--trasladar",
+            "--cerrar-clientes"
+        ]));
+        assert!(!rechaza(&[
+            "--en",
+            "x",
+            "--apply",
+            "--trasladar-desde",
+            "n",
+            "--cerrar-clientes"
+        ]));
     }
 
     #[test]
@@ -237,6 +273,7 @@ mod pruebas {
             "--trasladar",
             "--trasladar-desde <carpeta>",
             "--sin-trasladar",
+            "--cerrar-clientes",
         ] {
             assert!(t.contains(esperado), "falta {esperado}:\n{t}");
         }
