@@ -49,7 +49,9 @@ instalación detectada, la vista *Estado* ofrece **«Instalar SUGO Engram…»**
    decide qué es una 4.x y si se puede trasladar es el motor). Si la hay, te lo **pregunta** en un
    cuadro: **«Trasladar mis memorias»** o **«Instalar sin trasladar»** (cerrar el cuadro cancela la
    instalación). Instalar sin trasladar no cierra la puerta: mientras la instalación nueva siga sin
-   memorias, puedes traerlas después con `engram relevo`. Tu carpeta de la 4.x no se modifica. Si hay
+   memorias, puedes traerlas después con `engram relevo`. Tus datos de la 4.x (memorias, modelos y
+   ficheros) no se borran ni se cambian: se copian; se cierra su demonio y sus clientes y su arranque
+   pasan a la instalación nueva. Si hay
    varias, eliges cuál en una lista. Tu respuesta viaja en la orden y el motor no vuelve a
    preguntar.
 3. Abre una **terminal a la vista** cuyo proceso es ese ejecutable con

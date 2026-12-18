@@ -121,8 +121,12 @@ test('textosTraslado: pregunta con el mismo sentido que el motor, también para 
   const ok = textosTraslado({ raiz: '/n/a', version: '4.23.0' });
   assert.match(ok.mensaje, /Engram 4\.x en \/n\/a \(versión 4\.23\.0\)/);
   assert.match(ok.mensaje, /¿Traslado tus memorias, modelos y configuración a la instalación nueva\?/);
-  assert.match(ok.detalle, /no se modifica \(es tu vuelta atrás\)/);
-  assert.match(ok.detalle, /cierre limpio/);
+  // La frase veraz del motor (`LA_4X_QUEDA`): los datos se copian, y al demonio, los clientes y el
+  // arranque de la 4.x sí se les hace algo; no puede decir que la carpeta «no se modifica».
+  assert.match(ok.detalle, /no se borran ni se cambian: se copian/);
+  assert.match(ok.detalle, /su demonio está en marcha se le pide un cierre limpio/);
+  assert.match(ok.detalle, /pasan a la instalación nueva/);
+  assert.doesNotMatch(ok.detalle, /no se modifica/);
   const vieja = textosTraslado({ raiz: '/n/b', version: '4.22.0' });
   assert.equal(vieja.detalle, ok.detalle);
   assert.match(vieja.mensaje, /\/n\/b \(versión 4\.22\.0\)\. ¿Traslado tus memorias/);

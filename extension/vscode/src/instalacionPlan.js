@@ -70,8 +70,10 @@ function leerHallazgo(texto) {
 }
 
 /**
- * Textos del modal de una 4.x. Mismo sentido que la pregunta del motor: qué se traslada, que la
- * carpeta de la 4.x no se modifica y que si su servicio está en marcha se le pide un cierre limpio.
+ * Textos del modal de una 4.x. Mismo sentido que la pregunta del motor (`LA_4X_QUEDA` en
+ * `motor/src/relevo/mod.rs`, su única redacción): qué se traslada, que los datos de la 4.x se copian
+ * sin borrarse ni cambiarse y que lo único que se le hace es cerrar su demonio y pasar sus clientes
+ * y su arranque a la instalación nueva. No puede afirmar más: la carpeta SÍ cambia en eso.
  * @param {{raiz: string, version: string}} nodo
  * @returns {{mensaje: string, detalle: string}}
  */
@@ -79,7 +81,7 @@ function textosTraslado(nodo) {
   const donde = 'He encontrado tu Engram 4.x en ' + nodo.raiz + ' (versión ' + nodo.version + ').';
   return {
     mensaje: donde + ' ¿Traslado tus memorias, modelos y configuración a la instalación nueva?',
-    detalle: 'Tu carpeta de la 4.x no se modifica (es tu vuelta atrás); si su servicio está en marcha se le pedirá un cierre limpio.',
+    detalle: 'Las memorias, los modelos y los ficheros de tu 4.x no se borran ni se cambian: se copian. Lo que sí se le hace: si su demonio está en marcha se le pide un cierre limpio, y sus clientes y su arranque automático pasan a la instalación nueva.',
   };
 }
 
