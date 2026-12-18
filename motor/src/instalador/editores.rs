@@ -111,12 +111,17 @@ pub fn carpetas_de_extensiones(home: &str) -> Vec<PathBuf> {
     EDITORES.iter().map(|e| e.extensiones(home)).collect()
 }
 
-/// Los editores EN USO (su carpeta `extensions` existe) que se manejan con una orden de consola.
-/// Un editor sin orden no cuenta: no hay nada que instalar ni que avisar desde aquí.
+/// Los editores EN USO: su carpeta `extensions` existe. También los que no se manejan con una orden
+/// de consola (la carpeta del servidor remoto de VS Code): no se les puede instalar nada desde
+/// aquí, pero lo que tengan se mira.
+///
+/// Causa raíz (7): se exigía la orden de consola y `.vscode-server` no se miraba nunca, así que una
+/// extensión de la 4.x ahí (dañina: puede volver a arrancar la 4.x) pasaba sin paso fallido ni
+/// aviso de salud.
 pub fn editores_en_uso(home: &str) -> Vec<Editor> {
     EDITORES
         .iter()
-        .filter(|e| e.orden.is_some() && e.extensiones(home).is_dir())
+        .filter(|e| e.extensiones(home).is_dir())
         .copied()
         .collect()
 }
@@ -292,9 +297,9 @@ mod pruebas {
         d
     }
 
-    /// Solo cuentan los editores con carpeta `extensions` Y con orden de consola.
+    /// Cuentan los editores con carpeta `extensions`, también el que no tiene orden de consola (7).
     #[test]
-    fn en_uso_es_carpeta_de_extensiones_y_orden() {
+    fn en_uso_es_la_carpeta_de_extensiones_aunque_no_haya_orden() {
         let b = base("uso");
         for c in [".vscode", ".cursor", ".vscode-server"] {
             std::fs::create_dir_all(b.join(c).join("extensions")).unwrap();
@@ -304,7 +309,7 @@ mod pruebas {
             .iter()
             .map(|e| e.carpeta)
             .collect();
-        assert_eq!(en_uso, [".vscode", ".cursor"]);
+        assert_eq!(en_uso, [".vscode", ".cursor", ".vscode-server"]);
         let _ = std::fs::remove_dir_all(&b);
     }
 

@@ -3,7 +3,8 @@
 //! La extensión es parte de Engram (su centro de control: estado y parte de la aplicación), no un
 //! extra: el instalador la deja siempre en cada editor en uso, sustituye una más antigua por la de
 //! la versión del ejecutable y NUNCA retrocede una más nueva. Un editor está «en uso» si existe su
-//! carpeta `extensions` y se maneja con una orden de consola ([`super::editores`]).
+//! carpeta `extensions` ([`super::editores`]); uno que no se maneja con orden de consola (el
+//! servidor remoto de VS Code) se mira igual, aunque desde aquí no se le pueda poner ni quitar nada.
 //!
 //! Regla por editor ([`Estado`]):
 //! - Ausente, anterior (5.x vieja) u obsoleta (4.x): se intenta poner la del ejecutable (el
@@ -126,6 +127,16 @@ fn carpeta_de_descargas(entorno: &Entorno) -> PathBuf {
 /// Lo que se hará con un editor (el texto del plan).
 fn frase_de_plan(r: &Revision, propia: Version) -> String {
     let editor = nombre(&r.editor);
+    if r.editor.orden.is_none() {
+        return match r.situacion.estado {
+            Estado::Obsoleta(v) => format!(
+                "Extensión en {editor}: la extensión {v} es de la 4.x y desde aquí no se puede quitar (no tiene orden de consola); el paso fallará con la instrucción para quitarla a mano"
+            ),
+            _ => format!(
+                "Extensión en {editor}: no tiene orden de consola; se avisará de cómo poner la {propia}"
+            ),
+        };
+    }
     match r.situacion.estado {
         Estado::Obsoleta(v) => format!(
             "Extensión en {editor}: se sustituirá la extensión {v} por la {propia} (si no se puede descargar la nueva, la antigua se desinstalará)"
@@ -231,7 +242,14 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<&Path>) -> Resumen {
         match localizar_orden(entorno, &r.editor) {
             Some(orden) => con_orden.push((r, orden)),
             None => {
-                avisar(cx, &r.editor, "no se encuentra su orden de consola");
+                // Uno que no se maneja con orden (el servidor remoto de VS Code) recibe el mismo
+                // trato que uno cuya orden no aparece; solo cambia cómo se dice.
+                let causa = if r.editor.orden.is_none() {
+                    "no tiene orden de consola (sus extensiones las pone el editor que se conecta a este equipo)"
+                } else {
+                    "no se encuentra su orden de consola"
+                };
+                avisar(cx, &r.editor, causa);
                 resumen.sin_ella += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, &r);
             }
@@ -408,9 +426,19 @@ pub fn avisos_de_salud(home: &str, propia: Version) -> Vec<(String, String, Stri
         .collect()
 }
 
+/// Los editores en uso de los que la desinstalación quita la extensión: los que se manejan con una
+/// orden de consola (un editor sin ella no puede quitar nada desde aquí). Dueño único para el plan
+/// y su aplicación.
+fn editores_para_retirar(home: &str) -> Vec<Editor> {
+    editores_en_uso(home)
+        .into_iter()
+        .filter(|e| e.orden.is_some())
+        .collect()
+}
+
 /// Planifica la retirada: `None` si ningún editor en uso la tiene.
 pub fn planificar_retirada(entorno: &Entorno) -> Option<Accion> {
-    let editores: Vec<&str> = editores_en_uso(&entorno.home)
+    let editores: Vec<&str> = editores_para_retirar(&entorno.home)
         .iter()
         .filter(|e| esta_instalada(&e.extensiones(&entorno.home)))
         .map(nombre)
@@ -434,7 +462,7 @@ pub fn planificar_retirada(entorno: &Entorno) -> Option<Accion> {
 /// no sale se dice como aviso.
 pub fn aplicar_retirada(cx: &mut Contexto) {
     let entorno = cx.entorno;
-    for editor in editores_en_uso(&entorno.home) {
+    for editor in editores_para_retirar(&entorno.home) {
         if !esta_instalada(&editor.extensiones(&entorno.home)) {
             continue;
         }
@@ -623,6 +651,62 @@ mod pruebas {
         d: fn(Version) -> DesenlaceExtension,
     ) -> Entorno {
         b.entorno(mundo(notas, &b.home(), ed, d))
+    }
+
+    /// 7: la carpeta del servidor remoto de VS Code (sin orden de consola) también se mira. Con una
+    /// extensión de la 4.x es un paso fallido con la instrucción manual y la salud la avisa; con una
+    /// 5.x más vieja, solo aviso. Nada se descarga ni se lanza por ella, y la desinstalación sigue
+    /// sin tocarla.
+    #[test]
+    fn el_servidor_remoto_sin_orden_tambien_se_mira() {
+        let b = Banco::nuevo(
+            "remoto",
+            &[".vscode-server/extensions/sugo-labs.sugo-engram-0.9.1"],
+            &[],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let plan = planificar(&e).unwrap();
+        assert!(
+            plan.descripcion
+                .contains("Extensión en .vscode-server: la extensión 0.9.1 es de la 4.x"),
+            "{}",
+            plan.descripcion
+        );
+        let (mut consola, mem) = Consola::en_memoria();
+        let r = aplicar_paso(&mut Contexto {
+            entorno: &e,
+            consola: &mut consola,
+        });
+        let texto = mem.texto();
+        assert!(
+            matches!(&r, Err(ErrorInstalador::Externo(m)) if m.contains(".vscode-server") && m.contains("Quítala a mano")),
+            "{r:?} {texto}"
+        );
+        assert!(texto.contains("no tiene orden de consola"), "{texto}");
+        assert!(notas.borrow().is_empty(), "{:?}", notas.borrow());
+        let salud = avisos_de_salud(&e.home, Version::nueva(5, 0, 0));
+        assert!(
+            salud.len() == 1 && salud[0].2.contains("es de la 4.x"),
+            "{salud:?}"
+        );
+        assert!(planificar_retirada(&e).is_none());
+
+        let anterior = Banco::nuevo(
+            "remoto-anterior",
+            &[".vscode-server/extensions/sugo-labs.sugo-engram-5.0.0"],
+            &[],
+        );
+        let e = anterior.entorno(mundo(&notas, &anterior.home(), OBEDIENTE, descargada));
+        let (mut consola, _) = Consola::en_memoria();
+        let mut e2 = e;
+        e2.version = "5.1.0".into();
+        let r = aplicar_paso(&mut Contexto {
+            entorno: &e2,
+            consola: &mut consola,
+        });
+        assert!(r.is_ok(), "{r:?}");
+        assert_eq!(avisos_de_salud(&e2.home, Version::nueva(5, 1, 0)).len(), 1);
     }
 
     #[test]
