@@ -53,9 +53,16 @@ fn traslado_memorias(leido: &Traslado, informe: &mut Informe) {
         Traslado::SinSello => return,
         Traslado::Ilegible(causa) => error(causa),
         Traslado::Sellado {
+            sin_cambios: true, ..
+        } => (
+            Estado::Ok,
+            "la 4.x de origen no ha cambiado desde el traslado".to_string(),
+        ),
+        Traslado::Sellado {
             raiz_origen,
             base_origen,
             faltan,
+            sin_cambios: false,
         } => match faltan {
             Ok(Some(0)) => (
                 Estado::Ok,
@@ -172,6 +179,7 @@ mod pruebas {
                 raiz_origen: origen.clone(),
                 base_origen: origen.join("data").join("memories.db"),
                 faltan: Ok(Some(0)),
+                sin_cambios: false,
             }),
         }
     }
@@ -248,6 +256,7 @@ mod pruebas {
             raiz_origen: "/n/o".into(),
             base_origen: "/n/o/data/memories.db".into(),
             faltan,
+            sin_cambios: false,
         };
         assert_eq!(memorias(Traslado::SinSello), None);
         let (e, d) = memorias(sellado(Ok(Some(0)))).unwrap();
@@ -264,6 +273,21 @@ mod pruebas {
         );
         let (e, d) = memorias(sellado(Ok(None))).unwrap();
         assert!(e == Estado::Ok && d.contains("ya no está en disco"), "{d}");
+        // Origen intacto desde el traslado: verde sin haber contado.
+        let intacto = Traslado::Sellado {
+            raiz_origen: "/n/o".into(),
+            base_origen: "/n/o/data/memories.db".into(),
+            faltan: Ok(Some(0)),
+            sin_cambios: true,
+        };
+        let (e, d) = memorias(intacto).unwrap();
+        assert_eq!(
+            (e, d.as_str()),
+            (
+                Estado::Ok,
+                "la 4.x de origen no ha cambiado desde el traslado"
+            )
+        );
         let (e, d) = memorias(sellado(Err("base rota".into()))).unwrap();
         assert!(e == Estado::Aviso && d.contains("(base rota)"), "{d}");
         let (e, _) = memorias(Traslado::Ilegible("sello roto".into())).unwrap();

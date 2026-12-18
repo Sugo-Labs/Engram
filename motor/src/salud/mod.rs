@@ -35,6 +35,7 @@ pub mod informe;
 mod instalacion;
 mod motor;
 pub mod mundo;
+mod origen_trasladado;
 mod traslado;
 
 pub use corpus::HechosCorpus;

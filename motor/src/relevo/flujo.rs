@@ -1196,6 +1196,7 @@ fn copiar_datos(
         nodo,
         destino,
         foto.is_some() || cx.dejando_atras,
+        foto.as_ref(),
         mundo.ahora_ms,
     )?;
     // Tras la copia, otra limpieza: un oído nuevo relanzaría el demonio durante lo que queda. Lo
@@ -1245,20 +1246,26 @@ fn copiar_datos(
 /// Escribe el sello del traslado ANTES de la primera instalación (que ya lo lee): siempre tras una
 /// copia recién hecha y, si falta, en una pasada sin copia (instalaciones trasladadas antes de que
 /// existiera el sello; el instante es el de esta pasada, en la que el destino ya lo tenía todo).
+/// También rehace uno anterior sin foto del origen: con ella la salud no tiene que contar mientras
+/// la 4.x no cambie. La foto es la de la copia, o la de ahora si en esta pasada no se copió.
 fn sellar(
     nodo: &InstalacionNode,
     destino: &Path,
     copiado: bool,
+    foto: Option<&Foto>,
     ahora_ms: i64,
 ) -> Result<(), ErrorRelevo> {
-    if !copiado && sello::leer(destino).is_ok_and(|s| s.is_some()) {
+    let con_foto = sello::leer(destino).is_ok_and(|s| s.is_some_and(|s| s.foto.is_some()));
+    if !copiado && con_foto {
         return Ok(());
     }
+    let origen = nodo.base();
     sello::escribir(
         destino,
         &Sello {
             raiz_origen: nodo.raiz().to_path_buf(),
-            base_origen: nodo.base(),
+            foto: Some(foto.cloned().unwrap_or_else(|| Foto::de(&origen))),
+            base_origen: origen,
             copiada_ms: ahora_ms,
         },
     )
@@ -1381,7 +1388,7 @@ fn copiar_corpus(
         }
     };
     let despues = Foto::de(&origen);
-    let escrita = antes.cambios(&despues).iter().any(|f| !f.ends_with("-shm"));
+    let escrita = antes.escrita_desde(&despues);
     if escrita || mundo.demonio_node.sigue_vivo(nodo.raiz(), &origen) {
         descartar()?;
         return Ok(Err(Copia::NodeVolvio));

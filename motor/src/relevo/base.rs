@@ -35,6 +35,7 @@ use crate::almacen::esquema::{comprobar_fichero_propio, copia_verificada};
 use crate::almacen::sqlite::{Conexion, ModoApertura, ModoPuntoControl, Sincronizacion};
 use crate::compat_js::iso_desde_ms;
 use crate::error::{ClaseSqlite, ErrorAlmacen};
+use crate::json::{self, Valor};
 use std::path::{Path, PathBuf};
 
 /// Una instantánea hecha.
@@ -416,46 +417,112 @@ fn hay_laterales(origen: &Path) -> bool {
     laterales(origen).iter().any(|l| l.exists())
 }
 
-/// Tamaño y fecha de modificación de un fichero (la fecha, si el sistema la da).
-type Estado = (u64, Option<std::time::SystemTime>);
+/// Tamaño y fecha de modificación de un fichero; la fecha en microsegundos desde la época, si el
+/// sistema la da. Microsegundos y no la fecha del sistema tal cual: caben exactos en un número JSON
+/// (el sello guarda la foto) y una foto leída del sello se compara igual que una tomada ahora.
+type Estado = (u64, Option<i64>);
 
 /// Tamaño y fecha de modificación de la base de origen y de cada lateral (`None` si no existe):
-/// lo que se anota al copiar para comprobar al final que nadie ha escrito en ella desde entonces.
+/// lo que se anota al copiar (y al sellar) para comprobar después, solo con `stat` y sin abrir
+/// nada, que nadie ha escrito en ella desde entonces.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Foto {
-    ficheros: Vec<(PathBuf, Option<Estado>)>,
+    /// Nombre del fichero de la base (para nombrar lo que cambió).
+    nombre: String,
+    /// Estado de la base (`""`) y de cada lateral, por su sufijo.
+    estados: Vec<(&'static str, Option<Estado>)>,
 }
 
 impl Foto {
     /// Anota ahora la base `origen` y sus laterales.
     pub fn de(origen: &Path) -> Foto {
-        let ficheros = std::iter::once("")
+        let estados = std::iter::once("")
             .chain(SUFIJOS_LATERALES)
             .map(|s| {
-                let ruta = con_sufijo(origen, s);
-                let estado = std::fs::metadata(&ruta)
-                    .ok()
-                    .map(|m| (m.len(), m.modified().ok()));
-                (ruta, estado)
+                let estado = std::fs::metadata(con_sufijo(origen, s)).ok().map(|m| {
+                    let us = m
+                        .modified()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .and_then(|d| i64::try_from(d.as_micros()).ok());
+                    (m.len(), us)
+                });
+                (s, estado)
             })
             .collect();
-        Foto { ficheros }
+        Foto {
+            nombre: origen
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+            estados,
+        }
     }
 
     /// Nombres de los ficheros que han cambiado (aparecido, desaparecido, otro tamaño u otra fecha)
     /// entre esta foto y `despues`.
     pub fn cambios(&self, despues: &Foto) -> Vec<String> {
-        self.ficheros
+        self.estados
             .iter()
-            .zip(&despues.ficheros)
+            .zip(&despues.estados)
             .filter(|((_, a), (_, b))| a != b)
-            .map(|((ruta, _), _)| {
-                ruta.file_name().map_or_else(
-                    || ruta.display().to_string(),
-                    |n| n.to_string_lossy().into_owned(),
-                )
-            })
+            .map(|((sufijo, _), _)| format!("{}{sufijo}", self.nombre))
             .collect()
+    }
+
+    /// ¿Alguien ha escrito en la base entre esta foto y `despues`? Como [`Foto::cambios`], sin el
+    /// `-shm`: es el índice del WAL, no guarda datos, y lo toca cualquier lectura (también la
+    /// nuestra, al copiar o contar).
+    pub fn escrita_desde(&self, despues: &Foto) -> bool {
+        self.cambios(despues).iter().any(|f| !f.ends_with("-shm"))
+    }
+
+    /// La foto en JSON, para guardarla (el sello): `{"nombre", "ficheros": [{"sufijo", "bytes",
+    /// "us"}]}` con solo los ficheros que existían.
+    pub fn a_json(&self) -> Valor {
+        let num = |n: f64| Valor::Numero(n);
+        let ficheros = self
+            .estados
+            .iter()
+            .filter_map(|(sufijo, e)| {
+                let (bytes, us) = (*e)?;
+                Some(json::objeto([
+                    ("sufijo", Valor::Texto((*sufijo).to_string())),
+                    ("bytes", num(bytes as f64)),
+                    ("us", us.map_or(Valor::Nulo, |t| num(t as f64))),
+                ]))
+            })
+            .collect();
+        json::objeto([
+            ("nombre", Valor::Texto(self.nombre.clone())),
+            ("ficheros", Valor::Lista(ficheros)),
+        ])
+    }
+
+    /// La foto guardada con [`Foto::a_json`]. `None` si no tiene esa forma (un sufijo que no es de
+    /// SQLite, números que no son enteros…): ante la duda no hay foto con la que comparar.
+    pub fn de_json(v: &Valor) -> Option<Foto> {
+        let entero = |v: &Valor| {
+            v.como_numero()
+                .filter(|n| n.is_finite() && n.fract() == 0.0 && n.abs() < 9.0e15)
+        };
+        let mut estados: Vec<(&'static str, Option<Estado>)> = std::iter::once("")
+            .chain(SUFIJOS_LATERALES)
+            .map(|s| (s, None))
+            .collect();
+        for f in v.campo("ficheros")?.como_lista()? {
+            let sufijo = f.campo("sufijo")?.como_texto()?;
+            let hueco = estados.iter_mut().find(|(s, _)| *s == sufijo)?;
+            let bytes = entero(f.campo("bytes")?).filter(|n| *n >= 0.0)? as u64;
+            let us = match f.campo("us")? {
+                Valor::Nulo => None,
+                otro => Some(entero(otro)? as i64),
+            };
+            hueco.1 = Some((bytes, us));
+        }
+        Some(Foto {
+            nombre: v.campo("nombre")?.como_texto()?.to_string(),
+            estados,
+        })
     }
 }
 

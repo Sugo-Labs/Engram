@@ -1457,6 +1457,9 @@ fn tras_el_relevo_queda_el_sello_y_cuenta_lo_que_la_4x_guarde_despues() {
     assert_eq!(codigo, 0, "{texto}");
     let s = sello::leer(&b.destino).unwrap().expect("sello");
     assert_eq!(s.copiada_ms, 0);
+    // Con la foto del origen al sellar: mientras no cambie, la salud no necesita contar.
+    assert!(s.foto.is_some());
+    assert!(sello::origen_como_al_sellar(&s));
     assert_eq!(
         sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
         Ok(Some(0))
@@ -1473,6 +1476,10 @@ fn tras_el_relevo_queda_el_sello_y_cuenta_lo_que_la_4x_guarde_despues() {
     assert_eq!(
         sello::memorias_sin_trasladar(&b.destino, &b.base_nueva()),
         Ok(Some(1))
+    );
+    assert!(
+        !sello::origen_como_al_sellar(&s),
+        "la 4.x ha guardado: ya no está como al sellar"
     );
 }
 

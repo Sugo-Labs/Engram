@@ -100,6 +100,7 @@ mod pruebas {
                 raiz_origen: PathBuf::from("/n/o"),
                 base_origen: PathBuf::from("/n/o/data/memories.db"),
                 copiada_ms: 1,
+                foto: None,
             },
         )
         .unwrap();

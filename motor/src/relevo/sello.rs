@@ -15,10 +15,17 @@
 //! entonces (el anterior a la copia, o el de la pasada idempotente que lo comprobó). La cuenta solo
 //! mira lo creado desde ahí: lo que la 5.0 borre después no debe salir como «sin trasladar».
 //!
+//! `foto` es la de la base de origen y sus laterales al sellar (tamaño y fecha): mientras siga
+//! igual, nadie ha guardado en la 4.x desde el traslado y quien pregunta (la salud, a menudo) se
+//! ahorra la cuenta, que abre o copia esa base ([`origen_como_al_sellar`]). Es opcional: un sello
+//! anterior se sigue leyendo y entonces se cuenta.
+//!
 //! Hoja a propósito: no depende de `instalador` (el instalador lo lee a él).
 //!
-//! Puerta pública: [`Sello`], [`NOMBRE`], [`leer`], [`escribir`], [`memorias_sin_trasladar`].
+//! Puerta pública: [`Sello`], [`NOMBRE`], [`leer`], [`escribir`], [`memorias_sin_trasladar`],
+//! [`origen_como_al_sellar`].
 
+use super::base::Foto;
 use super::recuento;
 use crate::escritura_atomica;
 use crate::json::{self, Valor};
@@ -41,6 +48,20 @@ pub struct Sello {
     pub base_origen: PathBuf,
     /// Instante (ms) desde el que se cuenta lo que falta (ver la cabecera del módulo).
     pub copiada_ms: i64,
+    /// La base de origen y sus laterales (tamaño y fecha) al sellar: si siguen igual, nadie ha
+    /// escrito en ella desde entonces y no hace falta contar ([`origen_como_al_sellar`]). `None` en
+    /// un sello anterior a este campo.
+    pub foto: Option<Foto>,
+}
+
+/// ¿Está la base de origen como al sellar? Solo `stat` de la base y sus laterales, sin abrir nada
+/// (el `-shm` no cuenta: lo toca cualquier lectura). `false` si el sello no tiene foto: entonces no
+/// se sabe y hay que contar.
+pub fn origen_como_al_sellar(sello: &Sello) -> bool {
+    sello
+        .foto
+        .as_ref()
+        .is_some_and(|f| !f.escrita_desde(&Foto::de(&sello.base_origen)))
 }
 
 /// Ruta del sello de la instalación `raiz_nueva`.
@@ -89,6 +110,8 @@ pub fn leer(raiz_nueva: &Path) -> Result<Option<Sello>, String> {
         base_origen,
         // Entero y finito: cabe exacto en i64 (los ms de una fecha están muy por debajo de 2^53).
         copiada_ms: copiada as i64,
+        // Opcional: un sello anterior no la tiene y sigue valiendo (se cuenta, sin atajo).
+        foto: v.campo("foto").and_then(Foto::de_json),
     }))
 }
 
@@ -104,6 +127,10 @@ pub fn escribir(raiz_nueva: &Path, sello: &Sello) -> Result<(), String> {
         ("raiz", ruta_texto(&sello.raiz_origen)),
         ("base", ruta_texto(&sello.base_origen)),
         ("copiada", Valor::Numero(sello.copiada_ms as f64)),
+        (
+            "foto",
+            sello.foto.as_ref().map_or(Valor::Nulo, Foto::a_json),
+        ),
     ]);
     let texto = json::escribir(&contenido).map_err(|e| format!("{e:?}"))?;
     if let Some(carpeta) = ruta.parent() {
@@ -160,9 +187,23 @@ mod pruebas {
             raiz_origen: c.fichero("nodo"),
             base_origen: c.fichero("nodo").join("data").join("memories.db"),
             copiada_ms: 1_765_000_000_123,
+            foto: None,
         };
         escribir(&nueva, &s).unwrap();
-        assert_eq!(leer(&nueva), Ok(Some(s)));
+        assert_eq!(leer(&nueva), Ok(Some(s.clone())));
+        // Con foto del origen: viaja y se lee igual.
+        let origen = c.fichero("base.db");
+        std::fs::write(&origen, b"base").unwrap();
+        let con_foto = Sello {
+            foto: Some(Foto::de(&origen)),
+            base_origen: origen,
+            ..s
+        };
+        escribir(&nueva, &con_foto).unwrap();
+        assert_eq!(leer(&nueva), Ok(Some(con_foto.clone())));
+        assert!(origen_como_al_sellar(&con_foto));
+        std::fs::write(&con_foto.base_origen, b"base cambiada").unwrap();
+        assert!(!origen_como_al_sellar(&con_foto));
         for malo in [
             "",
             "{}",
@@ -195,6 +236,7 @@ mod pruebas {
                 raiz_origen: nodo.clone(),
                 base_origen: origen.clone(),
                 copiada_ms: 1_000,
+                foto: None,
             },
         )
         .unwrap();

@@ -60,6 +60,7 @@ impl Maquina {
             base_origen: o.join("data").join("memories.db"),
             raiz_origen: o,
             copiada_ms: 1,
+            foto: None,
         };
         sello::escribir(Path::new(&self.entorno.raiz), &s).unwrap();
     }
