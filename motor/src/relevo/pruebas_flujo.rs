@@ -2277,3 +2277,54 @@ fn una_4x_sin_base_se_avisa_en_el_plan_y_en_el_cierre() {
         "{texto}"
     );
 }
+
+/// Un `-wal` huérfano junto a la base (libre) de la instalación nueva, de otra base que se borró
+/// sin él: SQLite lo aplicaría a la copia al abrirla. Se aparta antes de colocarla y la copia queda
+/// con el corpus de la 4.x.
+#[test]
+fn un_wal_huerfano_junto_a_la_base_nueva_se_aparta_antes_de_copiar() {
+    use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+    let b = Banco::nuevo();
+    instalacion::marcar(&b.destino).unwrap();
+    let datos = b.destino.join("data");
+    std::fs::create_dir_all(&datos).unwrap();
+    // Un WAL de verdad con cambios sin volcar de OTRA base (copiado con su conexión abierta).
+    let ajena = b.c.fichero("ajena.db");
+    base_de_node(&ajena, 0);
+    let c = Conexion::abrir(
+        &ajena,
+        ModoApertura::LecturaEscritura,
+        Sincronizacion::Normal,
+    )
+    .unwrap();
+    for id in 1..=30 {
+        c.preparar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (?1, 'ajena', 'ajena', ?2, 0, 0, NULL)")
+            .unwrap()
+            .ejecutar(&[&id, &format!("ajena-{id}")])
+            .unwrap();
+    }
+    let wal_ajeno = {
+        let mut n = ajena.as_os_str().to_owned();
+        n.push("-wal");
+        std::fs::read(PathBuf::from(n)).unwrap()
+    };
+    drop(c);
+    assert!(!wal_ajeno.is_empty());
+    std::fs::write(datos.join("memories.db-wal"), &wal_ajeno).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("había restos de otra base sin su fichero principal"),
+        "{texto}"
+    );
+    assert_eq!(
+        contar(&b.base_nueva()),
+        4,
+        "el corpus de la 4.x, no el ajeno"
+    );
+    let apartado = std::fs::read_dir(&datos)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .find(|n| n.starts_with("memories.restos-") && n.ends_with(".db-wal"));
+    assert!(apartado.is_some(), "el WAL ajeno se aparta, no se borra");
+}

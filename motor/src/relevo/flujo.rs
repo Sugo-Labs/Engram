@@ -1521,7 +1521,20 @@ fn despejar_destino(
 ) -> Result<Despeje, ErrorRelevo> {
     let mundo = cx.mundo;
     match base::examinar_destino(base_nueva) {
-        Destino::Libre => Ok(Despeje::Copiar),
+        Destino::Libre => {
+            // Restos de otra base sin su fichero principal (un `-wal` huérfano se aplicaría a la
+            // copia al abrirla): fuera antes de colocarla.
+            if let Some(apartados) = base::apartar_restos(base_nueva, mundo.ahora_ms)? {
+                consola.log(
+                    Nivel::Aviso,
+                    &format!(
+                        "Junto a la base de la instalación nueva había restos de otra base sin su fichero principal (-wal, -shm o -journal): se han apartado a {} para que no se apliquen a la copia.",
+                        apartados.display()
+                    ),
+                );
+            }
+            Ok(Despeje::Copiar)
+        }
         Destino::ConMemorias
             if matches!(cx.decision, Decision::YaCompleto | Decision::DejarAtras) =>
         {

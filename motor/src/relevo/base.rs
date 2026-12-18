@@ -28,7 +28,8 @@
 //! pisa ni se borra: se aparta junto a ella con un nombre fechado ([`apartar_vacia`]).
 //!
 //! Puerta pública: [`instantanea`], [`Resultado`], [`Hecha`], [`examinar_destino`], [`Destino`],
-//! [`apartar_vacia`], [`Foto`], [`preparar_sustituta`], [`sustituir`], [`descartar_sustituta`].
+//! [`apartar_vacia`], [`apartar_restos`], [`Foto`], [`preparar_sustituta`], [`sustituir`],
+//! [`descartar_sustituta`].
 
 use super::error::ErrorRelevo;
 use crate::almacen::esquema::{comprobar_fichero_propio, copia_verificada};
@@ -145,18 +146,97 @@ pub(super) fn fecha_para_nombre(ahora_ms: i64) -> String {
     iso_desde_ms(ahora_ms).replace([':', '.'], "-")
 }
 
-/// Nombre con el que se aparta la base vacía: `<nombre>.vacia-<fecha ISO>.<extensión>`, en la misma
-/// carpeta.
-fn ruta_apartada(ruta: &Path, ahora_ms: i64) -> PathBuf {
+/// Nombre con el que se aparta la base (o sus restos): `<nombre>.<etiqueta>-<fecha ISO>.<extensión>`,
+/// en la misma carpeta.
+fn ruta_apartada(ruta: &Path, etiqueta: &str, ahora_ms: i64) -> PathBuf {
     let sello = fecha_para_nombre(ahora_ms);
     let tronco = ruta
         .file_stem()
         .map_or_else(String::new, |t| t.to_string_lossy().into_owned());
     let nombre = match ruta.extension() {
-        Some(ext) => format!("{tronco}.vacia-{sello}.{}", ext.to_string_lossy()),
-        None => format!("{tronco}.vacia-{sello}"),
+        Some(ext) => format!("{tronco}.{etiqueta}-{sello}.{}", ext.to_string_lossy()),
+        None => format!("{tronco}.{etiqueta}-{sello}"),
     };
     ruta.with_file_name(nombre)
+}
+
+/// Mueve `ruta` y los laterales suyos que existan a `apartada` (con los mismos sufijos), la base
+/// primero: si otro proceso la tiene abierta (Windows no deja renombrarla), no se ha movido nada.
+/// Todo o nada: si un renombrado falla, lo movido vuelve a su sitio; si tampoco puede volver, el
+/// error lo nombra (antes ese fallo se callaba y la base quedaba partida sin aviso).
+///
+/// # Errors
+/// [`ErrorRelevo::Destino`] si algún nombre apartado ya existe (no se pisa) o si no se pudo
+/// deshacer un movimiento a medias; [`ErrorRelevo::Io`] si falla un renombrado (deshecho).
+fn mover_con_laterales(ruta: &Path, apartada: &Path) -> Result<(), ErrorRelevo> {
+    let pares: Vec<(PathBuf, PathBuf)> = std::iter::once("")
+        .chain(SUFIJOS_LATERALES)
+        .map(|s| (con_sufijo(ruta, s), con_sufijo(apartada, s)))
+        .filter(|(de, _)| de.exists())
+        .collect();
+    if let Some((_, ocupado)) = pares.iter().find(|(_, a)| a.exists()) {
+        return Err(ErrorRelevo::Destino {
+            motivo: format!("ya existe {}: no se pisa", ocupado.display()),
+        });
+    }
+    for (hechos, (de, a)) in pares.iter().enumerate() {
+        let Err(e) = std::fs::rename(de, a) else {
+            continue;
+        };
+        let atascados: Vec<String> = pares
+            .iter()
+            .take(hechos)
+            .rev()
+            .filter_map(|(de, a)| {
+                std::fs::rename(a, de)
+                    .err()
+                    .map(|e2| format!("{} ({e2})", a.display()))
+            })
+            .collect();
+        if atascados.is_empty() {
+            return Err(ErrorRelevo::io("no se pudo apartar", de, &e));
+        }
+        return Err(ErrorRelevo::Destino {
+            motivo: format!(
+                "no se pudo apartar {} ({e}) ni devolver a su sitio lo ya movido: {}. Devuélvelo a mano junto a {} antes de abrir la instalación nueva",
+                de.display(),
+                atascados.join("; "),
+                ruta.display()
+            ),
+        });
+    }
+    Ok(())
+}
+
+/// Despeja una ruta de base LIBRE de la instalación nueva antes de copiar: si junto a ella quedan
+/// laterales sin su base (`-wal`, `-shm`, `-journal` de una base que se borró a mano o de un intento
+/// cortado), se apartan con nombre fechado junto con la base de cero bytes si la hay, y se devuelve
+/// la ruta apartada. Un `-wal` huérfano junto a la copia se APLICARÍA a ella al abrirla (SQLite no
+/// comprueba de qué base es) y la corrompería; borrarlo perdería lo que tuviera: se aparta. Sin
+/// laterales, una base de cero bytes se borra (no tiene nada) y se devuelve `None`.
+///
+/// # Errors
+/// [`ErrorRelevo::Destino`] si la base ya no está libre o un nombre apartado está ocupado;
+/// [`ErrorRelevo::Io`] si falla el borrado o un renombrado (deshecho).
+pub fn apartar_restos(ruta: &Path, ahora_ms: i64) -> Result<Option<PathBuf>, ErrorRelevo> {
+    if examinar_destino(ruta) != Destino::Libre {
+        return Err(ErrorRelevo::Destino {
+            motivo: format!(
+                "la base de la instalación nueva ({}) ya no está libre: no se toca",
+                ruta.display()
+            ),
+        });
+    }
+    if !hay_laterales(ruta) {
+        return match std::fs::remove_file(ruta) {
+            Ok(()) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(ErrorRelevo::io("no se pudo borrar", ruta, &e)),
+        };
+    }
+    let apartada = ruta_apartada(ruta, "restos", ahora_ms);
+    mover_con_laterales(ruta, &apartada)?;
+    Ok(Some(apartada))
 }
 
 /// Aparta la base SIN memorias de la instalación nueva (con sus laterales, si los hay) a un nombre
@@ -171,7 +251,8 @@ fn ruta_apartada(ruta: &Path, ahora_ms: i64) -> PathBuf {
 ///
 /// # Errors
 /// [`ErrorRelevo::Destino`] si ya no está vacía o el nombre apartado está ocupado;
-/// [`ErrorRelevo::Io`] si falla un renombrado (lo movido se devuelve a su sitio).
+/// [`ErrorRelevo::Io`] si falla un renombrado (lo movido se devuelve a su sitio); ver
+/// [`mover_con_laterales`].
 pub fn apartar_vacia(ruta: &Path, ahora_ms: i64) -> Result<PathBuf, ErrorRelevo> {
     if examinar_destino(ruta) != Destino::SinMemorias {
         return Err(ErrorRelevo::Destino {
@@ -181,26 +262,8 @@ pub fn apartar_vacia(ruta: &Path, ahora_ms: i64) -> Result<PathBuf, ErrorRelevo>
             ),
         });
     }
-    let apartada = ruta_apartada(ruta, ahora_ms);
-    let pares: Vec<(PathBuf, PathBuf)> = std::iter::once("")
-        .chain(SUFIJOS_LATERALES)
-        .map(|s| (con_sufijo(ruta, s), con_sufijo(&apartada, s)))
-        .filter(|(de, _)| de.exists())
-        .collect();
-    if let Some((_, ocupado)) = pares.iter().find(|(_, a)| a.exists()) {
-        return Err(ErrorRelevo::Destino {
-            motivo: format!("ya existe {}: no se pisa", ocupado.display()),
-        });
-    }
-    // La base primero: si otro proceso la tiene abierta (Windows lo impide), no se ha movido nada.
-    for (hechos, (de, a)) in pares.iter().enumerate() {
-        if let Err(e) = std::fs::rename(de, a) {
-            for (de, a) in pares.iter().take(hechos).rev() {
-                let _ = std::fs::rename(a, de);
-            }
-            return Err(ErrorRelevo::io("no se pudo apartar", de, &e));
-        }
-    }
+    let apartada = ruta_apartada(ruta, "vacia", ahora_ms);
+    mover_con_laterales(ruta, &apartada)?;
     Ok(apartada)
 }
 
@@ -564,8 +627,14 @@ fn copiar(c: &Conexion, destino: &Path, en_caliente: bool) -> Result<Option<Hech
     if !hay_objetos {
         return Ok(None);
     }
-    // Un destino de cero bytes (resto de un intento cortado) estorbaría al renombrado.
-    let _ = std::fs::remove_file(destino);
+    // Un destino de cero bytes (resto de un intento cortado) estorbaría al renombrado. Un fallo al
+    // borrarlo se dice aquí: callado, el renombrado fallaba después con un error que no lo nombraba.
+    match std::fs::remove_file(destino) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(ErrorRelevo::io("no se pudo borrar", destino, &e));
+        }
+        _ => {}
+    }
     let copia = copia_verificada(c, destino).map_err(|e| de_almacen(&e))?;
     Ok(Some(Hecha {
         esquema_origen,
@@ -848,7 +917,7 @@ pub(crate) mod pruebas {
         assert_eq!(std::fs::read(&llena).unwrap(), bytes);
         let otra = dir.join("otra.db");
         base_de_node(&otra, 0);
-        std::fs::write(ruta_apartada(&otra, 5), b"ocupado").unwrap();
+        std::fs::write(ruta_apartada(&otra, "vacia", 5), b"ocupado").unwrap();
         assert!(matches!(
             apartar_vacia(&otra, 5),
             Err(ErrorRelevo::Destino { .. })
@@ -879,9 +948,47 @@ pub(crate) mod pruebas {
         drop(bloqueo);
         for sufijo in ["", "-wal", "-shm"] {
             assert!(con_sufijo(&base, sufijo).exists(), "{sufijo} no volvió");
-            assert!(!con_sufijo(&ruta_apartada(&base, 9), sufijo).exists());
+            assert!(!con_sufijo(&ruta_apartada(&base, "vacia", 9), sufijo).exists());
         }
         assert_eq!(examinar_destino(&base), Destino::SinMemorias);
+    }
+
+    /// Una ruta libre con laterales huérfanos (y una base de cero bytes): se apartan juntos con
+    /// nombre fechado; sin laterales, la de cero bytes se borra; con base de verdad, no se toca.
+    #[test]
+    fn los_restos_de_una_base_libre_se_apartan_antes_de_copiar() {
+        let c = Carpeta::nueva();
+        let dir = c.fichero("datos");
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = dir.join("memories.db");
+        std::fs::write(&base, b"").unwrap();
+        std::fs::write(con_sufijo(&base, "-wal"), b"wal ajeno").unwrap();
+        std::fs::write(con_sufijo(&base, "-shm"), b"shm ajeno").unwrap();
+        let apartada = apartar_restos(&base, 7).unwrap().unwrap();
+        assert_eq!(apartada, ruta_apartada(&base, "restos", 7));
+        for sufijo in ["", "-wal", "-shm"] {
+            assert!(!con_sufijo(&base, sufijo).exists(), "{sufijo} sigue");
+            assert!(
+                con_sufijo(&apartada, sufijo).exists(),
+                "{sufijo} no se apartó"
+            );
+        }
+        assert_eq!(
+            std::fs::read(con_sufijo(&apartada, "-wal")).unwrap(),
+            b"wal ajeno"
+        );
+        // Sin laterales: la de cero bytes se borra y no queda nada que apartar.
+        std::fs::write(&base, b"").unwrap();
+        assert_eq!(apartar_restos(&base, 8).unwrap(), None);
+        assert!(!base.exists());
+        assert_eq!(apartar_restos(&base, 8).unwrap(), None);
+        // Una base con contenido no es libre: no se toca.
+        base_de_node(&base, 1);
+        assert!(matches!(
+            apartar_restos(&base, 9),
+            Err(ErrorRelevo::Destino { .. })
+        ));
+        assert!(base.exists());
     }
 
     /// Nombres de la carpeta de la base (para ver que no quedan restos).
