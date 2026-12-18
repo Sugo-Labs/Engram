@@ -14,7 +14,7 @@
 // en `cmd` y en `sh`.
 'use strict';
 
-var TEXTO = 'Engram 5 ya no usa Node. Esta instalación 4.x sigue funcionando tal cual y no se ha cambiado nada. Para pasar a la 5, descarga el instalador desde la página de versiones del proyecto (https://github.com/Sugo-Labs/Engram/releases): al instalar se te ofrecerá trasladar tus memorias.';
+var TEXTO = 'Engram 5 ya no usa Node. Esta instalación 4.x sigue funcionando tal cual y no se ha cambiado nada. Para pasar a la 5, descarga el instalador desde la página de versiones del proyecto (https://github.com/Sugo-Labs/Engram/releases): al instalar se te ofrecerá trasladar tus memorias. Antes de pasar a la 5, cierra todos los clientes que usan Engram (Claude Code, Antigravity, Cursor, VS Code…).';
 
 process.stderr.write('\nSUGO Engram: ' + TEXTO + '\n\n');
 process.exit(1);

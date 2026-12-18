@@ -105,7 +105,7 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 ### Antes de empezar
 
-**Cierra todos tus clientes** (Claude Code, Antigravity, Cursor, VS Code…). Si queda abierto alguno que use la 4.x, `engram relevo --apply` no empieza: te dice cuáles, no toca nada y sale con código 3. Si ya los has cerrado y siguen quedando procesos huérfanos, repite con `--cerrar-clientes`.
+**Cierra todos tus clientes** (Claude Code, Antigravity, Cursor, VS Code…). Si queda abierto alguno que use la 4.x, `engram relevo --apply` no empieza: te dice cuáles (con su número de proceso y, si se sabe, el programa que lo lanzó), no toca nada y sale con código 3. Si ya los has cerrado y siguen quedando procesos huérfanos (el traslado te dice que ya no pertenecen a ningún cliente abierto), repite con `--cerrar-clientes` y los cierra él; no guardan datos.
 
 ### Cómo se hace
 
@@ -136,23 +136,25 @@ El instalador la pone o la sustituye sola en los editores de la familia VS Code 
 
 ### Si se corta o hay que repetir
 
-Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslado ya hecho. Si se cortó a medias (un apagón, un cierre), repite la misma orden: lo ya copiado es consistente y se completa sin duplicar nada; si la instalación nueva no tiene nada propio, vuelve a copiar el corpus entero.
+Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslado ya hecho. Si se cortó a medias (un apagón, un cierre), repite la misma orden: lo ya copiado es consistente y se completa sin duplicar nada. Si la 4.x ha seguido guardando memorias después del traslado y **nadie ha usado todavía la 5.0**, repetir sustituye su corpus por una copia nueva y completa del de la 4.x; si ya has usado la 5.0, no se toca (ver el código 5). Mientras dura el traslado, el demonio de la 5.0 no arranca aunque lo relance el sistema; vuelve solo al terminar.
 
 ### Códigos de salida de `engram relevo`
 
 | Código | Significado |
 |---|---|
 | 0 | Hecho, simulación (sin `--apply`) o nada que repasar. |
-| 1 | Falló un paso (repetir la orden suele completarlo, salvo que el mensaje diga otra cosa), o al terminar queda algún cliente usando la 4.x. |
+| 1 | Falló un paso (repetir la orden suele completarlo, salvo que el mensaje diga otra cosa); o el traslado está hecho, pero queda algún cliente usando la 4.x; o está hecho, pero no se pudo comprobar que la 4.x esté parada (el mensaje dice por qué). |
 | 2 | No hay una 4.x que trasladar, hay varias (indica una con `--desde`) o la orden está mal escrita. |
-| 3 | La 4.x sigue en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no se para o vuelve, su base ha cambiado durante el traslado) o `MCP_MEMORY_DB` está definida: no se da por terminado. |
+| 3 | La 4.x sigue en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no se para o vuelve, memorias nuevas en su base durante el traslado); `MCP_MEMORY_DB` está en el entorno o en la configuración de un cliente de esa 4.x; o la base de la instalación nueva es la de la 4.x o está dentro de su carpeta. No se da por terminado. |
 | 4 | Todo quedó hecho, pero falta bajar el modelo: basta `engram preparar` con red. |
-| 5 | La instalación nueva ya tiene memorias y a la 4.x le quedan otras que no están en ella (ver «Casos especiales»). |
+| 5 | La instalación nueva ya tiene memorias y a la 4.x le quedan otras que no están en ella: no se ha tocado nada (ver «Casos especiales»). |
 
 ### Casos especiales
 
-- **Código 5: dos corpus que no se pueden fusionar.** Todavía no se pueden juntar los de la 5.0 y la 4.x. Tienes dos salidas: `--dejar-atras` completa el traslado sin traer esas memorias (no se borran: siguen en la base de la 4.x), o bien borras la instalación nueva con `engram desinstalar --apply --borrar-datos` (no se puede deshacer) y vuelves a trasladar.
-- **`MCP_MEMORY_DB` en el entorno** detiene el traslado (código 3): quítala del entorno, y también de la configuración de tus clientes si la pusiste allí. Si esa es la base de la 4.x, anótala antes en el `.env` de la 4.x.
+- **Código 5: dos corpus que no se pueden fusionar.** Ocurre cuando ya has usado la 5.0 y la 4.x tiene memorias que no están en ella. Todavía no se pueden juntar los dos corpus. Tienes dos salidas: `--dejar-atras` completa el traslado sin traer esas memorias (no se borran: siguen en la base de la 4.x), o bien borras la instalación nueva con `engram desinstalar --apply --borrar-datos` y vuelves a trasladar. Ojo: `--borrar-datos` borra **todo lo que hayas guardado en la 5.0** y no se puede deshacer.
+- **`MCP_MEMORY_DB` en el entorno o en la configuración de un cliente** detiene el traslado (código 3), porque la 4.x usaría esa base y no la de su `.env`. Si esa es la base de tu 4.x, anótala en el `.env` de la 4.x y quítala del entorno y de la configuración del cliente. Una ruta relativa en el `.env` de la 4.x se entiende desde la carpeta de la 4.x, como hace ella.
+- **La base de la instalación nueva dentro de la 4.x.** Si el `.env` de la 5.0 apunta a la base de la 4.x o a algo dentro de su carpeta, el traslado se detiene (código 3) sin tocar nada: pon allí una ruta fuera de la 4.x.
+- **Una 4.x sin base.** Si no hay ninguna base donde dice el `.env` de la 4.x, el plan y el final del traslado lo avisan: la 5.0 empezará vacía. Si tus memorias estaban en otro sitio, anota esa ruta en el `.env` de la 4.x y repite antes de usar la 5.0.
 - **Colmena.** La 5.0 necesita el bróker 0.8.0 o posterior y solo intercambia memorias con nodos 5.x: un equipo mixto no comparte hasta que todos pasen a la 5.
 - **Antigravity y carpetas con espacios.** Antigravity no admite rutas con espacios en sus avisos. Si la carpeta de instalación los lleva (por ejemplo, por el nombre de tu usuario de Windows), instala en otra: `engram instalar --en C:\Engram --apply`.
 
@@ -162,8 +164,9 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 
 Se puede, y está probado. Lo que guardes en la 5.0 **no** vuelve a la 4.x: la 4.x conserva las memorias que tenía en el momento del traslado.
 
-1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión de VS Code, y conserva tus datos salvo que añadas `--borrar-datos`. Si no puede descablear algún cliente, se detiene antes de borrar el motor.
+1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión 5.0 de VS Code, y conserva tus datos salvo que añadas `--borrar-datos`. Si no puede descablear algún cliente, se detiene antes de borrar el motor. Los clientes que Engram no edita (Claude Desktop, Windsurf, el `mcp.json` de usuario de VS Code y Codex) los lista si siguen apuntando a la 5.0, con el fichero y la entrada que tienes que quitar a mano.
 2. En la carpeta de la 4.x, ejecuta `node bin/init-engram.js --apply`: vuelve a cablear tus clientes a Node.
+3. Si quieres la extensión de VS Code de la 4.x, instálala a mano: la desinstalación de la 5.0 no la repone.
 
 No basta con ejecutar la instalación de la 4.x sin desinstalar antes la 5.0: quedarían avisos duplicados y dos demonios.
 

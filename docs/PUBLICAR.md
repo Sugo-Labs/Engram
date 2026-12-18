@@ -73,7 +73,7 @@ La semilla vive en el soporte fuera de línea (por ejemplo `E:\semilla.txt`). Nu
 
 ## 7. Comprobar con un cliente real
 
-Desde una máquina con una 4.x instalada, baja el instalador de la 5.0 de la página de versiones y ejecuta `engram instalar --en <carpeta>`: debe detectar la 4.x y ofrecer trasladar las memorias. La 4.x no se actualiza sola a la 5.0 con `npm run upgrade`: el paso se hace con ese instalador, y mientras tanto la 4.x sigue funcionando.
+Desde una máquina con una 4.x instalada, baja el instalador de la 5.0 de la página de versiones y ejecuta `engram instalar --en <carpeta>`: debe detectar la 4.x y ofrecer trasladar las memorias. Antes de pasar a la 5 hay que cerrar todos los clientes que usan Engram (Claude Code, Antigravity, Cursor, VS Code…): mientras sigan abiertos usan la 4.x y el traslado no empieza. La 4.x no se actualiza sola a la 5.0 con `npm run upgrade`: el paso se hace con ese instalador, y mientras tanto la 4.x sigue funcionando.
 
 Cuando exista una 5.x posterior a la que actualizar, desde una máquina con la anterior:
 

@@ -71,6 +71,7 @@ fn el_preinstall_es_el_guardian_y_su_texto_dice_lo_esencial() {
         "sigue funcionando tal cual",
         "https://github.com/Sugo-Labs/Engram/releases",
         "trasladar tus memorias",
+        "cierra todos los clientes que usan Engram",
     ] {
         assert!(linea.contains(esencial), "falta «{esencial}» en: {linea}");
     }

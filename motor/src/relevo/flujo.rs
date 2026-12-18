@@ -47,10 +47,12 @@
 //! Códigos de salida: 0 hecho, simulación o nada que repasar; 1 falló un paso (repetir el relevo
 //! lo completa, salvo que el mensaje diga otra cosa), o el relevo está HECHO pero la instalación
 //! dejó clientes que siguen arrancando la 4.x (`primera::Instalado::QuedaNode`; el repaso lo
-//! reevalúa); 2 no hay una instalación de Node que relevar, hay varias o el
-//! uso es erróneo; 3 la 4.x sigue viva o en uso (clientes abiertos, un proceso que no se deja
-//! cerrar, un demonio que no para o vuelve, la base de origen cambiada) o `MCP_MEMORY_DB` está en el
-//! entorno; 4 hecho, pero falta bajar el modelo ([`primera::SALIDA_SIN_MODELO`]); 5
+//! reevalúa), o está HECHO pero no se pudieron listar los procesos para comprobar que la 4.x esté
+//! parada; 2 no hay una instalación de Node que relevar, hay varias o el uso es erróneo; 3 la 4.x
+//! sigue viva o en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no para
+//! o vuelve, su base con memorias nuevas tras la copia), `MCP_MEMORY_DB` está en el entorno o en la
+//! configuración de un cliente de esa 4.x, o la base de la nueva es la de la 4.x o cae dentro de
+//! ella; 4 hecho, pero falta bajar el modelo ([`primera::SALIDA_SIN_MODELO`]); 5
 //! ([`SALIDA_SIN_FUSION`]) la instalación nueva ya tiene memorias y a la 4.x le quedan otras (o no
 //! se puede saber): no se ha tocado nada.
 //!

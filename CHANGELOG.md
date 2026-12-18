@@ -21,8 +21,14 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **Motor reescrito en Rust: un solo ejecutable, sin Node, sin npm y sin `node_modules`.** No depende de ningún paquete de terceros de Rust (lo único adoptado es SQLite, que va compilada dentro) y los dos modelos (embebedor y reranker) se calculan dentro del propio ejecutable, sin runtime externo.
 - **`engram instalar --en` detecta tu instalación 4.x y te pregunta si traslada tus memorias, modelos y configuración** (la extensión de VS Code lo hace con botones); `--trasladar`, `--trasladar-desde <carpeta>` y `--sin-trasladar` responden de antemano, `engram relevo --hallar` solo muestra qué 4.x encuentra y, si respondes que no, puedes traer tus memorias después con `engram relevo --desde <carpeta de la 4.x>` (más `--en <carpeta de la 5.0>` si no está en la ruta por defecto) mientras la instalación nueva siga sin memorias.
 - **`engram relevo`** pasa tu instalación 4.x a la 5.0: copia y verifica el corpus, trae los modelos (con comprobación de su huella) y la configuración, instala, cablea tus clientes y, si ya tenías arranque automático, lo sustituye anunciándolo en el plan. Repetirlo es seguro: si se corta a mitad, la misma orden lo completa.
-- **`engram relevo` sale con 0 si ha hecho el traslado (o la simulación), 1 si falló un paso o queda un cliente usando la 4.x, 2 si no hay una 4.x (o hay varias) o la orden está mal escrita, 3 si la 4.x sigue en uso, 4 si falta bajar el modelo y 5 si la instalación nueva ya tiene memorias y a la 4.x le quedan otras.** `--dejar-atras` completa el traslado en ese último caso sin traer esas memorias (siguen en la base de la 4.x), porque dos corpus todavía no se fusionan.
-- **`MCP_MEMORY_DB` en el entorno detiene el traslado (código 3)**: la 5.0 la leería igual y abriría la base de la 4.x en vez de la copia; quítala del entorno antes de trasladar.
+- **`engram relevo` sale con 0 si ha hecho el traslado (o la simulación); 1 si falló un paso, o si está hecho pero queda un cliente usando la 4.x o no se pudo comprobar que la 4.x esté parada; 2 si no hay una 4.x (o hay varias) o la orden está mal escrita; 3 si la 4.x sigue en uso; 4 si falta bajar el modelo, y 5 si ya has usado la instalación nueva y a la 4.x le quedan memorias que no están en ella.** En ese último caso, `--dejar-atras` completa el traslado sin traer esas memorias (siguen en la base de la 4.x), porque dos corpus todavía no se fusionan; la otra salida, `engram desinstalar --apply --borrar-datos`, borra todo lo guardado en la 5.0.
+- **`MCP_MEMORY_DB` en el entorno o en la configuración de un cliente de la 4.x detiene el traslado (código 3)**, porque la 4.x usaría esa base y no la de su `.env`: anótala en el `.env` de la 4.x y quítala de donde estaba. También se detiene si la base de la instalación nueva apunta a la de la 4.x o a algo dentro de su carpeta.
+- **Repetir el traslado solo sustituye el corpus de la 5.0 si nadie la ha usado desde el traslado anterior**; si ya la has usado, se detiene sin tocarla.
+- **La comprobación final del traslado vigila también las repeticiones** y, si no puede comprobar que la 4.x esté parada, lo dice en vez de darlo por bueno.
+- **Mientras dura el traslado, la 5.0 espera para arrancar su demonio**, aunque lo relance el sistema; arranca sola al terminar.
+- **El traslado encuentra la base de la 4.x también con una ruta relativa en su `.env`**, y si no hay ninguna lo avisa en el plan y al final: la 5.0 empezaría vacía.
+- **Los restos de otra base que hubiera junto a la nueva se apartan antes de copiar**, para que no se mezclen con tu corpus.
+- **Varios traslados o consultas a la vez no comparten copias temporales**, y en macOS se comprueba de nuevo cada proceso de la 4.x justo antes de cerrarlo.
 - **El traslado detecta el arranque automático de la 4.x aunque la carpeta nueva aún no exista**, y si no puede consultarlo te lo dice en vez de suponer que no lo había.
 - **`engram desinstalar`** deshace lo que instaló `engram instalar`, tocando solo lo nuestro y nunca tus datos (salvo `--borrar-datos`); te devuelve tu `.claude/CLAUDE.md` original.
 - **El reranker se acelera en GPU NVIDIA** (CUDA) con vuelta automática al procesador si algo falla; si el instalador detecta una GPU utilizable y no has elegido nada, deja `ENGRAM_GPU=cuda` en el `.env` (`ENGRAM_GPU=off` lo apaga). Sin GPU, el reordenado trabaja sobre un tramo reducido de resultados (como mucho 5, dentro de `ENGRAM_RERANK_CPU_MS`).
@@ -59,6 +65,14 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **En Windows, el arranque automático funciona con nombres de usuario con acentos o «ñ».**
 - **`engram coste` encuentra las sesiones de proyectos con espacios o acentos en la ruta.
 - **Los avisos del instalador dicen lo que pasa**: no anuncia «configurado» si la validación final falla y distingue un JSON vacío de uno corrupto.
+- **El instalador reconoce tu 4.x aunque esté en una unidad o ruta de red, en una unidad virtual o con un nombre corto de Windows.**
+- **El instalador lee bien las órdenes de la 4.x con el intérprete entre comillas** y los ficheros con comentarios de bloque.
+- **Un fichero ilegible dentro de la carpeta de la 4.x ya no bloquea la instalación**: se avisa en el plan y nada más.
+- **Lo que el plan anuncia como reparable queda reparado al repetir la instalación**; si no puede, te dice cómo hacerlo a mano.
+- **Un proyecto nunca se queda sin avisos de Engram** aunque falle el paso que los pone para todo tu usuario.
+- **La desinstalación trata igual todos los ficheros que no puede leer**: si mencionan esta instalación se detiene antes de borrar nada y te dice qué quitar a mano; si no, no estorban.
+- **La desinstalación te avisa de los clientes que no edita** (Claude Desktop, Windsurf, VS Code y Codex) si siguen apuntando a esta instalación, con el fichero y la entrada que hay que quitar.
+- **La extensión de la 4.x también se detecta en el servidor remoto de VS Code**, y la salud lo avisa.
 - **Las órdenes de consola (`doctor`, `buscar`, `almacen`, `importar`…) tienen en cuenta el `.env` de la instalación**, igual que el demonio: lo que ajustas ahí (modelo, dispositivo, parámetros) se ve también desde la consola.
 
 ### Retirado
@@ -71,6 +85,7 @@ Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo produ
 - **El REST local autentica toda petición salvo los ficheros del panel** (ver arriba) y los ficheros `.env` y sus copias se escriben solo legibles por su dueño.
 - **La actualización descarga con tope de tamaño** (el que declara el manifiesto firmado) y borra la descarga si se pasa; el cliente HTTP no reenvía cuerpos de petición a otro origen al seguir una redirección.
 - **`forget` solo borra la cadena entera con `cascade: true` exacto**, no con valores como `"false"` o `1`.
+- **El instalador lanza Claude Code siempre por su ruta completa**, nunca por un programa del mismo nombre que haya en la carpeta desde la que lo ejecutas.
 
 ## 4.22.1 — 2026-11-29
 - **Arreglo en el reordenado del recall con memorias de sobra**: el pool de candidatos de la búsqueda sube de 2000 a 4096 (el máximo de la base), de modo que un corpus de más de 2000 memorias ya no deja fuera de juego a las más lejanas aunque casen bien por texto.
