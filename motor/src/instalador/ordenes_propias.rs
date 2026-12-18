@@ -236,39 +236,63 @@ pub fn reconocer_servidor_mcp(entrada: &Valor) -> Option<Forma> {
     }
 }
 
-/// Lo que precede a una ruta dentro de `prefijo` (el texto antes del sufijo `bin/…` o `src/…`):
-/// la ruta empieza tras la última comilla y, si no hay comillas, tras el último espacio.
+/// Los argumentos de una orden escrita como UNA cadena (`node "C:\Mis Cosas\x\bin\hook-stop.js"`),
+/// ya sin sus comillas. Dueño de cómo se parte una orden de hook en argumentos.
 ///
-/// Por qué así: la orden de un hook es UNA cadena (`node "C:\Mis Cosas\x\bin\hook-stop.js"`) y la
-/// raíz puede tener espacios, pero entonces va entrecomillada; sin comillas el último espacio es
-/// la frontera con `node`. Una ruta con espacios y sin comillas sale mal cortada, y no pasa nada:
-/// quien recibe la candidata la valida contra el disco (`relevo::hallazgo`).
+/// Reglas, y el porqué de cada una:
+/// - Fuera de comillas, los espacios separan argumentos: sin comillas, una ruta con espacios sale
+///   cortada, y no pasa nada (quien recibe la raíz la valida contra el disco, `relevo::hallazgo`).
+/// - Una comilla (`"` o `'`) solo ABRE un tramo al principio de un argumento: un apóstrofo en medio
+///   es parte de la ruta (`/home/o'brien/e`).
+/// - Un tramo solo se CIERRA con su misma comilla seguida de un espacio o del final: así un
+///   apóstrofo dentro de una ruta entrecomillada (`'/home/o'brien/mi e/…'`) no la corta.
+/// - Un tramo sin cierre llega hasta el final (orden mal escrita: mejor una candidata que ninguna).
 ///
-/// Se recorre de izquierda a derecha porque un apóstrofo puede ser parte de la ruta
-/// (`C:\Users\O'Brien\E`): buscar «la última comilla» cortaba en él y devolvía `Brien\E`. Una
-/// comilla solo ABRE un tramo si está al principio o tras un espacio (así empieza un argumento);
-/// dentro de un tramo entrecomillado nada corta salvo su comilla de cierre; fuera de él cada
-/// espacio mueve el inicio.
-fn raiz_en_la_cadena(prefijo: &str) -> Option<String> {
-    let mut inicio = 0;
-    let mut entrecomillada = false;
-    let mut anterior_es_espacio = true;
-    for (i, c) in prefijo.char_indices() {
-        match entrecomillada {
-            // Un tramo abierto no se cierra dentro del prefijo: la raíz es lo ÚLTIMO antes de
-            // `bin/…`, así que su comilla de cierre queda tras ella y cualquier comilla del medio
-            // es un carácter de la ruta (`O'Brien` dentro de `'…'`).
-            true => {}
-            false if (c == '"' || c == '\'') && anterior_es_espacio => {
-                entrecomillada = true;
-                inicio = i + c.len_utf8();
+/// Causa raíz (12a): antes se buscaba la raíz en el texto que precede a `bin/…` como un solo
+/// tramo, y con el intérprete entrecomillado delante (`"C:\Program Files\nodejs\node.exe"
+/// "C:\x\bin\hook-stop.js"`) la primera comilla abría un tramo que no se cerraba nunca: la raíz
+/// salía `C:\Program Files\nodejs\node.exe" "C:\x` y el hook del origen se tomaba por el de otra
+/// instalación (ni se quitaba ni bloqueaba). Argumento a argumento, cada ruta se lee sola.
+fn argumentos_de_orden(orden: &str) -> Vec<String> {
+    let mut argumentos = Vec::new();
+    let mut letras = orden.chars().peekable();
+    loop {
+        while letras.next_if(|c| c.is_whitespace()).is_some() {}
+        let Some(primera) = letras.next() else {
+            return argumentos;
+        };
+        let mut argumento = String::new();
+        if primera == '"' || primera == '\'' {
+            while let Some(c) = letras.next() {
+                if c == primera && letras.peek().is_none_or(|s| s.is_whitespace()) {
+                    break;
+                }
+                argumento.push(c);
             }
-            false if c.is_whitespace() => inicio = i + c.len_utf8(),
-            false => {}
+        } else {
+            argumento.push(primera);
+            while let Some(c) = letras.next_if(|c| !c.is_whitespace()) {
+                argumento.push(c);
+            }
         }
-        anterior_es_espacio = c.is_whitespace();
+        argumentos.push(argumento);
     }
-    raiz_no_vacia(&prefijo[inicio..])
+}
+
+/// La raíz que precede al sufijo `sufijo` (`bin/hook-*.js`, `src/server.js`) en el primer argumento
+/// de `orden` que lo lleva ([`argumentos_de_orden`]); `None` si ninguno lo lleva o no hay nada antes
+/// (ruta relativa).
+fn raiz_en_argumentos(orden: &str, sufijo: &Regex) -> Option<String> {
+    argumentos_de_orden(orden)
+        .iter()
+        .find_map(|a| {
+            sufijo
+                .buscar(a)
+                .ok()
+                .flatten()
+                .map(|c| raiz_no_vacia(c.antes()))
+        })
+        .flatten()
 }
 
 /// La raíz sin comillas ni espacios sobrantes; `None` si no queda nada (ruta relativa a la raíz).
@@ -290,8 +314,7 @@ pub fn raiz_node_de_orden(orden: &str) -> Option<String> {
     if propio.forma != Forma::Node {
         return None;
     }
-    let c = forma_node()?.buscar(orden).ok()??;
-    raiz_en_la_cadena(c.antes())
+    raiz_en_argumentos(orden, forma_node()?)
 }
 
 /// Raíz de la instalación de Node a la que apunta la entrada `engram` de un `mcpServers`
@@ -307,8 +330,8 @@ pub fn raiz_node_de_servidor(entrada: &Valor) -> Option<String> {
     }
     let regex = forma_node_servidor()?;
     let comando = entrada.campo("command")?.como_texto()?;
-    if let Ok(Some(c)) = regex.buscar(comando) {
-        return raiz_en_la_cadena(c.antes());
+    if regex.coincide(comando).unwrap_or(false) {
+        return raiz_en_argumentos(comando, regex);
     }
     entrada
         .campo("args")?
@@ -643,6 +666,59 @@ mod pruebas {
         assert_eq!(
             r("node '/home/o'brien/mi e/bin/hook-stop.js'"),
             Some("/home/o'brien/mi e".to_string())
+        );
+    }
+
+    /// 12a: las formas que escribía la 4.22 en Windows (`node "<raíz>\bin\hook-x.js"` en Claude
+    /// Code, `node <raíz>/bin/hook-x.js` en Antigravity) y las de un intérprete con ruta completa y
+    /// entrecomillada delante, con y sin espacios en las dos rutas. Con el intérprete entrecomillado
+    /// la raíz salía `C:\Program Files\nodejs\node.exe" "C:\x`.
+    #[test]
+    fn dos_argumentos_entrecomillados_dan_la_raiz_del_segundo() {
+        let r = |o: &str| raiz_node_de_orden(o);
+        for (orden, raiz) in [
+            (
+                r#"node "C:\Users\u\Engram\bin\hook-stop.js""#,
+                r"C:\Users\u\Engram",
+            ),
+            (
+                r#"node "C:\Users\Ana María\Mi Engram\bin\hook-session-start.js""#,
+                r"C:\Users\Ana María\Mi Engram",
+            ),
+            (
+                "node C:/Users/u/Engram/bin/hook-antigravity-pre.js",
+                "C:/Users/u/Engram",
+            ),
+            (
+                r#""C:\Program Files\nodejs\node.exe" "C:\x\bin\hook-stop.js""#,
+                r"C:\x",
+            ),
+            (
+                r#""C:\Program Files\nodejs\node.exe" "C:\Mis Cosas\x\bin\hook-stop.js""#,
+                r"C:\Mis Cosas\x",
+            ),
+            (
+                r#"C:\nodejs\node.exe "C:\Mis Cosas\x\bin\hook-stop.js""#,
+                r"C:\Mis Cosas\x",
+            ),
+            (r"C:\nodejs\node.exe C:\x\bin\hook-stop.js", r"C:\x"),
+            (
+                r#""C:\Program Files\nodejs\node.exe" "C:\Users\O'Brien\E\bin\hook-stop.js""#,
+                r"C:\Users\O'Brien\E",
+            ),
+        ] {
+            assert_eq!(r(orden).as_deref(), Some(raiz), "{orden}");
+        }
+        let s = |j: &str| raiz_node_de_servidor(&leer(j).unwrap());
+        assert_eq!(
+            s(r#"{"command":"\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\x y\\src\\server.js\""}"#)
+                .as_deref(),
+            Some(r"C:\x y")
+        );
+        assert_eq!(
+            s(r#"{"command":"C:\\Program Files\\nodejs\\node.exe","args":["C:\\x y\\src\\server.js"]}"#)
+                .as_deref(),
+            Some(r"C:\x y")
         );
     }
 
