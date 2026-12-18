@@ -19,7 +19,7 @@ use crate::compat_js::ahora_ms;
 use crate::config::Config;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::entorno::Entorno;
-use crate::instalador::rastro_node::raices_candidatas;
+use crate::instalador::rastro_node::{pistas_de_clientes, PistasDeClientes};
 use crate::json::{escribir, objeto, Valor};
 use crate::proceso::{sigue_vivo, Proceso, ProcesoConOrden};
 use crate::rutas::{instalacion, VARIABLE_BD};
@@ -155,13 +155,14 @@ impl Procesos for ProcesosReales {
     }
 }
 
-/// Raíces de Node a las que apuntan las entradas de los clientes de ESTE usuario. Sin directorio
-/// personal no hay configuración de cliente que mirar: sin rastro, no es un fallo.
-fn entradas_de_cliente_del_proceso() -> Vec<PathBuf> {
+/// Lo que se lee de la configuración de los clientes de ESTE usuario (raíces de Node a las que
+/// apuntan y bases que pasan en su `env`), de un solo recorrido. Sin directorio personal no hay
+/// configuración de cliente que mirar: sin rastro, no es un fallo.
+fn pistas_de_clientes_del_proceso() -> PistasDeClientes {
     // La raíz del entorno no se usa (solo se leen rutas de cliente) y el ejecutor de `claude` no
     // se invoca nunca: el rastro es de solo lectura.
     Entorno::del_proceso(String::new(), Box::new(|_| None))
-        .map(|e| raices_candidatas(&e))
+        .map(|e| pistas_de_clientes(&e))
         .unwrap_or_default()
 }
 
@@ -178,7 +179,7 @@ pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
         indicada: desde,
         directorios: vec![cwd],
         entrada_de_arranque: None,
-        entradas_de_cliente: entradas_de_cliente_del_proceso(),
+        entradas_de_cliente: pistas_de_clientes_del_proceso().raices,
         base_del_entorno: base_del_entorno(),
     }))
 }
@@ -237,10 +238,12 @@ pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
         consola.log(Nivel::Error, "No se puede leer el directorio de trabajo.");
         return 2;
     };
+    let clientes = pistas_de_clientes_del_proceso();
     let mundo = Mundo {
         directorio_de_trabajo,
         carpeta_por_defecto: instalacion::carpeta_por_defecto(),
-        entradas_de_cliente: entradas_de_cliente_del_proceso(),
+        entradas_de_cliente: clientes.raices,
+        bases_en_clientes: clientes.bases_en_env,
         base_del_entorno: base_del_entorno(),
         ahora_ms: ahora_ms(),
         demonio_node: &DemonioReal::nuevo(),
@@ -426,7 +429,7 @@ mod pruebas {
             version: "5.0.0".into(),
         };
         let h = buscar(&Pistas {
-            entradas_de_cliente: raices_candidatas(&entorno),
+            entradas_de_cliente: pistas_de_clientes(&entorno).raices,
             ..Pistas::default()
         });
         assert_eq!(h.encontradas.len(), 1, "{:?}", h.descartadas);

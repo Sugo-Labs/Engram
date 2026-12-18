@@ -110,9 +110,17 @@ impl InstalacionNode {
     }
 
     /// Ruta del corpus como la resuelve la 4.x (`resolveDbPath`): `MCP_MEMORY_DB` del entorno si
-    /// está definida, si no la de su `.env`; vacía o ausente, su sitio por defecto.
+    /// está definida, si no la de su `.env`; vacía o ausente, su sitio por defecto. Una relativa se
+    /// resuelve contra la raíz de la 4.x: quien abre la base en la 4.x es su demonio, que se lanza
+    /// con la raíz como directorio de trabajo y recibe la ruta tal cual. Antes se dejaba relativa y
+    /// el relevo la buscaba contra SU directorio de trabajo: otra base, o ninguna.
     pub fn base(&self) -> PathBuf {
-        self.rutas().base_de(&self.config)
+        let ruta = self.rutas().base_de(&self.config);
+        if ruta.is_relative() {
+            self.raiz.join(ruta)
+        } else {
+            ruta
+        }
     }
 
     /// Ruta del GGUF de `modelo` según su `.env` o su sitio por defecto.
@@ -164,7 +172,13 @@ impl InstalacionNode {
     /// [`Self::es_la_misma`]. Lo que una base de la instalación nueva NUNCA puede ser: abrirla la
     /// migraría dentro de la 4.x.
     pub fn es_suya(&self, ruta: &Path) -> bool {
-        misma_ruta(ruta, &self.base()) || self.contiene(&ruta.to_string_lossy()).is_some()
+        self.es_su_base(ruta) || self.contiene(&ruta.to_string_lossy()).is_some()
+    }
+
+    /// ¿Es `ruta` exactamente su base ([`Self::base`]), con la misma identidad real que
+    /// [`Self::es_la_misma`]?
+    pub fn es_su_base(&self, ruta: &Path) -> bool {
+        misma_ruta(ruta, &self.base())
     }
 
     /// ¿Es `argumento` (uno de la línea de órdenes de un proceso) el guion `relativo` de ESTA
@@ -448,7 +462,15 @@ pub(crate) mod pruebas {
         let c = Carpeta::nueva();
         let raiz = c.fichero("nodo");
         fabricar(&raiz, "4.22.0");
-        std::fs::write(raiz.join(".env"), "MCP_MEMORY_DB=/del/env.db\nOTRA=1\n").unwrap();
+        // Rutas absolutas en esta plataforma (en Windows, `/x` no lo es y se resolvería contra la
+        // raíz de la 4.x, ver la prueba siguiente).
+        let del_env = c.fichero("del").join("env.db");
+        let del_entorno = c.fichero("del").join("entorno.db");
+        std::fs::write(
+            raiz.join(".env"),
+            format!("MCP_MEMORY_DB={}\nOTRA=1\n", del_env.display()),
+        )
+        .unwrap();
         let con = |entorno: Option<&str>| {
             buscar(&Pistas {
                 indicada: Some(raiz.clone()),
@@ -458,10 +480,10 @@ pub(crate) mod pruebas {
             .encontradas
             .remove(0)
         };
-        assert_eq!(con(None).base(), PathBuf::from("/del/env.db"));
+        assert_eq!(con(None).base(), del_env);
         assert_eq!(
-            con(Some("/del/entorno.db")).base(),
-            PathBuf::from("/del/entorno.db")
+            con(Some(&del_entorno.to_string_lossy())).base(),
+            del_entorno
         );
         let n = con(Some(""));
         assert_eq!(n.base(), n.raiz().join("data").join("memories.db"));
@@ -470,6 +492,23 @@ pub(crate) mod pruebas {
             Some("1"),
             "el resto del .env sigue"
         );
+    }
+
+    /// Una base relativa se resuelve contra la raíz de la 4.x (su demonio la abre desde ahí), no
+    /// contra el directorio de trabajo de quien pregunta.
+    #[test]
+    fn una_base_relativa_es_relativa_a_la_raiz_de_la_4x() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("nodo");
+        fabricar(&raiz, "4.22.0");
+        std::fs::write(raiz.join(".env"), "MCP_MEMORY_DB=datos/otra.db\n").unwrap();
+        let n = buscar(&Pistas {
+            indicada: Some(raiz.clone()),
+            ..Pistas::default()
+        })
+        .encontradas
+        .remove(0);
+        assert_eq!(n.base(), n.raiz().join("datos").join("otra.db"));
     }
 
     #[test]

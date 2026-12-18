@@ -44,6 +44,7 @@ use super::proyectos_claude::de_json;
 use super::respaldo::{examinar_json, leer_texto_laxo, Examen};
 use super::vscode::{ajustes_en, CLAVE_SERVIDORES};
 use crate::json::{Objeto, Valor};
+use crate::rutas::VARIABLE_BD;
 use crate::tuberia::Plataforma;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -112,6 +113,10 @@ pub struct Rastro {
     /// ¿Se reconoció como entrada de Engram por su forma (clave, orden)? `false` si solo se leyó
     /// como texto: entonces no se sabe bajo qué clave estaba.
     pub de_engram: bool,
+    /// `MCP_MEMORY_DB` que la entrada de servidor MCP pasa en su `env`, tal cual (`None` si no la
+    /// pasa o la entrada no se leyó como JSON). La 4.x antepone el entorno a su `.env`, así que esa
+    /// es la base que usa ese cliente: el relevo, que solo lee el `.env`, copiaría otra.
+    pub base_en_env: Option<String>,
 }
 
 /// Un fichero que no se pudo interpretar.
@@ -211,6 +216,7 @@ impl Recorrido<'_> {
         carpeta: Option<&str>,
         raiz: String,
         de_engram: bool,
+        base_en_env: Option<String>,
     ) {
         let clave = (
             lugar,
@@ -225,30 +231,38 @@ impl Recorrido<'_> {
                 carpeta: carpeta.map(str::to_string),
                 raiz,
                 de_engram,
+                base_en_env,
             });
         }
     }
 
     fn anotar(&mut self, lugar: Lugar, ruta: &str, carpeta: Option<&str>, raiz: Option<String>) {
         if let Some(raiz) = raiz {
-            self.anotar_como(lugar, ruta, carpeta, raiz, true);
+            self.anotar_como(lugar, ruta, carpeta, raiz, true, None);
         }
     }
 
     /// Las raíces que se leen como TEXTO en `ruta` (un fichero que no se interpreta).
     fn texto(&mut self, lugar: Lugar, ruta: &str) {
         for raiz in raices_node_en_texto(&leer_texto_laxo(ruta)) {
-            self.anotar_como(lugar, ruta, None, raiz, false);
+            self.anotar_como(lugar, ruta, None, raiz, false, None);
         }
     }
 
-    /// Las entradas de Engram (clave actual y anterior) de un mapa de servidores MCP.
+    /// Las entradas de Engram (clave actual y anterior) de un mapa de servidores MCP, con la base
+    /// que pasen en su `env`.
     fn servidores(&mut self, lugar: Lugar, ruta: &str, carpeta: Option<&str>, s: Option<&Valor>) {
         for clave in [CLAVE_SERVIDOR_MCP, CLAVE_ANTIGUA] {
-            let raiz = s
-                .and_then(|s| s.campo(clave))
-                .and_then(raiz_node_de_servidor);
-            self.anotar(lugar, ruta, carpeta, raiz);
+            let entrada = s.and_then(|s| s.campo(clave));
+            let Some(raiz) = entrada.and_then(raiz_node_de_servidor) else {
+                continue;
+            };
+            let base = entrada
+                .and_then(|e| e.campo("env"))
+                .and_then(|e| e.campo(VARIABLE_BD))
+                .and_then(Valor::como_texto)
+                .map(str::to_string);
+            self.anotar_como(lugar, ruta, carpeta, raiz, true, base);
         }
     }
 

@@ -13,6 +13,7 @@ use crate::almacen::pruebas_comunes::Carpeta;
 use crate::cifra::Huella;
 use crate::instalador::consola::Consola;
 use crate::instalador::primera::{self, Instalado};
+use crate::instalador::rastro_node::BaseEnCliente;
 use crate::proceso::{Proceso, ProcesoConOrden};
 use crate::relevo::base::pruebas::{base_de_node, contar};
 use crate::relevo::hallazgo::pruebas::fabricar;
@@ -272,6 +273,8 @@ struct Banco {
     queda_node: Cell<Option<u64>>,
     /// `MCP_MEMORY_DB` del entorno de juguete.
     base_del_entorno: RefCell<Option<String>>,
+    /// Entradas de cliente de juguete con `MCP_MEMORY_DB` en su `env`.
+    bases_en_clientes: RefCell<Vec<BaseEnCliente>>,
     /// Lo que hace la primera instalación de juguete además de anotar la llamada (una vez).
     al_instalar: RefCell<Option<Box<dyn FnOnce()>>>,
 }
@@ -283,6 +286,7 @@ impl Banco {
         let destino = c.fichero("nueva");
         Banco {
             base_del_entorno: RefCell::new(None),
+            bases_en_clientes: RefCell::default(),
             al_instalar: RefCell::new(None),
             reg_roto: std::cell::Cell::new(false),
             queda_node: Cell::new(None),
@@ -383,6 +387,7 @@ impl Banco {
             directorio_de_trabajo: self.c.fichero("ws"),
             carpeta_por_defecto: None,
             entradas_de_cliente: Vec::new(),
+            bases_en_clientes: self.bases_en_clientes.borrow().clone(),
             base_del_entorno: self.base_del_entorno.borrow().clone(),
             ahora_ms: 0,
             demonio_node: node,
@@ -539,6 +544,7 @@ fn la_marca_nueva_tiene_el_formato_del_contrato_mientras_dura_el_relevo() {
         directorio_de_trabajo: b.c.fichero("ws"),
         carpeta_por_defecto: None,
         entradas_de_cliente: Vec::new(),
+        bases_en_clientes: Vec::new(),
         base_del_entorno: None,
         ahora_ms: 4321,
         demonio_node: &DemonioFalso::nuevo(false, true, None),
@@ -1216,6 +1222,7 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
         reg_roto: std::cell::Cell::new(false),
         queda_node: Cell::new(None),
         base_del_entorno: RefCell::new(None),
+        bases_en_clientes: RefCell::default(),
         al_instalar: RefCell::new(None),
     };
     let o = Opciones {
@@ -1380,6 +1387,7 @@ fn un_oido_que_sigue_apareciendo_se_nombra_y_sale_con_3() {
         directorio_de_trabajo: b.c.fichero("ws"),
         carpeta_por_defecto: None,
         entradas_de_cliente: Vec::new(),
+        bases_en_clientes: Vec::new(),
         base_del_entorno: None,
         ahora_ms: 0,
         demonio_node: &DemonioFalso::nuevo(true, true, None),
@@ -2172,4 +2180,100 @@ fn una_base_de_destino_que_es_la_de_la_4x_detiene_el_relevo() {
         assert_eq!(arbol(&b.nodo), antes, "la 4.x intacta");
         assert!(b.llamadas.borrow().is_empty(), "no se instala");
     }
+}
+
+/// Un cliente que lanza esta 4.x con otra base en su `env`: la 4.x usa esa, no la de su `.env`, y
+/// antes el relevo copiaba la del `.env`. Se detiene con 3 en el plan y con `--apply`, con el mismo
+/// remedio que la variable de entorno. Si la base del `env` es la misma que la del `.env`, o el
+/// cliente es de otra 4.x, no estorba.
+#[test]
+fn un_cliente_que_pasa_otra_base_en_su_env_detiene_el_relevo() {
+    let b = Banco::nuevo();
+    let antes = arbol(&b.nodo);
+    let fichero = b.c.fichero("home").join(".claude.json");
+    *b.bases_en_clientes.borrow_mut() = vec![BaseEnCliente {
+        raiz: b.nodo.clone(),
+        base: "/otra/base.db".to_string(),
+        fichero: fichero.to_string_lossy().into_owned(),
+    }];
+    for aplicar in [false, true] {
+        let (codigo, texto) = b.correr(&b.opciones(aplicar), None, false, 0);
+        assert_eq!(codigo, 3, "{texto}");
+        assert!(
+            texto.contains(
+                "Un cliente lanza esta 4.x con MCP_MEMORY_DB=/otra/base.db en su configuración"
+            ),
+            "{texto}"
+        );
+        assert!(texto.contains(&*fichero.to_string_lossy()), "{texto}");
+        assert!(
+            texto.contains("anótala en su .env (línea MCP_MEMORY_DB=/otra/base.db)"),
+            "{texto}"
+        );
+        assert!(texto.contains("No se ha tocado nada"), "{texto}");
+    }
+    assert_eq!(arbol(&b.nodo), antes);
+    assert!(!b.destino.exists());
+
+    // La misma base que la del `.env` (con otra grafía de la ruta) y la de otra 4.x: se sigue.
+    let base = b.nodo.join("data").join("memories.db");
+    *b.bases_en_clientes.borrow_mut() = vec![
+        BaseEnCliente {
+            raiz: b.nodo.clone(),
+            base: base.canonicalize().unwrap().to_string_lossy().into_owned(),
+            fichero: "a".to_string(),
+        },
+        BaseEnCliente {
+            raiz: b.c.fichero("otra-4x"),
+            base: "/otra/base.db".to_string(),
+            fichero: "b".to_string(),
+        },
+    ];
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(contar(&b.base_nueva()), 4);
+}
+
+/// `MCP_MEMORY_DB` relativa en el `.env` de la 4.x: su demonio la abre desde su raíz, así que el
+/// relevo la busca ahí y no en su propio directorio de trabajo.
+#[test]
+fn una_base_relativa_en_el_env_de_la_4x_se_busca_desde_su_raiz() {
+    let b = Banco::nuevo();
+    let datos = b.nodo.join("data");
+    std::fs::rename(datos.join("memories.db"), datos.join("otra.db")).unwrap();
+    let env = b.nodo.join(".env");
+    let t = std::fs::read_to_string(&env).unwrap();
+    std::fs::write(&env, format!("{t}MCP_MEMORY_DB=data/otra.db\n")).unwrap();
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(
+        texto.contains("otra.db"),
+        "se dice qué fichero se copia: {texto}"
+    );
+    assert_eq!(contar(&b.base_nueva()), 4);
+}
+
+/// Sin base donde dice el `.env` de la 4.x: el plan y el cierre lo avisan (la 5.0 empieza vacía) y
+/// dicen qué hacer; el relevo termina con 0.
+#[test]
+fn una_4x_sin_base_se_avisa_en_el_plan_y_en_el_cierre() {
+    let b = Banco::nuevo();
+    std::fs::remove_file(b.nodo.join("data").join("memories.db")).unwrap();
+    let aviso = "no tiene ninguna base con memorias en";
+    let (codigo, plan) = b.correr(&b.opciones(false), None, false, 0);
+    assert_eq!(codigo, 0, "{plan}");
+    assert!(plan.contains(aviso), "{plan}");
+    assert!(!plan.contains("Copiar el corpus"), "{plan}");
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    let cierre = texto.split("Relevo terminado").nth(1).unwrap_or_default();
+    assert!(cierre.contains(aviso), "{texto}");
+    assert!(
+        cierre.contains("la 5.0 empezará con el corpus vacío"),
+        "{texto}"
+    );
+    assert!(
+        cierre.contains("MCP_MEMORY_DB=<ruta de la base>"),
+        "{texto}"
+    );
 }

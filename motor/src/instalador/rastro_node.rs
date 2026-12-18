@@ -11,17 +11,62 @@
 //! mismo que usan el instalador para pasarlas a la 5.0 y la salud para avisar: así lo que el relevo
 //! encuentra es lo mismo que luego se cambia o se avisa.
 //!
-//! Puerta pública: [`raices_candidatas`].
+//! Además de las raíces, la base que alguna entrada pasa en su `env` (`MCP_MEMORY_DB`): la 4.x la
+//! antepone a su `.env`, así que el relevo, que solo lee el `.env`, copiaría otra base.
+//!
+//! Puerta pública: [`raices_candidatas`], [`pistas_de_clientes`], [`PistasDeClientes`],
+//! [`BaseEnCliente`].
 
 use super::entorno::Entorno;
 use super::inventario_node::{inventariar, Alcance};
 use std::path::PathBuf;
 
+/// Una entrada de cliente que lanza una 4.x con su propia base en el `env`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseEnCliente {
+    /// Raíz de la 4.x que lanza.
+    pub raiz: PathBuf,
+    /// Valor de `MCP_MEMORY_DB`, tal cual.
+    pub base: String,
+    /// Fichero de configuración donde está la entrada.
+    pub fichero: String,
+}
+
+/// Lo que el relevo saca de la configuración de los clientes, de un solo recorrido.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PistasDeClientes {
+    /// Ver [`raices_candidatas`].
+    pub raices: Vec<PathBuf>,
+    /// Entradas que pasan `MCP_MEMORY_DB` no vacía en su `env`, en orden de recorrido.
+    pub bases_en_env: Vec<BaseEnCliente>,
+}
+
 /// Raíces de instalaciones de Node a las que apuntan las entradas de los clientes visibles desde
 /// `entorno` (su directorio personal, su directorio de trabajo, el de lanzamiento y los proyectos
 /// que conoce Claude Code), sin repetir y en el orden en que se encuentran.
 pub fn raices_candidatas(entorno: &Entorno) -> Vec<PathBuf> {
-    inventariar(&Alcance::de_entorno(entorno)).raices()
+    pistas_de_clientes(entorno).raices
+}
+
+/// Las [`PistasDeClientes`] visibles desde `entorno` (el mismo alcance que [`raices_candidatas`]).
+pub fn pistas_de_clientes(entorno: &Entorno) -> PistasDeClientes {
+    let inventario = inventariar(&Alcance::de_entorno(entorno));
+    let bases_en_env = inventario
+        .rastros
+        .iter()
+        .filter_map(|r| {
+            let base = r.base_en_env.as_deref().map(str::trim)?;
+            (!base.is_empty()).then(|| BaseEnCliente {
+                raiz: PathBuf::from(&r.raiz),
+                base: base.to_string(),
+                fichero: r.ruta.clone(),
+            })
+        })
+        .collect();
+    PistasDeClientes {
+        raices: inventario.raices(),
+        bases_en_env,
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +185,33 @@ mod pruebas {
             r#"{"mcpServers":{"engram":{"command":"/x/bin/engram","args":["mcp"]}}}"#,
         );
         assert!(raices_candidatas(&e).is_empty());
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    #[test]
+    fn la_base_que_una_entrada_pasa_en_su_env_se_recoge_con_su_fichero() {
+        let b = base("env");
+        let e = entorno(&b, &b.join("ws"));
+        let (home, ws) = (b.join("home"), b.join("ws"));
+        escribir(
+            &ws.join(".mcp.json"),
+            r#"{"mcpServers":{"engram":{"command":"node","args":["/n/uno/src/server.js"],"env":{"MCP_MEMORY_DB":"/otra/base.db"}}}}"#,
+        );
+        // Vacía o sin `env`: no cuenta.
+        escribir(
+            &home.join(".claude.json"),
+            r#"{"mcpServers":{"engram":{"command":"node","args":["/n/dos/src/server.js"],"env":{"MCP_MEMORY_DB":"  "}}}}"#,
+        );
+        let p = pistas_de_clientes(&e);
+        assert_eq!(p.raices.len(), 2);
+        assert_eq!(
+            p.bases_en_env,
+            [BaseEnCliente {
+                raiz: PathBuf::from("/n/uno"),
+                base: "/otra/base.db".to_string(),
+                fichero: ws.join(".mcp.json").to_string_lossy().into_owned(),
+            }]
+        );
         let _ = std::fs::remove_dir_all(&b);
     }
 }

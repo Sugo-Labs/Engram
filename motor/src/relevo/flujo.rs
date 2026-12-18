@@ -77,6 +77,7 @@ use crate::formato::formatear_bytes;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::opciones::Opciones as InstalarOpciones;
 use crate::instalador::primera::{self, Instalado};
+use crate::instalador::rastro_node::BaseEnCliente;
 use crate::modelos::descarga::Modelo;
 use crate::rutas::{instalacion, Rutas, VARIABLE_BD};
 use crate::servicio::{consola::Montaje, Mensaje};
@@ -121,6 +122,9 @@ pub struct Mundo<'a> {
     /// `MCP_MEMORY_DB` del entorno del proceso, si está definida (ver
     /// [`Pistas::base_del_entorno`]).
     pub base_del_entorno: Option<String>,
+    /// Entradas de cliente que lanzan una 4.x con `MCP_MEMORY_DB` en su `env` (del mismo recorrido
+    /// que `entradas_de_cliente`): si alguna es de la 4.x del relevo, el relevo copiaría otra base.
+    pub bases_en_clientes: Vec<BaseEnCliente>,
     /// Hora actual en ms: fecha los comentarios del `.env`, los nombres fechados y el sello (es
     /// anterior a la copia, que es lo que el sello necesita).
     pub ahora_ms: i64,
@@ -599,9 +603,16 @@ fn instalar_y_confirmar(
             cx.nodo.raiz().display()
         ));
     }
+    // Una nueva sin corpus porque la 4.x no tenía base donde dice su `.env`: se repite al cerrar,
+    // donde se lee, lo que ya avisó el plan.
+    let sin_corpus = (cx.decision == Decision::Copiar && !base::tiene_contenido(&cx.nodo.base()))
+        .then(|| sin_corpus_en_la_4x(&cx.nodo.base()));
     if !peros.is_empty() {
         for pero in &peros {
             consola.log(Nivel::Aviso, pero);
+        }
+        if let Some(aviso) = &sin_corpus {
+            consola.log(Nivel::Aviso, aviso);
         }
         if colmena_activada(cx.nodo.config()) {
             consola.log(Nivel::Aviso, AVISO_COLMENA);
@@ -610,6 +621,9 @@ fn instalar_y_confirmar(
         return cerrado(1);
     }
     anunciar_exito(cx.nodo, consola);
+    if let Some(aviso) = &sin_corpus {
+        consola.log(Nivel::Aviso, aviso);
+    }
     aviso_modelo(consola);
     cerrado(if sin_modelo {
         primera::SALIDA_SIN_MODELO
@@ -870,6 +884,38 @@ fn bloqueo(
                 ),
             )],
         );
+    }
+    // Un cliente que lanza esta 4.x con otra base en su `env`: la 4.x la antepone a su `.env`, así
+    // que lo que ese cliente guarda está en una base que el relevo no copiaría (antes se copiaba la
+    // del `.env`, a menudo inexistente, y la 5.0 empezaba vacía). Mismo remedio que con la variable
+    // del entorno. Una relativa no se puede resolver (depende del directorio del cliente): cuenta.
+    let en_clientes: Vec<&BaseEnCliente> = mundo
+        .bases_en_clientes
+        .iter()
+        .filter(|b| nodo.es_la_misma(&b.raiz))
+        .filter(|b| {
+            let p = Path::new(&b.base);
+            !(p.is_absolute() && nodo.es_su_base(p))
+        })
+        .collect();
+    if let Some(b) = en_clientes.first() {
+        let mut lineas = vec![(
+            Nivel::Error,
+            format!(
+                "Un cliente lanza esta 4.x con {VARIABLE_BD}={} en su configuración ({}): la 4.x usa esa base en lugar de la de su .env ({}), así que el relevo copiaría otra. Si esa es la base que usa tu 4.x, anótala en su .env (línea {VARIABLE_BD}={}) y quítala de la configuración de ese cliente; después repite este comando. No se ha tocado nada.",
+                b.base,
+                b.fichero,
+                nodo.base().display(),
+                b.base
+            ),
+        )];
+        for otro in en_clientes.iter().skip(1) {
+            lineas.push((
+                Nivel::Info,
+                format!("También en {}: {VARIABLE_BD}={}.", otro.fichero, otro.base),
+            ));
+        }
+        return parar(3, lineas);
     }
     if let Some(r) = base_nueva_en_el_origen(destino, nodo) {
         return parar(
@@ -1204,6 +1250,17 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
     );
 }
 
+/// Aviso de una 4.x sin base donde dice su `.env` (`origen`), en el plan y en el cierre. Antes solo
+/// salía una línea informativa a mitad del relevo («nada que copiar») y el relevo terminaba con 0:
+/// quien tenía la base en otro sitio (en el `env` de un cliente, una ruta mal puesta) estrenaba una
+/// 5.0 vacía sin enterarse.
+fn sin_corpus_en_la_4x(origen: &Path) -> String {
+    format!(
+        "La 4.x no tiene ninguna base con memorias en {} (donde la guarda según su .env): la 5.0 empezará con el corpus vacío. Si tu 4.x guardaba sus memorias en otro sitio, anota esa ruta en su .env (línea MCP_MEMORY_DB=<ruta de la base>) y repite `engram relevo --apply` antes de usar la 5.0.",
+        origen.display()
+    )
+}
+
 /// La parte del plan sobre el corpus de la instalación nueva.
 fn imprimir_corpus(
     consola: &mut Consola,
@@ -1253,6 +1310,10 @@ fn imprimir_corpus(
     // Si la base no está en su sitio por defecto (`MCP_MEMORY_DB` en el `.env` de la 4.x), se dice
     // qué fichero se copia: es el que el usuario tiene que reconocer como suyo.
     let origen = nodo.base();
+    if !base::tiene_contenido(&origen) {
+        consola.log(Nivel::Aviso, &sin_corpus_en_la_4x(&origen));
+        return;
+    }
     let cual = if origen == nodo.rutas().ruta_bd(None) {
         String::new()
     } else {
