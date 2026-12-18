@@ -2,6 +2,7 @@
 //!
 //! Puerta del dominio. Cada regla tiene un único módulo dueño dentro de él.
 
+pub mod colocacion;
 pub mod encendido;
 pub mod proyectos;
 pub mod relaciones;
