@@ -52,14 +52,34 @@ Hoy instalar y actualizar requieren que la extensión corra en la misma máquina
 
 ### Con el ejecutable suelto
 
-Descarga el ejecutable de tu plataforma desde la página de **Releases** y, desde una terminal:
+Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.0.0):
+
+| Plataforma | Fichero |
+|---|---|
+| Windows x64 | `engram-5.0.0-x86_64-pc-windows-msvc.exe` |
+| Linux x64 | `engram-5.0.0-x86_64-unknown-linux-gnu` |
+| Linux ARM64 | `engram-5.0.0-aarch64-unknown-linux-gnu` |
+| macOS Apple Silicon | `engram-5.0.0-aarch64-apple-darwin` |
+| macOS Intel | `engram-5.0.0-x86_64-apple-darwin` |
+
+Antes de ejecutarlo:
+
+- **Linux y macOS:** dale permiso de ejecución con `chmod +x <fichero>`.
+- **macOS:** el sistema marca lo descargado en cuarentena; quítala con `xattr -d com.apple.quarantine <fichero>`.
+- **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas».
+
+En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.0.0-x86_64-unknown-linux-gnu`). Desde una terminal:
 
 ```bash
 engram instalar --ruta-por-defecto           # imprime la carpeta que sugiere para tu sistema
 engram instalar --en <carpeta> --apply       # crea la instalación, cablea los clientes y prepara los modelos
 ```
 
-Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpeta>/bin/`, cablea los clientes y descarga los modelos (`--sin-modelo` los salta; se bajan luego con `engram preparar`). Repetirla no rompe nada. Para comprobar el resultado: `engram verificar` (veredicto verde o rojo) y `engram doctor` (versión, modelos, GPU y estado del corpus). La guía paso a paso, cliente por cliente, está en [docs/QUICKSTART.md](docs/QUICKSTART.md); para deshacerlo, `engram desinstalar` (nunca borra tus datos salvo con `--borrar-datos`).
+Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpeta>/bin/`, cablea los clientes y descarga los modelos (`--sin-modelo` los salta; se bajan luego con `engram preparar`). Repetirla no rompe nada.
+
+**La orden `engram` no queda en el PATH.** El instalador no toca tu PATH: el ejecutable instalado es `<carpeta>/bin/engram` (`engram.exe` en Windows) y, para usarlo desde la terminal, o lo llamas con esa ruta completa o añades `<carpeta>/bin` a tu PATH tú mismo. Los clientes que cablea el instalador ya apuntan a esa ruta completa, así que no la necesitan en el PATH.
+
+Para comprobar el resultado: `engram verificar` (veredicto verde o rojo) y `engram doctor` (versión, modelos, GPU y estado del corpus). La guía paso a paso, cliente por cliente, está en [docs/QUICKSTART.md](docs/QUICKSTART.md); para deshacerlo, `engram desinstalar` (nunca borra tus datos salvo con `--borrar-datos`).
 
 ### Requisitos
 
@@ -79,15 +99,73 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 ## Si vienes de la 4.x
 
-Al instalar la 5.0 por primera vez (`engram instalar --en <carpeta> --apply`, o la extensión de VS Code con sus botones) el instalador **detecta tu 4.x y te pregunta** si traslada tus memorias, modelos y configuración. Para no preguntar: `--trasladar`, `--trasladar-desde <carpeta>` o `--sin-trasladar`; `engram relevo --hallar` solo muestra qué 4.x encuentra. Responder que no, no cierra la puerta: mientras la instalación nueva siga sin memorias, `engram relevo --desde <carpeta de la 4.x>` te las trae después (añade `--en <carpeta de la 5.0>` si no está en la ruta por defecto; la base vacía que creó la instalación se aparta junto a ella, no se borra). Lo que sigue describe el traslado a mano (`engram relevo`), que hace lo mismo con más control.
+### Qué no hacer
 
-1. Sirve **cualquier 4.x**, sin pasos intermedios: descarga el instalador de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases).
-2. Con él a mano, ejecuta `engram relevo`. **Sin `--apply` solo simula** y te enseña el plan completo del traslado; con `--apply` copia tu corpus, tus modelos y tu configuración a la instalación nueva.
-3. El traslado copia y no escribe en la carpeta de la 4.x, que es tu vuelta atrás; lo único que cambia en ella es lo que su propio demonio hace al cerrarse, como en cualquier apagado. Tus clientes quedan apuntando a la 5.0 y el instalador deja una copia `.bak-<fecha>` de cada configuración que cambia; para volver a la 4.x basta ejecutar en su carpeta su propia orden de instalación (`npm run migrate`). Antes de pararlo, `relevo --apply` cierra los procesos de escucha de la 4.x (uno por cada sesión abierta de un cliente; no guardan datos), porque si no volverían a arrancar su demonio; aun así, cierra tus clientes (Claude Code, tu editor) o no los uses mientras dura el traslado. Si su demonio está en marcha, `relevo --apply` le pide un cierre limpio antes de copiar (nunca lo mata). Si todo queda hecho pero falta bajar un modelo, sale con código 4 y basta con `engram preparar`.
-4. Si trabajas con una base ya existente, Engram hace antes de migrarla una **copia verificada** en una carpeta `pre-5.0.0/` junto a ella, que no se borra nunca sola.
-5. **La extensión de VS Code se pone sola**: el instalador la instala (o sustituye la de la 4.x, que ya no funciona con el motor nuevo) en cada editor que uses, y también al trasladar desde una 4.x. Sin conexión, descarga la VSIX aparte y usa `engram instalar-extension --vsix <fichero>`; recarga la ventana del editor después. `engram doctor` te avisa si falta o está desfasada.
+**No intentes actualizar una 4.x a la 5.0 con las órdenes de la 4.x.** Su aviso de versión nueva dirá «hay versión nueva v5.0.0… npm run upgrade», pero `npm run upgrade` falla con mensajes como «refusing to merge unrelated histories» o «Tu master local divergió de origin». Es lo esperado: no rompe nada y la 4.x sigue funcionando como siempre. Tampoco fuerces el cambio con git: poner la carpeta de la 4.x en la etiqueta v5.0.0 la dejaría inservible. El paso se hace descargando el ejecutable de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases); sirve cualquier 4.x, sin pasos intermedios.
 
-Una 4.x no se actualiza sola a la 5.0: el paso se hace descargando el instalador de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases). Mientras tanto, la 4.x sigue funcionando como siempre. Ayuda de la orden: `engram relevo --help`.
+### Antes de empezar
+
+**Cierra todos tus clientes** (Claude Code, Antigravity, Cursor, VS Code…). Si queda abierto alguno que use la 4.x, `engram relevo --apply` no empieza: te dice cuáles, no toca nada y sale con código 3. Si ya los has cerrado y siguen quedando procesos huérfanos, repite con `--cerrar-clientes`.
+
+### Cómo se hace
+
+Al instalar la 5.0 por primera vez (`engram instalar --en <carpeta> --apply`, o la extensión de VS Code con sus botones) el instalador **detecta tu 4.x y te pregunta** si traslada tus memorias, modelos y configuración. Para no preguntar: `--trasladar`, `--trasladar-desde <carpeta>` o `--sin-trasladar`. Si ya has cerrado los clientes y quedan procesos huérfanos, `engram instalar --en <carpeta> --trasladar --apply --cerrar-clientes` hace lo mismo que `--cerrar-clientes` en `engram relevo`. Responder que no, no cierra la puerta: mientras la instalación nueva siga sin memorias, `engram relevo` te las trae después. Lo que sigue describe el traslado a mano, que hace lo mismo con más control:
+
+```bash
+engram relevo                 # solo enseña el plan completo, no toca nada
+engram relevo --apply         # hace el traslado
+```
+
+Si tienes varias 4.x o la 4.x no está donde se espera, indícala con `--desde <carpeta de la 4.x>`; si la 5.0 no está en la carpeta por defecto, añade `--en <carpeta de la 5.0>`. `engram relevo --hallar` solo muestra qué 4.x encuentra. Otras opciones: `--sin-modelo` (no prepara el modelo al terminar), `--sin-arranque` (no mira ni toca el arranque automático) y `--dejar-atras` (ver «Casos especiales»). Ayuda completa: `engram relevo --help`.
+
+Con `--apply`, para la 4.x, copia y verifica el corpus, trae los modelos y la configuración, instala la 5.0, cablea tus clientes y sustituye el arranque automático de la 4.x por el de la 5.0. Con un corpus pequeño tarda medio minuto. No escribe en la carpeta de la 4.x, que sigue ahí tal como estaba; lo único que cambia en ella es lo que su propio demonio hace al cerrarse, como en cualquier apagado, y una marca temporal que el traslado pone mientras dura y retira al terminar. Antes de copiar cierra los procesos de escucha de la 4.x (uno por cada sesión abierta de un cliente; no guardan datos) y, si su demonio está en marcha, le pide un cierre limpio (nunca lo mata). Si trabajas con una base ya existente, Engram hace antes de migrarla una **copia verificada** en una carpeta `pre-5.0.0/` junto a ella, que no se borra nunca sola.
+
+### Qué clientes cambia y cuáles no
+
+Solo cambia las entradas que apuntaban a la 4.x trasladada, y deja una copia `.bak-<fecha>` al lado de cada fichero que modifica:
+
+- **Los cambia solo:** Claude Code (los avisos y el servidor MCP de usuario, y los `.mcp.json` y avisos de los proyectos que Claude Code conoce), Antigravity, Cursor (`~/.cursor/mcp.json`) y Gemini CLI (`~/.gemini/settings.json`).
+- **Solo los detecta** y te da el fragmento exacto para pegar: Claude Desktop, Windsurf, VS Code (el fichero `mcp.json` de usuario) y Codex.
+- **Claude Code de ámbito local** (una entrada solo de esa carpeta) no se toca: se quita con `claude mcp remove engram --scope local`, ejecutado en esa carpeta.
+
+Si al terminar queda algún cliente usando la 4.x, el traslado lo lista y sale con código 1. Arréglalo como indica y repite `engram relevo --apply` para comprobarlo. Después del traslado, `engram verificar` y `engram doctor` te avisan si algún cliente sigue arrancando la 4.x o si se han guardado memorias en ella.
+
+### La extensión de VS Code
+
+El instalador la pone o la sustituye sola en los editores de la familia VS Code que tengan orden de consola. La de la 4.x (0.9.x) nunca se queda: si no puede sustituirla, la desinstala, y si ni eso puede, el traslado termina con un error que dice cómo quitarla a mano. Después, recarga la ventana del editor. `engram instalar-extension [--vsix <fichero>]` repite solo este paso (`--vsix` sirve sin conexión).
+
+### Si se corta o hay que repetir
+
+Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslado ya hecho. Si se cortó a medias (un apagón, un cierre), repite la misma orden: lo ya copiado es consistente y se completa sin duplicar nada; si la instalación nueva no tiene nada propio, vuelve a copiar el corpus entero.
+
+### Códigos de salida de `engram relevo`
+
+| Código | Significado |
+|---|---|
+| 0 | Hecho, simulación (sin `--apply`) o nada que repasar. |
+| 1 | Falló un paso (repetir la orden suele completarlo, salvo que el mensaje diga otra cosa), o al terminar queda algún cliente usando la 4.x. |
+| 2 | No hay una 4.x que trasladar, hay varias (indica una con `--desde`) o la orden está mal escrita. |
+| 3 | La 4.x sigue en uso (clientes abiertos, un proceso que no se deja cerrar, un demonio que no se para o vuelve, su base ha cambiado durante el traslado) o `MCP_MEMORY_DB` está definida: no se da por terminado. |
+| 4 | Todo quedó hecho, pero falta bajar el modelo: basta `engram preparar` con red. |
+| 5 | La instalación nueva ya tiene memorias y a la 4.x le quedan otras que no están en ella (ver «Casos especiales»). |
+
+### Casos especiales
+
+- **Código 5: dos corpus que no se pueden fusionar.** Todavía no se pueden juntar los de la 5.0 y la 4.x. Tienes dos salidas: `--dejar-atras` completa el traslado sin traer esas memorias (no se borran: siguen en la base de la 4.x), o bien borras la instalación nueva con `engram desinstalar --apply --borrar-datos` (no se puede deshacer) y vuelves a trasladar.
+- **`MCP_MEMORY_DB` en el entorno** detiene el traslado (código 3): quítala del entorno, y también de la configuración de tus clientes si la pusiste allí. Si esa es la base de la 4.x, anótala antes en el `.env` de la 4.x.
+- **Colmena.** La 5.0 necesita el bróker 0.8.0 o posterior y solo intercambia memorias con nodos 5.x: un equipo mixto no comparte hasta que todos pasen a la 5.
+- **Antigravity y carpetas con espacios.** Antigravity no admite rutas con espacios en sus avisos. Si la carpeta de instalación los lleva (por ejemplo, por el nombre de tu usuario de Windows), instala en otra: `engram instalar --en C:\Engram --apply`.
+
+---
+
+## Volver a la 4.x
+
+Se puede, y está probado. Lo que guardes en la 5.0 **no** vuelve a la 4.x: la 4.x conserva las memorias que tenía en el momento del traslado.
+
+1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión de VS Code, y conserva tus datos salvo que añadas `--borrar-datos`. Si no puede descablear algún cliente, se detiene antes de borrar el motor.
+2. En la carpeta de la 4.x, ejecuta `node bin/init-engram.js --apply`: vuelve a cablear tus clientes a Node.
+
+No basta con ejecutar la instalación de la 4.x sin desinstalar antes la 5.0: quedarían avisos duplicados y dos demonios.
 
 ---
 
@@ -125,13 +203,13 @@ Engram expone 19: `recall`, `remember`, `correct`, `forget`, `supersede`, `unsup
 
 | Para qué | Orden |
 |---|---|
-| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (la extensión de VS Code), `preparar`, `verificar`, `doctor`, `desinstalar`, `almacen reparar` |
+| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, arranque automático y extensión; conserva tus datos salvo con `--borrar-datos`), `almacen reparar` |
 | Buscar e importar | `buscar`, `importar` |
 | Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
 | Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) |
 | Panel local | `panel` |
 | Actualizar | `actualizar` (`--comprobar`, `--volver`, `--recuperar`) |
-| Venir de una 4.x | `relevo` |
+| Venir de una 4.x | `relevo` (`--apply`, `--desde`, `--en`, `--hallar`, `--sin-modelo`, `--sin-arranque`, `--cerrar-clientes`, `--dejar-atras`) |
 | Modelos y calidad | `cambiar-embebedor`, `medir-anclajes`, `evaluar`, `canario`, `coste` |
 | Colmena | `colmena` (`unir`, `salir`, `quien`, `preguntar`, `compartir`, `ocultar`) |
 

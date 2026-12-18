@@ -25,6 +25,33 @@
 - Detección de cliente y capacidades: `engram instalar --detectar`.
 - Instalador: `engram instalar --apply` genera y fusiona la config de hooks del cliente detectado sin pisar lo existente.
 
+## Si vienes de la 4.x: qué clientes cambia el traslado
+
+`engram relevo` (o el traslado que ofrece `engram instalar --en`) cambia solo las entradas que apuntaban a la 4.x trasladada, con una copia `.bak-<fecha>` al lado de cada fichero:
+
+- **Los cambia solo:** Claude Code (avisos y servidor MCP de usuario, y los `.mcp.json` y avisos de los proyectos que Claude Code conoce), Antigravity, Cursor (`~/.cursor/mcp.json`) y Gemini CLI (`~/.gemini/settings.json`).
+- **Solo los detecta** y te da el fragmento exacto para pegar: Claude Desktop, Windsurf, VS Code (el fichero `mcp.json` de usuario) y Codex.
+- Una entrada de Claude Code de ámbito local se quita con `claude mcp remove engram --scope local`, ejecutado en esa carpeta.
+
+Si al terminar queda algún cliente usando la 4.x, el traslado lo lista y sale con código 1. Más detalle en el README, sección «Si vienes de la 4.x».
+
+## Cablear a mano un cliente que el instalador no toca
+
+En una instalación limpia, el instalador cablea por completo Claude Code (hooks, línea de estado y servidor MCP) y los hooks de Antigravity; el servidor MCP de Antigravity (`~/.gemini/config/mcp_config.json`), Cursor, Gemini CLI, Claude Desktop, Windsurf, VS Code y Codex los registras tú (el instalador solo te enseña qué hacer, y para VS Code `engram preparar-vscode` lo hace por ti). Registra el servidor en el fichero MCP de tu cliente con la ruta completa del ejecutable instalado (`<carpeta>/bin/engram`, `engram.exe` en Windows; la orden `engram` no queda en el PATH) y reinicia el cliente:
+
+```jsonc
+{
+  "mcpServers": {          // VS Code usa la clave "servers"; Codex no usa JSON sino [mcp_servers.engram] en su config.toml
+    "engram": {
+      "command": "RUTA_ABSOLUTA/<carpeta>/bin/engram",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Después, `engram verificar` comprueba la instalación. Para los clientes de carril PULL, el instalador genera además un `AGENTS.md` con las reglas de cuándo invocar `recall()`.
+
 ## 📚 Referencias
 
 - [HOOK-CONFIG-PROTOCOL.md](HOOK-CONFIG-PROTOCOL.md) - protocolo agnóstico de configuración (parámetros, defaults, cómo escribir un adaptador nuevo).
