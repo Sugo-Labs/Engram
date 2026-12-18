@@ -105,6 +105,7 @@ pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
         &Filtro::CualquieraDeEngram,
         "Servidor MCP de Antigravity puesto al día (apunta al ejecutable de esta instalación).",
     )
+    .map(|_| ())
 }
 
 /// Planifica la retirada de la entrada de esta instalación (inverso de [`planificar`]; misma regla

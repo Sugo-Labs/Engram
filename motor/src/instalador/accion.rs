@@ -215,8 +215,8 @@ pub enum Efecto {
     HooksNodeProyecto {
         /// El `settings.json` del proyecto.
         ruta: String,
-        /// Carpeta `bin/` de la 4.x trasladada (la marca de sus órdenes).
-        bin_origen: String,
+        /// Raíz de la 4.x trasladada: se quitan las órdenes que la arrancan a ella.
+        origen: String,
     },
     /// Aviso de un sitio que sigue usando la 4.x y no se cambia solo: nada que ejecutar.
     AvisoNode,

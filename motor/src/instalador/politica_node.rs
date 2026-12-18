@@ -261,7 +261,7 @@ fn accion_de_escritura(entorno: &Entorno, r: &Rastro, o: &Origen, trato: &Trato)
             descripcion: format!("quitar los hooks que lanzan la 4.x ({raiz4x}/bin/hook-*.js): los de la 5.0 ya están a nivel de usuario y con los dos juegos cada evento correría dos veces; la línea de estado de la 4.x pasa a la 5.0; lo demás no se toca (copia previa .bak-<fecha>)"),
             efecto: Efecto::HooksNodeProyecto {
                 ruta: r.ruta.clone(),
-                bin_origen: o.bin(entorno.plataforma),
+                origen: raiz4x.to_string(),
             },
         };
     }

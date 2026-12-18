@@ -6,8 +6,10 @@
 //! vieja. Solo se llega aquí si los de la 5.0 están a nivel de usuario (lo decide
 //! `politica_node`): nunca se deja un proyecto sin hooks.
 //!
-//! Se quitan SOLO las órdenes del origen (por su carpeta `bin/`: [`retirar_hooks`], la misma regla
-//! que la desinstalación); un hook del usuario o de otra instalación se queda. La línea de estado
+//! Se quitan SOLO las órdenes del origen (por su carpeta `bin/`: [`retirar_hooks_de_origen`], la
+//! misma regla que la desinstalación pero en todos los eventos donde el inventario puede verlas);
+//! un hook del usuario o de otra instalación se queda. Si no se puede quitar ninguna, la acción
+//! falla con la instrucción manual: repetir la orden no lo arreglaría. La línea de estado
 //! del origen se pasa a la 5.0 ([`migrar_status_line`]), porque es una preferencia del usuario y
 //! quitarla le dejaría sin ella. El fichero no se crea; copia previa solo si algo cambia.
 //!
@@ -16,39 +18,44 @@
 use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
-use super::hooks_claude::{migrar_status_line, retirar_hooks};
-use super::ordenes_propias::es_orden_de_la_instalacion;
+use super::hooks_claude::{migrar_status_line, retirar_hooks_de_origen};
+use super::origen::Origen;
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
 use crate::json::Valor;
 
-/// Quita de `ruta` los hooks del origen cuyo `bin/` es `bin_origen` y pasa su línea de estado a la
-/// 5.0.
+/// Quita de `ruta` los hooks que arrancan la 4.x `origen` y pasa su línea de estado a la 5.0.
 ///
 /// # Errors
 ///
 /// [`ErrorInstalador`] si el fichero existe y no es UTF-8, no es JSON válido o su raíz no es un
 /// objeto (no se escribe nada), si `hooks` no es un objeto, o si falla la escritura.
+/// [`ErrorInstalador::Manual`] si no se puede quitar ninguna orden del origen.
 pub(super) fn aplicar(
     cx: &mut Contexto,
     ruta: &str,
-    bin_origen: &str,
+    origen: &Origen,
 ) -> Result<(), ErrorInstalador> {
     let Examen::Objeto(mut ajustes, formato) = examinar_json(ruta)? else {
         return Ok(());
     };
-    let quitados = retirar_hooks(ruta, &mut ajustes, bin_origen)?;
+    let quitados = retirar_hooks_de_origen(ruta, &mut ajustes, origen)?;
     let linea_del_origen = ajustes
         .obtener("statusLine")
         .and_then(|l| l.campo("command"))
         .and_then(Valor::como_texto)
-        .is_some_and(|c| es_orden_de_la_instalacion(c, bin_origen));
+        .is_some_and(|c| origen.es_su_orden(c));
     let linea = if linea_del_origen {
         migrar_status_line(cx.entorno, &mut ajustes)
     } else {
         0
     };
     if quitados + linea == 0 {
-        return Ok(());
+        // El plan vio aquí órdenes del origen y no se ha podido quitar ninguna: repetir la orden
+        // daría lo mismo, así que se dice qué quitar a mano (regla general de 11).
+        return Err(ErrorInstalador::Manual(format!(
+            "no se ha podido quitar solo ningún hook de la 4.x de {ruta}: quita a mano los hooks y la línea de estado cuya orden contiene \"{}\".",
+            origen.bin(cx.entorno.plataforma)
+        )));
     }
     escribir_json_con_formato(
         cx.entorno,

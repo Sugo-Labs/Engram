@@ -254,7 +254,15 @@ impl Filtro {
 }
 
 /// Sustituye en `ruta` la entrada «engram» del mapa `clave` por la de esta instalación, si el
-/// filtro la admite, y lo anota en la consola con `mensaje`.
+/// filtro la admite, y lo anota en la consola con `mensaje`. Devuelve si escribió algo: quien
+/// planificó el cambio por un rastro debe saber que no se pudo hacer (ver `aplicar`).
+///
+/// Con la entrada del nombre anterior (`miura-recall`) admitida: si no hay «engram», se renombra;
+/// si la hay y también se admite, se sustituye «engram» y se retira la anterior en la MISMA
+/// escritura (y con la misma copia previa). Causa raíz (11b): solo se cambiaba «engram» y la
+/// anterior seguía arrancando la 4.x; el pendiente quedaba «reparable» y repetir la orden no
+/// convergía nunca. Si «engram» no se admite (ajena u otra 4.x), la anterior no se toca: decidir
+/// cuál de las dos sobra no es nuestro.
 ///
 /// # Errors
 ///
@@ -266,20 +274,20 @@ pub(super) fn sustituir(
     clave: &str,
     filtro: &Filtro,
     mensaje: &str,
-) -> Result<(), ErrorInstalador> {
+) -> Result<bool, ErrorInstalador> {
     let Ok(Examen::Objeto(mut config, formato)) = examinar_json(ruta) else {
-        return Ok(());
+        return Ok(false);
     };
     let (command, args) = servidor_mcp(cx.entorno.plataforma, &cx.entorno.bin());
     let Some(Valor::Objeto(servidores)) = config.obtener_mut(clave) else {
-        return Ok(());
+        return Ok(false);
     };
     // El nombre anterior solo se migra si su entrada es de las que se pueden tocar: una ajena (u
     // otra 4.x) con ese nombre no es nuestra para renombrarla.
-    if servidores
+    let antigua = servidores
         .obtener(CLAVE_ANTIGUA)
-        .is_some_and(|e| filtro.admite(e))
-    {
+        .is_some_and(|e| filtro.admite(e));
+    if antigua {
         renombrar_clave_antigua(servidores);
     }
     let previa = servidores
@@ -287,26 +295,38 @@ pub(super) fn sustituir(
         .filter(|e| filtro.admite(e))
         .cloned();
     let Some(previa) = previa else {
-        return Ok(());
+        return Ok(false);
     };
-    match registrar_en_servidores(servidores, command, args, None) {
-        Registro::Escrito => {}
-        Registro::SinCambios | Registro::Ajeno(_) => return Ok(()),
+    let escrita = match registrar_en_servidores(servidores, command, args, None) {
+        Registro::Escrito => true,
+        Registro::SinCambios => false,
+        Registro::Ajeno(_) => return Ok(false),
+    };
+    let quitadas = if escrita {
+        ajustar_entrada(servidores, &previa)
+    } else {
+        Vec::new()
+    };
+    // Sigue ahí solo si no se pudo renombrar porque ya había «engram» (admitida: ver arriba).
+    let retirada_antigua = antigua && servidores.eliminar(CLAVE_ANTIGUA).is_some();
+    if !escrita && !retirada_antigua {
+        return Ok(false);
     }
-    let quitadas = ajustar_entrada(servidores, &previa);
     // Los NOMBRES (nunca los valores: rutas de usuario o secretos) de lo que cayó del `env`
     // heredado: el usuario debe saber que su entrada ya no lleva esas variables.
-    if quitadas.is_empty() {
-        cx.consola.log(Nivel::Info, mensaje);
-    } else {
-        cx.consola.log(
-            Nivel::Info,
-            &format!(
-                "{mensaje} Se han quitado de su env: {}.",
-                quitadas.join(", ")
-            ),
-        );
+    let mut texto = mensaje.to_string();
+    if !quitadas.is_empty() {
+        texto.push_str(&format!(
+            " Se han quitado de su env: {}.",
+            quitadas.join(", ")
+        ));
     }
+    if retirada_antigua {
+        texto.push_str(&format!(
+            " Se ha quitado también la entrada «{CLAVE_ANTIGUA}», que arrancaba la misma instalación."
+        ));
+    }
+    cx.consola.log(Nivel::Info, &texto);
     // `para_instalar` y no el formato crudo: mismas reglas de BOM y salto final que el resto de
     // las fusiones del instalador.
     escribir_json_con_formato(
@@ -314,7 +334,8 @@ pub(super) fn sustituir(
         ruta,
         &Valor::Objeto(config),
         formato.para_instalar(),
-    )
+    )?;
+    Ok(true)
 }
 
 /// Deja la entrada recién escrita con la forma pedida: solo `command` y `args` (y su `env` si lo

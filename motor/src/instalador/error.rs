@@ -2,7 +2,7 @@
 //!
 //! Dos familias con tratamiento distinto en el flujo:
 //! - **Detienen UNA acción** ([`ErrorInstalador::JsonIlegible`], [`ErrorInstalador::Estructura`],
-//!   [`ErrorInstalador::Io`]): el fichero afectado queda intacto, se cuenta el error y el resto del
+//!   [`ErrorInstalador::Io`], [`ErrorInstalador::Externo`], [`ErrorInstalador::Manual`]): el fichero afectado queda intacto, se cuenta el error y el resto del
 //!   plan sigue. Por qué: el instalador de Node regeneraba desde `{}` un `settings.json` que no se
 //!   podía leer (comentarios, comas finales) y borraba los ajustes del usuario; aquí NUNCA se
 //!   escribe sobre algo que no se ha entendido.
@@ -55,6 +55,10 @@ pub enum ErrorInstalador {
     /// Un demonio sigue (o vuelve a estar) vivo cuando ya no debería: un cliente lo relanzó tras
     /// pararlo. Detiene el PLAN (no se borra nada con él vivo) y la orden sale con el código 3.
     DemonioVivo(String),
+    /// La acción no se aplica sola y repetir la orden tal cual no lo arreglaría: el texto dice por
+    /// qué y qué hacer a mano. Detiene UNA acción. Existe para que un paso que el plan prometió
+    /// («reparable») y que no pudo cambiar nada no se cierre con un ✅ ni con «repite la orden».
+    Manual(String),
 }
 
 impl ErrorInstalador {
@@ -84,7 +88,9 @@ impl fmt::Display for ErrorInstalador {
             Self::Genoma(e) => write!(f, "{e}"),
             Self::Recursos(e) => write!(f, "{e}"),
             Self::Ejecutable(m) => write!(f, "{m}"),
-            Self::Entorno(m) | Self::Externo(m) | Self::DemonioVivo(m) => write!(f, "{m}"),
+            Self::Entorno(m) | Self::Externo(m) | Self::DemonioVivo(m) | Self::Manual(m) => {
+                write!(f, "{m}")
+            }
         }
     }
 }

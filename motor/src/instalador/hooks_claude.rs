@@ -34,6 +34,7 @@ use super::ordenes_propias::{
     es_orden_de_la_instalacion, nombre_de_orden, orden_de_script, reconocer_hook_propio,
     GUION_LINEA_ESTADO,
 };
+use super::origen::Origen;
 use super::respaldo::{
     aplicar_retirada_json, calcular_retirada, escribir_json_con_formato_y_copia, leer_objeto_json,
 };
@@ -635,10 +636,54 @@ pub fn retirar_hooks(
     settings: &mut Objeto,
     bin_dir: &str,
 ) -> Result<u32, ErrorInstalador> {
+    retirar_hooks_en(
+        ruta,
+        settings,
+        &|c| es_orden_de_la_instalacion(c, bin_dir),
+        Eventos::Gestionados,
+    )
+}
+
+/// Como [`retirar_hooks`], pero para los hooks de la 4.x de `origen` ([`Origen::es_su_orden`]) y en
+/// TODOS los eventos del fichero: la retirada de los hooks de la 4.x trasladada en un proyecto.
+///
+/// Causa raíz (11a): el inventario de rastros recoge las órdenes del origen de CUALQUIER evento
+/// (una 4.x cableada a mano o editada por el usuario puede tenerlas en otro), y la retirada solo
+/// miraba los gestionados: el pendiente quedaba «reparable» y repetir la orden no lo arreglaba
+/// nunca. Recorrer todos es seguro aquí porque la marca es exacta (la raíz del origen), no el
+/// patrón laxo `bin/hook-*.js` que obliga a la desinstalación a limitarse a los gestionados.
+///
+/// # Errors
+/// [`ErrorInstalador::Estructura`] si `hooks` existe y no es un objeto: no se sabe tocarlo.
+pub fn retirar_hooks_de_origen(
+    ruta: &str,
+    settings: &mut Objeto,
+    origen: &Origen,
+) -> Result<u32, ErrorInstalador> {
+    retirar_hooks_en(ruta, settings, &|c| origen.es_su_orden(c), Eventos::Todos)
+}
+
+/// Qué eventos recorre una retirada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Eventos {
+    /// Solo [`EVENTOS_GESTIONADOS`].
+    Gestionados,
+    /// Todos los del fichero.
+    Todos,
+}
+
+/// Cuerpo común de [`retirar_hooks`] y [`retirar_hooks_de_origen`]: quita los hooks cuya orden
+/// cumple `es_suya` en los eventos de `alcance`.
+fn retirar_hooks_en(
+    ruta: &str,
+    settings: &mut Objeto,
+    es_suya: &dyn Fn(&str) -> bool,
+    alcance: Eventos,
+) -> Result<u32, ErrorInstalador> {
     let propio = |h: &Valor| {
         h.campo("command")
             .and_then(Valor::como_texto)
-            .is_some_and(|c| es_orden_de_la_instalacion(c, bin_dir))
+            .is_some_and(es_suya)
     };
     let vacio = {
         let hooks = match settings.obtener_mut("hooks") {
@@ -652,7 +697,12 @@ pub fn retirar_hooks(
             }
         };
         let mut cambios = 0;
-        for evento in EVENTOS_GESTIONADOS {
+        let eventos: Vec<String> = match alcance {
+            Eventos::Gestionados => EVENTOS_GESTIONADOS.iter().map(|e| e.to_string()).collect(),
+            Eventos::Todos => hooks.iter().map(|(e, _)| e.to_string()).collect(),
+        };
+        for evento in &eventos {
+            let evento = evento.as_str();
             let Some(Valor::Lista(grupos)) = hooks.obtener(evento) else {
                 continue;
             };

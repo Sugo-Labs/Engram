@@ -382,3 +382,115 @@ fn la_carpeta_de_lanzamiento_se_trata_y_nada_se_repite() {
     assert_eq!(plan[0].ruta, lanzado.join(".mcp.json").to_string_lossy());
     assert!(matches!(plan[0].efecto, Efecto::McpCliente { .. }));
 }
+
+/// 11a: los hooks del origen bajo un evento que el instalador no gestiona (`Notification`) se quitan
+/// igual que los de `Stop`, y la segunda pasada ya no encuentra nada (antes el pendiente quedaba
+/// «reparable» para siempre). El hook del usuario del mismo grupo se queda.
+#[test]
+fn los_hooks_del_origen_se_quitan_de_cualquier_evento_y_la_segunda_pasada_no_ve_nada() {
+    let m = Maquina::nueva("eventos", true);
+    m.sellar();
+    let o = m.origen();
+    let p = m.proyecto("p");
+    let hook = |g: &str| js(&format!("node \"{}\"", o.join("bin").join(g).display()));
+    let ajustes = p.join(".claude").join("settings.json");
+    escribir_en(
+        &ajustes,
+        &format!(
+            r#"{{"hooks":{{"Stop":[{{"hooks":[{{"command":{}}}]}}],"Notification":[{{"hooks":[{{"command":{}}},{{"command":"mio.sh"}}]}}]}}}}"#,
+            hook("hook-stop.js"),
+            hook("hook-session-end.js")
+        ),
+    );
+    m.proyectos(&[&p], None);
+    let plan = m.plan_node(Ambito::Global);
+    let a = una(&plan, &ajustes);
+    assert!(
+        a.len() == 1 && matches!(a[0].efecto, Efecto::HooksNodeProyecto { .. }),
+        "{plan:?}"
+    );
+    aplicar(&m, plan);
+    let texto = std::fs::read_to_string(&ajustes).unwrap();
+    assert!(
+        !texto.contains("hook-stop.js") && !texto.contains("hook-session-end.js"),
+        "{texto}"
+    );
+    assert!(texto.contains("mio.sh"), "{texto}");
+    assert!(
+        una(&m.plan_node(Ambito::Global), &ajustes).is_empty(),
+        "repetir converge"
+    );
+}
+
+/// 11b: «engram» y «miura-recall» apuntan los dos al origen: se sustituye «engram» y se retira
+/// «miura-recall» en la misma escritura (una sola copia) y la segunda pasada no ve nada.
+#[test]
+fn engram_y_miura_recall_del_origen_convergen_en_una_pasada() {
+    let m = Maquina::nueva("miura", true);
+    m.sellar();
+    let p = m.proyecto("p");
+    let mcp = p.join(".mcp.json");
+    let nodo = entrada_node(&m.origen(), "{}");
+    escribir_en(
+        &mcp,
+        &format!(
+            r#"{{"mcpServers":{{"engram":{nodo},"miura-recall":{nodo},"otro":{{"command":"x"}}}}}}"#
+        ),
+    );
+    m.proyectos(&[&p], None);
+    let plan = m.plan_node(Ambito::Global);
+    assert_eq!(una(&plan, &mcp).len(), 1, "{plan:?}");
+    let salida = aplicar(&m, plan);
+    assert!(salida.contains("«miura-recall»"), "{salida}");
+    let v = leer(&std::fs::read_to_string(&mcp).unwrap()).unwrap();
+    let s = v.campo("mcpServers").unwrap();
+    assert!(s.campo("miura-recall").is_none() && s.campo("otro").is_some());
+    assert_eq!(
+        s.campo("engram")
+            .and_then(|e| e.campo("command"))
+            .and_then(Valor::como_texto),
+        Some(m.entorno.ejecutable_instalado().as_str())
+    );
+    assert_eq!(copias(&p), 1);
+    assert!(una(&m.plan_node(Ambito::Global), &mcp).is_empty());
+}
+
+/// Regla general de 11: «miura-recall» arranca el origen y «engram» es de otra 4.x. No se decide
+/// cuál sobra: la sustitución no cambia nada y la acción falla con la instrucción manual, sin ✅ ni
+/// «repite la orden»; el fichero queda intacto.
+#[test]
+fn un_paso_reparable_que_no_cambia_nada_se_presenta_como_manual() {
+    let m = Maquina::nueva("sin-cambio", true);
+    m.sellar();
+    let p = m.proyecto("p");
+    let mcp = p.join(".mcp.json");
+    let texto = format!(
+        r#"{{"mcpServers":{{"engram":{},"miura-recall":{}}}}}"#,
+        entrada_node(&m.base.join("otra"), "{}"),
+        entrada_node(&m.origen(), "{}")
+    );
+    escribir_en(&mcp, &texto);
+    m.proyectos(&[&p], None);
+    let plan: Vec<Accion> = m
+        .plan_node(Ambito::Global)
+        .into_iter()
+        .filter(|a| matches!(a.efecto, Efecto::McpCliente { .. }))
+        .collect();
+    assert_eq!(plan.len(), 1, "{plan:?}");
+    let (mut consola, memoria) = Consola::en_memoria();
+    let r = aplicar_plan(
+        &mut Contexto {
+            entorno: &m.entorno,
+            consola: &mut consola,
+        },
+        &Plan {
+            acciones: plan,
+            ..Plan::default()
+        },
+    );
+    let salida = memoria.texto();
+    assert_eq!(r.errores, 1, "{salida}");
+    assert!(salida.contains("no se ha podido cambiar solo"), "{salida}");
+    assert!(!salida.contains("pasado de la 4.x a la 5.0"), "{salida}");
+    assert_eq!(std::fs::read_to_string(&mcp).unwrap(), texto);
+}

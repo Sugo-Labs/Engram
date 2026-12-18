@@ -18,6 +18,7 @@
 //! Puerta pública: [`Origen`].
 
 use super::estilo_ruta::unir;
+use super::ordenes_propias::raiz_node_de_orden;
 use crate::relevo::sello;
 use crate::rutas::identidad::{dentro_de_con, misma_ruta_con, resolver_real, Resolutor};
 use crate::tuberia::Plataforma;
@@ -71,6 +72,14 @@ impl Origen {
     /// (la de un `.env`) nunca está dentro (ver [`dentro_de_con`]).
     pub fn contiene(&self, ruta: &str) -> bool {
         dentro_de_con(ruta, &self.raiz, self.resolutor)
+    }
+
+    /// ¿Es `orden` (la de un hook o de la línea de estado) una orden de Node que arranca ESTE
+    /// origen? Por la raíz que lleva la orden y con la identidad de [`Self::es`]: comparar el texto
+    /// de su carpeta `bin/` fallaba con la misma 4.x escrita de otra forma (unidad de red, `subst`),
+    /// y la política daba el hook por del origen mientras la retirada no lo encontraba.
+    pub fn es_su_orden(&self, orden: &str) -> bool {
+        raiz_node_de_orden(orden).is_some_and(|r| self.es(&r))
     }
 
     /// La raíz tal como se registró.
@@ -129,6 +138,9 @@ mod pruebas {
         let red = Origen::de_raiz(r"\\?\UNC\srv\comun\Engram").con_resolutor(unidades);
         assert!(red.es(r"Z:\Engram") && red.contiene(r"Z:\Engram\proyecto\.mcp.json"));
         assert!(!red.es(r"Z:\Engram2"));
+        // Y sus órdenes de hook escritas por la unidad de red son suyas (la retirada las encuentra).
+        assert!(red.es_su_orden(r#"node "Z:\Engram\bin\hook-stop.js""#));
+        assert!(!red.es_su_orden(r#"node "Z:\Otra\bin\hook-stop.js""#));
         let subst = Origen::de_raiz(r"C:\Real\Engram").con_resolutor(unidades);
         assert!(subst.es(r"S:\Engram") && subst.contiene(r"S:\Engram\bin"));
     }

@@ -17,11 +17,13 @@ use super::clientes_mcp::{self, Filtro};
 use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
+use super::origen::Origen;
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, extension_editor, ficheros_md,
     hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity, permisos, poda, skills,
     vscode,
 };
+use std::path::Path;
 
 /// Resultado de aplicar el plan.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -80,15 +82,27 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             ruta,
             clave,
             origen,
-        } => clientes_mcp::sustituir(
-            cx,
-            ruta,
-            clave,
-            &Filtro::NodeDe(origen.clone()),
-            &format!("Servidor MCP de {ruta} pasado de la 4.x a la 5.0."),
-        ),
-        Efecto::HooksNodeProyecto { ruta, bin_origen } => {
-            hooks_proyectos::aplicar(cx, ruta, bin_origen)
+        } => {
+            let cambiado = clientes_mcp::sustituir(
+                cx,
+                ruta,
+                clave,
+                &Filtro::NodeDe(origen.clone()),
+                &format!("Servidor MCP de {ruta} pasado de la 4.x a la 5.0."),
+            )?;
+            // El plan vio una entrada que arranca la 4.x y la sustitución no cambió nada: repetir
+            // la orden daría lo mismo, así que se dice qué quitar a mano (regla general de 11).
+            if cambiado || !Path::new(ruta).is_file() {
+                Ok(())
+            } else {
+                Err(ErrorInstalador::Manual(format!(
+                    "no se ha podido cambiar solo: quita a mano de {ruta}, bajo «{clave}», la entrada que arranca la 4.x ({origen}/src/server.js) y deja la de esta instalación ({} mcp).",
+                    cx.entorno.ejecutable_instalado()
+                )))
+            }
+        }
+        Efecto::HooksNodeProyecto { ruta, origen } => {
+            hooks_proyectos::aplicar(cx, ruta, &Origen::de_raiz(origen))
         }
         Efecto::AvisoNode => Ok(()),
         Efecto::RetirarMcpCliente { ruta, clave } => mcp::aplicar_retirada_en(cx, ruta, clave),
