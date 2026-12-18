@@ -2,30 +2,38 @@
 /*
  * Dueño de los DATOS del mapa en la vista: convierte la respuesta del motor (apartados 7.1 y 7.2
  * de la spec) a columnas tipadas, guarda qué proyectos están encendidos y mantiene al día los
- * niveles de luz (pidiéndoselos a luces.js; no los calcula él). Sin DOM: se prueba en Node.
+ * niveles de luz (pidiéndoselos a luces.js; no los calcula él) y el color de cada nodo (pidiéndole el
+ * reparto de la paleta a paleta.js). Sin DOM: se prueba en Node.
  *
- * POR QUÉ COLUMNAS TIPADAS: dibujo.js recorre hasta ~30.000 líneas por fotograma; leer dos
+ * POR QUÉ COLUMNAS TIPADAS: los pintores recorren hasta ~30.000 líneas por fotograma; leer dos
  * `Int32Array` es mucho más barato que desestructurar 30.000 arrays pequeños, y la conversión se
- * paga una sola vez al cargar.
+ * paga una sola vez al cargar. Son además lo que se le pasa tal cual al pintor GPU.
  */
 (function (g) {
     'use strict';
 
     var luces = typeof require === 'function' ? require('./luces') : g.GrafoVista.luces;
     var estilo = typeof require === 'function' ? require('./estilo') : g.GrafoVista.estilo;
+    var paleta = typeof require === 'function' ? require('./paleta') : g.GrafoVista.paleta;
 
     /**
      * Pasa `[[i, j, ...], ...]` a columnas, descartando los pares cuyo índice no sea un entero
      * dentro de rango: la respuesta viene de otro proceso y un índice suelto no debe romper el
      * dibujo ni leer fuera de las columnas de nodos.
      *
+     * El peso (tercer elemento) se conserva para el pintor GPU, que lo normaliza por clase. Hay
+     * clases que el motor manda SIN peso (las hermanas): ahí, y con cualquier peso que no sea un
+     * número finito, vale 1. Es aquí y no en el pintor porque «qué pesa un par que no dice su peso»
+     * es una regla de los datos, no de cómo se pinta.
+     *
      * @param {Array<Array<number>>} pares
      * @param {number} n Número de nodos.
-     * @returns {{a: Int32Array, b: Int32Array, n: number}}
+     * @returns {{a: Int32Array, b: Int32Array, p: Float32Array, n: number}}
      */
     function aColumnas(pares, n) {
         var a = new Int32Array(Array.isArray(pares) ? pares.length : 0);
         var b = new Int32Array(a.length);
+        var pesos = new Float32Array(a.length);
         var k = 0;
         for (var e = 0; e < a.length; e++) {
             var p = pares[e];
@@ -34,10 +42,11 @@
             if (Number.isInteger(i) && Number.isInteger(j) && i >= 0 && j >= 0 && i < n && j < n && i !== j) {
                 a[k] = i;
                 b[k] = j;
+                pesos[k] = Number.isFinite(p[2]) ? p[2] : 1;
                 k++;
             }
         }
-        return { a: a.subarray(0, k), b: b.subarray(0, k), n: k };
+        return { a: a.subarray(0, k), b: b.subarray(0, k), p: pesos.subarray(0, k), n: k };
     }
 
     /**
@@ -46,20 +55,26 @@
      *
      * @returns {{
      *   n: number, ids: Int32Array, xs: Float64Array, ys: Float64Array, radios: Float32Array,
-     *   proyectoDe: Int32Array, textos: Array, proyectos: Array, caja: number[], recortado: boolean,
-     *   revision: string, relaciones: Object, encendido: Object, niveles: Uint8Array,
+     *   importancias: Float32Array, proyectoDe: Int32Array, textos: Array, proyectos: Array,
+     *   caja: number[], recortado: boolean, revision: string, relaciones: Object, encendido: Object,
+     *   niveles: Uint8Array, colorDeNodo: Uint8Array,
      *   cargar: function(Object), ponerEntidad: function(string, Array): boolean,
-     *   alternarProyecto: function(number), numLineas: function(string): ?number,
-     *   incidentes: function(number): Object
+     *   alternarProyecto: function(number), paletaDe: function(number): number,
+     *   numLineas: function(string): ?number, incidentes: function(number): Object
      * }}
+     * `radios` es el radio del pintor 2D; el visible depende del pintor activo (`pintor.radios`).
+     * `colorDeNodo` es, por nodo, 0 = neutro o k = color k-1 de la paleta (el del proyecto del nodo,
+     * si está encendido): UN dato que leen los dos pintores, no una decisión de cada uno.
      */
     function crearModelo() {
         var m = {
             n: 0, ids: new Int32Array(0), xs: new Float64Array(0), ys: new Float64Array(0),
-            radios: new Float32Array(0), proyectoDe: new Int32Array(0), textos: [], proyectos: [],
-            caja: [0, 0, 1, 1], recortado: false, revision: '', relaciones: {},
-            encendido: { proyectos: [], sinProyecto: false }, niveles: new Uint8Array(0)
+            radios: new Float32Array(0), importancias: new Float32Array(0), proyectoDe: new Int32Array(0),
+            textos: [], proyectos: [], caja: [0, 0, 1, 1], recortado: false, revision: '', relaciones: {},
+            encendido: { proyectos: [], sinProyecto: false }, niveles: new Uint8Array(0),
+            colorDeNodo: new Uint8Array(0)
         };
+        var reparto = paleta.crearReparto(estilo.NUM_COLORES_PROYECTO);
 
         /** Recalcula los niveles de luz con el encendido y las relaciones fuertes vigentes. */
         function recalcularLuces() {
@@ -69,6 +84,19 @@
                 if (c.fuerte && m.relaciones[c.clave]) fuertes.push(m.relaciones[c.clave]);
             }
             m.niveles = luces.calcularNiveles(m.proyectoDe, m.encendido, fuertes);
+        }
+
+        /**
+         * Recalcula el color de cada nodo: el de su proyecto si está encendido (el que el reparto le
+         * dio al encenderse), y el neutro para el resto, incluidos los de «Sin proyecto» aunque
+         * estén encendidos (no tienen color propio).
+         */
+        function recalcularColores() {
+            m.colorDeNodo = new Uint8Array(m.n);
+            for (var i = 0; i < m.n; i++) {
+                var p = m.proyectoDe[i];
+                if (p >= 0 && m.encendido.proyectos[p] === true) m.colorDeNodo[i] = 1 + reparto.de(p);
+            }
         }
 
         /**
@@ -84,6 +112,7 @@
             m.xs = new Float64Array(n);
             m.ys = new Float64Array(n);
             m.radios = new Float32Array(n);
+            m.importancias = new Float32Array(n);
             m.proyectoDe = new Int32Array(n);
             var nProy = (datos.proyectos || []).length;
             for (var i = 0; i < n; i++) {
@@ -91,6 +120,7 @@
                 m.ids[i] = f[0];
                 m.xs[i] = f[1];
                 m.ys[i] = f[2];
+                m.importancias[i] = f[3] > 0 ? (f[3] < 1 ? f[3] : 1) : 0;
                 m.radios[i] = estilo.radioDeImportancia(f[3]);
                 // Un índice de proyecto fuera de rango se trata como «sin proyecto».
                 m.proyectoDe[i] = Number.isInteger(f[4]) && f[4] >= 0 && f[4] < nProy ? f[4] : -1;
@@ -110,7 +140,12 @@
                 proyectos: m.proyectos.map(function (p) { return p.encendido === true; }),
                 sinProyecto: false
             };
+            // Reparto nuevo: los proyectos que el motor ya trae encendidos toman los primeros colores
+            // libres en el orden de la lista.
+            reparto = paleta.crearReparto(estilo.NUM_COLORES_PROYECTO);
+            m.encendido.proyectos.forEach(function (on, p) { if (on) reparto.encender(p); });
             recalcularLuces();
+            recalcularColores();
         };
 
         /**
@@ -131,9 +166,20 @@
          */
         m.alternarProyecto = function (indice) {
             if (indice < 0) m.encendido.sinProyecto = !m.encendido.sinProyecto;
-            else m.encendido.proyectos[indice] = !m.encendido.proyectos[indice];
+            else {
+                m.encendido.proyectos[indice] = !m.encendido.proyectos[indice];
+                if (m.encendido.proyectos[indice]) reparto.encender(indice); else reparto.apagar(indice);
+            }
             recalcularLuces();
+            recalcularColores();
         };
+
+        /**
+         * Posición en la paleta del color de un proyecto encendido (para la muestra de la leyenda).
+         * @param {number} indice Índice en `proyectos`.
+         * @returns {number} Posición en la paleta, o -1 si el proyecto está apagado.
+         */
+        m.paletaDe = function (indice) { return reparto.de(indice); };
 
         /**
          * @param {string} clave Clase de relación.

@@ -1,22 +1,25 @@
 'use strict';
 /*
- * Pintor del mapa sobre un lienzo 2D. Solo pinta: no guarda estado, no escucha eventos y no decide
- * luces (las lee del modelo) ni geometría (la recibe en `vista`).
+ * Pintor del mapa sobre un lienzo 2D: el RESPALDO del pintor con GPU (pintor.js decide cuál pinta).
+ * Solo pinta: no guarda estado, no escucha eventos y no decide luces (las lee del modelo), colores
+ * de los nodos (`modelo.colorDeNodo`, que reparte paleta.js) ni geometría (la recibe en `vista`).
  *
- * RENDIMIENTO (criterio 31): el trazo se AGRUPA por estilo. Cada clase de relación usa un único
+ * RENDIMIENTO (criterios 31 y 36): el trazo se AGRUPA por estilo. Cada clase de relación usa un único
  * `Path2D` por nivel de luz (3 por clase), de modo que 26.000 líneas de entidad son 3 llamadas de
  * trazo y no 26.000. Los puntos igual: un trazado por combinación de color y nivel. Las líneas
  * totalmente fuera de pantalla se descartan antes de añadirlas al trazado.
  *
- * LUZ SUMADA: si el tema la pide (`tema.luzSumada`, solo oscuros) las líneas se pintan con
- * 'lighter' (donde se cruzan se encienden) y los puntos a plena luz llevan un halo. El pintor no
- * decide nada de eso: obedece al tema.
+ * LUZ SUMADA: si el tema la pide (`tema.luzSumada`, solo oscuros) las líneas de las clases FUERTES
+ * se pintan con 'lighter' (donde se cruzan se encienden) y los puntos a plena luz llevan un halo.
+ * La clase de entidad (26.000 líneas en el corpus real) se pinta SIN sumar: sumar luz es lo que
+ * disparaba el tiempo del fotograma (107 a 187 ms de media con entidad, medido en el prototipo) y
+ * en esa clase, tenue y numerosa, apenas se nota. El pintor no decide nada de eso: obedece al tema.
  */
 (function (g) {
     'use strict';
 
-    var luces = g.GrafoVista.luces;
-    var estilo = g.GrafoVista.estilo;
+    var luces = typeof require === 'function' ? require('./luces') : g.GrafoVista.luces;
+    var estilo = typeof require === 'function' ? require('./estilo') : g.GrafoVista.estilo;
     var TAU = Math.PI * 2;
 
     /** Radio del halo respecto al del punto, y lado en píxeles del sello pre-pintado. */
@@ -106,12 +109,14 @@
     function pintarLineas(ctx, p, sx, sy) {
         var niveles = p.modelo.niveles;
         ctx.lineWidth = estilo.GROSOR_LINEA;
-        // Suma de luz: sin ella, líneas superpuestas se tapan; con ella se encienden (efecto neurona).
-        if (p.tema.luzSumada) ctx.globalCompositeOperation = 'lighter';
         for (var c = 0; c < estilo.CLASES.length; c++) {
             var clase = estilo.CLASES[c];
             var col = p.modelo.relaciones[clase.clave];
             if (!p.clases[clase.clave] || !col) continue;
+            // Suma de luz: sin ella, líneas superpuestas se tapan; con ella se encienden (efecto
+            // neurona). Solo las clases fuertes: la de entidad, numerosísima, se pinta sin sumar
+            // (ver la cabecera: es lo que disparaba el tiempo).
+            ctx.globalCompositeOperation = p.tema.luzSumada && clase.fuerte ? 'lighter' : 'source-over';
             var trazos = [new Path2D(), new Path2D(), new Path2D()];
             var usado = [false, false, false];
             for (var e = 0; e < col.n; e++) {
@@ -164,7 +169,8 @@
 
     /**
      * Puntos agrupados por (color, nivel), del más apagado al más encendido para que la luz plena
-     * quede encima. Color: el del proyecto si está encendido; neutro para el resto.
+     * quede encima. Color: el del proyecto si está encendido; neutro para el resto (ambos salen de
+     * `modelo.colorDeNodo`: 0 neutro, k el color k-1 de la paleta).
      * @param {CanvasRenderingContext2D} ctx
      * @param {Object} p Parámetros del fotograma.
      * @param {Float32Array} sx
@@ -173,14 +179,12 @@
     function pintarPuntos(ctx, p, sx, sy) {
         var m = p.modelo;
         var margen = estilo.RADIO_MAX + 2;
-        // Clave de grupo: nivel (1..3) y color (-1 neutro, o índice de proyecto encendido).
+        // Clave de grupo: nivel (1..3) y color de nodo (0 neutro, k color k-1 de la paleta).
         var grupos = new Map();
         for (var i = 0; i < m.n; i++) {
             var x = sx[i], y = sy[i];
             if (x < -margen || y < -margen || x > p.ancho + margen || y > p.alto + margen) continue;
-            var pr = m.proyectoDe[i];
-            var color = pr >= 0 && m.encendido.proyectos[pr] ? pr : -1;
-            var clave = m.niveles[i] * 100000 + (color + 1);
+            var clave = m.niveles[i] * 100000 + m.colorDeNodo[i];
             var trazo = grupos.get(clave);
             if (!trazo) { trazo = new Path2D(); grupos.set(clave, trazo); }
             trazo.moveTo(x + m.radios[i], y);
@@ -216,13 +220,11 @@
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = 1;
         for (var i = 0; i < m.n; i++) {
-            if (m.niveles[i] !== luces.PLENA) continue;
-            var pr = m.proyectoDe[i];
-            if (pr < 0 || !m.encendido.proyectos[pr]) continue;
+            if (m.niveles[i] !== luces.PLENA || m.colorDeNodo[i] === 0) continue;
             var x = sx[i], y = sy[i];
             if (x < -holgura || y < -holgura || x > p.ancho + holgura || y > p.alto + holgura) continue;
             var r = m.radios[i] * FACTOR_HALO;
-            ctx.drawImage(selloDeHalo(p.tema, estilo.colorDeProyecto(p.tema, pr)), x - r, y - r, r * 2, r * 2);
+            ctx.drawImage(selloDeHalo(p.tema, estilo.colorDeProyecto(p.tema, m.colorDeNodo[i] - 1)), x - r, y - r, r * 2, r * 2);
         }
         ctx.globalCompositeOperation = 'source-over';
     }
@@ -255,5 +257,7 @@
         ctx.stroke();
     }
 
-    (g.GrafoVista = g.GrafoVista || {}).dibujo = { dibujar: dibujar };
+    var api = { dibujar: dibujar };
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else (g.GrafoVista = g.GrafoVista || {}).dibujo = api;
 })(typeof self !== 'undefined' ? self : this);

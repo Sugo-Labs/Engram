@@ -10,7 +10,7 @@
 (function (g) {
     'use strict';
 
-    /** Niveles de luz. Los consume estilo.js (opacidad) y dibujo.js (orden de pintado). */
+    /** Niveles de luz. Los consume estilo.js (opacidad), dibujo.js (orden de pintado) y el pintor GPU. */
     var TENUE = 1;
     var MEDIA = 2;
     var PLENA = 3;
@@ -64,14 +64,22 @@
     }
 
     /**
-     * Luz de una línea: la de su extremo más apagado, para que una línea nunca destaque más que los
-     * puntos que une.
+     * Luz de una línea: la de su extremo MÁS encendido. Es lo que hace que la fibra que sale de un
+     * proyecto encendido se vea hasta el otro lado y que el mapa se lea como el tejido de lo que
+     * está activo (con el extremo más apagado, toda línea que une un proyecto encendido con el
+     * resto quedaba tenue y el proyecto parecía aislado). Cambió respecto a la spec original
+     * (apartado 10, «el más apagado») al aprobar Javi el pintor GPU sobre capturas: el pintor
+     * GPU ya se comporta así y el 2D de respaldo debe verse igual.
+     *
+     * Regla con dos copias a propósito: esta (JS, pintor 2D) y la de los sombreadores del crate
+     * `engram-pintor` (Rust/WGSL), que calcula la luz de cada fibra desde las luces de sus nodos.
+     * Si se cambia una hay que cambiar la otra.
      * @param {number} nivelA
      * @param {number} nivelB
      * @returns {number}
      */
     function nivelDeLinea(nivelA, nivelB) {
-        return nivelA < nivelB ? nivelA : nivelB;
+        return nivelA > nivelB ? nivelA : nivelB;
     }
 
     var api = { TENUE: TENUE, MEDIA: MEDIA, PLENA: PLENA, calcularNiveles: calcularNiveles, nivelDeLinea: nivelDeLinea };
