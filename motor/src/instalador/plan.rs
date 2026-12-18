@@ -131,7 +131,7 @@ pub fn planificar(
         entorno,
         &inventariar(&Alcance::de_entorno(entorno)),
         Origen::de_la_instalacion(&entorno.raiz).as_ref(),
-        &contexto_node(entorno, entradas, cablea_claude),
+        &contexto_node(entorno, entradas, cablea_claude, Momento::Plan),
     );
     // Lo que se cambia pasa a apuntar al ejecutable: tiene que estar en `bin/` antes.
     ejecutable_exigido |= node.iter().any(|a| {
@@ -166,19 +166,35 @@ pub(super) fn cablea_claude(entorno: &Entorno, deteccion: &Deteccion) -> bool {
     deteccion.cliente == Cliente::ClaudeCode || claude_code_instalado(entorno)
 }
 
-/// Lo que la política de la 4.x necesita del plan: si los hooks de la 5.0 quedan a nivel de usuario
+/// Para qué se pide el contexto de la política de la 4.x.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Momento {
+    /// Al planificar: cuenta lo que el plan va a poner.
+    Plan,
+    /// Al cerrar, tras aplicar: solo cuenta lo que de verdad quedó en disco.
+    Cierre,
+}
+
+/// Lo que la política de la 4.x necesita del plan: si los hooks de la 5.0 están a nivel de usuario
 /// y qué ficheros ya atiende otro paso (el `.mcp.json` del workspace y el destino de los hooks, si
 /// se cablea Claude Code), para no planificarlos dos veces, y cuál es la raíz propia (lo que apunta
 /// a ella es esta instalación en forma vieja, no otra 4.x). El cierre lo vuelve a pedir aquí para
 /// comprobar con las mismas reglas lo que queda.
+///
+/// Causa raíz (2): «hooks de usuario» salía solo de lo PLANIFICADO, así que si el paso global
+/// fallaba el cierre seguía dándolos por puestos (y los del proyecto por quitables). Ahora, al
+/// planificar, cuentan los que el plan pone o los que ya estaban; al cerrar, solo los que están.
 pub(super) fn contexto_node(
     entorno: &Entorno,
     entradas: &Entradas,
     cablea_claude: bool,
+    momento: Momento,
 ) -> ContextoPlan {
     let workspace = entradas.workspace.as_str();
+    let planificados =
+        momento == Momento::Plan && cablea_claude && entradas.ambito == Ambito::Global;
     ContextoPlan {
-        hooks_de_usuario: cablea_claude && entradas.ambito == Ambito::Global,
+        hooks_de_usuario: planificados || hooks_claude::hooks_de_usuario_puestos(entorno),
         ya_cubiertos: if cablea_claude {
             vec![
                 mcp::ruta_mcp_json(entorno, workspace),

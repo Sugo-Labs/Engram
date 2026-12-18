@@ -3,8 +3,9 @@
 //! Por qué: la 4.x instalada con ámbito de proyecto dejó sus hooks (`node <raíz4x>/bin/hook-*.js`)
 //! en el `settings.json` de esa carpeta. Tras el traslado, la 5.0 pone los suyos a nivel de usuario;
 //! con los dos juegos, cada evento correría dos veces y la mitad seguiría guardando en la base
-//! vieja. Solo se llega aquí si los de la 5.0 están a nivel de usuario (lo decide
-//! `politica_node`): nunca se deja un proyecto sin hooks.
+//! vieja. Solo se planifica si los de la 5.0 están (o van a estar) a nivel de usuario (lo decide
+//! `politica_node`), y al aplicar se comprueba que de verdad están: nunca se deja un proyecto sin
+//! hooks.
 //!
 //! Se quitan SOLO las órdenes del origen (por su carpeta `bin/`: [`retirar_hooks_de_origen`], la
 //! misma regla que la desinstalación pero en todos los eventos donde el inventario puede verlas);
@@ -17,8 +18,11 @@
 
 use super::consola::Nivel;
 use super::contexto::Contexto;
+use super::entradas::Ambito;
 use super::error::ErrorInstalador;
-use super::hooks_claude::{migrar_status_line, retirar_hooks_de_origen};
+use super::hooks_claude::{
+    hooks_de_usuario_puestos, migrar_status_line, retirar_hooks_de_origen, ruta_settings,
+};
 use super::origen::Origen;
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
 use crate::json::Valor;
@@ -38,6 +42,15 @@ pub(super) fn aplicar(
     let Examen::Objeto(mut ajustes, formato) = examinar_json(ruta)? else {
         return Ok(());
     };
+    // Causa raíz (2): el plan decide quitar estos hooks contando con que el paso global los pondrá;
+    // si ese paso falló, quitarlos dejaba el proyecto sin ninguno. Se comprueba el disco AHORA
+    // (puestos en esta pasada o ya presentes) y, si no están, se retienen y se dice.
+    if !hooks_de_usuario_puestos(cx.entorno) {
+        return Err(ErrorInstalador::Manual(format!(
+            "no se quitan los hooks de la 4.x de {ruta}: los de la 5.0 no están en tus ajustes de usuario ({}) y el proyecto se quedaría sin ninguno. Corrige el paso de los hooks de Claude Code y repite engram instalar --apply.",
+            ruta_settings(cx.entorno, Ambito::Global, "")
+        )));
+    }
     let quitados = retirar_hooks_de_origen(ruta, &mut ajustes, origen)?;
     let linea_del_origen = ajustes
         .obtener("statusLine")

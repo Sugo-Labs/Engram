@@ -22,7 +22,8 @@
 //! [`hooks_claude_code`], [`hooks_vscode`], [`descripcion_plan`], [`planificar`], [`aplicar`],
 //! [`fusionar_hooks`], [`migrar_status_line`], [`retirar_hooks`], [`retirar_status_line`],
 //! [`planificar_retirada`], [`aplicar_retirada`], [`rutas_de_ajustes`], [`rutas_de_ajustes_en`],
-//! [`ruta_settings_local`].
+//! [`ruta_settings_local`], [`retirar_hooks_de_origen`], [`hooks_de_usuario_puestos`],
+//! [`hay_hooks_de_la_instalacion`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::contexto::Contexto;
@@ -30,13 +31,15 @@ use super::entorno::Entorno;
 use super::entradas::Ambito;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{norm_path, unir};
+use super::hooks_antigravity::recoger_ordenes;
 use super::ordenes_propias::{
     es_orden_de_la_instalacion, nombre_de_orden, orden_de_script, reconocer_hook_propio,
     GUION_LINEA_ESTADO,
 };
 use super::origen::Origen;
 use super::respaldo::{
-    aplicar_retirada_json, calcular_retirada, escribir_json_con_formato_y_copia, leer_objeto_json,
+    aplicar_retirada_json, calcular_retirada, escribir_json_con_formato_y_copia, examinar_json,
+    leer_objeto_json, Examen,
 };
 use super::version_claude::detectar_version_claude;
 use crate::adn::Adn;
@@ -353,6 +356,32 @@ pub fn ruta_settings(entorno: &Entorno, ambito: Ambito, workspace: &str) -> Stri
         Ambito::Global => entorno.unir(&[&entorno.home, ".claude", "settings.json"]),
         Ambito::Proyecto => entorno.unir(&[workspace, ".claude", "settings.json"]),
     }
+}
+
+/// ¿Están YA en los ajustes de usuario de Claude Code (`~/.claude/settings.json`) los hooks de ESTA
+/// instalación? Lee el disco en el momento: es lo que decide si los hooks de la 4.x de un proyecto
+/// se pueden quitar sin dejarlo sin ninguno. Un fichero ausente o ilegible es «no».
+pub fn hooks_de_usuario_puestos(entorno: &Entorno) -> bool {
+    hay_hooks_de_la_instalacion(&ruta_settings(entorno, Ambito::Global, ""), &entorno.bin())
+}
+
+/// ¿Hay en el `settings.json` de `ruta` algún hook de la instalación cuyo `bin/` es `bin`, en los
+/// eventos que Engram gestiona? Dueño único de esa pregunta: el instalador ([`hooks_de_usuario_puestos`])
+/// y la salud (lo que queda de la 4.x) la hacen igual. Ausente o ilegible: «no».
+pub fn hay_hooks_de_la_instalacion(ruta: &str, bin: &str) -> bool {
+    let Ok(Examen::Objeto(ajustes, _)) = examinar_json(ruta) else {
+        return false;
+    };
+    let Some(Valor::Objeto(hooks)) = ajustes.obtener("hooks") else {
+        return false;
+    };
+    let mut ordenes = Vec::new();
+    for evento in EVENTOS_GESTIONADOS {
+        if let Some(v) = hooks.obtener(evento) {
+            recoger_ordenes(v, &mut ordenes);
+        }
+    }
+    ordenes.iter().any(|o| es_orden_de_la_instalacion(o, bin))
 }
 
 /// Ruta del `settings.local.json` del workspace (los ajustes personales del proyecto). Único dueño

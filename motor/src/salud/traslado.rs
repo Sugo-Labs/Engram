@@ -16,11 +16,10 @@
 //!
 //! Puerta pública (del módulo padre): `traslado`.
 
-use super::cableado::{HooksClaude, EVENTOS_CLAUDE};
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::{Mundo, Traslado};
+use crate::instalador::hooks_claude::hay_hooks_de_la_instalacion;
 use crate::instalador::inventario_node::{inventariar, Alcance};
-use crate::instalador::ordenes_propias::es_orden_de_la_instalacion;
 use crate::instalador::origen::Origen;
 use crate::instalador::politica_node::{describir, pendientes, ContextoPlan};
 use crate::tuberia::Plataforma;
@@ -96,15 +95,10 @@ fn traslado_memorias(leido: &Traslado, informe: &mut Informe) {
 }
 
 /// ¿Están los hooks de ESTA instalación en los ajustes globales de Claude Code? Si no, los de un
-/// proyecto no se quitan solos (y lo que se avisa cambia).
+/// proyecto no se quitan solos (y lo que se avisa cambia). La pregunta es la del instalador: un
+/// solo dueño para que el plan, su cierre y la salud digan lo mismo.
 fn hooks_de_usuario(mundo: &Mundo, global: &Path) -> bool {
-    let bin = texto(&mundo.raiz.join("bin"));
-    HooksClaude::leer(global).is_some_and(|h| {
-        EVENTOS_CLAUDE
-            .iter()
-            .flat_map(|ev| h.de(ev))
-            .any(|c| es_orden_de_la_instalacion(c, &bin))
-    })
+    hay_hooks_de_la_instalacion(&texto(global), &texto(&mundo.raiz.join("bin")))
 }
 
 /// Sitios que siguen arrancando la 4.x y no cubre `hooks_migrar`.

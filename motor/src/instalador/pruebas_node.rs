@@ -100,6 +100,25 @@ impl Maquina {
         }
     }
 
+    /// Lo que deja el paso de los hooks de usuario cuando se aplica bien: un hook de esta
+    /// instalación en `~/.claude/settings.json` (las pruebas que aplican solo lo de la 4.x lo
+    /// necesitan para que los hooks de un proyecto se puedan quitar).
+    pub(super) fn poner_hooks_de_usuario(&self) {
+        let orden = super::ordenes_propias::orden_de_script(
+            self.entorno.plataforma,
+            &self.entorno.bin(),
+            "hook-stop.js",
+            false,
+        );
+        escribir_en(
+            &self.base.join("home").join(".claude").join("settings.json"),
+            &format!(
+                r#"{{"hooks":{{"Stop":[{{"hooks":[{{"type":"command","command":{}}}]}}]}}}}"#,
+                js(&orden)
+            ),
+        );
+    }
+
     /// Las acciones del plan que tocan la 4.x.
     pub(super) fn plan_node(&self, ambito: Ambito) -> Vec<Accion> {
         let e = &self.entorno;
@@ -269,6 +288,8 @@ fn los_proyectos_se_pasan_a_la_5_0_o_se_avisan_segun_la_regla() {
         "{plan:#?}"
     );
 
+    // El paso global de los hooks (que esta prueba no aplica) los ha dejado puestos.
+    m.poner_hooks_de_usuario();
     let salida = aplicar(&m, plan);
     assert!(salida.contains("REVISAR A MANO"), "{salida}");
     let v = leer(&std::fs::read_to_string(&mcp1).unwrap()).unwrap();
@@ -409,6 +430,7 @@ fn los_hooks_del_origen_se_quitan_de_cualquier_evento_y_la_segunda_pasada_no_ve_
         a.len() == 1 && matches!(a[0].efecto, Efecto::HooksNodeProyecto { .. }),
         "{plan:?}"
     );
+    m.poner_hooks_de_usuario();
     aplicar(&m, plan);
     let texto = std::fs::read_to_string(&ajustes).unwrap();
     assert!(
@@ -493,4 +515,66 @@ fn un_paso_reparable_que_no_cambia_nada_se_presenta_como_manual() {
     assert!(salida.contains("no se ha podido cambiar solo"), "{salida}");
     assert!(!salida.contains("pasado de la 4.x a la 5.0"), "{salida}");
     assert_eq!(std::fs::read_to_string(&mcp).unwrap(), texto);
+}
+
+/// 2: el plan cuenta con los hooks de usuario que va a poner el paso global. Si ese paso no los
+/// deja puestos (falló), los del proyecto se RETIENEN con la explicación y el fichero queda
+/// intacto; el cierre ya no los da por quitables. Con los de usuario puestos, se quitan.
+#[test]
+fn sin_los_hooks_de_usuario_puestos_los_del_proyecto_se_retienen() {
+    use super::origen::Origen;
+    use super::plan::{contexto_node, Momento};
+    use super::politica_node::pendientes;
+    let m = Maquina::nueva("retener", true);
+    m.sellar();
+    let p = m.proyecto("p");
+    let hook = js(&format!(
+        "node \"{}\"",
+        m.origen().join("bin").join("hook-stop.js").display()
+    ));
+    let ajustes = p.join(".claude").join("settings.json");
+    let texto = format!(r#"{{"hooks":{{"Stop":[{{"hooks":[{{"command":{hook}}}]}}]}}}}"#);
+    escribir_en(&ajustes, &texto);
+    m.proyectos(&[&p], None);
+    let plan = m.plan_node(Ambito::Global);
+    assert_eq!(una(&plan, &ajustes).len(), 1, "{plan:?}");
+
+    // El paso global no se ha aplicado: nada en `~/.claude/settings.json`.
+    let (mut consola, memoria) = Consola::en_memoria();
+    let r = aplicar_plan(
+        &mut Contexto {
+            entorno: &m.entorno,
+            consola: &mut consola,
+        },
+        &Plan {
+            acciones: plan.clone(),
+            ..Plan::default()
+        },
+    );
+    let salida = memoria.texto();
+    assert_eq!(r.errores, 1, "{salida}");
+    assert!(
+        salida.contains("no se quitan los hooks de la 4.x")
+            && salida.contains("el proyecto se quedaría sin ninguno"),
+        "{salida}"
+    );
+    assert_eq!(std::fs::read_to_string(&ajustes).unwrap(), texto);
+    // El cierre mira el disco: el pendiente ya no es «reparable» sino a mano.
+    let e = &m.entorno;
+    let cierre = contexto_node(e, &m.entradas(Ambito::Global), true, Momento::Cierre);
+    let quedan = pendientes(
+        &super::inventario_node::inventariar(&super::inventario_node::Alcance::de_entorno(e)),
+        Origen::de_la_instalacion(&e.raiz).as_ref(),
+        &cierre,
+    );
+    assert!(
+        quedan.len() == 1 && !quedan[0].reparable && quedan[0].bloquea,
+        "{quedan:?}"
+    );
+
+    m.poner_hooks_de_usuario();
+    aplicar(&m, plan);
+    assert!(!std::fs::read_to_string(&ajustes)
+        .unwrap()
+        .contains("hook-stop.js"));
 }

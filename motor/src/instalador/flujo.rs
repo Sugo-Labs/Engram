@@ -25,7 +25,7 @@ use super::error::ErrorInstalador;
 use super::inventario_node::{inventariar, Alcance};
 use super::opciones::Opciones;
 use super::origen::Origen;
-use super::plan::{cablea_claude, contexto_node, planificar};
+use super::plan::{cablea_claude, contexto_node, planificar, Momento};
 use super::politica_node::{describir, pendientes, Pendiente};
 use super::presentacion::{cableado_manual, imprimir_plan, verificar, Veredicto};
 use super::resultado::{self, Resultado};
@@ -299,7 +299,12 @@ fn recorrer(
     let quedan = pendientes(
         &inventariar(&Alcance::de_entorno(entorno)),
         Origen::de_la_instalacion(&entorno.raiz).as_ref(),
-        &contexto_node(entorno, &entradas, cablea_claude(entorno, &deteccion)),
+        &contexto_node(
+            entorno,
+            &entradas,
+            cablea_claude(entorno, &deteccion),
+            Momento::Cierre,
+        ),
     );
     let veredicto = verificar(consola, entorno, &quedan);
     cableado_manual(consola, entorno, &deteccion, &entradas);
