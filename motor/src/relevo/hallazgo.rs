@@ -13,7 +13,10 @@
 //! (`--desde`), el directorio de trabajo y sus ancestros, las raíces a las que apuntan las
 //! entradas viejas que Node dejó en la configuración de los clientes (las recoge
 //! `instalador::rastro_node`; aquí solo se validan) y la raíz que dejó registrada una entrada de
-//! arranque de otra instalación. No se escanea el disco: un candidato que nadie señala no existe.
+//! arranque de otra instalación. Tras ellas, y solo si ninguna dio candidata (lo decide
+//! [`super::origen`], que es quien rellena estas dos pistas): la raíz de origen del sello de un
+//! relevo ya hecho y las raíces de los procesos de la 4.x que siguen vivos. No se escanea el disco: un
+//! candidato que nadie señala no existe.
 //!
 //! Una carpeta indicada expresamente MANDA SIEMPRE (un solo criterio para `engram relevo --desde`,
 //! `--trasladar-desde` y la búsqueda de `--hallar`): las demás 4.x que se vean no la sustituyen ni
@@ -42,6 +45,10 @@ pub enum Evidencia {
     EntradaDeArranque,
     /// Una entrada de un cliente (servidor MCP o hook de Node) apunta a ella.
     EntradaDeCliente,
+    /// Es la raíz de origen que anotó el sello de un relevo ya hecho en la instalación nueva.
+    SelloDelTraslado,
+    /// Un proceso de la 4.x sigue en marcha desde ella.
+    ProcesoVivo,
 }
 
 impl Evidencia {
@@ -52,6 +59,8 @@ impl Evidencia {
             Self::DirectorioDeTrabajo => "es el directorio de trabajo o un ancestro",
             Self::EntradaDeArranque => "una entrada de arranque del sistema apunta a ella",
             Self::EntradaDeCliente => "una entrada de un cliente (MCP o hooks) apunta a ella",
+            Self::SelloDelTraslado => "es el origen anotado en el sello de un relevo ya hecho",
+            Self::ProcesoVivo => "hay procesos de la 4.x en marcha desde ella",
         }
     }
 }
@@ -71,6 +80,12 @@ pub struct Pistas {
     /// La 4.x lo antepone a su `.env` (su `loadEnv` no pisa lo que ya trae el entorno), así que
     /// localizar su base sin él miraría otro fichero.
     pub base_del_entorno: Option<String>,
+    /// Raíz de origen que anotó el sello de la instalación nueva, si la hay. Tras un relevo hecho los
+    /// clientes ya no apuntan a la 4.x y esta es la única señal que queda de ella.
+    pub sello: Option<PathBuf>,
+    /// Raíces de las 4.x con procesos en marcha (la línea de órdenes de un `node` apunta a su
+    /// `server.js` o a su demonio). Las rellena [`super::origen`]; aquí solo se validan.
+    pub procesos_vivos: Vec<PathBuf>,
 }
 
 /// Una instalación de Node confirmada.
@@ -299,6 +314,12 @@ pub fn buscar(pistas: &Pistas) -> Hallazgo {
     if let Some(dir) = &pistas.entrada_de_arranque {
         h.anadir(dir, Evidencia::EntradaDeArranque, entorno);
     }
+    if let Some(dir) = &pistas.sello {
+        h.anadir(dir, Evidencia::SelloDelTraslado, entorno);
+    }
+    for dir in &pistas.procesos_vivos {
+        h.anadir(dir, Evidencia::ProcesoVivo, entorno);
+    }
     if let Some(indicada) = &pistas.indicada {
         let indicada = canonica(indicada);
         let (la_indicada, otras) = std::mem::take(&mut h.encontradas)
@@ -466,6 +487,7 @@ pub(crate) mod pruebas {
             entrada_de_arranque: Some(nodo.clone()),
             entradas_de_cliente: vec![nodo],
             base_del_entorno: None,
+            ..Pistas::default()
         });
         assert_eq!(h.encontradas.len(), 1);
         assert_eq!(h.encontradas[0].evidencias().len(), 4);
@@ -647,6 +669,7 @@ pub(crate) mod pruebas {
                 entrada_de_arranque: None,
                 entradas_de_cliente: vec![b.clone(), quinta.clone()],
                 base_del_entorno: None,
+                ..Pistas::default()
             })
         };
         let h = con(Some(&a));

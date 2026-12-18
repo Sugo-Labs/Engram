@@ -3,7 +3,9 @@
 //! Orden de los pasos y por qué (cada uno es idempotente y ninguno toca la carpeta de Node):
 //! 1. Hallazgo y precondiciones, SIN escribir: una carpeta destino ajena detiene el relevo antes de
 //!    copiar nada. Sin `--desde` y sin ninguna 4.x a la vista (tras un relevo hecho ningún cliente
-//!    apunta ya a ella), la de un destino sellado es la de su sello: se repasa ese traslado. El plan enseña lo que hay: demonio de Node en marcha, procesos de esa 4.x
+//!    apunta ya a ella), se busca la de su sello y la de los procesos vivos de la 4.x
+//!    ([`super::origen`]); un relevo ya hecho desde esa 4.x se dice («ya se hizo el …») y se repasa.
+//!    El plan enseña lo que hay: demonio de Node en marcha, procesos de esa 4.x
 //!    ([`super::procesos`]), estado del corpus de la nueva y Colmena. Detienen el relevo ya en el
 //!    plan (también en simulación, porque nada lo arreglaría): `MCP_MEMORY_DB` definida en el
 //!    entorno (la 5.0 la leería igual y abriría, y migraría, la base de la 4.x) y una instalación
@@ -66,9 +68,10 @@ use super::base::{self, Destino, Foto, Resultado as ResultadoBase};
 use super::comprobacion::{self, salidas_sin_fusion, Comprobado, Vigilado};
 use super::config::{self, Informe};
 use super::error::ErrorRelevo;
-use super::hallazgo::{buscar, Evidencia, Hallazgo, InstalacionNode, Pistas};
+use super::hallazgo::{Evidencia, Hallazgo, InstalacionNode, Pistas};
 use super::inventario::ficheros_del_usuario;
 use super::marca::{self, Puesta};
+use super::origen::buscar_el_origen;
 use super::parada::{self, parar_destino, parar_node, Demonio, Tiempos, CIERRA_LAS_SESIONES};
 use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
@@ -216,6 +219,18 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
         Ok(n) => n,
         Err(codigo) => return codigo,
     };
+    // Un relevo ya hecho desde esta misma 4.x: se dice, para que lo que sigue (el plan, que enseña
+    // lo que quedaría) se lea como un repaso y no como un traslado nuevo.
+    if let Some(s) = sello_de_este_origen(&destino, &nodo) {
+        consola.log(
+            Nivel::Info,
+            &format!(
+                "El relevo desde {} ya se hizo el {}: se repasa lo que pueda quedar (memorias que la 4.x haya guardado desde entonces, clientes o procesos suyos que sigan abiertos).",
+                nodo.raiz().display(),
+                s.dia()
+            ),
+        );
+    }
     let tenia_arranque = entrada_ajena
         .as_deref()
         .is_some_and(|r| nodo.es_la_misma(r));
@@ -1015,55 +1030,43 @@ fn bloqueo(
     )
 }
 
-/// Sin `--desde` y sin ninguna 4.x a la vista, la de un destino ya sellado es la de su sello: tras un
-/// relevo hecho ningún cliente apunta ya a la 4.x, y sin esto «repite `engram relevo --apply`» no
-/// tendría salida (código 2). Se hace la pasada idempotente completa con ella. Si su carpeta ya no
-/// está, no hay nada que repasar (código 0).
-fn por_el_sello(
-    destino: &Path,
-    mundo: &Mundo<'_>,
-    consola: &mut Consola,
-) -> Result<InstalacionNode, i32> {
-    let Some(s) = sello::leer(destino).ok().flatten() else {
-        return Err(2);
+/// Sin 4.x utilizable: lo que se le dice al usuario y el código de salida. Si el destino guarda el
+/// sello de un relevo ya hecho (y no se indicó `--desde`), la verdad es esa y no «no he encontrado»:
+/// el relevo se hizo y su carpeta de origen ya no está (nada que repasar, código 0) o ya no es una 4.x
+/// completa (código 2, con el motivo que dio la búsqueda). La 4.x de un sello cuya carpeta sigue
+/// siendo válida no llega aquí: la encuentra [`origen::buscar_el_origen`].
+fn sin_origen(opciones: &Opciones, destino: &Path, consola: &mut Consola) -> i32 {
+    let sello = sello::leer(destino)
+        .ok()
+        .flatten()
+        .filter(|_| opciones.desde.is_none());
+    let Some(s) = sello else {
+        consola.log(
+            Nivel::Error,
+            "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con --desde <carpeta>. Para instalar desde cero: engram instalar --en <carpeta>.",
+        );
+        return 2;
     };
     if !s.raiz_origen.exists() {
         consola.log(
             Nivel::Exito,
             &format!(
-                "La 4.x de origen ({}) ya no está: no hay nada que repasar.",
-                s.raiz_origen.display()
+                "El relevo desde {} ya se hizo el {} y esa 4.x ya no está: no hay nada que repasar.",
+                s.raiz_origen.display(),
+                s.dia()
             ),
         );
-        return Err(0);
-    }
-    let mut h = buscar(&Pistas {
-        indicada: Some(s.raiz_origen.clone()),
-        base_del_entorno: mundo.base_del_entorno.clone(),
-        ..Pistas::default()
-    });
-    if h.encontradas.is_empty() {
-        let motivo = h.descartadas.first().map_or_else(
-            || "ya no es una instalación 4.x de Engram".to_string(),
-            |(_, m)| m.clone(),
-        );
-        consola.log(
-            Nivel::Error,
-            &format!(
-                "La 4.x de origen del traslado ({}) no se puede repasar: {motivo}. Indica otra con --desde <carpeta>.",
-                s.raiz_origen.display()
-            ),
-        );
-        return Err(2);
+        return 0;
     }
     consola.log(
-        Nivel::Info,
+        Nivel::Error,
         &format!(
-            "Repaso del traslado hecho desde {}.",
-            s.raiz_origen.display()
+            "El relevo desde {} ya se hizo el {}, pero esa carpeta ya no es una instalación 4.x de Engram completa, así que no se puede repasar. Si tienes otra, indícala con --desde <carpeta>.",
+            s.raiz_origen.display(),
+            s.dia()
         ),
     );
-    Ok(h.encontradas.remove(0))
+    2
 }
 
 /// Decide cuál es LA instalación de Node, o el código con el que salir (ya explicado).
@@ -1078,13 +1081,18 @@ fn elegir(
         mut encontradas,
         descartadas,
         otras,
-    } = buscar(&Pistas {
-        indicada: opciones.desde.clone(),
-        directorios: vec![mundo.directorio_de_trabajo.clone()],
-        entrada_de_arranque,
-        entradas_de_cliente: mundo.entradas_de_cliente.clone(),
-        base_del_entorno: mundo.base_del_entorno.clone(),
-    });
+    } = buscar_el_origen(
+        Pistas {
+            indicada: opciones.desde.clone(),
+            directorios: vec![mundo.directorio_de_trabajo.clone()],
+            entrada_de_arranque,
+            entradas_de_cliente: mundo.entradas_de_cliente.clone(),
+            base_del_entorno: mundo.base_del_entorno.clone(),
+            ..Pistas::default()
+        },
+        Some(destino),
+        mundo.procesos,
+    );
     for (dir, motivo) in &descartadas {
         consola.log(
             Nivel::Aviso,
@@ -1106,16 +1114,7 @@ fn elegir(
         );
     }
     match encontradas.len() {
-        0 if opciones.desde.is_none() && sello::leer(destino).is_ok_and(|s| s.is_some()) => {
-            por_el_sello(destino, mundo, consola)
-        }
-        0 => {
-            consola.log(
-                Nivel::Error,
-                "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con --desde <carpeta>. Para instalar desde cero: engram instalar --en <carpeta>.",
-            );
-            Err(2)
-        }
+        0 => Err(sin_origen(opciones, destino, consola)),
         1 => Ok(encontradas.remove(0)),
         _ => {
             consola.log(

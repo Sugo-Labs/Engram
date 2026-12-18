@@ -11,7 +11,8 @@
 //! [`opciones_de`].
 
 use super::flujo::{self, Mundo, Opciones};
-use super::hallazgo::{buscar, Hallazgo, Pistas};
+use super::hallazgo::{Hallazgo, Pistas};
+use super::origen::buscar_el_origen;
 use super::parada::{Demonio, Tiempos};
 use super::procesos::Procesos;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
@@ -169,13 +170,21 @@ fn pistas_de_clientes_del_proceso() -> PistasDeClientes {
 pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
     let cwd = std::env::current_dir()
         .map_err(|e| format!("No se puede leer el directorio de trabajo: {e}"))?;
-    Ok(buscar(&Pistas {
-        indicada: desde,
-        directorios: vec![cwd],
-        entrada_de_arranque: None,
-        entradas_de_cliente: pistas_de_clientes_del_proceso().raices,
-        base_del_entorno: base_del_entorno(),
-    }))
+    // Misma búsqueda que `engram relevo` (sello del destino y procesos vivos incluidos): si esta
+    // viera menos, `--hallar` «perdería» la 4.x tras recablear los clientes y la propuesta del
+    // instalador no la ofrecería.
+    Ok(buscar_el_origen(
+        Pistas {
+            indicada: desde,
+            directorios: vec![cwd],
+            entrada_de_arranque: None,
+            entradas_de_cliente: pistas_de_clientes_del_proceso().raices,
+            base_del_entorno: base_del_entorno(),
+            ..Pistas::default()
+        },
+        instalacion::carpeta_por_defecto().as_deref(),
+        &ProcesosReales,
+    ))
 }
 
 /// El hallazgo como JSON: `{"encontradas":[{"raiz","version"}],"descartadas":[{"raiz","motivo"}]}`.
@@ -267,6 +276,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
 mod pruebas {
     use super::*;
     use crate::argumentos::Lectura;
+    use crate::relevo::hallazgo::buscar;
     use std::path::PathBuf;
 
     fn a(v: &[&str]) -> Vec<String> {

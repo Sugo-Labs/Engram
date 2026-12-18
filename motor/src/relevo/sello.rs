@@ -62,6 +62,15 @@ pub struct Sello {
     pub huella_destino: Option<String>,
 }
 
+impl Sello {
+    /// El día (`AAAA-MM-DD`, en UTC) en que se hizo el traslado, para decírselo al usuario. Es la
+    /// fecha del instante `copiada_ms`: el sello se escribe al terminar esa copia.
+    pub fn dia(&self) -> String {
+        let iso = crate::compat_js::iso_desde_ms(self.copiada_ms);
+        iso.get(..10).unwrap_or(&iso).to_string()
+    }
+}
+
 /// ¿Está la base de origen como al sellar? Solo `stat` de la base y sus laterales, sin abrir nada
 /// (el `-shm` no cuenta: lo toca cualquier lectura). `false` si el sello no tiene foto: entonces no
 /// se sabe y hay que contar.

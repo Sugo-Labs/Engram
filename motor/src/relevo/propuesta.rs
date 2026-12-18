@@ -39,7 +39,7 @@ use super::base::examinar_destino;
 use super::config::base_de_la_nueva;
 use super::consola::{ejecutar_real, hallar_del_proceso};
 use super::flujo::Opciones as OpcionesRelevo;
-use super::hallazgo::{Hallazgo, InstalacionNode};
+use super::hallazgo::{Evidencia, Hallazgo, InstalacionNode};
 use super::LA_4X_QUEDA;
 use crate::argumentos::Leidos;
 use crate::consola::respuesta::{interpretar, Respuesta};
@@ -363,7 +363,13 @@ pub fn proponer(
         let codigo = (mundo.instalar)();
         if codigo == 0 {
             if let Ok(h) = (mundo.hallar)(None) {
-                for n in &h.encontradas {
+                // La 4.x que solo sale por el sello de la instalación ya tiene su relevo hecho:
+                // decir que «no se ha trasladado» sería mentira.
+                let sin_trasladar = h
+                    .encontradas
+                    .iter()
+                    .filter(|n| !n.evidencias().contains(&Evidencia::SelloDelTraslado));
+                for n in sin_trasladar {
                     consola.log(Nivel::Info, &texto_orden_relevo(n, None));
                 }
             }
@@ -448,6 +454,9 @@ mod pruebas {
         respuestas: RefCell<VecDeque<String>>,
         codigo_instalar: i32,
         codigo_trasladar: i32,
+        /// La búsqueda solo ve la 4.x por el sello de un relevo ya hecho (los clientes ya no apuntan a
+        /// ella).
+        por_sello: Cell<bool>,
     }
 
     impl Doble {
@@ -461,6 +470,7 @@ mod pruebas {
                 respuestas: RefCell::new(VecDeque::new()),
                 codigo_instalar: 0,
                 codigo_trasladar: 0,
+                por_sello: Cell::new(false),
             }
         }
 
@@ -483,7 +493,12 @@ mod pruebas {
                     ..Pistas::default()
                 },
                 None => Pistas {
-                    entradas_de_cliente: candidatas,
+                    sello: self.por_sello.get().then(|| candidatas[0].clone()),
+                    entradas_de_cliente: if self.por_sello.get() {
+                        Vec::new()
+                    } else {
+                        candidatas
+                    },
                     ..Pistas::default()
                 },
             })
@@ -659,6 +674,20 @@ mod pruebas {
         assert!(t[0].aplicar && t[0].sin_modelo && !t[0].sin_arranque);
         assert_eq!(t[0].en.as_deref(), Some(d.destino().as_path()));
         assert!(t[0].desde.as_deref().is_some_and(|r| r.ends_with("nodo")));
+    }
+
+    /// Una instalación normal (sin `--en`) no dice «no se ha trasladado» de una 4.x que solo se ve
+    /// por el sello: su relevo ya está hecho. Una que ve un cliente, sí.
+    #[test]
+    fn la_4x_vista_solo_por_el_sello_no_se_anuncia_como_sin_trasladar() {
+        let d = Doble::nuevo(&UNA);
+        d.por_sello.set(true);
+        let (codigo, salida) = d.correr(&[], false);
+        assert_eq!(codigo, 0);
+        assert!(!salida.contains("no se ha trasladado"), "{salida}");
+        d.por_sello.set(false);
+        let (_, salida) = d.correr(&[], false);
+        assert!(salida.contains("no se ha trasladado"), "{salida}");
     }
 
     #[test]

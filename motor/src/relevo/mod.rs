@@ -28,6 +28,7 @@
 //! - [`hallazgo`]: qué es una instalación de Node y cuál es la del usuario.
 //! - [`inventario`]: la lista blanca de ficheros del usuario que se trasladan.
 //! - [`marca`]: la marca «traslado en curso» de Node, que el relevo retira al confirmar.
+//! - [`origen`]: de dónde se viene cuando el usuario no lo dice (señales, sello y procesos vivos).
 //! - [`traslado`]: copiar UN fichero (modelo o dato reservado) con huella.
 //! - [`base`]: la instantánea consistente del corpus.
 //! - [`config`]: el `.env` y sus rutas internas.
@@ -70,6 +71,7 @@ pub mod flujo;
 pub mod hallazgo;
 pub mod inventario;
 pub mod marca;
+pub mod origen;
 pub mod parada;
 pub mod procesos;
 pub mod propuesta;

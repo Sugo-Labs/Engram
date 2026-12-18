@@ -1668,7 +1668,10 @@ fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
     o.desde = None;
     let (codigo, texto) = b.correr(&o, None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
-    assert!(texto.contains("Repaso del traslado hecho desde"), "{texto}");
+    assert!(
+        texto.contains("ya se hizo el 1970-01-01: se repasa lo que pueda quedar"),
+        "{texto}"
+    );
     assert!(
         texto.contains("ya tiene todo el corpus de la 4.x"),
         "{texto}"
@@ -1693,12 +1696,74 @@ fn sin_desde_y_sin_4x_a_la_vista_se_repasa_la_del_sello() {
     let (codigo, texto) = b.correr(&o, None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("ya no está: no hay nada que repasar"),
+        texto.contains("ya se hizo el 1970-01-01 y esa 4.x ya no está: no hay nada que repasar"),
         "{texto}"
     );
+    assert!(!texto.contains("No he encontrado"), "{texto}");
     // Sin sello, el «no encuentro nada» de siempre.
     std::fs::remove_file(b.destino.join("data").join(sello::NOMBRE)).unwrap();
     assert_eq!(b.correr(&o, None, false, 0).0, 2);
+}
+
+/// Los clientes ya apuntan a la 5.0 y no hay sello (o se perdió), pero la 4.x sigue con procesos
+/// vivos: se la encuentra por ellos. Causa raíz: la búsqueda no miraba los procesos y el relevo
+/// decía «no he encontrado una instalación de Node» con dos `node …/src/server.js` de la 4.x en
+/// marcha.
+#[test]
+fn sin_desde_ni_sello_la_4x_se_encuentra_por_sus_procesos_vivos() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::con(Some(vec![cliente(&b, 41, None), cliente(&b, 42, None)]));
+    let mut o = b.opciones(false);
+    o.desde = None;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(!texto.contains("No he encontrado"), "{texto}");
+    assert!(texto.contains("Plan"), "{texto}");
+    assert!(texto.contains("Hay 2 cliente(s) abiertos"), "{texto}");
+    // Con --apply los clientes abiertos siguen deteniendo el relevo, como siempre.
+    o.aplicar = true;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(!b.destino.exists());
+}
+
+/// Dos 4.x con procesos vivos: no se elige a ciegas, se listan con su motivo y se pide `--desde`.
+#[test]
+fn varias_4x_vivas_se_listan_y_se_pide_desde() {
+    let mut b = Banco::nuevo();
+    let otra = b.c.fichero("otra");
+    fabricar(&otra, "4.22.0");
+    b.procesos = ProcesosFalsos::con(Some(vec![
+        cliente(&b, 41, None),
+        proceso(50, &["node", &guion(&otra, "src/server.js")]),
+    ]));
+    let mut o = b.opciones(false);
+    o.desde = None;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 2, "{texto}");
+    assert!(texto.contains("Indica cuál con --desde"), "{texto}");
+    assert!(
+        texto.contains("hay procesos de la 4.x en marcha"),
+        "{texto}"
+    );
+    assert!(texto.contains("versión 4.22.0"), "{texto}");
+    assert!(texto.contains("versión 4.23.0"), "{texto}");
+    assert!(!b.destino.exists());
+}
+
+/// Un relevo ya hecho desde una 4.x que sigue en disco y a la que no apunta ya nadie: el sello la
+/// encuentra y el mensaje cuenta la verdad (se hizo el día tal) en vez de «no he encontrado».
+#[test]
+fn el_sello_encuentra_la_4x_y_el_mensaje_dice_cuando_se_hizo_el_relevo() {
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let mut o = b.opciones(false);
+    o.desde = None;
+    let (codigo, texto) = b.correr(&o, None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("El relevo desde"), "{texto}");
+    assert!(texto.contains("ya se hizo el 1970-01-01"), "{texto}");
+    assert!(!texto.contains("No he encontrado"), "{texto}");
 }
 
 /// Tras un fallo con Node ya parado y ANTES de la primera instalación, solo se dan consejos que
