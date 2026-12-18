@@ -15,6 +15,7 @@ use super::cuentas::Cuenta;
 use super::instantanea::Instantanea;
 use super::textos::Resumen;
 use super::{error, Origen, Revision};
+use crate::almacen::esquema::tiene_esquema_de_capas;
 use crate::almacen::transaccion::{Lectura, Transaccion};
 use crate::error::{ErrorAlmacen, MotivoPreferencias};
 use crate::json::{self, Valor};
@@ -70,6 +71,10 @@ fn revision_de_celda(valor: i64) -> Result<Revision, ErrorAlmacen> {
 /// [`ErrorAlmacen`] si falla SQLite; [`MotivoPreferencias::RevisionCorrupta`] si la mayor es
 /// negativa.
 pub fn revision_vigente(l: &Lectura<'_>) -> Result<Revision, ErrorAlmacen> {
+    // Base sin migrar: aún no existe el historial, así que no hay ningún cambio aplicado.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(Revision::CERO);
+    }
     let maxima = l
         .conexion()
         .preparar(VIGENTE)?
@@ -122,6 +127,10 @@ pub fn listar_revisiones(
     l: &Lectura<'_>,
     limite: usize,
 ) -> Result<Vec<ResumenDeRevision>, ErrorAlmacen> {
+    // Base sin migrar: no hay historial que listar.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(Vec::new());
+    }
     let limite = i64::try_from(limite).unwrap_or(i64::MAX);
     l.conexion()
         .preparar(LISTAR)?
@@ -163,6 +172,10 @@ pub fn leer_revision(
     l: &Lectura<'_>,
     revision: Revision,
 ) -> Result<Option<RevisionGuardada>, ErrorAlmacen> {
+    // Base sin migrar: ninguna revisión existe.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(None);
+    }
     let fila = l
         .conexion()
         .preparar(LEER)?

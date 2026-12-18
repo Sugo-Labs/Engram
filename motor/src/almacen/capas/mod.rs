@@ -24,6 +24,7 @@ pub mod patron;
 
 pub use patron::{PatronDeFichero, RutaNormalizada};
 
+use crate::almacen::esquema::tiene_esquema_de_capas;
 use crate::almacen::transaccion::{Lectura, Transaccion};
 use crate::error::{ErrorAlmacen, MotivoCapas};
 use crate::json::{self, Valor};
@@ -265,6 +266,11 @@ fn capa_de_fila(
 /// [`ErrorAlmacen`] si falla SQLite; [`MotivoCapas::FilaCorrupta`] si alguna fila no se puede
 /// interpretar.
 pub fn listar_capas(l: &Lectura<'_>) -> Result<Vec<Capa>, ErrorAlmacen> {
+    // Base aún sin migrar (solo lectura recién actualizada): no hay tabla `capas` y el significado
+    // correcto es «no hay capas», no un error de SQL.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(Vec::new());
+    }
     l.conexion()
         .preparar(LISTAR)?
         .filas(&[], |f| {
@@ -288,6 +294,10 @@ pub fn listar_capas(l: &Lectura<'_>) -> Result<Vec<Capa>, ErrorAlmacen> {
 /// [`ErrorAlmacen`] si falla SQLite; [`MotivoCapas::FilaCorrupta`] si la fila no se puede
 /// interpretar.
 pub fn leer_capa(l: &Lectura<'_>, nombre: &NombreDeCapa) -> Result<Option<Capa>, ErrorAlmacen> {
+    // Misma razón que en `listar_capas`: sin migrar no hay registro y ninguna capa existe.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(None);
+    }
     l.conexion()
         .preparar(LEER)?
         .una(&[&nombre.como_texto()], |f| {

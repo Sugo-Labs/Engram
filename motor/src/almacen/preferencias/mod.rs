@@ -56,6 +56,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use super::capas::{listar_capas, Capa, CuandoDeCapa, NombreDeCapa, PatronesDeCapa, CAPA_BASE};
+use super::esquema::tiene_esquema_de_capas;
 use super::id::IdMemoria;
 use super::modelo::CampoFila;
 use super::transaccion::Lectura;
@@ -74,6 +75,11 @@ pub const SOBRECOSTE_POR_ENTRADA: usize = 48;
 /// el espejo y `get_preferences`); el orden no va en el SQL porque su único dueño es
 /// [`comparar_entradas`].
 const LEER_ENTRADAS: &str = "SELECT id, capa, orden, trigger, lesson, created_at, updated_at FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
+
+/// Lo mismo para una base aún en esquema 2: sin las columnas `capa` y `orden`, que solo crea la
+/// migración 3 (todas las preferencias son de la base y sin orden propio). Mismas columnas y mismo
+/// orden que [`LEER_ENTRADAS`].
+const LEER_ENTRADAS_SIN_MIGRAR: &str = "SELECT id, NULL, NULL, trigger, lesson, created_at, updated_at FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
 
 /// Envoltorio de un [`MotivoPreferencias`] en el error del almacén (único punto que lo construye).
 pub(crate) fn error(motivo: MotivoPreferencias) -> ErrorAlmacen {
@@ -369,7 +375,13 @@ pub fn leer_conjunto_fechado(
     let revision = revision_vigente(l)?;
     let capas = listar_capas(l)?;
     let registradas: HashSet<&NombreDeCapa> = capas.iter().map(|c| &c.nombre).collect();
-    let filas = l.conexion().preparar(LEER_ENTRADAS)?.filas(&[], |f| {
+    // Base sin migrar: todas las preferencias están en la base y no hay capas ni orden propio.
+    let consulta = if tiene_esquema_de_capas(l.conexion())? {
+        LEER_ENTRADAS
+    } else {
+        LEER_ENTRADAS_SIN_MIGRAR
+    };
+    let filas = l.conexion().preparar(consulta)?.filas(&[], |f| {
         Ok((
             IdMemoria::leer(f, 0)?,
             f.opcional(1, |f, i| f.texto(i).map(str::to_owned))?,

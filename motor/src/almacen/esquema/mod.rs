@@ -161,6 +161,21 @@ pub fn leer_version(c: &Conexion) -> Result<i64, ErrorAlmacen> {
         })
 }
 
+/// ¿Tiene este fichero ya el esquema de las capas de preferencias (migración 3 o posterior)?
+///
+/// Único dueño de la pregunta. Causa raíz que evita: quien abre el almacén en SOLO LECTURA sobre una
+/// base recién actualizada y aún sin migrar (el demonio o una apertura de escritura la migran más
+/// tarde) fallaba al leer preferencias, capas o marcas porque faltaban las columnas y las tablas. Los
+/// dueños de esas lecturas preguntan aquí y, si no, devuelven «base sin migrar» (todas las
+/// preferencias en la base, sin capas ni marcas) en vez de repetir la comparación de versiones.
+///
+/// # Errors
+///
+/// Los de [`leer_version`].
+pub fn tiene_esquema_de_capas(c: &Conexion) -> Result<bool, ErrorAlmacen> {
+    Ok(leer_version(c)? >= i64::from(VERSION_CAPAS))
+}
+
 /// Esquema (`user_version`) de la base de `ruta` SIN migrar ni escribir nada: `None` si el fichero
 /// no existe o está vacío (no hay base). Lee también esquemas FUTUROS (mayores que
 /// [`VERSION_MAXIMA`]): es justo lo que necesita saber quien vuelve a un ejecutable anterior con la

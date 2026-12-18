@@ -12,6 +12,10 @@
 //! de trabajo de la grabación viaja como `{{RAIZ}}`. Ya no lanza `node`; tras borrarlo el JSON se
 //! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, apartado 2): las preferencias salen en orden estable (por «orden» y, a igualdad, por id ascendente), cada una lleva el campo nuevo «capa» y el JS del panel que sirve la ruta lo muestra; Node no tiene nada de eso. El oráculo se
+//! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que
+//! NO se regenera: si hay que tocarlo, se edita a mano revisando el diff.
+//!
 //! El oráculo arrancaba el servidor de Node con puerto 0 en loopback sobre una base sintética,
 //! le manda por un socket en bruto cada petición de su lista (cliente cortés y hostil) y guarda
 //! estado, cabeceras del contrato y cuerpo. Aquí se repite el MISMO texto de petición, byte a byte,

@@ -257,3 +257,55 @@ fn las_tablas_nuevas_estan_en_la_huella_y_el_esquema_impone_sus_claves() {
     c.preparar(marca).unwrap().ejecutar(&[&"peon"]).unwrap();
     assert!(c.preparar(marca).unwrap().ejecutar(&[&"peon"]).is_err());
 }
+
+/// Una base todavía en esquema 2 abierta en SOLO LECTURA (recién actualizada, antes de que el demonio
+/// o una apertura de escritura la migren) se lee sin error: todas las preferencias están en la base,
+/// el registro de capas está vacío, no hay historial ni marcas. Causa raíz que fija: las lecturas
+/// pedían columnas y tablas que solo crea la migración 3.
+#[test]
+fn una_base_sin_migrar_se_lee_en_solo_lectura_como_sin_capas() {
+    use crate::almacen::capas::{capas_que_delata, listar_capas, NombreDeCapa};
+    use crate::almacen::marcas::{leer, listar, Agente, ContextoDeMarcas};
+    use crate::almacen::preferencias::{
+        leer_conjunto, leer_revision, listar_revisiones, revision_vigente, Revision,
+    };
+    use crate::almacen::{Almacen, ModoAlmacen, Opciones};
+
+    let dir = Carpeta::nueva();
+    let ruta = dir.fichero("t.db");
+    {
+        let c = abrir(&ruta);
+        preparar_hasta(&c, &PERFIL_POR_DEFECTO, 2, true).unwrap();
+        poblar(&c);
+        assert_eq!(leer_version(&c).unwrap(), 2);
+        assert!(!tiene_esquema_de_capas(&c).unwrap());
+    }
+    let mut o = Opciones::nuevas(&ruta);
+    o.modo = ModoAlmacen::SoloLectura;
+    let (mut a, _) = Almacen::abrir(o).unwrap();
+    let contexto = ContextoDeMarcas::nuevo("s", Agente::Principal).unwrap();
+    a.leer(|l| {
+        let conjunto = leer_conjunto(l)?;
+        assert_eq!(conjunto.revision, Revision::CERO);
+        assert!(conjunto.capas.is_empty());
+        assert_eq!(
+            conjunto.entradas.len(),
+            3,
+            "las tres preferencias, todas en la base"
+        );
+        assert!(conjunto
+            .entradas
+            .iter()
+            .all(|e| e.capa.is_none() && e.orden.is_none()));
+        assert!(listar_capas(l)?.is_empty());
+        assert!(capas_que_delata(l, "a/b.rs")?.is_empty());
+        assert!(crate::almacen::capas::leer_capa(l, &NombreDeCapa::nuevo("rust")?)?.is_none());
+        assert_eq!(revision_vigente(l)?, Revision::CERO);
+        assert!(listar_revisiones(l, 10)?.is_empty());
+        assert!(leer_revision(l, Revision::CERO)?.is_none());
+        assert!(leer(l, &contexto, "m")?.is_none());
+        assert!(listar(l, &contexto)?.is_empty());
+        Ok(())
+    })
+    .unwrap();
+}

@@ -14,6 +14,7 @@
 //! Puerta pública: [`Agente`], [`IdDePeon`], [`ContextoDeMarcas`], [`poner`], [`leer`],
 //! [`listar`], [`borrar_sesion`], [`borrar_agente`], [`podar_anteriores_a`] y los topes.
 
+use super::esquema::tiene_esquema_de_capas;
 use super::transaccion::{Lectura, Transaccion};
 use crate::error::{ErrorAlmacen, MotivoMarcas};
 
@@ -159,6 +160,10 @@ pub fn leer(
     marca: &str,
 ) -> Result<Option<String>, ErrorAlmacen> {
     acotar("marca", marca, 1, MARCA_MAX)?;
+    // Base sin migrar: aún no existe la tabla y por tanto no hay marcas.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(None);
+    }
     Ok(l.conexion().preparar(LEER)?.una(
         &[
             &contexto.sesion.as_str(),
@@ -178,6 +183,10 @@ pub fn listar(
     l: &Lectura<'_>,
     contexto: &ContextoDeMarcas,
 ) -> Result<Vec<(String, String)>, ErrorAlmacen> {
+    // Base sin migrar: aún no existe la tabla y por tanto no hay marcas.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(Vec::new());
+    }
     Ok(l.conexion().preparar(LISTAR)?.filas(
         &[&contexto.sesion.as_str(), &contexto.agente.como_texto()],
         |f| Ok((f.texto(0)?.to_owned(), f.texto(1)?.to_owned())),
