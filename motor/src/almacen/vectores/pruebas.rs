@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use super::*;
 use crate::almacen::id::idm;
-use crate::almacen::pruebas_comunes::{leer_referencia, vector_de_semilla};
+use crate::almacen::pruebas_comunes::{leer_referencia, vector_de_semilla, Azar};
 use crate::json::Valor as Json;
 
 fn num(j: &Json) -> f64 {
@@ -216,19 +216,7 @@ fn los_vecinos_salen_identicos_al_bit_a_los_de_sqlite_vec() {
 
 // ── Propiedades ───────────────────────────────────────────────────────────────────────────
 
-/// xorshift64 con semilla fija: las secuencias al azar son reproducibles.
-struct Azar(u64);
-
 impl Azar {
-    fn siguiente(&mut self) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0
-    }
-    fn hasta(&mut self, n: usize) -> usize {
-        (self.siguiente() % n as u64) as usize
-    }
     /// Vector de enteros pequeños (de -2 a 2): muchos empates y vectores idénticos; nunca nulo.
     fn vector(&mut self, dim: usize) -> Vec<f32> {
         let mut v: Vec<f32> = (0..dim).map(|_| self.hasta(5) as f32 - 2.0).collect();

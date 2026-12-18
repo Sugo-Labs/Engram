@@ -1,8 +1,7 @@
-//! Memoria prospectiva, despertares y preferencias (`SparkStore.js:396-825`); el handoff vive en
-//! el submódulo [`handoff`], con el mismo reparto que tiene en Node (capa efímera aparte).
+//! Memoria prospectiva y despertares (`SparkStore.js:396-825`); el handoff vive en el submódulo
+//! [`handoff`], con el mismo reparto que tiene en Node (capa efímera aparte). Las preferencias se
+//! mudaron en 5.1.0 a su dueño, [`super::preferencias`] (único que las escribe).
 //!
-//! - Preferencia (`type = 'preference'`): carril PUSH, nace y vive SIN vector (fix 4.2.0 de Node:
-//!   embeberla contaminaba recall, dedup, aristas y colmena sin aportar nada).
 //! - Pendiente (`type = 'prospective'`): intención diferida; SÍ lleva el vector del trigger, que
 //!   es su cue por similitud. Muere por `done`/`cancel`, nunca por tiempo.
 //! - Despertar: pendiente con hora y `wake_origin` no nulo; el reloj del demonio se arma contra la
@@ -14,7 +13,7 @@
 //! llega ya calculado y fila y vector van en un solo punto de guardado). Los mensajes de error y
 //! el orden de las comprobaciones son los de Node.
 //!
-//! Puerta pública: [`guardar_preferencia`], [`insertar_pendiente`], [`actualizar_pendiente`],
+//! Puerta pública: [`insertar_pendiente`], [`actualizar_pendiente`],
 //! [`listar_pendientes`], [`pendientes_vencidas`], [`proximo_despertar`], [`despertares_vencidos`],
 //! [`limite_de_sesion`], [`fijar_limite`], [`limpiar_despertar`], [`ResultadoCreacion`] y los
 //! tipos de entrada.
@@ -36,9 +35,8 @@ pub(crate) const TRIGGER_MAX: usize = 150;
 /// Tope del detalle de una pendiente (`SparkStore.js:516`).
 pub(crate) const LESSON_MAX: usize = 500;
 
-/// SparkStore.upsertPreference (`SparkStore.js:426-436`).
+/// Tocar una pendiente idéntica en vez de duplicarla (criterio de `insertMemory`).
 const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
-const INSERTAR_PREFERENCIA: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, importance, volatility, recall_count) VALUES (?1, ?2, 'preference', ?3, ?4, ?5, ?6, 0.7, 0.1, 0)";
 /// SparkStore.insertPendingSync (`SparkStore.js:543-548`).
 const INSERTAR_PENDIENTE: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, cue_kind, due_at, project_scope, sector, topic, wake_origin, wake_session, generated_by_model, generated_by_client, generated_by_version, generated_by_provider) VALUES (?1, ?2, 'prospective', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)";
 /// Desempates por `id` (ver `memorias.rs`): el orden en empate de fecha no lo fija ningún motor.
@@ -63,7 +61,8 @@ const MOVER_LIMITE: &str =
 const LIMPIAR_DESPERTAR: &str =
     "UPDATE memories SET wake_origin = NULL, wake_session = NULL WHERE id = ?1";
 
-/// Lo que devuelven `upsertPreference`, `insertPendingSync` y `upsertHandoff`.
+/// Lo que devuelven `upsertPreference` (ahora en [`super::preferencias::guardar_preferencia`]),
+/// `insertPendingSync` y `upsertHandoff`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResultadoCreacion {
     /// Identificador de la fila.
@@ -108,50 +107,6 @@ pub struct NuevaPendiente<'a> {
 
 fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
     NumeroJs::from(t.lectura().ahora())
-}
-
-/// Crea o toca una PREFERENCIA por `content_hash` (`upsertPreference`). Sin vector.
-///
-/// El hash es el canónico (`hash_de_contenido`). Antes de 2026-07-02 la preferencia usaba
-/// `trigger + lesson` sin separador, y una preferencia editada in situ (que reescribe el hash
-/// canónico) dejaba de casar: un `set` idéntico INSERTABA un duplicado. Un solo esquema de
-/// identidad evita esa doble vida.
-///
-/// # Errors
-///
-/// [`ErrorAlmacen`] de regla si el trigger o la lección no son válidos; también si falla la
-/// escritura en SQLite.
-pub fn guardar_preferencia(
-    t: &mut Transaccion<'_>,
-    trigger: &str,
-    lesson: &str,
-) -> Result<ResultadoCreacion, ErrorAlmacen> {
-    if trigger.is_empty() || lesson.is_empty() {
-        return Err(ErrorAlmacen::regla(
-            "upsertPreference: trigger y lesson son obligatorios",
-        ));
-    }
-    let hash = hash_de_contenido(trigger, lesson);
-    let c = t.conexion();
-    if let Some(id) = id_por_hash(c, &hash)? {
-        c.preparar(TOCAR)?
-            .ejecutar(&[&ahora_de(t), &NumeroJs::from(id)])?;
-        return Ok(ResultadoCreacion { id, creada: false });
-    }
-    let ahora = t.lectura().ahora();
-    let evidencia = format!("Preferencia guardada {}", iso_desde_ms(ahora));
-    c.preparar(INSERTAR_PREFERENCIA)?.ejecutar(&[
-        &trigger,
-        &lesson,
-        &evidencia,
-        &hash,
-        &NumeroJs::from(ahora),
-        &NumeroJs::from(ahora),
-    ])?;
-    Ok(ResultadoCreacion {
-        id: IdMemoria::ultimo_insertado(c)?,
-        creada: true,
-    })
 }
 
 /// Invariante del despertar: solo una pendiente con hora (cue `time`) puede despertar, porque el

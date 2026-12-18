@@ -15,7 +15,7 @@ use super::experimentos::{
 };
 use super::grafo::registrar_corecall;
 use super::memorias::alta;
-use super::pendientes::guardar_preferencia;
+use super::preferencias::guardar_preferencia;
 use super::pruebas_comunes::Carpeta;
 use super::pruebas_dominio::{abrir, memoria, v, T0};
 use super::sesiones::clave_de_sesion;

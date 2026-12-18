@@ -9,7 +9,9 @@
 //! (entidades, co-recall, aristas semánticas y PMI); [`ciclo`] (supersesión, cadenas, hermanas,
 //! reflexión y contradicciones); y [`recuperacion`] (candidatos del `recall`, duplicados, hermanas
 //! obsoletas, rango léxico, topics y puentes del grafo); [`capas`] (registro de capas de
-//! preferencias y su pregunta «¿qué capas delata esta ruta?») y [`marcas`] (marcas de los hooks).
+//! preferencias y su pregunta «¿qué capas delata esta ruta?»), [`marcas`] (marcas de los hooks) y
+//! [`preferencias`] (el conjunto de preferencias: plan, revisiones y restauración; único que las
+//! escribe).
 //!
 //! Por qué una sola conexión dentro de [`Almacen`] y no varias (especificación §7.2): las
 //! operaciones duran fracciones de milisegundo y con varias conexiones un lector en mitad de su
@@ -61,6 +63,8 @@ pub mod muestreo;
 pub mod pendientes;
 #[forbid(unsafe_code)]
 pub(crate) mod poda;
+#[forbid(unsafe_code)]
+pub mod preferencias;
 #[forbid(unsafe_code)]
 pub mod recuperacion;
 #[forbid(unsafe_code)]

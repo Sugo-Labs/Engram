@@ -11,9 +11,10 @@ use super::grafo::{podar_corecall, poner_entidades, reconstruir_aristas_semantic
 use super::memorias::{alta, borrar, cambiar, listar_por_tipo, CamposEditables, NuevaMemoria};
 use super::pendientes::handoff::{barrer_handoffs, guardar_handoff};
 use super::pendientes::{
-    actualizar_pendiente, fijar_limite, guardar_preferencia, insertar_pendiente, limite_de_sesion,
-    CambiosPendiente, FijarLimite, NuevaPendiente,
+    actualizar_pendiente, fijar_limite, insertar_pendiente, limite_de_sesion, CambiosPendiente,
+    FijarLimite, NuevaPendiente,
 };
+use super::preferencias::guardar_preferencia;
 use super::pruebas_comunes::{vector_de_semilla, Carpeta};
 use super::sesiones;
 use super::{Almacen, Espacio, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};

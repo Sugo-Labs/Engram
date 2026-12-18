@@ -130,3 +130,23 @@ pub(crate) fn construir(dir: &Carpeta, caso: &Json) -> Conexion {
     construir_en(&ruta, caso.campo("volcado").unwrap());
     abrir(&ruta)
 }
+
+/// xorshift64 con semilla fija: las secuencias al azar de las pruebas del almacén son
+/// reproducibles. Una sola para todas (vectores, conjunto de preferencias); cada prueba le añade
+/// en su módulo lo que saca de ella.
+pub(crate) struct Azar(pub(crate) u64);
+
+impl Azar {
+    /// Siguiente número de la secuencia.
+    pub(crate) fn siguiente(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    /// Un número en `0..n` (`n > 0`).
+    pub(crate) fn hasta(&mut self, n: usize) -> usize {
+        (self.siguiente() % n as u64) as usize
+    }
+}

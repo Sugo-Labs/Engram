@@ -25,7 +25,7 @@ use super::super::argumentos::{debe_ser_numero, debe_ser_texto, id_obligatorio, 
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
 use crate::almacen::memorias::{borrar, cambiar, por_id_ligera, CamposEditables};
-use crate::almacen::pendientes::guardar_preferencia;
+use crate::almacen::preferencias::guardar_preferencia;
 use crate::almacen::{IdMemoria, Lectura};
 use crate::compat_js::{es_verdadero_js, recortar_js};
 use crate::error::ErrorAlmacen;

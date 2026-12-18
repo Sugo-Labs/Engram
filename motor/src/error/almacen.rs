@@ -9,6 +9,8 @@ use std::fmt;
 use crate::almacen::sqlite::ffi;
 use crate::almacen::IdMemoria;
 
+use super::MotivoPreferencias;
+
 /// Clase de un fallo de SQLite: lo único que el dominio necesita para decidir (reintentar,
 /// traducir a un mensaje de cliente, abortar). Sale de los códigos de resultado EXTENDIDOS
 /// (`ErrorSqlite::clase`), no del texto del mensaje, que es para humanos y puede cambiar.
@@ -473,6 +475,11 @@ pub enum ErrorAlmacen {
         /// Qué regla se incumple.
         motivo: MotivoMarcas,
     },
+    /// Fallo del conjunto de preferencias (plan, simulación, aplicación, historial).
+    Preferencias {
+        /// Qué regla se incumple.
+        motivo: MotivoPreferencias,
+    },
     /// El perfil del embebedor activo no es el sellado en el corpus y `ENGRAM_EMBEDDER_STRICT=1`
     /// pide negarse a abrir en vez de avisar (`ensureEmbedderProfile`). `diferencias` son las
     /// líneas `clave: corpus=… vs activo=…`.
@@ -529,6 +536,7 @@ impl fmt::Display for ErrorAlmacen {
             ErrorAlmacen::Regla { mensaje } => write!(f, "{mensaje}"),
             ErrorAlmacen::Capas { motivo } => write!(f, "{motivo}"),
             ErrorAlmacen::Marcas { motivo } => write!(f, "{motivo}"),
+            ErrorAlmacen::Preferencias { motivo } => write!(f, "{motivo}"),
             ErrorAlmacen::PerfilIncompatible { diferencias } => write!(
                 f,
                 "{}",
