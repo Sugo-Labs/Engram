@@ -11,6 +11,12 @@
 //! entre los nodos. Las cuatro tablas guardan cada pareja una sola vez con `a < b` (`CHECK` del
 //! esquema), así que no hay pares en los dos sentidos que fundir.
 //!
+//! Por qué los extremos se comprueban aquí y no con un `JOIN` a `memories`: `type` y
+//! `superseded_by` son de las últimas columnas de `memories`, así que cada comprobación en SQL es
+//! una búsqueda por clave en una tabla ancha (dos por arista: decenas de miles con el corpus
+//! real, más de la mitad del tiempo de la lectura). Los ids de los nodos se leen UNA vez, con el
+//! predicado único `es_nodo!`, y cada arista se comprueba contra ese vector ordenado.
+//!
 //! La lectura de pares por entidad va aparte ([`leer_pares_entidad`]): pesa tanto como todo lo
 //! demás junto y el demonio la sirve en una petición distinta.
 //!
@@ -33,54 +39,33 @@ macro_rules! es_nodo {
     };
 }
 
-/// Pareja de extremos de una arista: `a < b` y los dos son nodos.
-macro_rules! entre_nodos {
-    () => {
-        concat!(
-            " JOIN memories ma ON ma.id = e.memory_id_a JOIN memories mb ON mb.id = e.memory_id_b WHERE ",
-            es_nodo!("ma"),
-            " AND ",
-            es_nodo!("mb")
-        )
-    };
-}
-
 /// Nodos por id ascendente.
 const NODOS: &str = concat!(
     "SELECT m.id, m.importance, m.project_scope, m.trigger, m.topic FROM memories m WHERE ",
     es_nodo!("m"),
     " ORDER BY m.id"
 );
-/// Pares por parecido (`memory_semantic_edges`).
-const PARES_PARECIDO: &str = concat!(
-    "SELECT e.memory_id_a, e.memory_id_b, e.similarity FROM memory_semantic_edges e",
-    entre_nodos!(),
-    " ORDER BY e.memory_id_a, e.memory_id_b"
-);
-/// Pares de hermanas (`memory_sibling_edges`).
-const PARES_HERMANAS: &str = concat!(
-    "SELECT e.memory_id_a, e.memory_id_b FROM memory_sibling_edges e",
-    entre_nodos!(),
-    " ORDER BY e.memory_id_a, e.memory_id_b"
-);
-/// Pares recordados juntos (`memory_corecall`); `?1` es el mínimo de veces.
-const PARES_JUNTAS: &str = concat!(
-    "SELECT e.memory_id_a, e.memory_id_b, e.cooccurrence_count FROM memory_corecall e",
-    entre_nodos!(),
-    " AND e.cooccurrence_count >= ?1 ORDER BY e.memory_id_a, e.memory_id_b"
-);
-/// Filas de entidad compartida (`memory_edges`): varias por pareja, una por entidad.
-const FILAS_ENTIDAD: &str = concat!(
-    "SELECT e.memory_id_a, e.memory_id_b, e.entity FROM memory_edges e",
-    entre_nodos!(),
-    " ORDER BY e.memory_id_a, e.memory_id_b, e.entity"
-);
-/// En cuántos nodos aparece cada entidad (el `df` del IDF).
-const FRECUENCIA_ENTIDADES: &str = concat!(
-    "SELECT n.entity, COUNT(DISTINCT n.memory_id) FROM memory_entities n JOIN memories m ON m.id = n.memory_id WHERE ",
+/// Ids de los nodos, por id ascendente. Solo lo usa [`leer_pares_entidad`]: la lectura de nodos
+/// completos ya trae sus ids.
+const IDS_NODOS: &str = concat!(
+    "SELECT m.id FROM memories m WHERE ",
     es_nodo!("m"),
-    " GROUP BY n.entity"
+    " ORDER BY m.id"
 );
+/// Pares por parecido (`memory_semantic_edges`), de cualquier par de Sparks: el filtro de nodos es
+/// de [`entre_nodos`].
+const PARES_PARECIDO: &str = "SELECT e.memory_id_a, e.memory_id_b, e.similarity FROM memory_semantic_edges e ORDER BY e.memory_id_a, e.memory_id_b";
+/// Pares de hermanas (`memory_sibling_edges`).
+const PARES_HERMANAS: &str = "SELECT e.memory_id_a, e.memory_id_b FROM memory_sibling_edges e ORDER BY e.memory_id_a, e.memory_id_b";
+/// Pares recordados juntos (`memory_corecall`); `?1` es el mínimo de veces.
+const PARES_JUNTAS: &str = "SELECT e.memory_id_a, e.memory_id_b, e.cooccurrence_count FROM memory_corecall e WHERE e.cooccurrence_count >= ?1 ORDER BY e.memory_id_a, e.memory_id_b";
+/// Filas de entidad compartida (`memory_edges`): varias por pareja, una por entidad. Sale en el
+/// orden de la clave primaria `(a, b, entity)`, que es el pedido: SQLite no ordena.
+const FILAS_ENTIDAD: &str = "SELECT e.memory_id_a, e.memory_id_b, e.entity FROM memory_edges e ORDER BY e.memory_id_a, e.memory_id_b, e.entity";
+/// Qué Sparks declaran cada entidad (`memory_entities`), de cualquier Spark: la frecuencia (el
+/// `df` del IDF) se cuenta en [`leer_pares_entidad`] solo sobre los nodos. La clave primaria
+/// `(memory_id, entity)` hace que cada fila sea un Spark distinto por entidad.
+const ENTIDADES_DE_SPARKS: &str = "SELECT n.memory_id, n.entity FROM memory_entities n";
 
 /// Un Spark activo del mapa.
 #[derive(Debug, Clone, PartialEq)]
@@ -163,6 +148,11 @@ pub struct ParesEntidad {
     pub pares: Vec<ParEntidad>,
 }
 
+/// Cierto si los dos extremos de una arista son nodos (`nodos` va ordenado por id).
+fn entre_nodos(nodos: &[IdMemoria], a: IdMemoria, b: IdMemoria) -> bool {
+    nodos.binary_search(&a).is_ok() && nodos.binary_search(&b).is_ok()
+}
+
 /// Lee los nodos y los pares de las tres clases fuertes (parecido, hermanas y recordados juntos).
 /// Solo lectura; sin topes de cantidad.
 ///
@@ -180,35 +170,39 @@ pub fn leer_grafo_fuerte(l: &Lectura<'_>) -> Result<GrafoFuerte, ErrorAlmacen> {
             topic: f.opcional(4, |f, i| Ok(f.texto(i)?.to_owned()))?,
         })
     })?;
+    let ids: Vec<IdMemoria> = nodos.iter().map(|n| n.id).collect();
     let parecido = c.preparar(PARES_PARECIDO)?.filas(&[], |f| {
-        Ok(ParParecido {
-            a: IdMemoria::leer(f, 0)?,
-            b: IdMemoria::leer(f, 1)?,
+        let (a, b) = (IdMemoria::leer(f, 0)?, IdMemoria::leer(f, 1)?);
+        Ok(entre_nodos(&ids, a, b).then_some(ParParecido {
+            a,
+            b,
             similitud: f.numero(2)?,
-        })
+        }))
     })?;
     let hermanas = c.preparar(PARES_HERMANAS)?.filas(&[], |f| {
-        Ok(ParHermanas {
-            a: IdMemoria::leer(f, 0)?,
-            b: IdMemoria::leer(f, 1)?,
-        })
+        let (a, b) = (IdMemoria::leer(f, 0)?, IdMemoria::leer(f, 1)?);
+        Ok(entre_nodos(&ids, a, b).then_some(ParHermanas { a, b }))
     })?;
     let juntas = c
         .preparar(PARES_JUNTAS)?
         .filas(&[&MINIMO_VECES_JUNTAS], |f| {
-            Ok(ParJuntas {
-                a: IdMemoria::leer(f, 0)?,
-                b: IdMemoria::leer(f, 1)?,
+            let (a, b) = (IdMemoria::leer(f, 0)?, IdMemoria::leer(f, 1)?);
+            if !entre_nodos(&ids, a, b) {
+                return Ok(None);
+            }
+            Ok(Some(ParJuntas {
+                a,
+                b,
                 // Un contador negativo no existe (`DEFAULT 1` y solo se incrementa), pero es dato
                 // leído: se satura en vez de envolver.
                 veces: u32::try_from(f.entero(2)?).unwrap_or(u32::MAX),
-            })
+            }))
         })?;
     Ok(GrafoFuerte {
         nodos,
-        parecido,
-        hermanas,
-        juntas,
+        parecido: parecido.into_iter().flatten().collect(),
+        hermanas: hermanas.into_iter().flatten().collect(),
+        juntas: juntas.into_iter().flatten().collect(),
     })
 }
 
@@ -223,23 +217,47 @@ pub fn leer_grafo_fuerte(l: &Lectura<'_>) -> Result<GrafoFuerte, ErrorAlmacen> {
 pub fn leer_pares_entidad(l: &Lectura<'_>) -> Result<ParesEntidad, ErrorAlmacen> {
     let c = l.conexion();
     let total_activas = total_de_activas(l)?;
-    let frecuencias: HashMap<String, i64> = c
-        .preparar(FRECUENCIA_ENTIDADES)?
-        .filas(&[], |f| Ok((f.texto(0)?.to_owned(), f.entero(1)?)))?
+    let nodos: Vec<IdMemoria> = c
+        .preparar(IDS_NODOS)?
+        .filas(&[], |f| IdMemoria::leer(f, 0))?;
+    // Frecuencia de cada entidad entre los nodos. Un id no válido no puede ser de un nodo: se
+    // ignora en vez de fallar (la clave ajena lo impide, pero es dato leído).
+    let mut frecuencias: HashMap<String, i64> = HashMap::new();
+    c.preparar(ENTIDADES_DE_SPARKS)?.filas(&[], |f| {
+        if IdMemoria::leer(f, 0).is_ok_and(|id| nodos.binary_search(&id).is_ok()) {
+            let entidad = f.texto(1)?;
+            match frecuencias.get_mut(entidad) {
+                Some(n) => *n += 1,
+                None => {
+                    frecuencias.insert(entidad.to_owned(), 1);
+                }
+            }
+        }
+        Ok(())
+    })?;
+    // El IDF se calcula una vez por entidad (miles) y no por fila de arista (decenas de miles):
+    // cada fila busca el suyo por el texto prestado, sin copiarlo.
+    let rareza_de: HashMap<String, f64> = frecuencias
         .into_iter()
+        .map(|(entidad, df)| (entidad, idf_por_frecuencia(total_activas, Some(df))))
         .collect();
+    // Una entidad de una arista que ningún nodo declara no tiene frecuencia: `df` ausente.
+    let rareza_sin_frecuencia = idf_por_frecuencia(total_activas, None);
     let filas = c.preparar(FILAS_ENTIDAD)?.filas(&[], |f| {
-        Ok((
-            IdMemoria::leer(f, 0)?,
-            IdMemoria::leer(f, 1)?,
-            f.texto(2)?.to_owned(),
-        ))
+        let (a, b) = (IdMemoria::leer(f, 0)?, IdMemoria::leer(f, 1)?);
+        if !entre_nodos(&nodos, a, b) {
+            return Ok(None);
+        }
+        let rareza = rareza_de
+            .get(f.texto(2)?)
+            .copied()
+            .unwrap_or(rareza_sin_frecuencia);
+        Ok(Some((a, b, rareza)))
     })?;
     let mut pares: Vec<ParEntidad> = Vec::new();
     // Las filas llegan ordenadas por pareja: las de una misma pareja son contiguas y se pliegan
     // en un solo par con la rareza máxima.
-    for (a, b, entidad) in filas {
-        let rareza = idf_por_frecuencia(total_activas, frecuencias.get(&entidad).copied());
+    for (a, b, rareza) in filas.into_iter().flatten() {
         match pares.last_mut() {
             Some(p) if p.a == a && p.b == b => p.rareza = p.rareza.max(rareza),
             _ => pares.push(ParEntidad { a, b, rareza }),
