@@ -103,6 +103,7 @@ pub mod instalador;
 pub mod json;
 pub mod lectura_acotada;
 pub mod listado;
+pub mod mapa;
 pub mod mcp;
 pub mod modelos;
 pub mod panico;

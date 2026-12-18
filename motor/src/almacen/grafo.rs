@@ -7,6 +7,7 @@
 //! etiqueta.
 //!
 //! Reparto por responsabilidad (un fichero cada una; aquí solo la puerta):
+//! - `completo`: lectura del grafo entero (nodos y pares de cada clase) para el mapa del corpus;
 //! - `entidades`: asociar entidades a una memoria y vecinos por entidad compartida;
 //! - `corecall`: registrar y podar el co-recall;
 //! - `semantico`: reconstruir las aristas semánticas y leer sus vecinos;
@@ -22,11 +23,16 @@
 //!
 //! Puerta pública: todo lo que reexportan los submódulos.
 
+mod completo;
 mod corecall;
 mod entidades;
 mod pmi;
 mod semantico;
 
+pub use completo::{
+    leer_grafo_fuerte, leer_pares_entidad, GrafoFuerte, NodoMapa, ParEntidad, ParHermanas,
+    ParJuntas, ParParecido, ParesEntidad,
+};
 pub use corecall::{podar_corecall, registrar_corecall};
 /// Compartido con la recuperación: los puentes del recall usan el mismo IDF y display de entidad.
 pub(crate) use entidades::{display_de, idf_por_frecuencia, total_de_activas};
