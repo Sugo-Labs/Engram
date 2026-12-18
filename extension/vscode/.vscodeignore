@@ -1,6 +1,7 @@
 .vscode/**
 test/**
 scripts/**
+pintor/**
 node_modules/**
 *.vsix
 **/*.map
