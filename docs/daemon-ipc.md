@@ -79,7 +79,7 @@ params:  { hook: "<nombre>", payload: <JSON que el hook leyó de stdin>, session
 result:  { output: <JSON que el bin debe emitir por stdout>, exitCode?: <int, default 0> }
 ```
 
-- `hook` ∈ `{ "user-prompt", "session-start", "subagent-start", "post-model-switch", "toque-limite", "antigravity-session", "antigravity-pre", "antigravity-evidencia" }` (`toque-limite`, del toque en el hombro, programa en el reloj del demonio el despertar por límite de uso y recibe el `client_scope` del canal). Es un conjunto cerrado; ampliable sin romper el contrato.
+- `hook` ∈ `{ "user-prompt", "session-start", "subagent-start", "post-model-switch", "toque-limite", "antigravity-session", "antigravity-pre", "antigravity-evidencia", "guardas" }` (`guardas` es el freno de escritura y la guarda de turno de las capas de preferencias: recibe el evento de `PreToolUse`, `PostToolUse` o `SubagentStop` recortado y devuelve la denegación o texto vacío; `toque-limite`, del toque en el hombro, programa en el reloj del demonio el despertar por límite de uso y recibe el `client_scope` del canal). Es un conjunto cerrado; ampliable sin romper el contrato.
 - La LÓGICA de cada hook se ejecuta DENTRO del demonio; `engram hook <nombre>` queda en: leer stdin → `hook.event` → imprimir `result.output` → salir con `result.exitCode`.
 - `session_id`: los payloads de Claude Code ya traen `session_id` - el bin lo extrae y lo pasa si existe (mismo espacio de claves que `tool.call`: un recall del hook comparte dedup con el MCP de esa sesión SOLO si los ids coinciden; si no coinciden, no pasa nada - dedup por-cliente como hoy).
 - `hook` desconocido ⇒ `error.code = "unknown_hook"`.

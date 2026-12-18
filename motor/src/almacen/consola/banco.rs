@@ -6,6 +6,13 @@
 //! módulo lee ese fichero y monta las bases de cada caso con el código real de Rust (volcado de
 //! Node reconstruido y MIGRADO con la puerta del almacén, como haría `Almacen::abrir` con un
 //! fichero de verdad). Cada orden traduce los argumentos de Node a los suyos en su propia prueba.
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (guardas de las capas de preferencias): el bloque de
+//! hooks que imprime `preparar` lleva, en `PreToolUse`, las herramientas de escritura y
+//! `mcp__engram__set_preference` añadidas al matcher de los reflejos y, en `PostToolUse`, un matcher
+//! `mcp__engram__get_preferences` que Node no tenía (sin ellas Claude Code no lanzaría el hook para un
+//! `Write` y el freno no actuaría). Las ocho líneas afectadas de `consola_node.json` se editaron A
+//! PROPÓSITO; no se regenera desde Node, que perdería el cambio.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

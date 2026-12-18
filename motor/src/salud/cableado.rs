@@ -10,9 +10,11 @@
 //! aquí solo se añade de QUÉ instalación es.
 //!
 //! Puerta pública (del módulo padre): `EVENTOS_CLAUDE`, `HooksClaude`, `linea_de_estado`,
-//! `entrada_mcp`, `bloque_antigravity`, `Propias`.
+//! `entrada_mcp`, `bloque_antigravity`, `Propias`, `herramientas_sin_cubrir`.
 
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
+use crate::hooks::guardas::{vigiladas, Fase};
+use crate::hooks::taps::herramienta_casa;
 use crate::instalador::estilo_ruta::norm_path;
 use crate::instalador::hooks_antigravity::CLAVE_BLOQUE;
 use crate::instalador::ordenes_propias::{reconocer_hook_propio, CLAVE_SERVIDOR_MCP};
@@ -60,7 +62,21 @@ fn lista_o_nada(v: Option<&Valor>) -> Option<&[Valor]> {
 }
 
 /// Órdenes de hook de un `settings.json` de Claude Code, por evento (`readClaudeHooks`).
-pub(super) struct HooksClaude(HashMap<&'static str, Vec<String>>);
+pub(super) struct HooksClaude {
+    /// Órdenes por evento, todos los grupos aplanados.
+    ordenes: HashMap<&'static str, Vec<String>>,
+    /// Por evento, cada grupo con su `matcher` (`None` = sin matcher, o sea todas las herramientas)
+    /// y sus órdenes. Lo necesita quien comprueba QUÉ herramientas dispara el hook, no solo si está.
+    grupos: HashMap<&'static str, Vec<GrupoLeido>>,
+}
+
+/// Un grupo de hooks de un evento tal como está en el `settings.json`.
+pub(super) struct GrupoLeido {
+    /// `matcher` del grupo si es texto.
+    pub(super) matcher: Option<String>,
+    /// Órdenes de sus hooks.
+    pub(super) ordenes: Vec<String>,
+}
 
 impl HooksClaude {
     /// Lee `ruta`; `None` si no se puede (también si una forma inesperada hacía fallar a Node).
@@ -76,26 +92,47 @@ impl HooksClaude {
         }
         let hooks = s.campo("hooks").filter(|h| es_verdadero_js(h));
         let mut mapa = HashMap::new();
+        let mut por_grupos = HashMap::new();
         for ev in EVENTOS_CLAUDE {
             let mut ordenes = Vec::new();
+            let mut grupos = Vec::new();
             for grupo in lista_o_nada(hooks.and_then(|h| h.campo(ev)))? {
                 let handlers = match grupo {
                     Valor::Nulo => return None,
                     Valor::Objeto(_) => lista_o_nada(grupo.campo("hooks"))?,
                     _ => &[],
                 };
+                let mut del_grupo = Vec::new();
                 for x in handlers {
-                    ordenes.push(orden_de(x)?);
+                    let orden = orden_de(x)?;
+                    ordenes.push(orden.clone());
+                    del_grupo.push(orden);
                 }
+                grupos.push(GrupoLeido {
+                    matcher: grupo
+                        .campo("matcher")
+                        .and_then(Valor::como_texto)
+                        .map(str::to_string),
+                    ordenes: del_grupo,
+                });
             }
             mapa.insert(ev, ordenes);
+            por_grupos.insert(ev, grupos);
         }
-        Some(HooksClaude(mapa))
+        Some(HooksClaude {
+            ordenes: mapa,
+            grupos: por_grupos,
+        })
     }
 
     /// Órdenes de `evento` (vacío si no hay).
     pub(super) fn de(&self, evento: &str) -> &[String] {
-        self.0.get(evento).map_or(&[], Vec::as_slice)
+        self.ordenes.get(evento).map_or(&[], Vec::as_slice)
+    }
+
+    /// Grupos de `evento` con su matcher (vacío si no hay).
+    pub(super) fn grupos_de(&self, evento: &str) -> &[GrupoLeido] {
+        self.grupos.get(evento).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -124,6 +161,40 @@ fn orden_de(x: &Valor) -> Option<String> {
         }))
         .collect();
     Some(partes.join(" "))
+}
+
+/// Herramientas que las guardas de las capas vigilan en `fase` y que el matcher INSTALADO de
+/// nuestro hook no dispara. `None` si ninguno de los `grupos` lleva una orden propia: entonces el
+/// hook no está cableado y lo dice la comprobación del hook, no esta.
+///
+/// Por qué existe: `matcher_del_evento` del instalador pasó a unir las herramientas de las guardas,
+/// pero un `settings.json` de la 5.0.0 (o uno editado a mano) conserva el matcher viejo y Claude
+/// Code ni siquiera lanza el hook para un `Write`: el freno quedaría apagado sin que nada avise.
+/// Una herramienta cuenta como cubierta si algún grupo nuestro no tiene matcher (todas) o si su
+/// matcher casa con ella (misma regla que los taps, [`herramienta_casa`]).
+pub(super) fn herramientas_sin_cubrir<'a>(
+    grupos: impl IntoIterator<Item = &'a GrupoLeido>,
+    propias: &Propias,
+    fase: Fase,
+) -> Option<Vec<&'static str>> {
+    let nuestros: Vec<&GrupoLeido> = grupos
+        .into_iter()
+        .filter(|g| propias.alguna(&g.ordenes))
+        .collect();
+    if nuestros.is_empty() {
+        return None;
+    }
+    Some(
+        vigiladas(fase)
+            .into_iter()
+            .filter(|herramienta| {
+                !nuestros.iter().any(|g| match g.matcher.as_deref() {
+                    None | Some("") => true,
+                    Some(m) => herramienta_casa(m, herramienta),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// Orden de la `statusLine` de un `settings.json` (`readClaudeStatusLine`).

@@ -18,7 +18,8 @@
 //! hasta que éste lo mate.
 //!
 //! Puerta pública: [`Peticion`], [`Respuesta`], [`Desenlace`], [`permitido`], [`opciones`],
-//! [`conectar`], [`conectar_sin_arrancar`], [`pedir_hook`], [`aviso_inalcanzable`], [`con_limite`].
+//! [`conectar`], [`conectar_sin_arrancar`], [`pedir_hook`], [`pedir_hook_sin_arrancar`],
+//! [`aviso_inalcanzable`], [`con_limite`].
 
 use super::Contexto;
 use crate::error::ErrorTuberia;
@@ -170,10 +171,31 @@ fn interpretar(resultado: &Valor) -> Respuesta {
 /// Nunca devuelve un error: lo que en Node era una excepción de transporte es
 /// [`Desenlace::Inalcanzable`], porque un hook jamás debe romper al cliente.
 pub fn pedir_hook(ctx: &Contexto, peticion: &Peticion<'_>) -> Desenlace {
+    servir(ctx, peticion, true)
+}
+
+/// Como [`pedir_hook`] pero SIN arrancar el demonio si nadie escucha (un solo intento: `sin_daemon`
+/// = [`Desenlace::Inalcanzable`]). Para los hooks que corren en cada herramienta (el freno de
+/// escritura): levantar un demonio y esperar su arranque desde un `PreToolUse` colgaría la
+/// herramienta del usuario, y sin demonio no hay marcas ni registro que consultar, así que lo
+/// correcto es dejar pasar.
+pub fn pedir_hook_sin_arrancar(ctx: &Contexto, peticion: &Peticion<'_>) -> Desenlace {
+    servir(ctx, peticion, false)
+}
+
+/// Cuerpo común de [`pedir_hook`] y [`pedir_hook_sin_arrancar`]: lo único que cambia entre ellos es
+/// si se arranca el demonio, y duplicar el resto haría que divergieran en cuanto se toca la
+/// conexión o la interpretación de la respuesta.
+fn servir(ctx: &Contexto, peticion: &Peticion<'_>, arrancar: bool) -> Desenlace {
     if !permitido(ctx) {
         return Desenlace::Desactivado;
     }
-    let cliente = match conectar(ctx) {
+    let conexion = if arrancar {
+        conectar(ctx)
+    } else {
+        conectar_sin_arrancar(ctx)
+    };
+    let cliente = match conexion {
         Ok(c) => c,
         Err(e) => return Desenlace::Inalcanzable(e.codigo().to_string()),
     };

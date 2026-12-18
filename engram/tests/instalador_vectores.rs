@@ -9,6 +9,13 @@
 //! ejecuta en ella `ENGRAM_REGENERAR_VECTORES="<motivo>" cargo test -p engram --test
 //! instalador_vectores regenerar_vectores -- --ignored`; mientras no existan, `vectores_del_instalador` lo
 //! avisa a gritos y no comprueba nada en esa plataforma.
+//!
+//! DIFERENCIA DELIBERADA desde la 5.1.0: los `settings.json` que escribe el instalador llevan, en
+//! `PreToolUse`, las herramientas de escritura y `mcp__engram__set_preference` unidas al matcher de los
+//! reflejos y, en `PostToolUse`, `mcp__engram__get_preferences` (las guardas de las capas de
+//! preferencias necesitan que Claude Code lance el hook para esas herramientas). Los vectores se
+//! regeneraron con la herramienta de abajo y un motivo escrito, revisando que lo único que cambia en
+//! cada fichero son esas líneas de `matcher`; no se regeneran con Node ni se parchean para que pasen.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

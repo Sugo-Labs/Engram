@@ -45,6 +45,7 @@ use super::version_claude::detectar_version_claude;
 use crate::adn::Adn;
 use crate::compat_js::a_cadena_js;
 use crate::config::interpretar_bool;
+use crate::hooks::guardas;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
 use crate::json::{Objeto, Valor};
 use crate::regex::Regex;
@@ -216,6 +217,11 @@ pub fn describir_toque(t: &DecisionToque) -> String {
 /// un reflejo en `recursos/adn.json` lo recoge el instalador solo, sin números escritos a mano que
 /// deriven). Une sin repetidos los matchers de los reflejos del evento; los de `*` (todas las
 /// herramientas) no aportan patrón. Vacío si no hay ninguno: el hook se registra sin matcher.
+///
+/// Se UNEN también las herramientas que vigilan las guardas de las capas de preferencias
+/// ([`guardas::vigiladas`], su único dueño): sin ellas en el matcher Claude Code ni lanzaría el hook
+/// para un `Write` y el freno no actuaría jamás. Sin repetidos y en orden estable: primero los
+/// patrones de los reflejos, en el orden del ADN, y después las herramientas de las guardas.
 fn matcher_del_evento(adn: &Adn, evento: &str) -> Option<String> {
     let mut patrones: Vec<&str> = Vec::new();
     for s in &adn.reflejos {
@@ -227,6 +233,16 @@ fn matcher_del_evento(adn: &Adn, evento: &str) -> Option<String> {
         };
         if !patrones.contains(&m) {
             patrones.push(m);
+        }
+    }
+    let fase = match evento {
+        "PreToolUse" => Some(guardas::Fase::Antes),
+        "PostToolUse" => Some(guardas::Fase::Despues),
+        _ => None,
+    };
+    for herramienta in fase.map(guardas::vigiladas).unwrap_or_default() {
+        if !patrones.contains(&herramienta) {
+            patrones.push(herramienta);
         }
     }
     (!patrones.is_empty()).then(|| patrones.join("|"))
@@ -271,7 +287,8 @@ pub fn hooks_claude_code(
         // Arranque real: el ADN entra al abrir la ventana, antes del primer prompt.
         ("SessionStart".into(), vec![d("hook-session-start.js")]),
         ("UserPromptSubmit".into(), vec![d("hook-user-prompt.js")]),
-        // Taps pre y post acción: matcher derivado de los reflejos, advisory (no bloquean).
+        // Taps pre y post acción: matcher derivado de los reflejos MÁS las herramientas que vigilan
+        // las guardas de las capas (el freno es lo único que puede denegar).
         (
             "PreToolUse".into(),
             vec![definicion(
@@ -1237,13 +1254,15 @@ mod pruebas {
     #[test]
     fn matchers_derivados_de_los_reflejos() {
         let adn = adn_de_prueba();
+        // Los patrones de los reflejos van primero y detrás las herramientas de las guardas de las
+        // capas (freno de escritura y guarda de turno antes; carga de capa después).
         assert_eq!(
             matcher_del_evento(&adn, "PreToolUse").as_deref(),
-            Some("Read|Grep|mcp__engram__(correct|forget)")
+            Some("Read|Grep|mcp__engram__(correct|forget)|Write|Edit|MultiEdit|NotebookEdit|mcp__engram__set_preference")
         );
         assert_eq!(
             matcher_del_evento(&adn, "PostToolUse").as_deref(),
-            Some("Read"),
+            Some("Read|mcp__engram__get_preferences"),
             "sin repetidos"
         );
         assert_eq!(
@@ -1253,6 +1272,55 @@ mod pruebas {
         );
         assert_eq!(matcher_del_evento(&adn, "Stop"), None, "matcher vacío");
         assert_eq!(matcher_del_evento(&adn, "Otro"), None);
+    }
+
+    #[test]
+    fn una_herramienta_de_las_guardas_que_ya_pide_un_reflejo_no_se_repite() {
+        let mut adn = adn_de_prueba();
+        adn.reflejos.push(Spark {
+            id: "w".into(),
+            trigger: "t".into(),
+            lesson: "l".into(),
+            clase: Clase::Reflejo,
+            event: Some("PreToolUse".into()),
+            matcher: Some("Write".into()),
+            tap: None,
+        });
+        let m = matcher_del_evento(&adn, "PreToolUse").unwrap();
+        assert_eq!(m.matches("Write").count(), 1, "{m}");
+        assert!(
+            m.contains("Edit") && m.contains("mcp__engram__set_preference"),
+            "{m}"
+        );
+    }
+
+    /// Criterio 22 (parte del instalador): actualizar desde la 5.0.0 deja el freno cableado sin
+    /// pasos manuales. La 5.0.0 cableaba `PreToolUse` solo con el matcher de los reflejos; la
+    /// reconciliación debe reescribirlo con el nuevo, que cubre las herramientas de las guardas.
+    #[test]
+    fn un_matcher_de_la_5_0_0_se_reconcilia_con_el_de_las_guardas() {
+        let adn = adn_de_prueba();
+        let pre = "node \"C:\\E\\bin\\hook-pretooluse.js\"";
+        let antiguo = "Read|Grep|mcp__engram__(correct|forget)";
+        let (_, instalado) = fusionar("{}", "PreToolUse", vec![def(pre, 5, Some(antiguo))]);
+        let nuevo = matcher_del_evento(&adn, "PreToolUse");
+        let (n, j) = fusionar(
+            &instalado,
+            "PreToolUse",
+            vec![def(pre, 5, nuevo.as_deref())],
+        );
+        assert!(n >= 1, "la reconciliación debe cambiar algo");
+        assert_eq!(contar(&j, "PreToolUse"), 1);
+        assert!(
+            j.contains("|Write|Edit|MultiEdit|NotebookEdit|mcp__engram__set_preference\""),
+            "{j}"
+        );
+        assert!(!j.contains(&format!("\"matcher\":\"{antiguo}\"")), "{j}");
+        // Una segunda pasada ya no cambia nada.
+        assert_eq!(
+            fusionar(&j, "PreToolUse", vec![def(pre, 5, nuevo.as_deref())]).0,
+            0
+        );
     }
 
     #[test]

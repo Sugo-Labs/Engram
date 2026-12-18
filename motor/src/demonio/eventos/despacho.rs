@@ -6,7 +6,8 @@
 //! suelto): los dos corren exactamente el mismo código.
 //!
 //! Los cinco primeros son los de Node; los tres de Antigravity son propios de Rust (divergencia
-//! D-184): en Node esa lógica vivía dentro del proceso de cada hook.
+//! D-184): en Node esa lógica vivía dentro del proceso de cada hook. El de las guardas de las capas
+//! (5.1.0) es el noveno y también propio de Rust.
 //!
 //! Puerta pública: [`Evento`], [`SalidaDeEvento`].
 
@@ -15,6 +16,7 @@
 #![warn(clippy::wildcard_enum_match_arm)]
 
 use super::antigravity::{hay_turnos, sembrar_si_no_consta, sembrar_si_toca};
+use super::guardas::guardas;
 use super::{
     post_model_switch, session_start, subagent_start, toque_limite, user_prompt, EntornoEvento,
     Entrada,
@@ -41,6 +43,9 @@ pub enum Evento {
     AntigravityPre,
     /// Evidencia de turnos de una conversación de Antigravity (para su `Stop`).
     AntigravityEvidencia,
+    /// Freno de escritura, guarda de turno y marcado de las capas cargadas (`PreToolUse`,
+    /// `PostToolUse` y `SubagentStop` de Claude Code).
+    Guardas,
 }
 
 /// Lo que devuelve un evento: el texto del hook y si hay que rearmar el reloj de toques.
@@ -54,7 +59,7 @@ pub struct SalidaDeEvento {
 
 impl Evento {
     /// Todos, en el orden del contrato.
-    pub const TODOS: [Evento; 8] = [
+    pub const TODOS: [Evento; 9] = [
         Evento::UserPrompt,
         Evento::SessionStart,
         Evento::SubagentStart,
@@ -63,6 +68,7 @@ impl Evento {
         Evento::AntigravitySession,
         Evento::AntigravityPre,
         Evento::AntigravityEvidencia,
+        Evento::Guardas,
     ];
 
     /// Nombre con el que lo pide el cliente.
@@ -76,6 +82,7 @@ impl Evento {
             Evento::AntigravitySession => "antigravity-session",
             Evento::AntigravityPre => "antigravity-pre",
             Evento::AntigravityEvidencia => "antigravity-evidencia",
+            Evento::Guardas => "guardas",
         }
     }
 
@@ -107,6 +114,7 @@ impl Evento {
             Evento::AntigravitySession => texto(sembrar_si_no_consta(e, entrada)),
             Evento::AntigravityPre => texto(sembrar_si_toca(e, entrada)),
             Evento::AntigravityEvidencia => texto(hay_turnos(e, entrada)),
+            Evento::Guardas => texto(guardas(e, entrada)),
         }
     }
 }

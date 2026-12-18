@@ -7,13 +7,15 @@
 //! Puerta pública (del módulo padre): `clientes`.
 
 use super::cableado::{
-    bloque_antigravity, entrada_mcp, linea_de_estado, HooksClaude, Propias, EVENTOS_CLAUDE,
+    bloque_antigravity, entrada_mcp, herramientas_sin_cubrir, linea_de_estado, HooksClaude,
+    Propias, EVENTOS_CLAUDE,
 };
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::Mundo;
 use crate::actualizador::Version;
 use crate::compat_js::a_minusculas;
 use crate::config::interpretar_bool;
+use crate::hooks::guardas::Fase;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
 use crate::instalador::extension_editor;
 use crate::instalador::hooks_antigravity::{estado_de, EstadoHook, HOOKS_ANTIGRAVITY};
@@ -338,6 +340,11 @@ pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
         );
     }
 
+    // Freno de las capas de preferencias: el hook puede estar cableado pero con el matcher de la
+    // 5.0.0, que no dispara para `Write`/`Edit`. Solo añade una línea si hay algo que decir, para
+    // que el informe de una instalación al día siga siendo el de siempre.
+    guardas_cableadas(&[&global, &proyecto], &propias, informe);
+
     // Toque en el hombro (oído en `Stop` + aviso de límite en `StopFailure`): una mejora. Por
     // GUION y no por texto, porque ya los atiende el ejecutable. La versión de Claude Code se lee
     // solo de disco: desde el demonio no se lanzan procesos.
@@ -370,6 +377,40 @@ pub(super) fn clientes(mundo: &Mundo, informe: &mut Informe) {
     antigravity(mundo, &propias, &mut recuento, informe);
     migracion(mundo, &recuento, informe);
     extension_de_vscode(mundo, informe);
+}
+
+/// Aviso si el matcher instalado de `PreToolUse` o de `PostToolUse` no dispara el hook para alguna
+/// herramienta que las guardas de las capas necesitan. Une los `settings.json` global y de proyecto
+/// (el hook puede estar en cualquiera). Un evento sin hook nuestro no se avisa aquí: ya lo dice la
+/// comprobación de ese hook.
+fn guardas_cableadas(ajustes: &[&Option<HooksClaude>], propias: &Propias, informe: &mut Informe) {
+    let mut faltas = Vec::new();
+    for (fase, evento) in [(Fase::Antes, "PreToolUse"), (Fase::Despues, "PostToolUse")] {
+        let grupos = ajustes
+            .iter()
+            .copied()
+            .flatten()
+            .flat_map(|h| h.grupos_de(evento));
+        if let Some(sin) = herramientas_sin_cubrir(grupos, propias, fase) {
+            if !sin.is_empty() {
+                faltas.push(format!("{evento}: {}", sin.join(", ")));
+            }
+        }
+    }
+    if faltas.is_empty() {
+        return;
+    }
+    informe.anadir(
+        "hook_guardas",
+        "Freno de capas (matchers de PreToolUse y PostToolUse)",
+        Estado::Aviso,
+        format!(
+            "el matcher instalado no dispara el hook para {}; ejecuta el instalador ({}) para actualizar el cableado",
+            faltas.join("; "),
+            Remedio::hooks().orden_manual()
+        ),
+        Some(Remedio::hooks()),
+    );
 }
 
 /// La extensión de VS Code de Engram en cada editor en uso: aviso por editor si falta, es más vieja
@@ -685,6 +726,134 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Mundo con la raíz de la instalación en `C:\Engram` (la de [`entorno_de_instalacion`]) y los
+    /// ajustes globales de Claude Code en el hogar temporal.
+    fn mundo_con_ajustes(base: &std::path::Path, ajustes: &str) -> Mundo {
+        let mut mundo = mundo_en(base);
+        mundo.raiz = std::path::PathBuf::from("C:\\Engram");
+        let carpeta = mundo.hogar.clone().unwrap().join(".claude");
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("settings.json"), ajustes).unwrap();
+        mundo
+    }
+
+    /// Entorno del instalador sobre la raíz `C:\Engram`: lo mínimo para pedirle los hooks que cablearía.
+    fn entorno_de_instalacion() -> crate::instalador::entorno::Entorno {
+        use crate::instalador::entorno::{Entorno, Reloj};
+        Entorno {
+            plataforma: crate::tuberia::Plataforma::Windows,
+            home: "C:\\h".into(),
+            cwd: "C:\\w".into(),
+            cwd_origen: "C:\\w".into(),
+            raiz: "C:\\Engram".into(),
+            variables: Default::default(),
+            reloj: Reloj::Sistema,
+            ejecutor_claude: Box::new(|_| None),
+            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            editores: extension_editor::MundoEditores::de_prueba(),
+            exe_actual: String::new(),
+            version: "1".into(),
+        }
+    }
+
+    fn aviso_de_guardas(mundo: &Mundo) -> Option<String> {
+        let mut informe = Informe::default();
+        clientes(mundo, &mut informe);
+        informe
+            .comprobaciones
+            .iter()
+            .find(|c| c.id == "hook_guardas")
+            .map(|c| c.detalle.clone())
+    }
+
+    /// Criterio 22: con los hooks de la 5.0.0 (matcher solo de los reflejos) `salud` AVISA de qué
+    /// herramientas no se disparan; tras reconciliar con lo que cablea el instalador de ahora, el
+    /// aviso desaparece sin pasos manuales; y con un matcher viejo sin reconciliar vuelve a avisar.
+    #[test]
+    fn salud_avisa_del_matcher_de_la_5_0_0_y_lo_confirma_tras_reconciliar() {
+        use crate::adn::Adn;
+        use crate::instalador::hooks_claude::{fusionar_hooks, hooks_claude_code};
+        use crate::json::{escribir, leer, Valor};
+
+        let base = std::env::temp_dir().join(format!("engram-salud-gu-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let entorno = entorno_de_instalacion();
+        let adn = Adn::cargar(&crate::hooks::genoma::ruta_genoma(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
+        ))
+        .unwrap();
+        let deseados = hooks_claude_code(&entorno, &adn, false);
+
+        // 5.0.0: los mismos hooks, pero con el matcher de solo los reflejos.
+        let mut antiguos = deseados.clone();
+        for (evento, defs) in &mut antiguos {
+            for d in defs.iter_mut() {
+                if evento == "PreToolUse" {
+                    d.matcher = Some("Read|Grep|Glob|WebFetch|WebSearch".into());
+                }
+                if evento == "PostToolUse" {
+                    d.matcher = Some("Read|WebFetch|Grep|Glob".into());
+                }
+            }
+        }
+        let Valor::Objeto(mut ajustes) = leer("{}").unwrap() else {
+            panic!()
+        };
+        fusionar_hooks("s", &mut ajustes, &antiguos).unwrap();
+        let mundo = mundo_con_ajustes(&base, &escribir(&Valor::Objeto(ajustes.clone())).unwrap());
+        let aviso = aviso_de_guardas(&mundo).expect("con el matcher de la 5.0.0 debe avisar");
+        assert!(
+            aviso.contains(
+                "PreToolUse: Write, Edit, MultiEdit, NotebookEdit, mcp__engram__set_preference"
+            ),
+            "{aviso}"
+        );
+        assert!(
+            aviso.contains("PostToolUse: mcp__engram__get_preferences"),
+            "{aviso}"
+        );
+
+        // Actualizar: la reconciliación reescribe el matcher y salud lo confirma (sin línea).
+        let cambios = fusionar_hooks("s", &mut ajustes, &deseados)
+            .unwrap()
+            .cambios;
+        assert!(cambios >= 2, "debe reescribir los dos matchers");
+        let mundo = mundo_con_ajustes(&base, &escribir(&Valor::Objeto(ajustes.clone())).unwrap());
+        assert_eq!(aviso_de_guardas(&mundo), None);
+
+        // Un matcher viejo sin reconciliar solo en PostToolUse avisa de ese evento y no del otro.
+        let mut a_medias = deseados.clone();
+        for (evento, defs) in &mut a_medias {
+            if evento == "PostToolUse" {
+                for d in defs.iter_mut() {
+                    d.matcher = Some("Read".into());
+                }
+            }
+        }
+        let Valor::Objeto(mut ajustes) = leer("{}").unwrap() else {
+            panic!()
+        };
+        fusionar_hooks("s", &mut ajustes, &a_medias).unwrap();
+        let mundo = mundo_con_ajustes(&base, &escribir(&Valor::Objeto(ajustes)).unwrap());
+        let aviso = aviso_de_guardas(&mundo).unwrap();
+        assert!(
+            !aviso.contains("PreToolUse") && aviso.contains("PostToolUse"),
+            "{aviso}"
+        );
+
+        // Sin matcher (todas las herramientas) o sin hook nuestro no hay nada que avisar aquí.
+        let mundo = mundo_con_ajustes(
+            &base,
+            r#"{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"\"C:\\Engram\\bin\\engram.exe\" hook pretooluse"}]}]}}"#,
+        );
+        assert_eq!(aviso_de_guardas(&mundo), None);
+        let mundo = mundo_con_ajustes(
+            &base,
+            r#"{"hooks":{"PreToolUse":[{"matcher":"Read","hooks":[{"type":"command","command":"mi-script"}]}]}}"#,
+        );
+        assert_eq!(aviso_de_guardas(&mundo), None);
+        let _ = std::fs::remove_dir_all(&base);
+    }
     #[test]
     fn todo_evento_de_antigravity_tiene_texto_propio() {
         for h in &HOOKS_ANTIGRAVITY {
