@@ -33,6 +33,7 @@ pub mod nodo;
 pub mod proceso;
 pub mod recall;
 pub mod rest;
+pub mod serie;
 pub mod sin_modelos;
 pub mod version;
 

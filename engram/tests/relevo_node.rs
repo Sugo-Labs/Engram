@@ -62,6 +62,8 @@ impl Cajon {
     }
 
     fn lanzar(&self, args: &[&str]) -> Output {
+        // Un relevo real a la vez por binario: ver `comun::serie`.
+        let _serie = comun::serie::un_relevo_a_la_vez();
         // Sin `MCP_MEMORY_DB`: el relevo calcula la base de la instalación destino él mismo.
         let mut orden = self.base.orden(&self.suelto);
         orden.args(args);
