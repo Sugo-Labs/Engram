@@ -225,8 +225,14 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     let en_marcha = mundo.demonio_node.sigue_vivo(nodo.raiz(), &nodo.base());
     // Se buscan una vez para el plan y la precondición (solo lectura); la limpieza vuelve a buscar.
     let hallados = procesos::buscar(mundo.procesos, &nodo);
-    let corpus = CorpusNuevo::examinar(&destino, &nodo, mundo);
-    let veredicto = bloqueo(opciones, mundo, &nodo, corpus.as_ref());
+    // Una base de destino que es la de la 4.x no se examina siquiera: abrirla dejaría laterales en
+    // su carpeta (el bloqueo lo explica).
+    let corpus = if base_nueva_en_el_origen(&destino, &nodo).is_none() {
+        CorpusNuevo::examinar(&destino, &nodo, mundo)
+    } else {
+        None
+    };
+    let veredicto = bloqueo(opciones, mundo, &nodo, &destino, corpus.as_ref());
     // Con `--apply`, clientes de la 4.x abiertos = el relevo no empieza (ni marca, ni oídos, ni
     // parada): mientras sigan abiertos pueden volver a arrancar la 4.x y guardar en su base.
     let clientes: Vec<&Hallado> = hallados
@@ -728,6 +734,20 @@ fn desde_del_sello(destino: &Path, nodo: &InstalacionNode) -> Option<i64> {
         .map(|s| s.copiada_ms)
 }
 
+/// Si la base de la instalación nueva (según su `.env`) es la de la 4.x o cae dentro de su carpeta,
+/// esa ruta. Lo que nunca puede ser: el recuento daría 0, no se copiaría nada y la primera
+/// instalación la MIGRARÍA dentro de la 4.x. Se mira ANTES de abrir nada (examinarla ya dejaría sus
+/// laterales en la carpeta de la 4.x). Una relativa se mira como la resolvería quien la abra: contra
+/// el directorio de trabajo (este proceso) y contra la raíz nueva (la instalación relanzada y el
+/// demonio corren ahí).
+fn base_nueva_en_el_origen(destino: &Path, nodo: &InstalacionNode) -> Option<PathBuf> {
+    let ruta = config::base_de_la_nueva(destino).ok()?;
+    [std::path::absolute(&ruta).ok(), Some(destino.join(&ruta))]
+        .into_iter()
+        .flatten()
+        .find(|r| nodo.es_suya(r))
+}
+
 /// Lo que detiene el relevo ya en el plan (también en simulación: nada de lo que haga el usuario con
 /// `--apply` lo arreglaría) y los avisos que lo acompañan. Se decide ANTES de imprimir el plan, para
 /// que un plan bloqueado no anuncie acciones que no van a ocurrir, y se imprime después.
@@ -743,6 +763,7 @@ fn bloqueo(
     opciones: &Opciones,
     mundo: &Mundo<'_>,
     nodo: &InstalacionNode,
+    destino: &Path,
     corpus: Option<&CorpusNuevo>,
 ) -> Veredicto {
     let seguir = |lineas| Veredicto {
@@ -762,6 +783,19 @@ fn bloqueo(
                 Nivel::Error,
                 format!(
                     "La variable de entorno {VARIABLE_BD} está definida ({valor}): la 4.x la usa en lugar de su .env, y la 5.0 también la leería, así que abriría (y migraría) esa base en vez de la copia. Quítala de tu entorno (y de la configuración de tus clientes, si la pusiste allí) y repite este comando. Si esa es la base que usa tu 4.x, anótala antes en su .env (línea {VARIABLE_BD}={valor}): el relevo la leerá de ahí. No se ha tocado nada."
+                ),
+            )],
+        );
+    }
+    if let Some(r) = base_nueva_en_el_origen(destino, nodo) {
+        return parar(
+            3,
+            vec![(
+                Nivel::Error,
+                format!(
+                    "La base de la instalación nueva ({}) es la de la 4.x o está dentro de su carpeta ({}): abrirla la migraría ahí. Quita MCP_MEMORY_DB del .env de la instalación nueva (o pon una ruta fuera de la 4.x) y repite este comando. No se ha tocado nada.",
+                    r.display(),
+                    nodo.raiz().display()
                 ),
             )],
         );

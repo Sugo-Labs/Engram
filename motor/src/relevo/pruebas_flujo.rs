@@ -1989,3 +1989,32 @@ fn un_fallo_de_la_instalacion_no_se_confunde_con_clientes_en_la_4x() {
     assert!(!texto.contains("Relevo terminado"), "{texto}");
     assert!(!m.exists(), "la marca propia se suelta");
 }
+
+/// La base de la instalación nueva nunca puede ser la de la 4.x ni caer dentro de su carpeta (por
+/// su `.env`, también relativa a la raíz nueva): código 3 en el plan y al aplicar, sin tocar nada.
+#[test]
+fn una_base_de_destino_que_es_la_de_la_4x_detiene_el_relevo() {
+    let origen_abs = |b: &Banco| b.nodo.join("data").join("memories.db");
+    for relativa in [false, true] {
+        let b = Banco::nuevo();
+        instalacion::marcar(&b.destino).unwrap();
+        let valor = if relativa {
+            "../nodo/data/memories.db".to_string()
+        } else {
+            origen_abs(&b).display().to_string()
+        };
+        std::fs::write(b.destino.join(".env"), format!("MCP_MEMORY_DB={valor}\n")).unwrap();
+        let antes = arbol(&b.nodo);
+        for aplicar in [false, true] {
+            let (codigo, texto) = b.correr(&b.opciones(aplicar), None, false, 0);
+            assert_eq!(codigo, 3, "relativa={relativa}: {texto}");
+            assert!(
+                texto.contains("es la de la 4.x o está dentro de su carpeta"),
+                "{texto}"
+            );
+            assert!(texto.contains("No se ha tocado nada"), "{texto}");
+        }
+        assert_eq!(arbol(&b.nodo), antes, "la 4.x intacta");
+        assert!(b.llamadas.borrow().is_empty(), "no se instala");
+    }
+}

@@ -160,6 +160,13 @@ impl InstalacionNode {
         misma_ruta(ruta, &self.raiz)
     }
 
+    /// ¿Es `ruta` su base, o cae dentro de su carpeta? Con la misma identidad real que
+    /// [`Self::es_la_misma`]. Lo que una base de la instalación nueva NUNCA puede ser: abrirla la
+    /// migraría dentro de la 4.x.
+    pub fn es_suya(&self, ruta: &Path) -> bool {
+        misma_ruta(ruta, &self.base()) || self.contiene(&ruta.to_string_lossy()).is_some()
+    }
+
     /// ¿Es `argumento` (uno de la línea de órdenes de un proceso) el guion `relativo` de ESTA
     /// instalación (`<raíz>/<relativo>`, p. ej. `bin/hook-oido.js`)? Es lo que reconoce a sus
     /// procesos para cerrarlos o esperar a que se cierren antes del traslado (el catálogo de guiones
