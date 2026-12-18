@@ -11,7 +11,8 @@
 //! - `entidades`: asociar entidades a una memoria y vecinos por entidad compartida;
 //! - `corecall`: registrar y podar el co-recall;
 //! - `semantico`: reconstruir las aristas semánticas y leer sus vecinos;
-//! - `pmi`: refrescar las aristas PMI y leer los vecinos del grafo.
+//! - `pmi`: refrescar las aristas PMI y leer los vecinos del grafo;
+//! - `posiciones`: formato, validación, huella y guardado de las posiciones del mapa.
 //!
 //! Aquí vive el SQL, no la política: qué umbral usar, cuándo refrescar o qué hacer con el
 //! resultado son del dominio (`motor::grafo`, que pedirá los datos con estas funciones y nunca
@@ -27,6 +28,7 @@ mod completo;
 mod corecall;
 mod entidades;
 mod pmi;
+mod posiciones;
 mod semantico;
 
 pub use completo::{
@@ -40,6 +42,10 @@ pub use entidades::{
     poner_entidades, vecinos_por_entidad, PuntuacionVecino, ResultadoEntidades, VecinoEntidad,
 };
 pub use pmi::{refrescar_pmi, vecinos_del_grafo, ResumenPmi, VecinoGrafo};
+pub use posiciones::{
+    calcular_huella, guardar_posiciones, leer_posiciones, redondear_milesimas, MotivoDescarte,
+    NodoDeHuella, ParDeHuella, Posicion, PosicionesGuardadas,
+};
 /// El SQL de los nodos de las aristas semánticas (activas con vector): lo comparten la comprobación
 /// de DA-1 del arnés diferencial y los vectores del corpus que pide el blanqueo, sin copiarlo.
 pub(crate) use semantico::NODOS as NODOS_DE_ARISTAS;
