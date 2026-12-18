@@ -105,21 +105,22 @@
      * las posiciones no cambian al mover o ampliar). Orden por celdas con ordenación por cuenta,
      * para no crear miles de arrays pequeños.
      *
+     * La rejilla solo depende de las POSICIONES: el radio con el que se toca un nodo cambia con el
+     * pintor activo (y con la ampliación), así que no se guarda aquí sino que llega en cada consulta.
+     *
      * @param {ArrayLike<number>} xs
      * @param {ArrayLike<number>} ys
-     * @param {ArrayLike<number>} radios Radio en píxeles de cada nodo (para acotar la búsqueda).
      * @returns {{minX: number, minY: number, tam: number, cols: number, filas: number,
-     *            inicio: Int32Array, nodos: Int32Array, radioMax: number}}
+     *            inicio: Int32Array, nodos: Int32Array}}
      */
-    function crearRejilla(xs, ys, radios) {
+    function crearRejilla(xs, ys) {
         var n = xs.length;
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, radioMax = 0;
+        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (var i = 0; i < n; i++) {
             if (xs[i] < minX) minX = xs[i];
             if (xs[i] > maxX) maxX = xs[i];
             if (ys[i] < minY) minY = ys[i];
             if (ys[i] > maxY) maxY = ys[i];
-            if (radios[i] > radioMax) radioMax = radios[i];
         }
         if (n === 0) { minX = minY = 0; maxX = maxY = 0; }
         var w = maxX - minX;
@@ -140,17 +141,22 @@
         var cursor = inicio.slice(0, cols * filas);
         var nodos = new Int32Array(n);
         for (var m = 0; m < n; m++) nodos[cursor[celda[m]]++] = m;
-        return { minX: minX, minY: minY, tam: tam, cols: cols, filas: filas, inicio: inicio, nodos: nodos, radioMax: radioMax };
+        return { minX: minX, minY: minY, tam: tam, cols: cols, filas: filas, inicio: inicio, nodos: nodos };
     }
 
     /**
-     * Nodo bajo el cursor, o -1. Gana el más cercano al cursor entre los que lo contienen (radio del
-     * punto más una holgura para que los puntos pequeños sean fáciles de señalar).
+     * Nodo bajo el cursor, o -1. Gana el más cercano al cursor entre los que lo contienen (radio
+     * VISIBLE del punto más una holgura para que los puntos pequeños sean fáciles de señalar).
+     *
+     * El radio visible lo dice el pintor activo (`pintor.radios`): un cuerpo de GPU y un círculo
+     * del 2D no miden lo mismo, y tocar donde no se ve (o no poder tocar lo que se ve) rompería el
+     * criterio de que los dos pintores se comportan igual. Por eso llega como objeto con `de(i)`
+     * (calculado solo para los nodos de las celdas visitadas) y `max` (cota para acotar la búsqueda).
      *
      * @param {Object} rejilla Resultado de {@link crearRejilla}.
      * @param {ArrayLike<number>} xs
      * @param {ArrayLike<number>} ys
-     * @param {ArrayLike<number>} radios Radio en píxeles por nodo.
+     * @param {{de: function(number): number, max: number}} radios Radio visible en píxeles por nodo y su cota.
      * @param {{escala: number, ox: number, oy: number}} v
      * @param {number} px Píxel del cursor.
      * @param {number} py
@@ -160,7 +166,7 @@
     function nodoBajo(rejilla, xs, ys, radios, v, px, py, holgura) {
         var h = holgura === undefined ? 3 : holgura;
         var m = aMapa(v, px, py);
-        var alcance = (rejilla.radioMax + h) / v.escala;
+        var alcance = (radios.max + h) / v.escala;
         var c0 = Math.max(Math.floor((m.x - alcance - rejilla.minX) / rejilla.tam), 0);
         var c1 = Math.min(Math.floor((m.x + alcance - rejilla.minX) / rejilla.tam), rejilla.cols - 1);
         var f0 = Math.max(Math.floor((m.y - alcance - rejilla.minY) / rejilla.tam), 0);
@@ -175,7 +181,7 @@
                     var dx = xs[i] * v.escala + v.ox - px;
                     var dy = ys[i] * v.escala + v.oy - py;
                     var d2 = dx * dx + dy * dy;
-                    var r = radios[i] + h;
+                    var r = radios.de(i) + h;
                     if (d2 <= r * r && d2 < mejorD) { mejorD = d2; mejor = i; }
                 }
             }

@@ -324,6 +324,11 @@
           "default": true,
           "description": "Abre el mapa del corpus de forma automática la primera vez, en cada ventana de VS Code, que se muestra el panel de Engram. Desactívalo si prefieres abrirlo tú con la orden «Engram: Abrir mapa del corpus»."
         },
+        "sugoEngram.grafo.animacion": {
+          "type": "boolean",
+          "default": true,
+          "description": "Anima el mapa del corpus: impulsos de luz que recorren las líneas de los proyectos encendidos y un latido suave de sus puntos. Solo se anima con la tarjeta gráfica, con la pestaña a la vista y a un máximo de 30 fotogramas por segundo; también se queda quieto si el sistema pide reducir el movimiento. Desactívalo si prefieres un mapa quieto."
+        },
         "sugoEngram.pollIntervalMs": {
           "type": "number",
           "default": 15000,

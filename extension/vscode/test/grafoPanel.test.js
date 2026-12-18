@@ -10,24 +10,26 @@ const { GrafoPanel, construirHtml, CLAVE_CLASES, SCRIPTS_VISTA } = require(path.
 const ejemplo = require('./datos/grafo-ejemplo.json');
 
 /** Panel doble: registra lo que se le manda y deja disparar mensajes de la vista. */
-function montar({ admin, guardado } = {}) {
+function montar({ admin, guardado, animacion = true } = {}) {
   const enviados = [];
+  const ajustes = [];
   const llamadas = [];
   const guardados = new Map(guardado ? [[CLAVE_CLASES, guardado]] : []);
   const abiertos = [];
   let alMensaje;
   const panel = {
-    webview: { postMessage: (m) => { enviados.push(m); return Promise.resolve(true); }, onDidReceiveMessage: (f) => { alMensaje = f; } },
+    webview: { postMessage: (m) => { (m.type === 'ajustes' ? ajustes : enviados).push(m); return Promise.resolve(true); }, onDidReceiveMessage: (f) => { alMensaje = f; } },
     onDidDispose: () => {}
   };
   const deps = {
+    animacion: () => animacion,
     context: { globalState: { get: (k) => guardados.get(k), update: async (k, v) => { guardados.set(k, v); } } },
     admin: async (metodo, params) => { llamadas.push([metodo, params]); return admin(metodo, params, llamadas.length); },
     carpetas: () => ['/ruta/uno'],
     abrirDetalle: async (id) => { abiertos.push(id); }
   };
   const p = new GrafoPanel(panel, deps);
-  return { p, enviados, llamadas, guardados, abiertos, vista: (m) => alMensaje(m) };
+  return { p, enviados, ajustes, llamadas, guardados, abiertos, vista: (m) => alMensaje(m) };
 }
 
 const respuesta = (metodo) => (metodo === 'grafo' ? ejemplo.grafo : ejemplo.entidad);
@@ -38,6 +40,27 @@ test('carga: primero admin.grafo con las carpetas, luego admin.grafoEntidad con 
   assert.deepEqual(t.llamadas, [['grafo', { carpetas: ['/ruta/uno'] }], ['grafoEntidad', { revision: ejemplo.grafo.revision }]]);
   assert.deepEqual(t.enviados.map((m) => m.type), ['cargando', 'datos', 'entidad']);
   assert.equal(t.enviados[2].revision, ejemplo.grafo.revision);
+});
+
+test('los ajustes de la vista (animación) se mandan antes de cargar, también al recargar', async () => {
+  const t = montar({ admin: respuesta, animacion: false });
+  await t.vista({ type: 'listo' });
+  assert.deepEqual(t.ajustes, [{ type: 'ajustes', animacion: false }]);
+  await t.vista({ type: 'recargar' });
+  assert.equal(t.ajustes.length, 2);
+});
+
+test('sin ajuste inyectado la animación va activada', async () => {
+  const t = montar({ admin: respuesta });
+  await t.vista({ type: 'listo' });
+  assert.equal(t.ajustes[0].animacion, true);
+});
+
+test('el ajuste de animación está declarado, activado de fábrica, y la vista lo recibe tal cual', () => {
+  const pkg = require('../package.json');
+  const def = pkg.contributes.configuration.properties['sugoEngram.grafo.animacion'];
+  assert.equal(def.type, 'boolean');
+  assert.equal(def.default, true);
 });
 
 test('los datos llevan la leyenda recordada, normalizada', async () => {
@@ -107,9 +130,12 @@ test('pulsar un punto abre el detalle de ESE id', async () => {
 
 test('el HTML solo admite scripts del paquete y no lleva nada en línea', () => {
   const html = construirHtml({ cspSource: 'https://origen.invalido', scripts: ['a.js', 'b.js'], estilos: ['x.css'] });
-  assert.match(html, /script-src https:\/\/origen\.invalido;/);
+  assert.match(html, /script-src https:\/\/origen\.invalido 'wasm-unsafe-eval';/);
+  assert.match(html, /connect-src https:\/\/origen\.invalido;/);
   assert.match(html, /default-src 'none'/);
   assert.doesNotMatch(html, /unsafe-inline/);
+  assert.doesNotMatch(html, /'unsafe-eval'/); // solo el de wasm: nada de eval de JavaScript
+  assert.doesNotMatch(html, /connect-src[^;]*(\*|https?:\/\/(?!origen))/);
   assert.doesNotMatch(html, /<script>/);
   assert.doesNotMatch(html, /\son[a-z]+=/i);
   assert.doesNotMatch(html, /style=/);
@@ -117,7 +143,7 @@ test('el HTML solo admite scripts del paquete y no lleva nada en línea', () => 
 
 test('el banco de pruebas carga los mismos scripts, en el mismo orden, que el panel', () => {
   const banco = fs.readFileSync(path.join(__dirname, 'grafo-banco', 'index.html'), 'utf8');
-  const cargados = [...banco.matchAll(/src="\.\.\/\.\.\/src\/grafo\/vista\/([a-z]+\.js)"/g)].map((m) => m[1]);
+  const cargados = [...banco.matchAll(/src="\.\.\/\.\.\/src\/grafo\/vista\/([A-Za-z]+\.js)"/g)].map((m) => m[1]);
   // arranque.js es solo del anfitrión VS Code: el banco monta el mapa por su cuenta.
   assert.deepEqual(cargados, SCRIPTS_VISTA.filter((s) => s !== 'arranque.js'));
 });

@@ -2,12 +2,13 @@
 /*
  * Banco de pruebas de navegador del mapa. Hace de ANFITRIÓN: contesta al puente como lo haría el
  * panel de VS Code (misma conversación, ver puente.js), con un grafo generado o leído de un JSON, y
- * MIDE el repintado al mover y ampliar (criterio 31: < 50 ms con las tres clases fuertes y < 150 ms
- * con la de entidad).
+ * MIDE el repintado al mover y ampliar con el pintor elegido (`?pintor=` o el selector; por defecto el
+ * automático, como en la extensión). Criterios: 2D, < 50 ms con las tres clases fuertes y < 150 ms con
+ * la de entidad (36); GPU, < 16 ms de p95 en ambos casos (35).
  *
- * MEDIDA: `js` es lo que tarda el código de pintado; `total` suma además un volcado de un píxel
- * (`getImageData`), que obliga al navegador a terminar de rasterizar y por tanto no deja fuera el
- * trabajo diferido de la GPU. El criterio se evalúa sobre `total`.
+ * MEDIDA: `js` es lo que tarda el código de pintado; `total` suma además la espera a que el pintor
+ * termine (`pintor.esperar()`: la GPU, o el volcado de un píxel del 2D), que no deja fuera el
+ * trabajo diferido. El criterio se evalúa sobre `total`.
  */
 (function (g) {
     'use strict';
@@ -35,6 +36,7 @@
     var datos = null; // {grafo, entidad}
     var clasesGuardadas = null;
     var instancia = null;
+    var selPintor = document.getElementById('banco-pintor');
 
     function aplicarTema(nombre) {
         var vars = VARIABLES[nombre] || VARIABLES.oscuro;
@@ -52,6 +54,8 @@
 
     /** Mensajes de la vista al «anfitrión». */
     g.bancoRecibe = function (m) {
+        // Como el panel real: los ajustes del usuario antes de los datos.
+        if (m.type === 'listo' || m.type === 'recargar') g.postMessage({ type: 'ajustes', animacion: params.get('animacion') !== '0' }, '*');
         if (m.type === 'listo' || m.type === 'recargar') enviarDatos();
         else if (m.type === 'clases') clasesGuardadas = m.clases;
         else if (m.type === 'abrirDetalle') estado.textContent = 'La vista pide abrir el detalle del Spark ' + m.id;
@@ -69,18 +73,23 @@
         return s[Math.min(s.length - 1, Math.floor(s.length * p))];
     }
 
+    /** Límites del criterio según el pintor activo: [fuertes, con entidad] en ms de p95 (35 y 36). */
+    function limitesDelCriterio() {
+        return instancia.pintor.nombre() === 'gpu' ? { fuertes: 16, conEntidad: 16, criterio: '35' } : { fuertes: 50, conEntidad: 150, criterio: '36' };
+    }
+
     /**
      * Mide `pasos` repintados alternando arrastre y ampliación sobre el centro del lienzo.
      * @param {Object<string, boolean>} clases Leyenda con la que medir.
      * @param {number} pasos
-     * @returns {{pasos: number, js: Object, total: Object}}
+     * @returns {Promise<{pasos: number, js: Object, total: Object}>}
      */
-    function medir(clases, pasos) {
+    async function medir(clases, pasos) {
         instancia.ponerClases(clases);
         instancia.encajar();
         instancia.repintarAhora();
-        var ctx = instancia.lienzo.getContext('2d');
-        var r = instancia.lienzo.getBoundingClientRect();
+        await instancia.pintor.esperar();
+        var r = instancia.caja.getBoundingClientRect();
         var js = [];
         var total = [];
         for (var k = 0; k < pasos; k++) {
@@ -88,7 +97,7 @@
             else instancia.ampliarSobre(k % 4 === 1 ? 1.04 : 1 / 1.04, r.width / 2, r.height / 2);
             var t0 = performance.now();
             js.push(instancia.repintarAhora());
-            ctx.getImageData(0, 0, 1, 1);
+            await instancia.pintor.esperar();
             total.push(performance.now() - t0);
         }
         function resumen(v) {
@@ -99,25 +108,36 @@
         return { pasos: pasos, js: resumen(js), total: resumen(total) };
     }
 
-    function medirTodo() {
+    async function medirTodo() {
         var lineas = instancia.modelo.numLineas('parecido') + instancia.modelo.numLineas('hermanas') + instancia.modelo.numLineas('juntas');
-        var fuertes = medir({ parecido: true, hermanas: true, juntas: true, entidad: false }, 60);
-        var conEntidad = medir({ parecido: true, hermanas: true, juntas: true, entidad: true }, 60);
+        var fuertes = await medir({ parecido: true, hermanas: true, juntas: true, entidad: false }, 60);
+        var conEntidad = await medir({ parecido: true, hermanas: true, juntas: true, entidad: true }, 60);
+        var lim = limitesDelCriterio();
         var res = {
+            pintor: instancia.pintor.nombre(),
             nodos: instancia.modelo.n, lineasFuertes: lineas, lineasEntidad: instancia.modelo.numLineas('entidad'),
-            ventana: Math.round(instancia.lienzo.clientWidth) + 'x' + Math.round(instancia.lienzo.clientHeight),
+            ventana: Math.round(instancia.caja.clientWidth) + 'x' + Math.round(instancia.caja.clientHeight),
             fuertes: fuertes, conEntidad: conEntidad,
-            cumple: { fuertes: fuertes.total.p95 < 50, conEntidad: conEntidad.total.p95 < 150 }
+            cumple: { criterio: lim.criterio, fuertes: fuertes.total.p95 < lim.fuertes, conEntidad: conEntidad.total.p95 < lim.conEntidad }
         };
         document.getElementById('resultado').textContent = JSON.stringify(res, null, 1);
         document.title = 'RESULTADO ' + JSON.stringify(res);
         return res;
     }
 
+    function mostrarMedida(r) {
+        var lim = limitesDelCriterio();
+        document.getElementById('resultado').textContent = JSON.stringify(r, null, 1) + '\n' + instancia.pintor.nombre() + ': criterio ' + lim.criterio
+            + ' (p95 total < ' + lim.fuertes + '/' + lim.conEntidad + ' ms)';
+    }
+
+    /** Espera a la entidad y, si se pidió la GPU, a que ya sea el pintor activo (llega después del primer dibujo con el 2D). */
     function cuandoEntidadLista(fn) {
         var intentos = 0;
         (function esperar() {
-            if (instancia.modelo.numLineas('entidad') !== null || ++intentos > 200) fn();
+            var entidad = instancia.modelo.numLineas('entidad') !== null;
+            var pintorListo = params.get('pintor') === '2d' || instancia.pintor.nombre() === 'gpu' || instancia.pintor.motivo();
+            if ((entidad && pintorListo) || ++intentos > 400) fn();
             else setTimeout(esperar, 50);
         })();
     }
@@ -125,12 +145,16 @@
     document.getElementById('banco-tema').addEventListener('change', function (e) { aplicarTema(e.target.value); });
     document.getElementById('banco-generar').addEventListener('click', function () { ponerDatos(g.GeneradorGrafo.generarGrafo()); });
     document.getElementById('banco-medir-fuertes').addEventListener('click', function () {
-        var r = medir({ parecido: true, hermanas: true, juntas: true, entidad: false }, 60);
-        document.getElementById('resultado').textContent = JSON.stringify(r, null, 1) + '\ncriterio 31 (< 50 ms, p95 total): ' + (r.total.p95 < 50 ? 'CUMPLE' : 'NO CUMPLE');
+        medir({ parecido: true, hermanas: true, juntas: true, entidad: false }, 60).then(mostrarMedida);
     });
     document.getElementById('banco-medir-entidad').addEventListener('click', function () {
-        var r = medir({ parecido: true, hermanas: true, juntas: true, entidad: true }, 60);
-        document.getElementById('resultado').textContent = JSON.stringify(r, null, 1) + '\ncriterio 31 (< 150 ms, p95 total): ' + (r.total.p95 < 150 ? 'CUMPLE' : 'NO CUMPLE');
+        medir({ parecido: true, hermanas: true, juntas: true, entidad: true }, 60).then(mostrarMedida);
+    });
+    // Cambiar de pintor recarga la página con `?pintor=`: la elección se hace al crear la vista.
+    selPintor.addEventListener('change', function (e) {
+        var p = new URLSearchParams(location.search);
+        p.set('pintor', e.target.value);
+        location.search = p.toString();
     });
     document.getElementById('banco-fichero').addEventListener('change', function (e) {
         var f = e.target.files[0];
@@ -139,7 +163,9 @@
     });
 
     aplicarTema(params.get('tema') === 'claro' ? 'claro' : 'oscuro');
-    instancia = g.GrafoVista.mapa.crear(document.getElementById('grafo'), g.GrafoVista.puente);
+    var pintorPedido = ['gpu', '2d'].indexOf(params.get('pintor')) !== -1 ? params.get('pintor') : 'auto';
+    selPintor.value = pintorPedido;
+    instancia = g.GrafoVista.mapa.crear(document.getElementById('grafo'), g.GrafoVista.puente, { pintor: pintorPedido });
 
     // Clases con las que arranca la leyenda (?clases=parecido,hermanas): las demás quedan quitadas.
     // Se mandan junto a los datos, como haría el panel al restaurar lo guardado.

@@ -8,6 +8,8 @@ const path = require('node:path');
 const geo = require(path.join(__dirname, '..', 'src', 'grafo', 'vista', 'geometria'));
 
 const cerca = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
+/** Radio visible como lo da el pintor activo (`pintor.radios`): `de(i)` y su cota `max`. */
+const visibles = (radios) => ({ de: (i) => radios[i], max: Math.max(0, ...radios) });
 
 test('ida y vuelta de coordenadas', () => {
   const v = { escala: 2.5, ox: 13, oy: -7 };
@@ -58,8 +60,8 @@ test('desplazar mueve el origen sin tocar la escala', () => {
 test('nodoBajo encuentra el nodo señalado y -1 donde no hay ninguno', () => {
   const xs = [0, 10, 10.2, 50];
   const ys = [0, 10, 10, 40];
-  const radios = [3, 3, 3, 3];
-  const rej = geo.crearRejilla(xs, ys, radios);
+  const radios = visibles([3, 3, 3, 3]);
+  const rej = geo.crearRejilla(xs, ys);
   const v = { escala: 4, ox: 100, oy: 100 };
   const sobre = (i) => geo.aPantalla(v, xs[i], ys[i]);
   assert.equal(geo.nodoBajo(rej, xs, ys, radios, v, sobre(0).x + 1, sobre(0).y), 0);
@@ -70,8 +72,8 @@ test('nodoBajo encuentra el nodo señalado y -1 donde no hay ninguno', () => {
 test('nodoBajo elige el más cercano cuando dos se solapan', () => {
   const xs = [10, 10.2];
   const ys = [10, 10];
-  const radios = [3, 3];
-  const rej = geo.crearRejilla(xs, ys, radios);
+  const radios = visibles([3, 3]);
+  const rej = geo.crearRejilla(xs, ys);
   const v = { escala: 4, ox: 0, oy: 0 };
   assert.equal(geo.nodoBajo(rej, xs, ys, radios, v, 40.9, 40), 1);
   assert.equal(geo.nodoBajo(rej, xs, ys, radios, v, 40.1, 40), 0);
@@ -83,8 +85,9 @@ test('la rejilla coincide con la búsqueda exhaustiva en un grafo aleatorio dete
   const n = 500;
   const xs = Array.from({ length: n }, () => r() * 200);
   const ys = Array.from({ length: n }, () => r() * 100);
-  const radios = Array.from({ length: n }, () => 2 + r() * 4);
-  const rej = geo.crearRejilla(xs, ys, radios);
+  const crudos = Array.from({ length: n }, () => 2 + r() * 4);
+  const radios = visibles(crudos);
+  const rej = geo.crearRejilla(xs, ys);
   const v = { escala: 3, ox: 10, oy: 5 };
   for (let k = 0; k < 200; k++) {
     const px = r() * 620;
@@ -93,15 +96,37 @@ test('la rejilla coincide con la búsqueda exhaustiva en un grafo aleatorio dete
     for (let i = 0; i < n; i++) {
       const dx = xs[i] * v.escala + v.ox - px, dy = ys[i] * v.escala + v.oy - py;
       const d2 = dx * dx + dy * dy;
-      if (d2 <= (radios[i] + 3) ** 2 && d2 < mejorD) { mejorD = d2; mejor = i; }
+      if (d2 <= (crudos[i] + 3) ** 2 && d2 < mejorD) { mejorD = d2; mejor = i; }
     }
     assert.equal(geo.nodoBajo(rej, xs, ys, radios, v, px, py), mejor);
   }
 });
 
 test('rejilla con cero y con un nodo no falla', () => {
-  const vacia = geo.crearRejilla([], [], []);
-  assert.equal(geo.nodoBajo(vacia, [], [], [], { escala: 1, ox: 0, oy: 0 }, 5, 5), -1);
-  const una = geo.crearRejilla([3], [4], [2]);
-  assert.equal(geo.nodoBajo(una, [3], [4], [2], { escala: 1, ox: 0, oy: 0 }, 3, 4), 0);
+  const vacia = geo.crearRejilla([], []);
+  assert.equal(geo.nodoBajo(vacia, [], [], visibles([]), { escala: 1, ox: 0, oy: 0 }, 5, 5), -1);
+  const una = geo.crearRejilla([3], [4]);
+  assert.equal(geo.nodoBajo(una, [3], [4], visibles([2]), { escala: 1, ox: 0, oy: 0 }, 3, 4), 0);
+});
+
+// Causa raíz del criterio 38 (los dos pintores se comportan igual): el cuerpo de GPU y el círculo del
+// 2D miden distinto, así que lo que se puede tocar lo manda el radio VISIBLE del pintor activo, no uno
+// fijo del modelo. Con un cuerpo grande se toca lejos del centro; con uno pequeño, no.
+test('nodoBajo usa el radio visible que le da el pintor: el mismo toque acierta con uno y falla con otro', () => {
+  const xs = [10];
+  const ys = [10];
+  const rej = geo.crearRejilla(xs, ys);
+  const v = { escala: 1, ox: 0, oy: 0 };
+  assert.equal(geo.nodoBajo(rej, xs, ys, visibles([2]), v, 10 + 9, 10), -1);
+  assert.equal(geo.nodoBajo(rej, xs, ys, visibles([8]), v, 10 + 9, 10), 0);
+});
+
+test('nodoBajo busca lejos cuando la cota del radio es grande (cuerpos ampliados)', () => {
+  const xs = [0, 200];
+  const ys = [0, 0];
+  const rej = geo.crearRejilla(xs, ys);
+  const v = { escala: 1, ox: 0, oy: 0 };
+  // El nodo 1 está a 50 del cursor y su celda a más de una celda de distancia del nodo 0: solo se
+  // visita si la cota del radio (60) amplía la búsqueda.
+  assert.equal(geo.nodoBajo(rej, xs, ys, { de: () => 60, max: 60 }, v, 150, 0), 1);
 });

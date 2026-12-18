@@ -107,6 +107,8 @@ Se abre solo la primera vez, en cada ventana, que pulsas el icono de Engram en l
 
 Si prefieres que no se abra por su cuenta, desactiva el ajuste `sugoEngram.grafo.abrirAlEntrar`; la orden y el botón siguen funcionando.
 
+Con un tema oscuro y una tarjeta gráfica que lo permita, el mapa se pinta con ella (fibras que brillan y puntos con halo, con impulsos de luz que recorren los proyectos encendidos). Si el equipo no la ofrece, o el tema es claro, se pinta con un lienzo sencillo y, cuando es por falta de tarjeta gráfica, la barra de arriba lo dice. Para tener el mapa quieto, desactiva `sugoEngram.grafo.animacion`.
+
 ## Ajustes del motor
 
 El comando **«Ajustes del motor…»** (icono $(gear) en la cabecera de la vista *Estado*,
@@ -226,6 +228,7 @@ trae en `./dist-core/index.js` (fallback automático). Instalación manual de un
 | `sugoEngram.pollIntervalMs` | `15000` | Intervalo del polling de estado del demonio. |
 | `sugoEngram.dbPath` | `""` | Ruta explícita a la BD SQLite (opcional). |
 | `sugoEngram.grafo.abrirAlEntrar` | `true` | Abre el mapa del corpus la primera vez, en cada ventana, que se muestra el panel de Engram. |
+| `sugoEngram.grafo.animacion` | `true` | Anima el mapa (impulsos de luz y latido) cuando se pinta con la tarjeta gráfica y la pestaña está a la vista. |
 
 ## Límites de la v1
 
