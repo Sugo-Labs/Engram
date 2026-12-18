@@ -102,15 +102,23 @@ where
 /// un `.cmd` que no se resuelve sin intérprete, y porque `Command::arg` escapa las comillas
 /// interiores al estilo de la biblioteca C (`\"`), que `cmd` no entiende: sin `raw_arg` una ruta
 /// con espacios llegaría rota al programa. Quien llama es responsable de que `linea` no lleve
-/// metacaracteres sin entrecomillar (el único dueño de ese saneado es `instalador::version_claude`).
+/// metacaracteres sin entrecomillar (el único dueño de ese saneado es `instalador::version_claude`)
+/// y de que su programa vaya por RUTA COMPLETA. `directorio` es el de trabajo (el del proceso si es
+/// `None`).
+///
+/// Defensa añadida: `NoDefaultCurrentDirectoryInExePath=1` en el entorno del hijo, que `cmd`
+/// respeta (lo prueba `cmd_no_busca_en_la_carpeta_actual_con_la_variable`): sin ella, un nombre
+/// desnudo dentro de la orden o del propio `.cmd` lanzado (un lanzador de npm que llama a `node`)
+/// se buscaría primero en la carpeta actual, y un `node.cmd` de un repositorio se ejecutaría.
 #[cfg(windows)]
-pub fn lanzar_linea_cmd(linea: &str, tope: Duration) -> Resultado {
+pub fn lanzar_linea_cmd(linea: &str, directorio: Option<&Path>, tope: Duration) -> Resultado {
     use std::os::windows::process::CommandExt;
     let mut orden = Command::new("cmd");
     orden
         .args(["/d", "/s", "/c"])
-        .raw_arg(format!("\"{linea}\""));
-    lanzar_orden(orden, None, tope)
+        .raw_arg(format!("\"{linea}\""))
+        .env("NoDefaultCurrentDirectoryInExePath", "1");
+    lanzar_orden(orden, directorio, tope)
 }
 
 /// Cuerpo común de [`lanzar`] y [`lanzar_linea_cmd`]: sin entrada, sin ventana, con las dos
@@ -471,6 +479,34 @@ mod pruebas {
         std::thread::sleep(Duration::from_millis(500));
         let despues = std::fs::metadata(&latido).unwrap().len();
         assert_eq!(antes, despues, "el hijo seguía vivo tras vencer el tope");
+    }
+
+    /// 10: `cmd` respeta `NoDefaultCurrentDirectoryInExePath`. Con un cebo `.cmd` en la carpeta de
+    /// trabajo, [`lanzar_linea_cmd`] (que pone la variable) no lo ejecuta por su nombre; el control
+    /// sin la variable sí lo ejecuta, así que la prueba no pasa por casualidad (por ejemplo porque el
+    /// proceso que corre las pruebas ya la herede). Nombre inventado: nada real se lanza.
+    #[cfg(windows)]
+    #[test]
+    fn cmd_no_busca_en_la_carpeta_actual_con_la_variable() {
+        let c = Carpeta::nueva();
+        let dir = c.fichero("");
+        std::fs::write(
+            dir.join("zzengramcebo.cmd"),
+            "@echo off\r\necho x> \"%~dp0testigo\"\r\n",
+        )
+        .unwrap();
+        let testigo = dir.join("testigo");
+        let r = lanzar_linea_cmd("zzengramcebo", Some(&dir), AMPLIO);
+        assert!(!testigo.exists(), "el cebo se ejecutó: {r:?}");
+        let mut control = Command::new("cmd");
+        control
+            .args(["/d", "/c", "zzengramcebo"])
+            .env_remove("NoDefaultCurrentDirectoryInExePath")
+            .current_dir(&dir)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let _ = control.status().unwrap();
+        assert!(testigo.exists(), "sin la variable cmd sí lo busca aquí");
     }
 
     #[test]

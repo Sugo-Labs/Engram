@@ -36,9 +36,10 @@ const TOPE_VERSION: Duration = Duration::from_millis(4000);
 /// configuración: más lento que preguntar la versión).
 const TOPE_ORDEN: Duration = Duration::from_secs(30);
 
-/// Ejecutor real: `claude <args>` con tope y sin intérprete de órdenes salvo en Windows, donde el
-/// lanzador de npm es un `.cmd` que solo se resuelve con `cmd`. Dueño ÚNICO de cómo se lanza el
-/// programa de Claude Code: la versión y el registro del servidor MCP pasan por aquí.
+/// Ejecutor real: `claude <args>` por su ruta completa, con tope y sin intérprete de órdenes salvo
+/// para un `.cmd` de Windows (el lanzador de npm), que solo se resuelve con `cmd`. Dueño ÚNICO de
+/// cómo se lanza el programa de Claude Code: la versión y el registro del servidor MCP pasan por
+/// aquí.
 pub fn ejecutor_claude_real() -> EjecutorClaude {
     Box::new(|args| {
         let tope = if args == ["--version"] {
@@ -78,46 +79,62 @@ pub(super) fn linea_cmd(programa: &str, args: &[&str]) -> Result<String, String>
 }
 
 /// Lanza `programa` (una ruta) con `args` y dice si terminó con código 0. Es el lanzador de las
-/// órdenes de consola de los editores: en Windows son `.cmd` y solo `cmd` las resuelve.
+/// órdenes de consola de los editores.
 pub(super) fn lanzar_programa(programa: &Path, args: &[&str], tope: Duration) -> bool {
+    lanzar_ruta(programa, args, None, tope).is_some_and(|r| r.exito())
+}
+
+/// Lanza el programa de la RUTA COMPLETA `programa` con `args`, en `directorio` (el del proceso si
+/// es `None`). Dueño único de cómo se lanza un programa hallado en disco, para `claude` y para las
+/// órdenes de los editores. En Windows un `.cmd` o `.bat` (los lanzadores de npm y de los editores)
+/// solo lo resuelve `cmd`, así que va por [`crate::proceso::lanzar_linea_cmd`] con su ruta
+/// completa; lo demás se lanza directo. `None` si la línea de `cmd` no se puede componer con
+/// seguridad ([`linea_cmd`]).
+fn lanzar_ruta(
+    programa: &Path,
+    args: &[&str],
+    directorio: Option<&Path>,
+    tope: Duration,
+) -> Option<crate::proceso::Resultado> {
+    let texto = programa.to_string_lossy();
     #[cfg(windows)]
     {
-        linea_cmd(&programa.to_string_lossy(), args)
-            .is_ok_and(|l| crate::proceso::lanzar_linea_cmd(&l, tope).exito())
+        let por_cmd = programa
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("cmd") || e.eq_ignore_ascii_case("bat"));
+        if por_cmd {
+            return Some(crate::proceso::lanzar_linea_cmd(
+                &linea_cmd(&texto, args).ok()?,
+                directorio,
+                tope,
+            ));
+        }
     }
-    #[cfg(not(windows))]
-    {
-        crate::proceso::lanzar(&programa.to_string_lossy(), args, None, tope).exito()
-    }
+    Some(crate::proceso::lanzar(&texto, args, directorio, tope))
 }
 
-#[cfg(windows)]
-fn lanzar_claude(args: &[&str], tope: Duration) -> Option<crate::proceso::Resultado> {
-    Some(crate::proceso::lanzar_linea_cmd(
-        &linea_cmd("claude", args).ok()?,
-        tope,
-    ))
-}
-
-#[cfg(not(windows))]
-fn lanzar_claude(args: &[&str], tope: Duration) -> Option<crate::proceso::Resultado> {
-    Some(crate::proceso::lanzar("claude", args, None, tope))
-}
-
-/// Lanza `claude` con el ejecutable que decide [`del_proceso`]. Un fichero hallado fuera del PATH
-/// se lanza directo (es un `.exe` o un binario nativo: no necesita `cmd`, y así su ruta no pasa por
-/// el entrecomillado de `cmd`). Con el programa en el PATH, o sin hallarlo en ningún sitio, se
-/// lanza por nombre como siempre: si la búsqueda se equivoca en un caso raro (alias del sistema),
-/// no se pierde lo que ya funcionaba.
+/// Lanza `claude` por la ruta completa que decide [`del_proceso`]; si no la encontró, no lanza nada.
 fn lanzar_el_claude_que_hay(args: &[&str], tope: Duration) -> Option<crate::proceso::Resultado> {
-    match del_proceso() {
-        Ubicacion::Fichero(ruta) => Some(crate::proceso::lanzar(
-            &ruta.to_string_lossy(),
-            args,
-            None,
-            tope,
-        )),
-        Ubicacion::EnPath | Ubicacion::Ninguna => lanzar_claude(args, tope),
+    lanzar_claude_en(&del_proceso(), args, None, tope)
+}
+
+/// Lanza `claude` desde `ubicacion`, SIEMPRE por su ruta completa.
+///
+/// Causa raíz (10): con el programa en el PATH se lanzaba por su nombre desnudo a través de `cmd`,
+/// que busca primero en la carpeta actual: ejecutar `engram instalar` desde un repositorio con un
+/// `claude.cmd` ejecutaba ese fichero. Ahora la búsqueda ([`super::ejecutables::en_path`]) da la
+/// ruta y sin ruta no se lanza nada (antes, «por si acaso», se probaba por nombre).
+fn lanzar_claude_en(
+    ubicacion: &Ubicacion,
+    args: &[&str],
+    directorio: Option<&Path>,
+    tope: Duration,
+) -> Option<crate::proceso::Resultado> {
+    match ubicacion {
+        Ubicacion::EnPath(ruta) | Ubicacion::Fichero(ruta) => {
+            lanzar_ruta(ruta, args, directorio, tope)
+        }
+        Ubicacion::Ninguna => None,
     }
 }
 
@@ -214,6 +231,46 @@ mod pruebas {
         assert_eq!(extraer_version("1.2 y 3.4.5").as_deref(), Some("3.4.5"));
         assert_eq!(extraer_version("sin versión"), None);
         assert_eq!(extraer_version(""), None);
+    }
+
+    /// 10: con un cebo `.cmd` del mismo nombre en la carpeta de trabajo, se ejecuta el del PATH por
+    /// su ruta completa y el cebo no (su testigo no aparece). Las entradas relativas del PATH no
+    /// cuentan y sin ubicación no se lanza nada. Nombre inventado: el `claude` real no se toca.
+    #[cfg(windows)]
+    #[test]
+    fn se_lanza_por_ruta_completa_y_el_cebo_de_la_carpeta_actual_no_se_ejecuta() {
+        use super::super::ejecutables::en_path;
+        use crate::tuberia::Plataforma;
+        let base = std::env::temp_dir().join(format!("engram-vc-cebo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (trabajo, en_el_path) = (base.join("trabajo"), base.join("path"));
+        std::fs::create_dir_all(&trabajo).unwrap();
+        std::fs::create_dir_all(&en_el_path).unwrap();
+        let guion = |testigo: &str| format!("@echo off\r\necho x> \"%~dp0{testigo}\"\r\n");
+        std::fs::write(trabajo.join("zzengram-inventado.cmd"), guion("testigo")).unwrap();
+        std::fs::write(en_el_path.join("zzengram-inventado.cmd"), guion("bueno")).unwrap();
+        let path = format!(".;trabajo;{}", en_el_path.display());
+        let hallado = en_path(Plataforma::Windows, Some(&path), None, "zzengram-inventado");
+        assert_eq!(hallado, Some(en_el_path.join("zzengram-inventado.cmd")));
+        let r = lanzar_claude_en(
+            &Ubicacion::EnPath(hallado.unwrap()),
+            &["--version"],
+            Some(&trabajo),
+            TOPE_ORDEN,
+        )
+        .unwrap();
+        assert!(r.exito(), "{r:?}");
+        assert!(en_el_path.join("bueno").exists());
+        assert!(!trabajo.join("testigo").exists(), "se ejecutó el cebo");
+        assert!(lanzar_claude_en(
+            &Ubicacion::Ninguna,
+            &["--version"],
+            Some(&trabajo),
+            TOPE_ORDEN
+        )
+        .is_none());
+        assert!(!trabajo.join("testigo").exists());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[cfg(windows)]

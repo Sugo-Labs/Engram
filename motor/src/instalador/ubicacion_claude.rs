@@ -42,11 +42,12 @@ pub(super) const PREFIJO_EXTENSION: &str = "anthropic.claude-code-";
 pub const SIN_EJECUTABLE: &str =
     "No se ha encontrado el ejecutable de Claude Code ni en el PATH ni en la extensión de tu editor";
 
-/// Resultado de la búsqueda.
+/// Resultado de la búsqueda. Siempre una RUTA COMPLETA: `claude` no se lanza nunca por su nombre
+/// (ver [`super::ejecutables`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ubicacion {
-    /// Está en el PATH: se lanza por su nombre.
-    EnPath,
+    /// Está en una carpeta absoluta del PATH: este fichero.
+    EnPath(PathBuf),
     /// No está en el PATH pero se encontró este fichero.
     Fichero(PathBuf),
     /// No se encontró en ningún sitio.
@@ -85,12 +86,17 @@ fn de_extension(home: &str, nombre: &str) -> Option<PathBuf> {
     mejor.map(|(_, ruta)| ruta)
 }
 
-/// Busca el ejecutable de Claude Code. `path` es el valor de la variable `PATH` y `home` el
-/// directorio personal; sin `home` solo se mira el PATH (nunca una ruta relativa al directorio de
-/// trabajo). No lanza nada: solo consulta el disco.
-pub fn localizar(plataforma: Plataforma, path: Option<&str>, home: Option<&str>) -> Ubicacion {
-    if en_path(plataforma, path, "claude").is_some() {
-        return Ubicacion::EnPath;
+/// Busca el ejecutable de Claude Code. `path` y `pathext` son los valores de las variables `PATH`
+/// y `PATHEXT` y `home` el directorio personal; sin `home` solo se mira el PATH (nunca una ruta
+/// relativa al directorio de trabajo). No lanza nada: solo consulta el disco.
+pub fn localizar(
+    plataforma: Plataforma,
+    path: Option<&str>,
+    pathext: Option<&str>,
+    home: Option<&str>,
+) -> Ubicacion {
+    if let Some(ruta) = en_path(plataforma, path, pathext, "claude") {
+        return Ubicacion::EnPath(ruta);
     }
     let Some(home) = home else {
         return Ubicacion::Ninguna;
@@ -109,6 +115,7 @@ pub fn de_entorno(entorno: &Entorno) -> Ubicacion {
     localizar(
         entorno.plataforma,
         entorno.variable("PATH"),
+        entorno.variable("PATHEXT"),
         Some(&entorno.home),
     )
 }
@@ -119,10 +126,12 @@ pub fn del_proceso() -> Ubicacion {
     // `std::env::var` y no `Config`: en Windows la variable se llama `Path` y solo la biblioteca
     // estándar la busca sin distinguir mayúsculas.
     let path = std::env::var("PATH").ok();
+    let pathext = std::env::var("PATHEXT").ok();
     let config = Config::desde_proceso();
     localizar(
         Plataforma::actual(),
         path.as_deref(),
+        pathext.as_deref(),
         directorio_personal(&config).as_deref(),
     )
 }
@@ -171,8 +180,8 @@ mod pruebas {
         let sep = if cfg!(windows) { ";" } else { ":" };
         let path = format!("{sep}{}{sep}", base.join("bin").display());
         assert_eq!(
-            localizar(Plataforma::actual(), Some(&path), Some(&home(&base))),
-            Ubicacion::EnPath
+            localizar(Plataforma::actual(), Some(&path), None, Some(&home(&base))),
+            Ubicacion::EnPath(base.join("bin").join(nombre()))
         );
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -183,13 +192,13 @@ mod pruebas {
         fichero(&binario_de_extension(&base, ".vscode", "2.1.351"));
         let h = home(&base);
         assert_eq!(
-            localizar(Plataforma::actual(), None, Some(&h)),
+            localizar(Plataforma::actual(), None, None, Some(&h)),
             Ubicacion::Fichero(binario_de_extension(&base, ".vscode", "2.1.351"))
         );
         let nativo = base.join(".local").join("bin").join(nombre());
         fichero(&nativo);
         assert_eq!(
-            localizar(Plataforma::actual(), Some("/no/existe"), Some(&h)),
+            localizar(Plataforma::actual(), Some("/no/existe"), None, Some(&h)),
             Ubicacion::Fichero(nativo)
         );
         let _ = std::fs::remove_dir_all(&base);
@@ -203,7 +212,7 @@ mod pruebas {
         fichero(&binario_de_extension(&base, ".cursor", "2.1.351"));
         fichero(&binario_de_extension(&base, ".vscode", "2.1.7"));
         assert_eq!(
-            localizar(Plataforma::actual(), None, Some(&home(&base))),
+            localizar(Plataforma::actual(), None, None, Some(&home(&base))),
             Ubicacion::Fichero(binario_de_extension(&base, ".cursor", "2.1.351"))
         );
         let _ = std::fs::remove_dir_all(&base);
@@ -221,7 +230,7 @@ mod pruebas {
         )
         .unwrap();
         assert_eq!(
-            localizar(Plataforma::actual(), None, Some(&home(&base))),
+            localizar(Plataforma::actual(), None, None, Some(&home(&base))),
             Ubicacion::Fichero(binario_de_extension(&base, ".vscode", "2.1.99"))
         );
         let _ = std::fs::remove_dir_all(&base);
@@ -231,12 +240,12 @@ mod pruebas {
     fn en_ningun_sitio_es_ninguna_y_sin_home_solo_mira_el_path() {
         let base = carpeta("ninguna");
         assert_eq!(
-            localizar(Plataforma::actual(), Some(""), Some(&home(&base))),
+            localizar(Plataforma::actual(), Some(""), None, Some(&home(&base))),
             Ubicacion::Ninguna
         );
         fichero(&base.join(".local").join("bin").join(nombre()));
         assert_eq!(
-            localizar(Plataforma::actual(), None, None),
+            localizar(Plataforma::actual(), None, None, None),
             Ubicacion::Ninguna
         );
         let _ = std::fs::remove_dir_all(&base);

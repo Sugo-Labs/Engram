@@ -154,7 +154,13 @@ fn ubicaciones_fijas(entorno: &Entorno, editor: &Editor) -> Vec<PathBuf> {
 /// ubicaciones fijas. `None` si no tiene orden o no está.
 pub fn localizar_orden(entorno: &Entorno, editor: &Editor) -> Option<PathBuf> {
     let nombre = editor.orden?;
-    en_path(entorno.plataforma, entorno.variable("PATH"), nombre).or_else(|| {
+    en_path(
+        entorno.plataforma,
+        entorno.variable("PATH"),
+        entorno.variable("PATHEXT"),
+        nombre,
+    )
+    .or_else(|| {
         ubicaciones_fijas(entorno, editor)
             .into_iter()
             .find(|f| f.is_file())
