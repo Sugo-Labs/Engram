@@ -95,7 +95,7 @@ const TOTAL_MEMORIAS: &str = "SELECT COUNT(*) FROM memories";
 /// `repair.js:76-81`: el contenido y el hash de todas las filas, y la migración de una.
 /// Además del contenido trae lo que decide la fórmula de cada tipo ([`hash_que_toca`]).
 const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash, type, project_scope, wake_origin, wake_session FROM memories";
-const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
+pub(super) const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
 const TOTAL_VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
 /// Filas que SÍ llevan vector de lesson: todas menos los tipos que viven fuera del espacio de
 /// similitud (`TIPOS_NO_EMBEBIBLES` de `modelo`, su único dueño).

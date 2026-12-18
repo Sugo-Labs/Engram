@@ -11,8 +11,8 @@ use super::grafo::{podar_corecall, poner_entidades, reconstruir_aristas_semantic
 use super::memorias::{alta, borrar, cambiar, listar_por_tipo, CamposEditables, NuevaMemoria};
 use super::pendientes::handoff::{barrer_handoffs, guardar_handoff};
 use super::pendientes::{
-    actualizar_pendiente, fijar_limite, guardar_preferencia, insertar_pendiente, limite_de_sesion,
-    CambiosPendiente, FijarLimite, NuevaPendiente,
+    actualizar_pendiente, fijar_limite, guardar_preferencia, hash_de_pendiente, insertar_pendiente,
+    limite_de_sesion, limpiar_despertar, CambiosPendiente, FijarLimite, NuevaPendiente,
 };
 use super::pruebas_comunes::{vector_de_semilla, Carpeta};
 use super::sesiones;
@@ -435,6 +435,89 @@ fn fijar_limite_crea_la_fila_nueva_con_su_vector_y_despues_solo_la_mueve() {
     assert_eq!((r2.id, r2.creada), (r.id, false));
     let viva = a.leer(|l| limite_de_sesion(l, "s1")).unwrap().unwrap();
     assert_eq!(viva.id, r.id);
+}
+
+fn limite_de_prueba() -> FijarLimite<'static> {
+    FijarLimite {
+        sesion: "s1",
+        due_at: T0 + 10,
+        project_scope: None,
+        accion: "Retomar",
+        detalle: Some("Detalle"),
+    }
+}
+
+/// Causa raíz: `limpiar_despertar` quitaba el despertar pero dejaba el hash de la fórmula de
+/// «límite» (que incluye la sesión), así que la fila quedaba con un hash que ya no le tocaba y
+/// `repair` la «arreglaba» después. Invariante: sin despertar, el hash es el de una pendiente
+/// normal desde el mismo acto.
+#[test]
+fn limpiar_despertar_recalcula_el_hash_a_la_formula_normal() {
+    use super::memorias::migrar_hashes_legacy;
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let vec = v(9);
+    let id = a
+        .escribir(|t| fijar_limite(t, &limite_de_prueba(), Some(&vec)))
+        .unwrap()
+        .id;
+    let con_limite = hashes_de_todas(&mut a);
+    assert_eq!(
+        con_limite[0].1,
+        hash_de_pendiente("Retomar", "Detalle", Some("limite"), Some("s1"))
+    );
+    a.escribir(|t| limpiar_despertar(t, id)).unwrap();
+    let despues = hashes_de_todas(&mut a);
+    assert_eq!(
+        despues[0].1,
+        hash_de_pendiente("Retomar", "Detalle", None, None)
+    );
+    assert_ne!(despues, con_limite);
+    // Nada que reparar después: el hash ya es el canónico.
+    let r = a.escribir(|t| migrar_hashes_legacy(t, true)).unwrap();
+    assert_eq!(r.detectados, 0, "{r:?}");
+}
+
+/// Si el hash normal ya es de OTRA pendiente (UNIQUE), no se pierde nada: el despertar se quita
+/// igualmente (el toque se entrega una sola vez), el hash queda como estaba y la duplicada real
+/// la sigue informando `repair`, que no resuelve duplicados por su cuenta (es decisión humana).
+#[test]
+fn limpiar_despertar_con_hash_ya_ocupado_quita_el_despertar_y_no_pierde_filas() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let vec = v(9);
+    let limite = a
+        .escribir(|t| fijar_limite(t, &limite_de_prueba(), Some(&vec)))
+        .unwrap()
+        .id;
+    // Otra pendiente normal con el mismo trigger y detalle: su hash es el que tocaría al limpiar.
+    let otra = a
+        .escribir(|t| {
+            insertar_pendiente(
+                t,
+                &NuevaPendiente {
+                    lesson: Some("Detalle"),
+                    ..pendiente("Retomar", &vec)
+                },
+            )
+        })
+        .unwrap();
+    assert!(otra.creada);
+    let antes = hashes_de_todas(&mut a);
+    a.escribir(|t| limpiar_despertar(t, limite)).unwrap();
+    let despues = hashes_de_todas(&mut a);
+    assert_eq!(despues, antes, "el hash no cambia si colisiona");
+    let wake: Option<String> = a
+        .leer(|l| {
+            Ok(l.conexion()
+                .preparar("SELECT wake_origin FROM memories WHERE id = ?1")?
+                .una(&[&limite], |f| {
+                    f.opcional(0, |f, i| f.texto(i).map(str::to_owned))
+                })?
+                .flatten())
+        })
+        .unwrap();
+    assert_eq!(wake, None);
 }
 
 #[test]

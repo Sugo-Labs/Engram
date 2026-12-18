@@ -22,7 +22,7 @@
 pub mod handoff;
 
 use super::id::IdMemoria;
-use super::memorias::{hash_de_contenido, id_por_hash};
+use super::memorias::{hash_de_contenido, id_por_hash, PONER_HASH};
 use super::modelo::{Despertar, LimiteDespertar, Pendiente, PendienteVencida};
 use super::sqlite::NumeroJs;
 use super::transaccion::{Lectura, Transaccion};
@@ -630,12 +630,39 @@ pub fn fijar_limite(
 /// Quita el despertar de una pendiente (`clearWake`): sigue siendo una pendiente normal que aflora
 /// por el latido del prompt. Un toque de usuario se entrega UNA sola vez.
 ///
+/// El hash se recalcula en el MISMO acto con [`hash_de_pendiente`]: la fórmula de «límite» lleva la
+/// sesión y, sin ese despertar, la fila ya no es de esa fórmula; dejarla así hacía que `repair` la
+/// «arreglara» después. Si el hash normal ya es de otra pendiente (UNIQUE), no se pierde nada: el
+/// despertar se quita igualmente y el hash queda como estaba, igual que `migrar_hashes_legacy`, que
+/// deja el duplicado real a decisión humana.
+///
 /// # Errors
 ///
-/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+/// [`ErrorAlmacen`] si falla la lectura o la escritura en SQLite (la colisión de hash no lo es).
 pub fn limpiar_despertar(t: &mut Transaccion<'_>, id: IdMemoria) -> Result<(), ErrorAlmacen> {
+    let fila = t
+        .conexion()
+        .preparar(PENDIENTE_ACTUAL)?
+        .una(&[&NumeroJs::from(id)], |f| {
+            Ok((f.texto(0)?.to_owned(), f.texto(1)?.to_owned()))
+        })?;
     t.conexion()
         .preparar(LIMPIAR_DESPERTAR)?
         .ejecutar(&[&NumeroJs::from(id)])?;
-    Ok(())
+    // Sin fila de pendiente no hay hash que recalcular (el UPDATE de arriba no tocó nada).
+    let Some((trigger, leccion)) = fila else {
+        return Ok(());
+    };
+    let hash = hash_de_pendiente(&trigger, &leccion, None, None);
+    // El punto de guardado deshace solo este UPDATE si choca con el UNIQUE, sin llevarse el
+    // despertar ya quitado.
+    match t.anidada(|t| {
+        Ok(t.conexion()
+            .preparar(PONER_HASH)?
+            .ejecutar(&[&hash.as_str(), &id])?)
+    }) {
+        Ok(_) => Ok(()),
+        Err(e) if e.es_violacion_unica() => Ok(()),
+        Err(e) => Err(e),
+    }
 }
