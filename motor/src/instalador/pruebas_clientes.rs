@@ -1,0 +1,295 @@
+//! Pruebas del paso a la 5.0 de lo que aún arranca la 4.x trasladada en los clientes de la tabla
+//! (Cursor, Gemini CLI y los de solo detectar), de los ficheros ilegibles, del código de salida y de
+//! la desinstalación. Las máquinas de juguete son las de [`super::pruebas_node`].
+
+use super::accion::Tipo;
+use super::bloques::generar_claude_md;
+use super::clientes_mcp::{rutas, CLIENTES};
+use super::consola::Consola;
+use super::deteccion::detectar;
+use super::entradas::Ambito;
+use super::opciones::Opciones;
+use super::plan::planificar;
+use super::plan_retirada;
+use super::pruebas_node::{aplicar, copias, entrada_node, escribir_en, js, una, Maquina};
+use crate::json::{leer, Valor};
+use crate::tuberia::Plataforma;
+use std::path::Path;
+
+/// Un JSON roto que menciona el origen queda a mano; si no lo menciona, nada. Sin Claude Code,
+/// una sola acción de proyecto lleva el ejecutable primero.
+#[test]
+fn un_json_roto_solo_cuenta_si_menciona_el_origen_y_el_ejecutable_va_primero() {
+    let m = Maquina::nueva("roto", false);
+    m.sellar();
+    let p1 = m.proyecto("p1");
+    let servidor = m.origen().join("src").join("server.js");
+    escribir_en(
+        &p1.join(".mcp.json"),
+        &format!(
+            r#"{{ "mcpServers": {{ "engram": {{ "args": [{}] roto"#,
+            js(&servidor.to_string_lossy())
+        ),
+    );
+    m.proyectos(&[&p1], None);
+    let plan = m.plan_node(Ambito::Global);
+    assert_eq!(plan.len(), 1);
+    assert!(plan[0].tipo == Tipo::Manual && plan[0].descripcion.contains("no se puede leer"));
+    escribir_en(&p1.join(".mcp.json"), "{ roto");
+    assert!(m.plan_node(Ambito::Global).is_empty());
+    let ws = Path::new(&m.entorno.cwd).join(".mcp.json");
+    escribir_en(
+        &ws,
+        &format!(
+            r#"{{"mcpServers":{{"engram":{}}}}}"#,
+            entrada_node(&m.origen(), "{}")
+        ),
+    );
+    let e = &m.entorno;
+    let plan = planificar(e, &detectar(e), &m.entradas(Ambito::Global)).unwrap();
+    assert_eq!(plan.acciones[0].tipo, Tipo::Ejecutable);
+    assert!(plan
+        .acciones
+        .iter()
+        .any(|a| a.ruta == ws.to_string_lossy() && a.tipo == Tipo::Fusionar));
+}
+
+/// Corre el instalador completo con `--apply` y devuelve su código de salida y su texto.
+fn instalar(m: &Maquina) -> (i32, String) {
+    let (mut consola, memoria) = Consola::en_memoria();
+    let opciones = Opciones {
+        apply: true,
+        ..Opciones::default()
+    };
+    let codigo = super::flujo::ejecutar(&opciones, &m.entorno, &mut consola, &mut std::io::empty());
+    (codigo, memoria.texto())
+}
+
+/// Un sitio del origen que el instalador no puede cambiar (ámbito local) cierra con código 1 y lo
+/// lista; uno de otra 4.x solo avisa y el código es 0.
+#[test]
+fn queda_node_sale_con_1_y_otra_instalacion_solo_avisa() {
+    let m = Maquina::nueva("d6", false);
+    m.sellar();
+    let p1 = m.proyecto("p1");
+    m.proyectos(&[&p1], Some(&entrada_node(&m.origen(), "{}")));
+    let (codigo, texto) = instalar(&m);
+    assert_eq!(codigo, 1, "{texto}");
+    assert!(
+        texto.contains("Quedan 1 sitio(s) que siguen arrancando la 4.x"),
+        "{texto}"
+    );
+    assert!(texto.contains("quedan clientes usando la 4.x"), "{texto}");
+    m.proyectos(&[&p1], Some(&entrada_node(&m.base.join("otra"), "{}")));
+    let (codigo, texto) = instalar(&m);
+    assert_eq!(codigo, 0, "{texto}");
+    assert!(texto.contains("no es la trasladada"), "{texto}");
+}
+
+/// Una entrada con `disabled` del usuario.
+fn con_disabled(entrada: &str) -> String {
+    let sin_cierre = entrada.strip_suffix('}').unwrap_or(entrada);
+    format!("{sin_cierre},\"disabled\":true}}")
+}
+
+/// La entrada «engram» de ESTA instalación (la 5.0).
+fn entrada_propia(m: &Maquina) -> String {
+    format!(
+        r#"{{"command":{},"args":["mcp"]}}"#,
+        js(&m.entorno.ejecutable_instalado())
+    )
+}
+
+/// Cursor con la entrada del origen: se sustituye en sitio con una sola copia, conserva lo ajeno y
+/// `disabled`, y la segunda pasada no hace nada. Gemini CLI con otra 4.x: a mano.
+#[test]
+fn cursor_del_origen_se_sustituye_y_gemini_con_otra_4x_se_avisa() {
+    let m = Maquina::nueva("cursor", false);
+    m.sellar();
+    let home = m.base.join("home");
+    let cursor = home.join(".cursor").join("mcp.json");
+    let entrada = con_disabled(&entrada_node(
+        &m.origen(),
+        r#"{"MCP_MEMORY_DB":"/d.db","A":"1"}"#,
+    ));
+    escribir_en(
+        &cursor,
+        &format!(r#"{{"mcpServers":{{"ajeno":{{"command":"a"}},"engram":{entrada}}}}}"#),
+    );
+    let gemini = home.join(".gemini").join("settings.json");
+    let otra = format!(
+        r#"{{"mcpServers":{{"engram":{}}}}}"#,
+        entrada_node(&m.base.join("otra"), "{}")
+    );
+    escribir_en(&gemini, &otra);
+    let plan = m.plan_node(Ambito::Global);
+    let a = una(&plan, &cursor);
+    assert_eq!(a.len(), 1, "{plan:?}");
+    assert_eq!(a[0].titulo, "Servidor MCP de Cursor (~/.cursor/mcp.json)");
+    assert_eq!(a[0].tipo, Tipo::Fusionar);
+    let g = una(&plan, &gemini);
+    assert!(g[0].tipo == Tipo::Manual && g[0].descripcion.contains("no es la trasladada"));
+    let salida = aplicar(&m, plan);
+    assert!(salida.contains("pasado de la 4.x a la 5.0"), "{salida}");
+    let v = leer(&std::fs::read_to_string(&cursor).unwrap()).unwrap();
+    let e = v.campo("mcpServers").unwrap().campo("engram").unwrap();
+    assert_eq!(
+        e.campo("command").and_then(Valor::como_texto),
+        Some(m.entorno.ejecutable_instalado().as_str())
+    );
+    assert_eq!(e.campo("disabled"), Some(&Valor::Booleano(true)));
+    assert!(v.campo("mcpServers").unwrap().campo("ajeno").is_some());
+    assert_eq!(copias(&home.join(".cursor")), 1);
+    assert_eq!(std::fs::read_to_string(&gemini).unwrap(), otra);
+    let segunda = m.plan_node(Ambito::Global);
+    assert!(una(&segunda, &cursor).is_empty(), "{segunda:?}");
+    aplicar(&m, segunda);
+    assert_eq!(copias(&home.join(".cursor")), 1);
+}
+
+/// Una entrada ya en la 5.0, un fichero ausente (no se crea) o uno roto que no menciona la 4.x: nada.
+#[test]
+fn lo_que_no_arranca_la_4x_no_aparece_y_nada_se_crea() {
+    let m = Maquina::nueva("cursor-nada", false);
+    m.sellar();
+    let cursor = m.base.join("home").join(".cursor").join("mcp.json");
+    assert!(m.plan_node(Ambito::Global).is_empty());
+    let propia = entrada_propia(&m);
+    for texto in [
+        format!(r#"{{"mcpServers":{{"engram":{propia}}}}}"#),
+        "{ roto".to_string(),
+    ] {
+        escribir_en(&cursor, &texto);
+        let plan = m.plan_node(Ambito::Global);
+        assert!(plan.is_empty(), "{texto}: {plan:?}");
+        aplicar(&m, plan);
+        assert_eq!(std::fs::read_to_string(&cursor).unwrap(), texto);
+    }
+    std::fs::remove_file(&cursor).unwrap();
+    assert!(!cursor.exists());
+}
+
+/// Claude Desktop (con `APPDATA` inyectada), Windsurf y VS Code de usuario solo se detectan: aviso
+/// con el fragmento exacto (VS Code lleva `"type": "stdio"`) y el fichero intacto.
+#[test]
+fn los_clientes_de_solo_detectar_se_avisan_con_el_fragmento_exacto() {
+    let mut m = Maquina::nueva("detectar", false);
+    m.sellar();
+    let appdata = m.base.join("appdata");
+    m.entorno
+        .variables
+        .insert("APPDATA".into(), appdata.to_string_lossy().into_owned());
+    let home = m.base.join("home").to_string_lossy().into_owned();
+    let appdata = m.entorno.variable("APPDATA").map(str::to_string);
+    let node = entrada_node(&m.origen(), "{}");
+    let mut ficheros = Vec::new();
+    for c in &CLIENTES[3..6] {
+        for ruta in rutas(c, m.entorno.plataforma, &home, appdata.as_deref()) {
+            let texto = format!(r#"{{"{}":{{"engram":{node}}}}}"#, c.clave);
+            escribir_en(Path::new(&ruta), &texto);
+            ficheros.push((c.nombre, ruta, texto));
+        }
+    }
+    let plan = m.plan_node(Ambito::Global);
+    assert_eq!(plan.len(), ficheros.len(), "{plan:?}");
+    let exe = js(&m.entorno.ejecutable_instalado());
+    for (nombre, ruta, _) in &ficheros {
+        let a = una(&plan, Path::new(ruta));
+        assert_eq!(a[0].tipo, Tipo::Manual);
+        assert_eq!(a[0].titulo, format!("Sigue usando la 4.x: {nombre}"));
+        let fragmento = if *nombre == "VS Code" {
+            format!(r#""engram": {{ "type": "stdio", "command": {exe}, "args": ["mcp"] }}"#)
+        } else {
+            format!(r#""engram": {{ "command": {exe}, "args": ["mcp"] }}"#)
+        };
+        assert!(
+            a[0].descripcion.contains(&fragmento),
+            "{}",
+            a[0].descripcion
+        );
+        assert!(a[0]
+            .descripcion
+            .starts_with(&format!("{nombre} sigue arrancando la 4.x")));
+    }
+    aplicar(&m, plan);
+    for (_, ruta, texto) in &ficheros {
+        assert_eq!(&std::fs::read_to_string(ruta).unwrap(), texto);
+    }
+}
+
+/// Las rutas de la tabla: en Windows `APPDATA` (o `AppData\Roaming` si falta); fuera, las dos.
+#[test]
+fn las_rutas_de_aplicacion_dependen_de_la_plataforma() {
+    let desktop = &CLIENTES[3];
+    assert_eq!(
+        rutas(desktop, Plataforma::Posix, "/h", None),
+        [
+            "/h/Library/Application Support/Claude/claude_desktop_config.json",
+            "/h/.config/Claude/claude_desktop_config.json"
+        ]
+    );
+    assert_eq!(
+        rutas(desktop, Plataforma::Windows, "C:\\h", Some("D:\\ad")),
+        ["D:\\ad\\Claude\\claude_desktop_config.json"]
+    );
+    assert_eq!(
+        rutas(desktop, Plataforma::Windows, "C:\\h", None),
+        ["C:\\h\\AppData\\Roaming\\Claude\\claude_desktop_config.json"]
+    );
+    assert_eq!(
+        rutas(&CLIENTES[1], Plataforma::Posix, "/h", None),
+        ["/h/.cursor/mcp.json"]
+    );
+}
+
+/// Desinstalar: la entrada de esta instalación en Cursor se retira (lo ajeno queda) y la de Node
+/// queda a mano; lo que la instalación dejó en su propia raíz (`.mcp.json` y `.claude/CLAUDE.md`)
+/// también se retira.
+#[test]
+fn desinstalar_retira_lo_propio_de_cursor_y_de_la_raiz() {
+    let m = Maquina::nueva("desinstalar", false);
+    let cursor = m.base.join("home").join(".cursor").join("mcp.json");
+    let propia = entrada_propia(&m);
+    escribir_en(
+        &cursor,
+        &format!(r#"{{"mcpServers":{{"ajeno":{{"command":"a"}},"engram":{propia}}}}}"#),
+    );
+    let raiz = Path::new(&m.entorno.raiz);
+    let mcp_raiz = raiz.join(".mcp.json");
+    escribir_en(
+        &mcp_raiz,
+        &format!(r#"{{"mcpServers":{{"engram":{propia}}}}}"#),
+    );
+    let claude_md = raiz.join(".claude").join("CLAUDE.md");
+    escribir_en(&claude_md, &generar_claude_md(false, ""));
+    let plan = plan_retirada::planificar(&m.entorno, None, false, true);
+    let propios: Vec<_> = plan
+        .acciones
+        .iter()
+        .filter(|a| {
+            [&cursor, &mcp_raiz, &claude_md]
+                .iter()
+                .any(|r| !una(std::slice::from_ref(*a), r).is_empty())
+        })
+        .cloned()
+        .collect();
+    assert_eq!(propios.len(), 3, "{:?}", plan.acciones);
+    assert!(
+        propios.iter().all(|a| a.tipo != Tipo::Manual),
+        "{propios:?}"
+    );
+    aplicar(&m, propios);
+    let v = std::fs::read_to_string(&cursor).unwrap();
+    assert!(v.contains("ajeno") && !v.contains("engram"), "{v}");
+    assert!(!mcp_raiz.exists() && !claude_md.exists());
+    escribir_en(
+        &cursor,
+        &format!(
+            r#"{{"mcpServers":{{"engram":{}}}}}"#,
+            entrada_node(&m.origen(), "{}")
+        ),
+    );
+    let plan = plan_retirada::planificar(&m.entorno, None, false, true);
+    let a = una(&plan.acciones, &cursor);
+    assert!(a.len() == 1 && a[0].tipo == Tipo::Manual, "{a:?}");
+}

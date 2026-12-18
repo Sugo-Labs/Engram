@@ -16,6 +16,8 @@
 //!    `hooks.json`.
 //! 3. Los proyectos que conoce Claude Code (`projects`): los mismos ficheros que en 1 y su ámbito
 //!    local (`projects.<carpeta>.mcpServers`).
+//! 4. Los demás clientes de la tabla ([`super::clientes_mcp::CLIENTES`]: Cursor, Gemini CLI, Claude
+//!    Desktop, Windsurf, VS Code de usuario, Codex), en todas sus rutas posibles.
 //!
 //! Cada fichero se lee una vez aunque lo nombren dos caminos (el directorio personal puede ser a la
 //! vez un proyecto). En los servidores MCP se miran las claves `engram` y la del nombre anterior
@@ -26,6 +28,7 @@
 //! Puerta pública: [`Alcance`], [`Lugar`], [`Rastro`], [`Ilegible`], [`Inventario`],
 //! [`inventariar`].
 
+use super::clientes_mcp::{rutas, ClienteMcp, FormatoFichero, ANTIGRAVITY, CLIENTES};
 use super::entorno::Entorno;
 use super::estilo_ruta::norm_path;
 use super::hooks_antigravity::{recoger_ordenes, ruta_hooks_en, CLAVE_BLOQUE};
@@ -89,8 +92,8 @@ pub enum Lugar {
     AjustesClaude,
     /// Bloque de Engram del `hooks.json` de Antigravity.
     HooksAntigravity,
-    /// `mcpServers` del `mcp_config.json` de Antigravity.
-    McpAntigravity,
+    /// El fichero de servidores de un cliente de la tabla (Antigravity, Cursor…).
+    Cliente(&'static ClienteMcp),
 }
 
 /// Una entrada de Engram en forma Node.
@@ -216,6 +219,18 @@ impl Recorrido<'_> {
         }
     }
 
+    /// El fichero `ruta` del cliente `c` de la tabla.
+    fn cliente(&mut self, c: &'static ClienteMcp, ruta: &str) {
+        match c.formato {
+            FormatoFichero::Json | FormatoFichero::Jsonc => {
+                if let Some(o) = self.leer(ruta) {
+                    self.servidores(Lugar::Cliente(c), ruta, None, o.obtener(c.clave));
+                }
+            }
+            FormatoFichero::Toml => {}
+        }
+    }
+
     /// Los ficheros de una carpeta de proyecto (ver la cabecera, punto 1).
     fn proyecto(&mut self, carpeta: &str) {
         let pl = self.alcance.plataforma;
@@ -269,9 +284,11 @@ pub fn inventariar(alcance: &Alcance) -> Inventario {
     };
     let usuario = json.as_ref().and_then(|j| j.campo("mcpServers"));
     r.servidores(Lugar::McpUsuario, &claude_json, None, usuario);
+    let antigravity = ANTIGRAVITY;
     let ruta = ruta_mcp_config_en(pl, home);
     if let Some(o) = r.leer(&ruta) {
-        r.servidores(Lugar::McpAntigravity, &ruta, None, o.obtener("mcpServers"));
+        let s = o.obtener(antigravity.clave);
+        r.servidores(Lugar::Cliente(antigravity), &ruta, None, s);
     }
     let ruta = ruta_hooks_en(pl, home);
     if let Some(o) = r.leer(&ruta) {
@@ -291,6 +308,12 @@ pub fn inventariar(alcance: &Alcance) -> Inventario {
             .find(|(c, _)| c == carpeta)
             .map(|(_, s)| s);
         r.servidores(Lugar::McpLocal, &claude_json, Some(carpeta), local);
+    }
+    // 4) Los demás clientes de la tabla (el fichero de Antigravity ya está leído y no se repite).
+    for c in &CLIENTES {
+        for ruta in rutas(c, pl, home, alcance.appdata.as_deref()) {
+            r.cliente(c, &ruta);
+        }
     }
     r.inventario
 }

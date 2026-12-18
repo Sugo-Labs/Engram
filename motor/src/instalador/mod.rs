@@ -18,7 +18,8 @@
 //! - Lo que aún arranca una 4.x (Node) tras el traslado: [`inventario_node`] (recorrido único, solo
 //!   lee; [`rastro_node`] es la vista que usa el relevo para encontrarla), [`origen`] (qué 4.x se
 //!   trasladó, por el sello), [`politica_node`] (qué se hace con cada sitio y sus textos) y los que
-//!   escriben: `clientes_mcp` (sustitución en sitio de la entrada «engram») y `hooks_proyectos`.
+//!   escriben: [`clientes_mcp`] (tabla de clientes y sustitución en sitio de la entrada «engram») y
+//!   `hooks_proyectos`.
 //! - La orden inversa, `engram desinstalar`: [`desinstalar`] (opciones, textos y códigos),
 //!   [`plan_retirada`] (recorre la operación inversa que cada módulo anterior tiene junto a la
 //!   directa: `planificar_retirada`/`aplicar_retirada`), [`arranque`] (demonio y arranque
@@ -39,7 +40,7 @@ pub mod aplicar;
 pub mod arranque;
 pub mod bloques;
 pub mod borrado;
-mod clientes_mcp;
+pub mod clientes_mcp;
 pub mod consola;
 pub mod contexto;
 pub mod datos_producto;
@@ -79,6 +80,8 @@ pub mod politica_node;
 pub mod presentacion;
 pub mod primera;
 mod proyectos_claude;
+#[cfg(test)]
+mod pruebas_clientes;
 #[cfg(test)]
 mod pruebas_diagnostico;
 #[cfg(test)]

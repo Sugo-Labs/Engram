@@ -7,11 +7,13 @@
 //! existen. `~/.claude.json` es estado propio de Claude Code y NUNCA se escribe; se lee con el
 //! único lector del instalador ([`super::mcp::leer_claude_json`]).
 //!
-//! Puerta pública (del instalador): [`ProyectosClaude`], [`de_json`].
+//! Puerta pública (del instalador): [`ProyectosClaude`], [`leer`], [`de_json`].
 
 use super::estilo_ruta::norm_path;
+use super::mcp::leer_claude_json;
 use crate::compat_js::es_verdadero_js;
 use crate::json::Valor;
+use crate::tuberia::Plataforma;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -22,6 +24,17 @@ pub(super) struct ProyectosClaude {
     pub carpetas: Vec<String>,
     /// Servidores MCP de ámbito local (`projects.<carpeta>.mcpServers`) de esas carpetas.
     pub locales: Vec<(String, Valor)>,
+}
+
+/// Lee los proyectos de `~/.claude.json`. Sin fichero, sin `projects` o ilegible, ninguno: quien
+/// lo usa (la desinstalación) ya avisa aparte de un `~/.claude.json` ilegible.
+pub(super) fn leer(plataforma: Plataforma, home: &str) -> ProyectosClaude {
+    leer_claude_json(plataforma, home)
+        .ok()
+        .flatten()
+        .as_ref()
+        .map(de_json)
+        .unwrap_or_default()
 }
 
 /// Los proyectos de un `~/.claude.json` ya leído (con [`super::mcp::leer_claude_json`], su único

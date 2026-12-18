@@ -19,6 +19,7 @@
 //! [`planificar`], [`pendientes`], [`describir`].
 
 use super::accion::{Accion, Efecto, Tipo};
+use super::clientes_mcp::{ruta_corta, FormatoFichero, TratoCliente};
 use super::entorno::Entorno;
 use super::estilo_ruta::norm_path;
 use super::inventario_node::{Ilegible, Inventario, Lugar, Rastro};
@@ -115,10 +116,14 @@ pub struct Pendiente {
 
 /// Decide qué se hace con un rastro.
 pub fn clasificar(r: &Rastro, origen: Option<&Origen>, hooks_de_usuario: bool) -> Trato {
-    if matches!(
-        r.lugar,
-        Lugar::McpUsuario | Lugar::HooksAntigravity | Lugar::McpAntigravity
-    ) {
+    let por_su_paso = match r.lugar {
+        Lugar::McpUsuario | Lugar::HooksAntigravity => true,
+        Lugar::Cliente(c) => c.trato == TratoCliente::SustituirCualquiera,
+        Lugar::McpProyecto | Lugar::McpLocal | Lugar::VscodeProyecto | Lugar::AjustesClaude => {
+            false
+        }
+    };
+    if por_su_paso {
         return Trato::PorSuPaso;
     }
     let Some(o) = origen else {
@@ -132,14 +137,16 @@ pub fn clasificar(r: &Rastro, origen: Option<&Origen>, hooks_de_usuario: bool) -
     }
     match r.lugar {
         Lugar::McpProyecto if r.de_engram => Trato::Sustituir,
+        Lugar::Cliente(c) if r.de_engram && c.trato == TratoCliente::SustituirOrigen => {
+            Trato::Sustituir
+        }
         Lugar::McpLocal => Trato::Manual(Motivo::AmbitoLocal),
         Lugar::VscodeProyecto => Trato::Manual(Motivo::AjustesVscode),
         Lugar::AjustesClaude if hooks_de_usuario => Trato::QuitarHooks,
         Lugar::AjustesClaude => Trato::Manual(Motivo::HooksSinUsuario),
-        Lugar::McpProyecto
-        | Lugar::McpUsuario
-        | Lugar::HooksAntigravity
-        | Lugar::McpAntigravity => Trato::Manual(Motivo::SoloAvisar),
+        Lugar::McpProyecto | Lugar::McpUsuario | Lugar::HooksAntigravity | Lugar::Cliente(_) => {
+            Trato::Manual(Motivo::SoloAvisar)
+        }
     }
 }
 
@@ -169,14 +176,30 @@ fn que(r: &Rastro) -> String {
         }
         Lugar::AjustesClaude => "hooks de Claude Code de usuario".to_string(),
         Lugar::HooksAntigravity => "hooks de Antigravity".to_string(),
-        Lugar::McpAntigravity => "servidor MCP de Antigravity".to_string(),
+        Lugar::Cliente(c) => c.nombre.to_string(),
     }
 }
 
-/// Texto que da a un cliente la entrada de esta instalación (`exe`), en JSON.
-fn fragmento_json(exe: &str) -> String {
-    let exe = escribir(&Valor::Texto(exe.to_string())).unwrap_or_default();
-    format!("\"engram\": {{ \"command\": {exe}, \"args\": [\"mcp\"] }}")
+/// La entrada de esta instalación (`exe`) tal como la escribiría el usuario en el fichero de `r`:
+/// JSON (con `"type": "stdio"` en VS Code, el único JSONC de la tabla, cuyo esquema lo pide) o TOML
+/// (cadena literal entre comillas simples: las barras de Windows no se escapan).
+fn fragmento(r: &Rastro, exe: &str) -> String {
+    let formato = match r.lugar {
+        Lugar::Cliente(c) => c.formato,
+        _ => FormatoFichero::Json,
+    };
+    let exe_json = escribir(&Valor::Texto(exe.to_string())).unwrap_or_default();
+    match formato {
+        FormatoFichero::Json => {
+            format!(r#""engram": {{ "command": {exe_json}, "args": ["mcp"] }}"#)
+        }
+        FormatoFichero::Jsonc => {
+            format!(r#""engram": {{ "type": "stdio", "command": {exe_json}, "args": ["mcp"] }}"#)
+        }
+        FormatoFichero::Toml => {
+            format!("\n[mcp_servers.engram]\ncommand = '{exe}'\nargs = [\"mcp\"]")
+        }
+    }
 }
 
 /// El texto de un motivo para el rastro `r` (`exe`: el ejecutable de esta instalación).
@@ -186,7 +209,7 @@ fn texto_motivo(m: &Motivo, r: &Rastro, exe: &str) -> String {
         Motivo::OtraInstalacion => format!("arranca otra instalación 4.x ({raiz}) que no es la trasladada: no se toca. Si ya no la usas, quita esa entrada «engram»."),
         Motivo::AmbitoLocal => format!("en {} Claude Code arranca la 4.x en lugar de la 5.0 (esta entrada manda sobre la de usuario). El instalador no edita ~/.claude.json: abre un terminal en esa carpeta y ejecuta  claude mcp remove engram --scope local", r.carpeta.as_deref().unwrap_or("")),
         Motivo::Ilegible(causa) => texto_ilegible(causa, raiz),
-        Motivo::SoloAvisar => format!("{} sigue arrancando la 4.x ({raiz}). El instalador no modifica este fichero: deja la entrada «engram» así: {}", que(r), fragmento_json(exe)),
+        Motivo::SoloAvisar => format!("{} sigue arrancando la 4.x ({raiz}). El instalador no modifica este fichero: deja la entrada «engram» así: {}", que(r), fragmento(r, exe)),
         Motivo::DentroDeLaCuatro => format!("esta carpeta está dentro de la 4.x ({raiz}), que el traslado no modifica: si abres aquí tu cliente seguirá arrancando la 4.x. Bórrala cuando ya no la necesites."),
         Motivo::HooksSinUsuario => format!("estos hooks lanzan la 4.x ({raiz}) y los de la 5.0 no están a nivel de usuario, así que no se quitan solos: reinstala eligiendo ámbito global o quita a mano los que contienen \"{raiz}/bin/hook-\"."),
         Motivo::AjustesVscode => format!("estos ajustes de VS Code arrancan la 4.x ({raiz}): quita la entrada «engram» de «claude.mcp.servers»."),
@@ -219,14 +242,28 @@ fn accion_de_escritura(entorno: &Entorno, r: &Rastro, o: &Origen, trato: &Trato)
             },
         };
     }
+    let (titulo, clave) = match r.lugar {
+        Lugar::Cliente(c) => (
+            format!(
+                "Servidor MCP de {} ({})",
+                c.nombre,
+                ruta_corta(&entorno.home, &r.ruta)
+            ),
+            c.clave,
+        ),
+        _ => (
+            "Servidor MCP de un proyecto (.mcp.json)".to_string(),
+            "mcpServers",
+        ),
+    };
     Accion {
-        titulo: "Servidor MCP de un proyecto (.mcp.json)".to_string(),
+        titulo,
         ruta: r.ruta.clone(),
         tipo: Tipo::Fusionar,
         descripcion: format!("sigue arrancando la 4.x (Node) de {raiz4x}: se cambia la entrada «engram» por {} mcp y se quitan del env MCP_MEMORY_DB y las rutas de la 4.x; no se crea nada y el resto del fichero no se toca (copia previa .bak-<fecha>)", entorno.ejecutable_instalado()),
         efecto: Efecto::McpCliente {
             ruta: r.ruta.clone(),
-            clave: "mcpServers",
+            clave,
             origen: raiz4x.to_string(),
         },
     }

@@ -13,18 +13,218 @@
 //! escritura solo si el contenido cambia (segunda pasada sin copias). Otros servidores, otras
 //! claves y los campos propios de la entrada (`disabled`) se conservan.
 //!
-//! Puerta pública (del instalador): [`Filtro`], [`sustituir`].
+//! Dueño también de la TABLA de clientes MCP conocidos ([`CLIENTES`]): dónde guarda cada uno su
+//! fichero, bajo qué clave y en qué formato, y qué trato recibe. Por qué una tabla: tras el traslado,
+//! un cliente cableado según el README de la 4.x (Cursor, Gemini CLI) seguía arrancándola y nadie
+//! lo miraba; los que la 4.x no documentaba (Claude Desktop, Windsurf, VS Code de usuario, Codex)
+//! solo se detectan y se avisa con el fragmento exacto, porque el instalador no los cablea y no
+//! debe empezar a escribirlos. Una fila nueva la ven a la vez el inventario, la política, la salud y
+//! la desinstalación.
+//!
+//! Puerta pública: [`ClienteMcp`], [`RutaCliente`], [`FormatoFichero`], [`TratoCliente`],
+//! [`CLIENTES`], [`ANTIGRAVITY`], [`rutas`]; del instalador: [`Filtro`], [`sustituir`],
+//! [`planificar_retirada`], [`ruta_corta`].
 
+use super::accion::{Accion, Efecto};
 use super::consola::Nivel;
 use super::contexto::Contexto;
+use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::mcp::{registrar_en_servidores, renombrar_clave_antigua, Registro, CLAVE_ANTIGUA};
+use super::estilo_ruta::unir;
+use super::mcp::{
+    planificar_retirada_en, registrar_en_servidores, renombrar_clave_antigua, Registro,
+    CLAVE_ANTIGUA,
+};
+use super::mcp_antigravity::RUTA_BAJO_HOME;
 use super::ordenes_propias::{
     raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP,
 };
 use super::origen::Origen;
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
 use crate::json::{Objeto, Valor};
+use crate::tuberia::Plataforma;
+
+/// Dónde guarda un cliente su fichero de servidores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RutaCliente {
+    /// Bajo el directorio personal, igual en todas las plataformas.
+    Personal(&'static [&'static str]),
+    /// Bajo la carpeta de datos de aplicación: en Windows `<APPDATA>`; fuera de Windows se prueban
+    /// las dos de siempre (`~/Library/Application Support` en macOS y `~/.config` en Linux), porque
+    /// la plataforma del proceso no dice cuál usa el cliente.
+    Aplicacion(&'static [&'static str]),
+}
+
+/// Formato del fichero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FormatoFichero {
+    /// JSON estricto.
+    Json,
+    /// JSON con comentarios (VS Code): el lector estricto puede no leerlo; nunca se edita.
+    Jsonc,
+    /// TOML (Codex): nunca se lee como estructura ni se edita.
+    Toml,
+}
+
+/// Qué recibe una entrada de Engram en forma Node de ese cliente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TratoCliente {
+    /// La sustituye su propio paso del instalador, sea de la 4.x que sea (Antigravity).
+    SustituirCualquiera,
+    /// Se sustituye solo si arranca la 4.x trasladada (clientes del README de la 4.x).
+    SustituirOrigen,
+    /// Solo se detecta y se avisa: el instalador no escribe este fichero.
+    SoloDetectar,
+}
+
+/// Un cliente MCP conocido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ClienteMcp {
+    /// Identificador estable.
+    pub id: &'static str,
+    /// Nombre para el usuario.
+    pub nombre: &'static str,
+    /// Dónde está su fichero.
+    pub ruta: RutaCliente,
+    /// Clave del mapa de servidores.
+    pub clave: &'static str,
+    /// Formato del fichero.
+    pub formato: FormatoFichero,
+    /// Qué se hace con una entrada en forma Node.
+    pub trato: TratoCliente,
+}
+
+/// Los clientes conocidos, en el orden en que se recorren. Antigravity va el primero: su fichero ya
+/// lo lee el recorrido de siempre y no se repite.
+pub const CLIENTES: [ClienteMcp; 7] = [
+    ClienteMcp {
+        id: "antigravity",
+        nombre: "Antigravity",
+        ruta: RutaCliente::Personal(&RUTA_BAJO_HOME),
+        clave: "mcpServers",
+        formato: FormatoFichero::Json,
+        trato: TratoCliente::SustituirCualquiera,
+    },
+    ClienteMcp {
+        id: "cursor",
+        nombre: "Cursor",
+        ruta: RutaCliente::Personal(&[".cursor", "mcp.json"]),
+        clave: "mcpServers",
+        formato: FormatoFichero::Json,
+        trato: TratoCliente::SustituirOrigen,
+    },
+    ClienteMcp {
+        id: "gemini-cli",
+        nombre: "Gemini CLI",
+        ruta: RutaCliente::Personal(&[".gemini", "settings.json"]),
+        clave: "mcpServers",
+        formato: FormatoFichero::Json,
+        trato: TratoCliente::SustituirOrigen,
+    },
+    ClienteMcp {
+        id: "claude-desktop",
+        nombre: "Claude Desktop",
+        ruta: RutaCliente::Aplicacion(&["Claude", "claude_desktop_config.json"]),
+        clave: "mcpServers",
+        formato: FormatoFichero::Json,
+        trato: TratoCliente::SoloDetectar,
+    },
+    ClienteMcp {
+        id: "windsurf",
+        nombre: "Windsurf",
+        ruta: RutaCliente::Personal(&[".codeium", "windsurf", "mcp_config.json"]),
+        clave: "mcpServers",
+        formato: FormatoFichero::Json,
+        trato: TratoCliente::SoloDetectar,
+    },
+    ClienteMcp {
+        id: "vscode",
+        nombre: "VS Code",
+        ruta: RutaCliente::Aplicacion(&["Code", "User", "mcp.json"]),
+        clave: "servers",
+        formato: FormatoFichero::Jsonc,
+        trato: TratoCliente::SoloDetectar,
+    },
+    ClienteMcp {
+        id: "codex",
+        nombre: "Codex",
+        ruta: RutaCliente::Personal(&[".codex", "config.toml"]),
+        clave: "mcp_servers",
+        formato: FormatoFichero::Toml,
+        trato: TratoCliente::SoloDetectar,
+    },
+];
+
+/// Antigravity: su fichero lo cablea su propio paso del instalador (`mcp_antigravity`).
+pub const ANTIGRAVITY: &ClienteMcp = &CLIENTES[0];
+
+/// Las rutas posibles del fichero del cliente `c`. `appdata` es la variable `APPDATA`; si falta, en
+/// Windows se usa la de siempre (`<home>\AppData\Roaming`).
+pub fn rutas(
+    c: &ClienteMcp,
+    plataforma: Plataforma,
+    home: &str,
+    appdata: Option<&str>,
+) -> Vec<String> {
+    let con = |base: &[&str], partes: &[&str]| {
+        let mut todo: Vec<&str> = base.to_vec();
+        todo.extend_from_slice(partes);
+        unir(plataforma, &todo)
+    };
+    match (c.ruta, plataforma) {
+        (RutaCliente::Personal(p), _) => vec![con(&[home], p)],
+        (RutaCliente::Aplicacion(p), Plataforma::Windows) => {
+            let roaming = unir(plataforma, &[home, "AppData", "Roaming"]);
+            vec![con(&[appdata.unwrap_or(&roaming)], p)]
+        }
+        (RutaCliente::Aplicacion(p), Plataforma::Posix) => vec![
+            con(&[home, "Library", "Application Support"], p),
+            con(&[home, ".config"], p),
+        ],
+    }
+}
+
+/// La desinstalación en los clientes de la tabla que el instalador ESCRIBE (los del README de la
+/// 4.x): se retira la entrada de esta instalación y la que no es suya (la de Node, otra carpeta)
+/// queda a mano, con la misma regla que el `.mcp.json`. Antigravity tiene su propio paso; los de
+/// solo detectar nunca recibieron nada del instalador.
+pub(super) fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
+    let appdata = entorno.variable("APPDATA");
+    let mut acciones = Vec::new();
+    for c in CLIENTES
+        .iter()
+        .filter(|c| c.trato == TratoCliente::SustituirOrigen)
+    {
+        for ruta in rutas(c, entorno.plataforma, &entorno.home, appdata) {
+            let titulo = format!(
+                "Servidor MCP de {} ({})",
+                c.nombre,
+                ruta_corta(&entorno.home, &ruta)
+            );
+            acciones.extend(planificar_retirada_en(
+                entorno,
+                &titulo,
+                &ruta,
+                c.clave,
+                Efecto::RetirarMcpCliente {
+                    ruta: ruta.clone(),
+                    clave: c.clave,
+                },
+            ));
+        }
+    }
+    acciones
+}
+
+/// `ruta` con el directorio personal como `~` y barras `/`, para los títulos.
+pub(super) fn ruta_corta(home: &str, ruta: &str) -> String {
+    let r = ruta.replace('\\', "/");
+    let h = home.replace('\\', "/");
+    match r.strip_prefix(&h) {
+        Some(resto) => format!("~{resto}"),
+        None => r,
+    }
+}
 
 /// Campos de la entrada que escribe [`registrar_en_servidores`]; el resto es del usuario y se
 /// conserva al sustituirla.

@@ -486,11 +486,31 @@ pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
         "CLAUDE.md GLOBAL (~/.claude · @import del espejo)",
         &global,
     ));
-    // Con el workspace en `~` ese fichero y el global son el mismo: ahí solo manda el bloque.
-    let del_workspace = entorno.unir(&[workspace, ".claude", "CLAUDE.md"]);
-    if norm_path(&del_workspace) != norm_path(&global) {
-        acciones.extend(planificar_retirada_de_claude_md(entorno, &del_workspace));
+    acciones.extend(retirada_de_claude_md_de(entorno, workspace));
+    acciones
+}
+
+/// El `.claude/CLAUDE.md` generado de `carpeta`, salvo que sea el global (con la carpeta en `~` ese
+/// fichero y el global son el mismo: ahí solo manda el bloque).
+fn retirada_de_claude_md_de(entorno: &Entorno, carpeta: &str) -> Option<Accion> {
+    let global = entorno.unir(&[&entorno.home, ".claude", "CLAUDE.md"]);
+    let de_la_carpeta = entorno.unir(&[carpeta, ".claude", "CLAUDE.md"]);
+    if norm_path(&de_la_carpeta) == norm_path(&global) {
+        return None;
     }
+    planificar_retirada_de_claude_md(entorno, &de_la_carpeta)
+}
+
+/// Lo que la instalación pudo dejar en OTRA carpeta que hizo de workspace (la propia raíz, en la
+/// instalación que lanza el relevo): el bloque de su `AGENTS.md` y su `.claude/CLAUDE.md` generado.
+/// Sin lo global, que ya retira [`planificar_retirada`].
+pub fn planificar_retirada_de_carpeta(entorno: &Entorno, carpeta: &str) -> Vec<Accion> {
+    let agents_md = entorno.unir(&[carpeta, "AGENTS.md"]);
+    let mut acciones = Vec::new();
+    if norm_path(&agents_md) != norm_path(&ruta_reglas_propias_antigravity(entorno)) {
+        acciones.extend(planificar_retirada_de_bloque(TITULO_AGENTS_MD, &agents_md));
+    }
+    acciones.extend(retirada_de_claude_md_de(entorno, carpeta));
     acciones
 }
 

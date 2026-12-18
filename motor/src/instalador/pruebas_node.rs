@@ -9,7 +9,6 @@ use super::deteccion::detectar;
 use super::entorno::{Entorno, Reloj};
 use super::entradas::{Ambito, Entradas};
 use super::estilo_ruta::norm_path;
-use super::opciones::Opciones;
 use super::plan::planificar;
 use crate::json::{escribir, leer, Valor};
 use crate::relevo::sello::{self, Sello};
@@ -17,13 +16,13 @@ use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
 
 /// Una máquina en `base`: `home`, `ws` (trabajo), `raiz` (la 5.0) y `n/o` (la 4.x trasladada).
-struct Maquina {
-    base: PathBuf,
-    entorno: Entorno,
+pub(super) struct Maquina {
+    pub(super) base: PathBuf,
+    pub(super) entorno: Entorno,
 }
 
 impl Maquina {
-    fn nueva(nombre: &str, con_claude: bool) -> Maquina {
+    pub(super) fn nueva(nombre: &str, con_claude: bool) -> Maquina {
         let base =
             std::env::temp_dir().join(format!("engram-node-{nombre}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -51,11 +50,11 @@ impl Maquina {
         Maquina { base, entorno }
     }
 
-    fn origen(&self) -> PathBuf {
+    pub(super) fn origen(&self) -> PathBuf {
         self.base.join("n").join("o")
     }
 
-    fn sellar(&self) {
+    pub(super) fn sellar(&self) {
         let o = self.origen();
         let s = Sello {
             base_origen: o.join("data").join("memories.db"),
@@ -66,14 +65,14 @@ impl Maquina {
     }
 
     /// Un proyecto conocido por Claude Code (se crea la carpeta).
-    fn proyecto(&self, nombre: &str) -> PathBuf {
+    pub(super) fn proyecto(&self, nombre: &str) -> PathBuf {
         let p = self.base.join(nombre);
         std::fs::create_dir_all(&p).unwrap();
         p
     }
 
     /// `~/.claude.json` con esos proyectos (y, si se da, el ámbito local del primero).
-    fn proyectos(&self, carpetas: &[&Path], local: Option<&str>) {
+    pub(super) fn proyectos(&self, carpetas: &[&Path], local: Option<&str>) {
         let entradas: Vec<String> = carpetas
             .iter()
             .enumerate()
@@ -89,7 +88,7 @@ impl Maquina {
         std::fs::write(self.base.join("home").join(".claude.json"), texto).unwrap();
     }
 
-    fn entradas(&self, ambito: Ambito) -> Entradas {
+    pub(super) fn entradas(&self, ambito: Ambito) -> Entradas {
         Entradas {
             workspace: self.entorno.cwd.clone(),
             topics: String::new(),
@@ -100,7 +99,7 @@ impl Maquina {
     }
 
     /// Las acciones del plan que tocan la 4.x.
-    fn plan_node(&self, ambito: Ambito) -> Vec<Accion> {
+    pub(super) fn plan_node(&self, ambito: Ambito) -> Vec<Accion> {
         let e = &self.entorno;
         planificar(e, &detectar(e), &self.entradas(ambito))
             .unwrap()
@@ -117,19 +116,19 @@ impl Drop for Maquina {
     }
 }
 
-fn es_de_node(a: &Accion) -> bool {
+pub(super) fn es_de_node(a: &Accion) -> bool {
     matches!(
         a.efecto,
         Efecto::McpCliente { .. } | Efecto::HooksNodeProyecto { .. } | Efecto::AvisoNode
     )
 }
 
-fn js(s: &str) -> String {
+pub(super) fn js(s: &str) -> String {
     escribir(&Valor::Texto(s.to_string())).unwrap()
 }
 
 /// La entrada «engram» en forma Node que arranca la 4.x de `raiz`, con su `env`.
-fn entrada_node(raiz: &Path, env: &str) -> String {
+pub(super) fn entrada_node(raiz: &Path, env: &str) -> String {
     let servidor = raiz.join("src").join("server.js");
     format!(
         r#"{{"command":"node","args":[{}],"env":{env}}}"#,
@@ -137,12 +136,12 @@ fn entrada_node(raiz: &Path, env: &str) -> String {
     )
 }
 
-fn escribir_en(ruta: &Path, texto: &str) {
+pub(super) fn escribir_en(ruta: &Path, texto: &str) {
     std::fs::create_dir_all(ruta.parent().unwrap()).unwrap();
     std::fs::write(ruta, texto).unwrap();
 }
 
-fn copias(dir: &Path) -> usize {
+pub(super) fn copias(dir: &Path) -> usize {
     std::fs::read_dir(dir)
         .unwrap()
         .flatten()
@@ -150,7 +149,7 @@ fn copias(dir: &Path) -> usize {
         .count()
 }
 
-fn aplicar(m: &Maquina, acciones: Vec<Accion>) -> String {
+pub(super) fn aplicar(m: &Maquina, acciones: Vec<Accion>) -> String {
     let (mut consola, memoria) = Consola::en_memoria();
     let plan = Plan {
         acciones,
@@ -167,7 +166,7 @@ fn aplicar(m: &Maquina, acciones: Vec<Accion>) -> String {
     memoria.texto()
 }
 
-fn una<'a>(acciones: &'a [Accion], ruta: &Path) -> Vec<&'a Accion> {
+pub(super) fn una<'a>(acciones: &'a [Accion], ruta: &Path) -> Vec<&'a Accion> {
     let r = norm_path(&ruta.to_string_lossy());
     acciones
         .iter()
@@ -380,74 +379,4 @@ fn la_carpeta_de_lanzamiento_se_trata_y_nada_se_repite() {
     assert_eq!(plan.len(), 1, "{plan:?}");
     assert_eq!(plan[0].ruta, lanzado.join(".mcp.json").to_string_lossy());
     assert!(matches!(plan[0].efecto, Efecto::McpCliente { .. }));
-}
-
-/// Un JSON roto que menciona el origen queda a mano; si no lo menciona, nada. Sin Claude Code,
-/// una sola acción de proyecto lleva el ejecutable primero.
-#[test]
-fn un_json_roto_solo_cuenta_si_menciona_el_origen_y_el_ejecutable_va_primero() {
-    let m = Maquina::nueva("roto", false);
-    m.sellar();
-    let p1 = m.proyecto("p1");
-    let servidor = m.origen().join("src").join("server.js");
-    escribir_en(
-        &p1.join(".mcp.json"),
-        &format!(
-            r#"{{ "mcpServers": {{ "engram": {{ "args": [{}] roto"#,
-            js(&servidor.to_string_lossy())
-        ),
-    );
-    m.proyectos(&[&p1], None);
-    let plan = m.plan_node(Ambito::Global);
-    assert_eq!(plan.len(), 1);
-    assert!(plan[0].tipo == Tipo::Manual && plan[0].descripcion.contains("no se puede leer"));
-    escribir_en(&p1.join(".mcp.json"), "{ roto");
-    assert!(m.plan_node(Ambito::Global).is_empty());
-    let ws = Path::new(&m.entorno.cwd).join(".mcp.json");
-    escribir_en(
-        &ws,
-        &format!(
-            r#"{{"mcpServers":{{"engram":{}}}}}"#,
-            entrada_node(&m.origen(), "{}")
-        ),
-    );
-    let e = &m.entorno;
-    let plan = planificar(e, &detectar(e), &m.entradas(Ambito::Global)).unwrap();
-    assert_eq!(plan.acciones[0].tipo, Tipo::Ejecutable);
-    assert!(plan
-        .acciones
-        .iter()
-        .any(|a| a.ruta == ws.to_string_lossy() && a.tipo == Tipo::Fusionar));
-}
-
-/// Corre el instalador completo con `--apply` y devuelve su código de salida y su texto.
-fn instalar(m: &Maquina) -> (i32, String) {
-    let (mut consola, memoria) = Consola::en_memoria();
-    let opciones = Opciones {
-        apply: true,
-        ..Opciones::default()
-    };
-    let codigo = super::flujo::ejecutar(&opciones, &m.entorno, &mut consola, &mut std::io::empty());
-    (codigo, memoria.texto())
-}
-
-/// Un sitio del origen que el instalador no puede cambiar (ámbito local) cierra con código 1 y lo
-/// lista; uno de otra 4.x solo avisa y el código es 0.
-#[test]
-fn queda_node_sale_con_1_y_otra_instalacion_solo_avisa() {
-    let m = Maquina::nueva("d6", false);
-    m.sellar();
-    let p1 = m.proyecto("p1");
-    m.proyectos(&[&p1], Some(&entrada_node(&m.origen(), "{}")));
-    let (codigo, texto) = instalar(&m);
-    assert_eq!(codigo, 1, "{texto}");
-    assert!(
-        texto.contains("Quedan 1 sitio(s) que siguen arrancando la 4.x"),
-        "{texto}"
-    );
-    assert!(texto.contains("quedan clientes usando la 4.x"), "{texto}");
-    m.proyectos(&[&p1], Some(&entrada_node(&m.base.join("otra"), "{}")));
-    let (codigo, texto) = instalar(&m);
-    assert_eq!(codigo, 0, "{texto}");
-    assert!(texto.contains("no es la trasladada"), "{texto}");
 }

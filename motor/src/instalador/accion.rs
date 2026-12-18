@@ -220,6 +220,13 @@ pub enum Efecto {
     },
     /// Aviso de un sitio que sigue usando la 4.x y no se cambia solo: nada que ejecutar.
     AvisoNode,
+    /// Desinstalación: quitar nuestra entrada del fichero de servidores de otro cliente (Cursor…).
+    RetirarMcpCliente {
+        /// El fichero.
+        ruta: String,
+        /// Clave del mapa de servidores.
+        clave: &'static str,
+    },
     /// Desinstalación: parar el demonio propio por su cauce limpio.
     PararDemonio,
     /// Desinstalación: quitar la entrada de arranque automático (solo si es de esta instalación).

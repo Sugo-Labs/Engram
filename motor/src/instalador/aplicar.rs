@@ -91,6 +91,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             hooks_proyectos::aplicar(cx, ruta, bin_origen)
         }
         Efecto::AvisoNode => Ok(()),
+        Efecto::RetirarMcpCliente { ruta, clave } => mcp::aplicar_retirada_en(cx, ruta, clave),
         Efecto::RetirarHooksClaude { ruta } => hooks_claude::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcp { ruta } => mcp::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcpUsuario => mcp::aplicar_retirada_usuario(cx),
