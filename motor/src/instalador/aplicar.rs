@@ -105,6 +105,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<(), ErrorInstala
             hooks_proyectos::aplicar(cx, ruta, &Origen::de_raiz(origen))
         }
         Efecto::AvisoNode => Ok(()),
+        Efecto::Retener { motivo } => Err(ErrorInstalador::Manual(motivo.clone())),
         Efecto::RetirarMcpCliente { ruta, clave } => mcp::aplicar_retirada_en(cx, ruta, clave),
         Efecto::RetirarHooksClaude { ruta } => hooks_claude::aplicar_retirada(cx, ruta),
         Efecto::RetirarMcp { ruta } => mcp::aplicar_retirada(cx, ruta),

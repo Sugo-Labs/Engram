@@ -309,7 +309,7 @@ const TITULO_RETIRADA: &str = "Hooks de Antigravity (~/.gemini/config/hooks.json
 pub fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
     let ruta = ruta_hooks(entorno);
     let bin = entorno.bin();
-    let calculo = calcular_retirada(&ruta, |o| Ok(retirar_bloque_bootloader(o, &bin)));
+    let calculo = calcular_retirada(&ruta, &bin, |o| Ok(retirar_bloque_bootloader(o, &bin)));
     let mut acciones = Vec::new();
     if calculo == Calculo::Nada {
         let otro = matches!(examinar_json(&ruta), Ok(Examen::Objeto(o, _))

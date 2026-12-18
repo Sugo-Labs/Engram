@@ -22,7 +22,8 @@
 //!
 //! Puerta pública: [`ORDENES_RUST`], [`GUION_OIDO`], [`CLAVE_SERVIDOR_MCP`], [`GUION_LINEA_ESTADO`],
 //! [`orden_de_script`], [`nombre_de_orden`], [`reconocer_hook_propio`], [`es_orden_pendiente`], [`servidor_mcp`],
-//! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`], [`raices_node_en_texto`],
+//! [`reconocer_servidor_mcp`], [`es_orden_de_la_instalacion`], [`menciona_la_instalacion`],
+//! [`raices_node_en_texto`],
 //! [`HookPropio`], [`Forma`].
 
 use super::entorno::nombre_ejecutable;
@@ -448,8 +449,24 @@ fn saltar_bloque(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
 /// la orden contiene la carpeta `bin/` normalizada, con la barra final para que `…/Engram` no case
 /// con `…/Engram2`.
 pub fn es_orden_de_la_instalacion(orden: &str, bin_dir: &str) -> bool {
-    reconocer_hook_propio(orden).is_some()
-        && norm_path(orden).contains(&format!("{}/", norm_path(bin_dir)))
+    reconocer_hook_propio(orden).is_some() && nombra_la_carpeta(orden, bin_dir)
+}
+
+/// ¿Nombra `texto` algo dentro de la carpeta `bin_dir` (normalizada y con la barra final, para que
+/// `…/Engram` no case con `…/Engram2`)? La marca de «de esta instalación».
+fn nombra_la_carpeta(texto: &str, bin_dir: &str) -> bool {
+    norm_path(texto).contains(&format!("{}/", norm_path(bin_dir)))
+}
+
+/// ¿Menciona un TEXTO que no se interpreta (un JSON ilegible o con comentarios, un TOML) algo de
+/// ESTA instalación, cuyo `bin/` es `bin_dir`? Se mira cada cadena entrecomillada, ya sin escapes
+/// (la misma lectura que [`raices_node_en_texto`]: en un JSON la ruta va como `C:\\x\\bin` y como
+/// texto crudo no casaría). Es la regla de los ficheros que no se pueden leer al desinstalar: si
+/// mencionan esta instalación, algo nuestro puede seguir ahí apuntando al motor.
+pub fn menciona_la_instalacion(texto: &str, bin_dir: &str) -> bool {
+    cadenas_del_texto(texto)
+        .iter()
+        .any(|c| nombra_la_carpeta(c, bin_dir))
 }
 
 /// ¿Es la entrada del servidor MCP una nuestra en forma VIEJA (hay que migrarla al ejecutable)?
@@ -736,6 +753,21 @@ mod pruebas {
                 .as_deref(),
             Some(r"C:\x y")
         );
+    }
+
+    /// Un texto sin interpretar menciona la instalación si alguna de sus cadenas nombra algo de su
+    /// `bin/`: JSON con escapes y comentarios, TOML literal; `bin2` no es `bin`.
+    #[test]
+    fn la_mencion_de_la_instalacion_se_lee_en_las_cadenas() {
+        let jsonc = r#"{ // it's mine
+  "mcpServers": { "engram": { "command": "C:\\E\\bin\\engram.exe", "args": ["mcp"] } } "#;
+        assert!(menciona_la_instalacion(jsonc, r"C:\E\bin"));
+        assert!(menciona_la_instalacion(jsonc, "c:/e/bin/"));
+        assert!(!menciona_la_instalacion(jsonc, r"C:\E\bi"));
+        let toml = "[mcp_servers.engram]\ncommand = '/o/e/bin/engram'\n";
+        assert!(menciona_la_instalacion(toml, "/o/e/bin"));
+        assert!(!menciona_la_instalacion(toml, "/o/e/bin2"));
+        assert!(!menciona_la_instalacion("{ roto", "/o/e/bin"));
     }
 
     #[test]

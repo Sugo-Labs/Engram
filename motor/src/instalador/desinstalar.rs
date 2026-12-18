@@ -582,15 +582,16 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&base2);
     }
 
-    /// Una retirada de cliente que falla (`hooks` no es un objeto) detiene la desinstalación ANTES
-    /// de borrar el motor y los datos (también con `--borrar-datos`) y sale con 1; al corregir el
-    /// fichero, repetir la orden la completa.
+    /// Una retirada de cliente que no se puede hacer (el fichero no se lee y menciona esta
+    /// instalación) detiene la desinstalación ANTES de borrar el motor y los datos (también con
+    /// `--borrar-datos`) y sale con 1; al corregir el fichero, repetir la orden la completa.
     #[test]
     fn una_retirada_fallida_retiene_el_motor_y_repetir_la_completa() {
         let (e, base) = maquina("retenido");
         let buenos = ajustes(&e);
         let ruta = Path::new(&e.home).join(".claude").join("settings.json");
-        std::fs::write(&ruta, "{\"hooks\": 5}").unwrap();
+        // El mismo fichero, cortado: ilegible y con nuestro hook dentro.
+        std::fs::write(&ruta, &buenos[..buenos.len() - 4]).unwrap();
         let (codigo, texto, _) = correr(
             &e,
             &["--apply", "--sin-arranque", "--borrar-datos"],
@@ -616,6 +617,45 @@ mod pruebas {
             "{texto}"
         );
         std::fs::write(&ruta, buenos).unwrap();
+        let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(!Path::new(&e.raiz).join("recursos").exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// 3 y 4, una sola regla: un fichero ilegible que menciona esta instalación (aquí
+    /// `~/.claude.json`) retiene el motor y los datos y sale con 1 diciendo fichero y qué quitar;
+    /// uno ilegible SIN nada nuestro (un `mcp.json` de Cursor con comentarios, `~/.claude.json`
+    /// roto sin mencionarnos) no es nuestro: ni acción ni bloqueo.
+    #[test]
+    fn un_ilegible_solo_retiene_si_menciona_esta_instalacion() {
+        let (e, base) = maquina("ilegibles");
+        let home = Path::new(&e.home);
+        let claude_json = home.join(".claude.json");
+        let exe = e.exe_actual.replace('\\', "\\\\");
+        std::fs::write(
+            &claude_json,
+            format!("{{ \"mcpServers\": {{ \"engram\": {{ \"command\": \"{exe}\" }} "),
+        )
+        .unwrap();
+        let cursor = home.join(".cursor").join("mcp.json");
+        std::fs::create_dir_all(cursor.parent().unwrap()).unwrap();
+        std::fs::write(&cursor, "{ // mío\n \"mcpServers\": {} }").unwrap();
+        let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert_eq!(codigo, 1, "{texto}");
+        assert!(
+            texto.contains("no se puede leer (no es un JSON legible) y menciona esta instalación"),
+            "{texto}"
+        );
+        assert!(texto.contains(&e.bin()), "{texto}");
+        assert!(
+            texto.contains("Desinstalación detenida antes de borrar el motor"),
+            "{texto}"
+        );
+        assert!(Path::new(&e.raiz).join("recursos").is_dir(), "{texto}");
+        assert!(!texto.contains(".cursor"), "{texto}");
+        // Sin mencionarnos, `~/.claude.json` roto tampoco bloquea: se completa y se borra el motor.
+        std::fs::write(&claude_json, "{ roto").unwrap();
         let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
         assert_eq!(codigo, 0, "{texto}");
         assert!(!Path::new(&e.raiz).join("recursos").exists(), "{texto}");

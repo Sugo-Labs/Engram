@@ -36,11 +36,12 @@ use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{norm_path, unir};
 use super::ordenes_propias::{
-    raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, Forma, CLAVE_SERVIDOR_MCP,
+    menciona_la_instalacion, raiz_node_de_servidor, reconocer_servidor_mcp, servidor_mcp, Forma,
+    CLAVE_SERVIDOR_MCP,
 };
 use super::respaldo::{
     aplicar_retirada_json, calcular_retirada, escribir_json_con_formato, examinar_json,
-    leer_objeto_json, leer_texto, sin_bom, Calculo, Examen,
+    leer_objeto_json, leer_texto, leer_texto_laxo, sin_bom, Calculo, Examen,
 };
 use super::ubicacion_claude::{de_entorno, Ubicacion, SIN_EJECUTABLE};
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
@@ -656,7 +657,9 @@ pub(super) fn planificar_retirada_en(
     efecto: Efecto,
 ) -> Vec<Accion> {
     let (command, args) = servidor_mcp(entorno.plataforma, &entorno.bin());
-    let calculo = calcular_retirada(ruta, |o| retirar_servidor(ruta, o, clave, &command, &args));
+    let calculo = calcular_retirada(ruta, &entorno.bin(), |o| {
+        retirar_servidor(ruta, o, clave, &command, &args)
+    });
     let mut acciones = Vec::new();
     if calculo == Calculo::Nada {
         let otra = matches!(examinar_json(ruta), Ok(Examen::Objeto(o, _))
@@ -700,11 +703,21 @@ pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
 
     let usuario = ruta_claude_json(entorno);
     match leer_servidores_de_usuario(entorno) {
-        Err(()) => acciones.push(Accion::manual(
-            "Registro MCP de nivel usuario",
-            &usuario,
-            "JSON ilegible: no se puede saber si hay un servidor «engram» registrado; si lo hay, retíralo con `claude mcp remove engram --scope user`",
-        )),
+        // Causa raíz (3): ilegible salía como un «revisar a mano» que contaba como bien y el motor
+        // se borraba con el registro aún vivo. Ahora sigue la regla de todos los ilegibles de la
+        // desinstalación (`respaldo::calcular_retirada`): si menciona esta instalación se retiene
+        // el motor; si no, no es nuestro.
+        Err(()) => {
+            let bin = entorno.bin();
+            if menciona_la_instalacion(&leer_texto_laxo(&usuario), &bin) {
+                acciones.push(Accion::retenida(
+                    "Registro MCP de nivel usuario",
+                    &usuario,
+                    "no es un JSON legible",
+                    &bin,
+                ));
+            }
+        }
         Ok(servidores) => match clasificar(Some(&servidores), &command, &args) {
             Entrada::Ninguna => {}
             Entrada::Nuestra => acciones.push(Accion {

@@ -27,6 +27,7 @@ use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{directorio_de, nombre_base, norm_path};
+use super::ordenes_propias::menciona_la_instalacion;
 use crate::compat_js::{iso_desde_ms, nombres_de_carpeta};
 use crate::json::{leer, Objeto, Valor};
 use crate::lectura_acotada::{leer_acotado, TOPE_FICHERO_DE_USUARIO};
@@ -498,16 +499,28 @@ pub enum Calculo {
     Nada,
     /// Hay algo nuestro que quitar.
     Hay,
-    /// No se puede leer: se dice en el plan y, al aplicar, el fichero queda intacto y la acción
-    /// cuenta como fallo (la misma política que al instalar).
-    Ilegible(String),
+    /// No se puede leer y su texto menciona esta instalación: no se toca y la desinstalación se
+    /// retiene antes de borrar el motor (ver [`super::accion::Accion::retenida`]).
+    Ilegible {
+        /// Por qué no se puede leer.
+        causa: String,
+        /// La carpeta `bin/` de esta instalación, que el texto menciona.
+        bin: String,
+    },
 }
 
 /// Calcula, sobre una copia en memoria, si `retirar` quitaría algo de `ruta`. No escribe nada: es
 /// lo que deja a la simulación de la desinstalación enseñar exactamente lo que hará `--apply`.
-/// `retirar` devuelve `true` si cambió el objeto.
+/// `retirar` devuelve `true` si cambió el objeto; `bin` es la carpeta `bin/` de esta instalación.
+///
+/// Un fichero que no se puede leer (o cuya forma no se sabe tocar) sigue UNA sola regla, la misma
+/// para todos los ficheros de la desinstalación: si su texto menciona esta instalación
+/// ([`menciona_la_instalacion`]) es [`Calculo::Ilegible`]; si no, no es nuestro y es
+/// [`Calculo::Nada`]. Causa raíz (4): un ilegible cualquiera (un `mcp.json` con comentarios, sin
+/// nada nuestro) bloqueaba la desinstalación para siempre.
 pub fn calcular_retirada(
     ruta: &str,
+    bin: &str,
     retirar: impl FnOnce(&mut Objeto) -> Result<bool, ErrorInstalador>,
 ) -> Calculo {
     let resultado = match examinar_json(ruta) {
@@ -515,14 +528,20 @@ pub fn calcular_retirada(
         Ok(Examen::Objeto(mut o, _)) => retirar(&mut o),
         Err(e) => Err(e),
     };
-    match resultado {
-        Ok(true) => Calculo::Hay,
-        Ok(false) => Calculo::Nada,
-        Err(ErrorInstalador::JsonIlegible { motivo, .. }) => {
-            Calculo::Ilegible(format!("JSON ilegible ({motivo})"))
+    let causa = match resultado {
+        Ok(true) => return Calculo::Hay,
+        Ok(false) => return Calculo::Nada,
+        Err(ErrorInstalador::JsonIlegible { motivo, .. }) => format!("JSON ilegible ({motivo})"),
+        Err(ErrorInstalador::Estructura { detalle, .. }) => detalle,
+        Err(e) => e.to_string(),
+    };
+    if menciona_la_instalacion(&leer_texto_laxo(ruta), bin) {
+        Calculo::Ilegible {
+            causa,
+            bin: bin.to_string(),
         }
-        Err(ErrorInstalador::Estructura { detalle, .. }) => Calculo::Ilegible(detalle),
-        Err(e) => Calculo::Ilegible(e.to_string()),
+    } else {
+        Calculo::Nada
     }
 }
 
@@ -712,13 +731,22 @@ mod pruebas_formato {
             examinar_json(&ruta("l.json")),
             Err(ErrorInstalador::Estructura { .. })
         ));
-        assert!(matches!(
-            calcular_retirada(&ruta("i.json"), |_| Ok(true)),
-            Calculo::Ilegible(_)
-        ));
-        assert_eq!(calcular_retirada(&ruta("no"), |_| Ok(true)), Calculo::Nada);
+        // 4: un ilegible que no menciona esta instalación no es nuestro; si la menciona, sí.
         assert_eq!(
-            calcular_retirada(&ruta("o.json"), |_| Ok(true)),
+            calcular_retirada(&ruta("i.json"), "/e/bin", |_| Ok(true)),
+            Calculo::Nada
+        );
+        std::fs::write(d.join("m.json"), "{ // ok\n \"c\": \"/e/bin/engram\" }").unwrap();
+        assert!(matches!(
+            calcular_retirada(&ruta("m.json"), "/e/bin", |_| Ok(true)),
+            Calculo::Ilegible { bin, .. } if bin == "/e/bin"
+        ));
+        assert_eq!(
+            calcular_retirada(&ruta("no"), "/e/bin", |_| Ok(true)),
+            Calculo::Nada
+        );
+        assert_eq!(
+            calcular_retirada(&ruta("o.json"), "/e/bin", |_| Ok(true)),
             Calculo::Hay
         );
         let _ = std::fs::remove_dir_all(&d);

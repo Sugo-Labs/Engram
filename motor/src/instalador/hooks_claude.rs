@@ -795,7 +795,7 @@ pub fn planificar_retirada(entorno: &Entorno, ruta: &str) -> Option<Accion> {
         "Hooks y línea de estado de Claude Code",
         ruta,
         "quitar los hooks de engram (engram hook …) y la línea de estado de esta instalación; los hooks y ajustes del usuario no se tocan (copia previa a .bak-<fecha>)",
-        calcular_retirada(ruta, |o| retirar_de_ajustes(ruta, o, &bin)),
+        calcular_retirada(ruta, &bin, |o| retirar_de_ajustes(ruta, o, &bin)),
         Efecto::RetirarHooksClaude {
             ruta: ruta.to_string(),
         },

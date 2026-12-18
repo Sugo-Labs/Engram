@@ -227,6 +227,12 @@ pub enum Efecto {
         /// Clave del mapa de servidores.
         clave: &'static str,
     },
+    /// Desinstalación: un fichero que no se puede leer y menciona esta instalación. No se toca y
+    /// aplicarla falla con `motivo`, para retener el motor y los datos (ver [`Accion::retenida`]).
+    Retener {
+        /// Qué pasa y qué hacer a mano.
+        motivo: String,
+    },
     /// Desinstalación: parar el demonio propio por su cauce limpio.
     PararDemonio,
     /// Desinstalación: quitar la entrada de arranque automático (solo si es de esta instalación).
@@ -258,8 +264,8 @@ pub struct Accion {
 impl Accion {
     /// Acción de DESINSTALACIÓN sobre un JSON del usuario a partir de lo que calculó
     /// [`respaldo::calcular_retirada`](super::respaldo::calcular_retirada): sin nada nuestro no hay
-    /// acción; si el fichero no se puede leer la acción está igualmente, para que la simulación lo
-    /// diga y el aplicar lo cuente como fallo.
+    /// acción; si el fichero no se puede leer y menciona esta instalación, la acción es
+    /// [`Accion::retenida`].
     pub fn de_retirada(
         titulo: &str,
         ruta: &str,
@@ -267,20 +273,38 @@ impl Accion {
         calculo: Calculo,
         efecto: Efecto,
     ) -> Option<Accion> {
-        let descripcion = match calculo {
-            Calculo::Nada => return None,
-            Calculo::Hay => descripcion.to_string(),
-            Calculo::Ilegible(causa) => format!(
-                "{descripcion} ATENCIÓN: {causa}; no se tocará el fichero y quedará por retirar a mano"
-            ),
-        };
-        Some(Accion {
+        match calculo {
+            Calculo::Nada => None,
+            Calculo::Hay => Some(Accion {
+                titulo: titulo.to_string(),
+                ruta: ruta.to_string(),
+                tipo: Tipo::Retirar,
+                descripcion: descripcion.to_string(),
+                efecto,
+            }),
+            Calculo::Ilegible { causa, bin } => Some(Accion::retenida(titulo, ruta, &causa, &bin)),
+        }
+    }
+
+    /// Acción de DESINSTALACIÓN para un fichero que no se puede leer y menciona esta instalación
+    /// (`bin`): no se toca, se dice qué quitar a mano y, al aplicarla, FALLA, de modo que el plan se
+    /// detiene antes de borrar el motor y los datos (`Plan::irreversible_desde`) y la orden sale con 1.
+    ///
+    /// Una sola regla y un solo texto para todos los ficheros ilegibles de la desinstalación (causa
+    /// raíz de 3 y 4): `~/.claude.json` ilegible salía como un «revisar a mano» que contaba como
+    /// bien (se borraba el motor con el registro vivo), y cualquier otro ilegible bloqueaba aunque
+    /// no tuviera nada nuestro.
+    pub fn retenida(titulo: &str, ruta: &str, causa: &str, bin: &str) -> Accion {
+        let motivo = format!(
+            "{ruta} no se puede leer ({causa}) y menciona esta instalación ({bin}): no se toca. Quita a mano de ese fichero lo que apunta a {bin} (o arréglalo) y repite engram desinstalar --apply; hasta entonces no se borran el motor ni tus datos."
+        );
+        Accion {
             titulo: titulo.to_string(),
             ruta: ruta.to_string(),
-            tipo: Tipo::Retirar,
-            descripcion,
-            efecto,
-        })
+            tipo: Tipo::Manual,
+            descripcion: motivo.clone(),
+            efecto: Efecto::Retener { motivo },
+        }
     }
 
     /// Acción informativa «revisar a mano»: nada que ejecutar.
