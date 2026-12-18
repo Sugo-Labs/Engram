@@ -122,7 +122,8 @@ pub struct Opciones {
 pub struct Mundo<'a> {
     /// Directorio de trabajo (una de las señales del hallazgo).
     pub directorio_de_trabajo: PathBuf,
-    /// Carpeta de instalación por defecto del sistema, si la hay.
+    /// Carpeta de la instalación nueva cuando no se da `--en`: la 5.0 ya instalada desde la que corre
+    /// el ejecutable o, si no hay, la carpeta por defecto del sistema (si la hay).
     pub carpeta_por_defecto: Option<PathBuf>,
     /// Raíces a las que apuntan las entradas viejas de Node en la configuración de los clientes
     /// (las lee `instalador::rastro_node`): otra señal del hallazgo, la que encuentra una 4.x que

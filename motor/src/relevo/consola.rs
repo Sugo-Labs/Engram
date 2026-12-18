@@ -18,12 +18,13 @@ use super::procesos::Procesos;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::ahora_ms;
 use crate::config::Config;
+use crate::error::ErrorRutas;
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::entorno::Entorno;
 use crate::instalador::rastro_node::{pistas_de_clientes, PistasDeClientes};
 use crate::json::{escribir, objeto, Valor};
 use crate::proceso::{Proceso, ProcesoConOrden};
-use crate::rutas::{instalacion, VARIABLE_BD};
+use crate::rutas::{instalacion, Rutas, VARIABLE_BD};
 use crate::servicio::{demonio_sigue_vivo, Sistema, SistemaReal};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
@@ -54,7 +55,7 @@ sin traerlas, que siguen en la 4.x).",
     Opcion::valor(
         "en",
         "carpeta nueva",
-        "Carpeta de la instalación nueva (por defecto, la estándar del sistema).",
+        "Carpeta de la instalación nueva (por defecto, la de la instalación desde la que corre este ejecutable o, si no está instalado, la estándar del sistema).",
     ),
     Opcion::APPLY,
     Opcion::bandera("sin-modelo", "No preparar el modelo al terminar."),
@@ -90,6 +91,26 @@ pub fn opciones_de(l: &Leidos) -> Opciones {
         cerrar_clientes: l.hay("cerrar-clientes"),
         dejar_atras: l.hay("dejar-atras"),
     }
+}
+
+/// La raíz de la 5.0 ya instalada que dicen `rutas` (las del ejecutable en marcha), o `None` si ese
+/// ejecutable no vive en una instalación. Un clon de desarrollo no cuenta aunque lleve el marcador
+/// (el instalador se lo deja también): su destino lo rechazaría la propia instalación.
+fn raiz_instalada(rutas: Result<Rutas, ErrorRutas>) -> Option<PathBuf> {
+    rutas
+        .ok()
+        .filter(|r| !r.es_repositorio())
+        .map(|r| r.raiz().to_path_buf())
+}
+
+/// Dónde está (o estará) la instalación nueva cuando no se da `--en`: la 5.0 ya instalada desde la que
+/// corre este ejecutable y, si no corre desde una (el binario recién descargado), la carpeta por
+/// defecto del sistema. Dueño único de esa respuesta para el relevo y su búsqueda.
+///
+/// Causa raíz que fija: usar siempre la carpeta por defecto hacía que `engram relevo --desde <carpeta>`
+/// no viera la 5.0 instalada en otro sitio (ni su sello ni su corpus) y tratase de instalar una segunda.
+fn carpeta_de_la_5() -> Option<PathBuf> {
+    raiz_instalada(Rutas::detectar()).or_else(instalacion::carpeta_por_defecto)
 }
 
 /// `MCP_MEMORY_DB` del entorno del proceso, si está definida (la 4.x la antepone a su `.env`).
@@ -182,7 +203,7 @@ pub fn hallar_del_proceso(desde: Option<PathBuf>) -> Result<Hallazgo, String> {
             base_del_entorno: base_del_entorno(),
             ..Pistas::default()
         },
-        instalacion::carpeta_por_defecto().as_deref(),
+        carpeta_de_la_5().as_deref(),
         &ProcesosReales,
     ))
 }
@@ -244,7 +265,7 @@ pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
     let clientes = pistas_de_clientes_del_proceso();
     let mundo = Mundo {
         directorio_de_trabajo,
-        carpeta_por_defecto: instalacion::carpeta_por_defecto(),
+        carpeta_por_defecto: carpeta_de_la_5(),
         entradas_de_cliente: clientes.raices,
         bases_en_clientes: clientes.bases_en_env,
         base_del_entorno: base_del_entorno(),
@@ -285,6 +306,40 @@ mod pruebas {
 
     fn leer(v: &[&str]) -> Lectura {
         GRAMATICA.analizar(&a(v))
+    }
+
+    /// Sin `--en`, el destino es la 5.0 ya instalada (la del ejecutable en marcha) y no la carpeta por
+    /// defecto del sistema: con `--desde <carpeta>` y una instalación en otro sitio, el relevo no la
+    /// veía y se proponía instalar una segunda. Un clon de desarrollo (lleva el `package.json` de
+    /// Engram) nunca cuenta como instalación.
+    #[test]
+    fn el_destino_sin_en_es_la_instalacion_del_ejecutable_y_no_la_de_por_defecto() {
+        use crate::almacen::pruebas_comunes::Carpeta;
+        use crate::rutas::{instalacion, Rutas};
+        let c = Carpeta::nueva();
+        let instalada = c.fichero("instalada");
+        std::fs::create_dir_all(instalada.join("bin")).unwrap();
+        instalacion::marcar(&instalada).unwrap();
+        let rutas = Rutas::desde_ubicacion(&instalada.join("bin"));
+        assert_eq!(raiz_instalada(rutas), Some(instalada));
+
+        // Un ejecutable suelto, sin marcador: no hay instalación que ver.
+        let suelto = c.fichero("suelto");
+        std::fs::create_dir_all(suelto.join("bin")).unwrap();
+        assert_eq!(
+            raiz_instalada(Rutas::desde_ubicacion(&suelto.join("bin"))),
+            None
+        );
+
+        // Un clon de desarrollo (con marcador y `package.json` de Engram) no es una instalación.
+        let clon = c.fichero("clon");
+        std::fs::create_dir_all(clon.join("bin")).unwrap();
+        crate::relevo::hallazgo::pruebas::fabricar(&clon, "5.0.0");
+        instalacion::marcar(&clon).unwrap();
+        assert_eq!(
+            raiz_instalada(Rutas::desde_ubicacion(&clon.join("bin"))),
+            None
+        );
     }
 
     #[test]
