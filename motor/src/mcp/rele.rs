@@ -41,6 +41,7 @@ use super::orden::Turno;
 use super::salida::Salida;
 use crate::cifra::bytes_aleatorios;
 use crate::error::ErrorTuberia;
+use crate::herramientas::{efecto_de, Efecto};
 use crate::hooks::{demonio, Contexto};
 use crate::json::{Objeto, Valor};
 use crate::panico;
@@ -221,14 +222,15 @@ impl Rele {
     /// mitad de la llamada...) se devuelve como resultado `isError` legible, no como error
     /// JSON-RPC ni reventando el proceso: la llamada siguiente se auto-cura sola
     /// (el cliente reconecta). Lo primero que pide la sesión puede tardar (calentamiento del
-    /// modelo en el demonio): [`Cliente::llamar_por_defecto`] da 60 s a la primera y 30 s
-    /// al resto.
+    /// modelo en el demonio): [`Cliente::llamar_por_defecto`] da 60 s a la primera como mínimo,
+    /// 120 s a las herramientas que escriben y 30 s al resto.
     pub fn llamar_herramienta(
         self: &Arc<Self>,
         nombre: &str,
         argumentos: Option<Valor>,
         turno: &Turno<'_>,
     ) -> Valor {
+        let efecto = efecto_de(nombre, argumentos.as_ref());
         let params = objeto([
             ("name", Valor::Texto(nombre.to_string())),
             (
@@ -242,7 +244,7 @@ impl Rele {
             c.llamar_por_defecto_notificando("tool.call", params, &|| turno.liberar())
         });
         self.avisar_si_reconectado();
-        resultado.unwrap_or_else(|e| respuesta_error(&e))
+        resultado.unwrap_or_else(|e| respuesta_error(&e, efecto))
     }
 
     /// Cierra la conexión y despierta al vigilante. Idempotente.
@@ -321,14 +323,27 @@ fn vigilar(rele: &Weak<Rele>, avisos: &Receiver<Aviso>) {
     }
 }
 
-/// Resultado MCP de un fallo del canal. Mismo texto que el de Node, con el código estable
-/// y el mensaje del error.
-fn respuesta_error(e: &ErrorTuberia) -> Valor {
-    let texto = format!(
-        "[engram] no se pudo contactar con el daemon ({}): {}. Reintenta la operación; el daemon puede estar reiniciándose.",
+/// Texto de un fallo del canal. El comienzo (`[engram] no se pudo contactar con el daemon
+/// (<código>): <mensaje>.`) es el de Node y lo fija la paridad; lo que va detrás depende de la
+/// causa. CAUSA RAÍZ del arreglo: un tiempo agotado no significa que el demonio esté reiniciándose,
+/// sino que no contestó a tiempo y la operación pudo completarse (él no se entera de que el cliente
+/// dejó de esperar). Por eso el consejo tras un `timeout` sale del [`Efecto`] de la herramienta, y
+/// «puede estar reiniciándose» queda solo para cuando no hay conexión con el demonio.
+fn texto_de_error(e: &ErrorTuberia, efecto: Efecto) -> String {
+    let consejo = match e {
+        ErrorTuberia::Timeout(_) => efecto.al_agotarse(),
+        _ => "Reintenta la operación; el daemon puede estar reiniciándose.",
+    };
+    format!(
+        "[engram] no se pudo contactar con el daemon ({}): {}. {consejo}",
         e.codigo(),
         e.mensaje()
-    );
+    )
+}
+
+/// Resultado MCP de un fallo del canal, con el texto de [`texto_de_error`].
+fn respuesta_error(e: &ErrorTuberia, efecto: Efecto) -> Valor {
+    let texto = texto_de_error(e, efecto);
     objeto([
         (
             "content",
@@ -339,4 +354,52 @@ fn respuesta_error(e: &ErrorTuberia) -> Valor {
         ),
         ("isError", Valor::Booleano(true)),
     ])
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::herramientas::efecto_de;
+
+    fn agotado(nombre: &str) -> String {
+        let e = ErrorTuberia::Timeout("timeout de 120000 ms en tool.call".to_string());
+        texto_de_error(&e, efecto_de(nombre, None))
+    }
+
+    /// El comienzo lo fija la paridad con Node; el resto dice la verdad de un timeout.
+    #[test]
+    fn el_timeout_de_remember_dice_que_pudo_guardarse_y_que_reintentar_es_seguro() {
+        let t = agotado("remember");
+        assert!(
+            t.starts_with("[engram] no se pudo contactar con el daemon (timeout): "),
+            "{t}"
+        );
+        assert!(t.contains("puede haberse completado"), "{t}");
+        assert!(t.contains("Reintentarla es seguro"), "{t}");
+        assert!(!t.contains("reiniciándose"), "{t}");
+    }
+
+    #[test]
+    fn el_timeout_de_forget_pide_comprobar_antes_de_repetir() {
+        let t = agotado("forget");
+        assert!(t.contains("puede haberse completado"), "{t}");
+        assert!(t.contains("Comprueba su estado antes de repetirla"), "{t}");
+        assert!(!t.contains("reiniciándose"), "{t}");
+    }
+
+    #[test]
+    fn el_timeout_de_una_lectura_permite_repetir_sin_mas() {
+        let t = agotado("recall");
+        assert!(t.contains("puedes repetir la consulta sin más"), "{t}");
+        assert!(!t.contains("reiniciándose"), "{t}");
+    }
+
+    /// «Reiniciándose» sigue saliendo cuando de verdad no hay conexión con el demonio.
+    #[test]
+    fn sin_conexion_sigue_hablando_de_reinicio() {
+        let e = ErrorTuberia::SinConexion("no hay conexión viva con el daemon".to_string());
+        let t = texto_de_error(&e, efecto_de("remember", None));
+        assert!(t.starts_with("[engram] no se pudo contactar con el daemon (sin_conexion): "));
+        assert!(t.ends_with("el daemon puede estar reiniciándose."), "{t}");
+    }
 }

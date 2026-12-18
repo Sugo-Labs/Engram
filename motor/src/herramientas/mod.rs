@@ -21,7 +21,10 @@
 //! `supersede`, `unsupersede`, `mark_useful`, `propose_reflection`), [`consulta`]
 //! (`list_memories`, `stats`, `repair`, `health`) y [`agenda`] (`pending`, `handoff` y las cuatro de preferencias).
 //!
-//! Puerta pública: [`Herramienta`], [`ejecutar`], y la de [`contexto`], [`entorno`],
+//! [`efecto`] es el dueño de «esta herramienta escribe» y de lo que se deriva (tope de espera del
+//! cliente y consejo al agotarse).
+//!
+//! Puerta pública: [`Herramienta`], [`ejecutar`], [`efecto_de`], y la de [`contexto`], [`entorno`],
 //! [`respuesta`] y [`argumentos`].
 
 pub mod agenda;
@@ -30,6 +33,7 @@ pub mod captura;
 pub mod ciclo;
 pub mod consulta;
 pub mod contexto;
+pub mod efecto;
 pub mod entorno;
 pub mod recall;
 pub mod respuesta;
@@ -41,6 +45,7 @@ pub use contexto::{
     Base, Colmena, Contexto, Efectos, EventoCanario, FuenteDeDocumento, PreguntaEnVuelo,
     PresupuestoAuto, SesionDeRender, SinColmena, SinEmbebedor,
 };
+pub use efecto::{efecto_de, Efecto};
 pub use entorno::EntornoHerramientas;
 pub use respuesta::Respuesta;
 

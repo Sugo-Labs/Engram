@@ -21,7 +21,7 @@
 //! conexión ya sana con llamadas en vuelo.
 //!
 //! Puerta pública: [`Cliente`], [`Opciones`], [`LlaveDemonio`], [`TIEMPO_LLAMADA`],
-//! [`TIEMPO_PRIMERA_LLAMADA`].
+//! [`TIEMPO_PRIMERA_LLAMADA`], [`TIEMPO_ESCRITURA`].
 
 use super::arranque::{esperar_con_retroceso, lanzar_demonio, PlanArranque, PRESUPUESTO_ARRANQUE};
 use super::compat_node::ContextoRutas;
@@ -34,6 +34,7 @@ use crate::cifra::comparar_tiempo_constante;
 use crate::compat_js::recortar_js;
 use crate::config::Config;
 use crate::error::ErrorTuberia;
+use crate::herramientas::efecto_de;
 use crate::json::Valor;
 use crate::rutas::Rutas;
 use crate::sincro::bloquear;
@@ -52,6 +53,12 @@ pub const TIEMPO_LLAMADA: Duration = Duration::from_secs(30);
 /// Tiempo máximo de `hook.event` y de la primera `tool.call` de la sesión (contrato
 /// §6.4: 60 s): pueden tener que esperar al calentamiento perezoso del modelo.
 pub const TIEMPO_PRIMERA_LLAMADA: Duration = Duration::from_secs(60);
+/// Tiempo máximo de una `tool.call` que escribe en el almacén (120 s). Guardar exige calcular un
+/// vector y con la máquina muy cargada pasa de 30 s; el demonio atiende en serie y NO se entera de
+/// que el cliente dejó de esperar, así que termina y guarda igualmente: un tope corto convertía un
+/// guardado correcto en un «timeout» engañoso. Qué herramientas escriben lo decide
+/// [`crate::herramientas::efecto_de`], no este módulo.
+pub const TIEMPO_ESCRITURA: Duration = Duration::from_secs(120);
 
 /// Cómo conectarse al demonio.
 #[derive(Debug, Clone)]
@@ -300,13 +307,7 @@ impl Cliente {
         params: Valor,
         enviada: &dyn Fn(),
     ) -> Result<Valor, ErrorTuberia> {
-        let tiempo = match metodo {
-            "hook.event" => TIEMPO_PRIMERA_LLAMADA,
-            "tool.call" if self.primera_tool.swap(false, Ordering::SeqCst) => {
-                TIEMPO_PRIMERA_LLAMADA
-            }
-            _ => TIEMPO_LLAMADA,
-        };
+        let tiempo = tiempo_del_contrato(metodo, &params, &self.primera_tool);
         self.llamar_notificando(metodo, params, tiempo, enviada)
     }
 
@@ -460,6 +461,37 @@ impl Cliente {
     }
 }
 
+/// Tiempo máximo de `metodo` según el contrato: 60 s para `hook.event`, y para `tool.call` el de
+/// [`tiempo_de_tool_call`]; 30 s el resto. `primera_tool` es el testigo «aún no ha salido ninguna
+/// `tool.call`»: se consume aquí, en cada `tool.call`, para que solo la primera lo use.
+fn tiempo_del_contrato(metodo: &str, params: &Valor, primera_tool: &AtomicBool) -> Duration {
+    match metodo {
+        "hook.event" => TIEMPO_PRIMERA_LLAMADA,
+        "tool.call" => tiempo_de_tool_call(params, primera_tool.swap(false, Ordering::SeqCst)),
+        _ => TIEMPO_LLAMADA,
+    }
+}
+
+/// Tope de una `tool.call`: 120 s si la herramienta escribe y 30 s si lee. La primera de la sesión
+/// puede además esperar al calentamiento del modelo, así que nunca baja de 60 s: el margen que ya
+/// tenía no se recorta por mirar la herramienta.
+fn tiempo_de_tool_call(params: &Valor, primera: bool) -> Duration {
+    let nombre = params
+        .campo("name")
+        .and_then(Valor::como_texto)
+        .unwrap_or("");
+    let base = if efecto_de(nombre, params.campo("args")).escribe() {
+        TIEMPO_ESCRITURA
+    } else {
+        TIEMPO_LLAMADA
+    };
+    if primera {
+        base.max(TIEMPO_PRIMERA_LLAMADA)
+    } else {
+        base
+    }
+}
+
 /// Por qué no respondió el demonio recién lanzado en la instalación `raiz`. Causa raíz que
 /// corrige: cuando la guarda del diario del actualizador le impide abrir, el demonio muere con su
 /// motivo en su propio registro y el cliente, que lo lanzó sin salida estándar, solo veía «no
@@ -516,6 +548,68 @@ mod pruebas {
             std::fs::write(d.join("package.json"), "{\"name\":\"sugo-labs-engram\"}").unwrap();
         }
         d
+    }
+
+    fn tool(nombre: &str, args: Valor) -> Valor {
+        crate::json::objeto([("name", Valor::Texto(nombre.to_string())), ("args", args)])
+    }
+
+    fn sin_args() -> Valor {
+        crate::json::objeto([])
+    }
+
+    /// El tope sale de los datos (nada de dormir tiempo real): escribir espera 120 s, leer 30 s.
+    #[test]
+    fn la_escritura_espera_120_s_y_la_lectura_30_s() {
+        let remember = tool("remember", sin_args());
+        let recall = tool("recall", sin_args());
+        assert_eq!(
+            tiempo_de_tool_call(&remember, false),
+            Duration::from_secs(120)
+        );
+        assert_eq!(tiempo_de_tool_call(&recall, false), Duration::from_secs(30));
+        let forget = tool("forget", sin_args());
+        assert_eq!(
+            tiempo_de_tool_call(&forget, false),
+            Duration::from_secs(120)
+        );
+    }
+
+    /// La primera llamada de la sesión nunca baja de 60 s, ni siquiera siendo lectura, y una
+    /// escritura primera conserva sus 120 s.
+    #[test]
+    fn la_primera_llamada_conserva_su_margen() {
+        let recall = tool("recall", sin_args());
+        let remember = tool("remember", sin_args());
+        assert_eq!(tiempo_de_tool_call(&recall, true), Duration::from_secs(60));
+        assert_eq!(
+            tiempo_de_tool_call(&remember, true),
+            Duration::from_secs(120)
+        );
+    }
+
+    /// Solo la primera `tool.call` consume el testigo; `hook.event` y los demás métodos no.
+    #[test]
+    fn el_testigo_de_primera_tool_se_consume_una_vez() {
+        let testigo = AtomicBool::new(true);
+        let recall = tool("recall", sin_args());
+        assert_eq!(
+            tiempo_del_contrato("admin.status", &sin_args(), &testigo),
+            Duration::from_secs(30)
+        );
+        assert_eq!(
+            tiempo_del_contrato("hook.event", &sin_args(), &testigo),
+            Duration::from_secs(60)
+        );
+        assert!(testigo.load(Ordering::SeqCst));
+        assert_eq!(
+            tiempo_del_contrato("tool.call", &recall, &testigo),
+            Duration::from_secs(60)
+        );
+        assert_eq!(
+            tiempo_del_contrato("tool.call", &recall, &testigo),
+            Duration::from_secs(30)
+        );
     }
 
     /// Cliente y servicio piden la orden al MISMO dueño: en una raíz sin repositorio coinciden
