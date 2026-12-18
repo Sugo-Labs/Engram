@@ -12,6 +12,7 @@ const { interpretarNombres } = require('../scripts/lib/motor');
 const { prepararVsix, limpiarPreparacion } = require('../scripts/preparar-vsix');
 const { verificarVsix } = require('../scripts/verificar-vsix');
 const { estamparVersion, localizarVsce } = require('../scripts/construir-vsix');
+const { SCRIPTS_VISTA, ESTILOS_VISTA } = require('../src/grafo/grafoPanel');
 
 /** Zip mínimo: la primera entrada de cada par va deflate, el resto almacenada. */
 function fabricarZip(entradas) {
@@ -36,9 +37,14 @@ function fabricarZip(entradas) {
 const EXE = Buffer.from('MZ-ejecutable-falso');
 const NOMBRES = { vsix: 'sugo-engram-win32-x64-5.0.0.vsix', ejecutable: 'engram-5.0.0-x86_64-pc-windows-msvc.exe' };
 const pkg = (v) => Buffer.from(JSON.stringify({ name: 'sugo-engram', version: v }));
+// Ficheros de la vista del mapa, derivados de la misma fuente que el verificador.
+const VISTA = ['grafoPanel.js', 'apertura.js']
+  .map((f) => 'extension/src/grafo/' + f)
+  .concat(ESTILOS_VISTA.concat(SCRIPTS_VISTA).map((f) => 'extension/src/grafo/vista/' + f));
 const buena = () => [
   ['extension/package.json', pkg('5.0.0')], ['extension/motor/engram.exe', EXE],
   ['extension/dist-core/index.js', Buffer.from('x')], ['extension/src/extension.js', Buffer.from('y')],
+  ...VISTA.map((n) => [n, Buffer.from('v')]),
 ];
 const verificar = (entradas, extra = {}) => verificarVsix({
   zip: fabricarZip(entradas), nombreFichero: NOMBRES.vsix, ejecutable: EXE, version: '5.0.0', nombres: NOMBRES, ...extra,
@@ -67,10 +73,22 @@ test('cada defecto de la VSIX se detecta', () => {
   assert.match(verificar(buena(), { zip: Buffer.from('basura') })[0], /zip/);
 });
 
+test('la VSIX con la vista del mapa completa pasa', () => {
+  assert.ok(VISTA.length > SCRIPTS_VISTA.length, 'la lista de la vista no está vacía');
+  assert.deepStrictEqual(verificar(buena()), []);
+});
+
+test('a la VSIX le falta un script de la vista y el fallo nombra el fichero', () => {
+  const falta = 'extension/src/grafo/vista/' + SCRIPTS_VISTA[3];
+  const fallos = verificar(buena().filter(([n]) => n !== falta));
+  assert.strictEqual(fallos.length, 1);
+  assert.ok(fallos[0].includes(falta), fallos[0]);
+});
+
 test('en POSIX el motor se llama engram sin sufijo', () => {
   const n = { vsix: 'sugo-engram-linux-x64-5.0.0.vsix', ejecutable: 'engram-5.0.0-x86_64-unknown-linux-gnu' };
   const z = fabricarZip([['extension/package.json', pkg('5.0.0')], ['extension/motor/engram', EXE],
-    ['extension/dist-core/index.js', Buffer.from('x')]]);
+    ['extension/dist-core/index.js', Buffer.from('x')], ...VISTA.map((n) => [n, Buffer.from('v')])]);
   assert.deepStrictEqual(verificarVsix({ zip: z, nombreFichero: n.vsix, ejecutable: EXE, version: '5.0.0', nombres: n }), []);
 });
 

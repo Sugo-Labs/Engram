@@ -1,6 +1,6 @@
 //! Los métodos `admin.*` que alimentan el panel de la extensión: `admin.snapshot`, `admin.list`,
-//! `admin.share` y `admin.serves` (contrato §4.3, `_snapshotAdmin`/`_listAdmin`/`_shareAdmin`/
-//! `_servesAdmin` de `servidor.js`).
+//! `admin.share`, `admin.serves` y `admin.spark` (contrato §4.3, `_snapshotAdmin`/`_listAdmin`/
+//! `_shareAdmin`/`_servesAdmin` de `servidor.js`; `admin.spark` no tiene gemelo en Node).
 //!
 //! Aquí solo se COMPONEN dueños que ya existen: los agregados y el listado, de
 //! [`crate::almacen::estadisticas`]; la traza y la visibilidad de la colmena, de
@@ -14,7 +14,7 @@
 //! Errores (el router de Node): lo que lanza el dominio (`setVisibility`) viaja como `internal` con
 //! su mensaje; el panel enseña ese texto tal cual.
 //!
-//! Puerta pública: [`snapshot`], [`list`], [`share`], [`serves`].
+//! Puerta pública: [`snapshot`], [`list`], [`share`], [`serves`], [`spark`].
 
 use crate::almacen::colmena::{
     actividad, contar_entregas_de, fijar_visibilidad_js, listar_entregas, ActividadColmena,
@@ -23,7 +23,7 @@ use crate::almacen::colmena::{
 use crate::almacen::estadisticas::{
     conteo_de_compartidas, estadisticas, listar_memorias, Compartidas, FilaListado, FiltrosListado,
 };
-use crate::almacen::memorias::listar_por_tipo;
+use crate::almacen::memorias::{listar_por_tipo, por_id};
 use crate::almacen::pendientes::{handoff::leer_handoff, listar_pendientes};
 use crate::almacen::{IdMemoria, Lectura};
 use crate::compat_js::{a_numero_js, ahora_ms, es_entero_js};
@@ -192,6 +192,32 @@ pub(super) fn entregas<B: Base>(base: &B, params: &Valor) -> Resultado {
     Ok(objeto([(
         "serves",
         Valor::Lista(entregas.iter().map(|e| e.a_json()).collect()),
+    )]))
+}
+
+/// `admin.spark`: un Spark por su número, con TODOS los campos de la fila (`Memoria::a_json`, 38,
+/// no `a_json_spark`: esa descarta `visibility`, que el panel de detalle pinta), como `{spark}`;
+/// `{spark: null}` si no existe. Un `id` que no sea entero >= 1 se trata como un número que no
+/// existe: es la misma tolerancia de `admin.serves`, porque la interfaz pregunta por lo que tiene
+/// delante y el detalle abierto por número es el único camino para pintar un Spark.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::Internal`] si falla la lectura en el almacén.
+pub fn spark(p: &Peticion) -> Resultado {
+    spark_por_id(&p.estado.base, p.params)
+}
+
+/// Núcleo de [`spark`].
+pub(super) fn spark_por_id<B: Base>(base: &B, params: &Valor) -> Resultado {
+    let Some(id) = entero_desde(params.campo("id"), 1.0).and_then(|n| IdMemoria::desde_js(n).ok())
+    else {
+        return Ok(objeto([("spark", Valor::Nulo)]));
+    };
+    let memoria = base.con(|a| a.leer(|l| por_id(l, id))).map_err(interno)?;
+    Ok(objeto([(
+        "spark",
+        memoria.map_or(Valor::Nulo, |m| m.a_json()),
     )]))
 }
 
@@ -366,4 +392,73 @@ pub(super) fn foto<B: Base>(base: &B, params: &Valor, config: &Config, ahora: i6
         ),
         ("hive_activity", l.colmena.a_json()),
     ]))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::almacen::memorias::{alta, NuevaMemoria};
+    use crate::almacen::pruebas_comunes::{almacen_vacio, vector_de_semilla, Carpeta};
+    use crate::almacen::PERFIL_POR_DEFECTO;
+    use std::sync::Mutex;
+
+    /// Criterio 22: `admin.spark` trae todos los campos que pinta el detalle de la extensión
+    /// (`visibility` incluida, que `a_json_spark` descarta) y `null` para un número que no existe.
+    #[test]
+    fn admin_spark_devuelve_la_fila_completa_y_null_si_no_existe() {
+        let c = Carpeta::nueva();
+        let mut a = almacen_vacio(&c);
+        let m = NuevaMemoria {
+            trigger: "disparador".into(),
+            lesson: "lección".into(),
+            evidence: Some("evidencia".into()),
+            topic: Some("tema".into()),
+            sector: Some("sector".into()),
+            project_scope: Some("Proyecto".into()),
+            visibility: Some("private".into()),
+            importance: Some(0.7),
+            vector: vector_de_semilla(1, PERFIL_POR_DEFECTO.dimension),
+            ..NuevaMemoria::default()
+        };
+        let id = a.escribir(|t| alta(t, &m)).unwrap().id;
+        let base = Mutex::new(a);
+        let r = spark_por_id(&base, &objeto([("id", id.a_json())])).unwrap();
+        let spark = r.campo("spark").unwrap();
+        for campo in [
+            "id",
+            "trigger",
+            "lesson",
+            "evidence",
+            "topic",
+            "sector",
+            "importance",
+            "visibility",
+            "project_scope",
+            "recall_count",
+            "useful_sum",
+            "created_at",
+            "updated_at",
+            "last_recalled_at",
+        ] {
+            assert!(spark.campo(campo).is_some(), "falta {campo}");
+        }
+        assert_eq!(
+            spark.campo("visibility"),
+            Some(&Valor::Texto("private".into()))
+        );
+        assert_eq!(
+            spark.campo("trigger"),
+            Some(&Valor::Texto("disparador".into()))
+        );
+        for params in [
+            objeto([("id", Valor::Numero(999.0))]),
+            objeto([("id", Valor::Numero(0.0))]),
+            objeto([("id", Valor::Numero(1.5))]),
+            objeto([("id", Valor::Texto("1".into()))]),
+            Valor::Nulo,
+        ] {
+            let r = spark_por_id(&base, &params).unwrap();
+            assert_eq!(r.campo("spark"), Some(&Valor::Nulo), "{params:?}");
+        }
+    }
 }
