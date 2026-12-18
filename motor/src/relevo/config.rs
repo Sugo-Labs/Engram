@@ -189,7 +189,10 @@ fn filtrar(
             continue;
         };
         if clave == CLAVE_BASE {
-            if vieja.contiene(&valor).is_none() {
+            // Una base relativa la abre la 4.x desde su raíz: «dentro o fuera» se decide con la
+            // ruta ya anclada. Con el texto crudo, `data/x.db` (dentro) se avisaba como «fuera».
+            let anclada = vieja.anclar(PathBuf::from(&valor));
+            if vieja.contiene(&anclada.to_string_lossy()).is_none() {
                 informe.avisos.push(format!(
                     "{clave} apuntaba fuera de la instalación de Node: el corpus se copia igualmente a la carpeta de datos nueva y la variable se retira"
                 ));
@@ -380,6 +383,19 @@ mod pruebas {
             .unwrap()
             .lines()
             .any(|l| l == linea)
+    }
+
+    /// Una `MCP_MEMORY_DB` relativa cuelga de la raíz de la 4.x: cae DENTRO y no se avisa de que
+    /// «apuntaba fuera»; la variable se retira igual (el corpus se copia).
+    #[test]
+    fn una_base_relativa_cae_dentro_de_node_y_no_avisa_de_fuera() {
+        let c = Carpeta::nueva();
+        let nueva = c.fichero("nueva");
+        std::fs::create_dir_all(&nueva).unwrap();
+        let nodo = nodo_con_env(&c, "MCP_MEMORY_DB=data/relativa.db\n");
+        let inf = trasladar_env(&nodo, &nueva, 0).unwrap();
+        assert!(inf.avisos.is_empty(), "{:?}", inf.avisos);
+        assert_eq!(inf.retiradas, ["MCP_MEMORY_DB"]);
     }
 
     #[test]

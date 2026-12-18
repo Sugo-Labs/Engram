@@ -116,7 +116,13 @@ impl InstalacionNode {
     /// con la raíz como directorio de trabajo y recibe la ruta tal cual. Antes se dejaba relativa y
     /// el relevo la buscaba contra SU directorio de trabajo: otra base, o ninguna.
     pub fn base(&self) -> PathBuf {
-        let ruta = self.rutas().base_de(&self.config);
+        self.anclar(self.rutas().base_de(&self.config))
+    }
+
+    /// `ruta` tal como la ve la 4.x: una relativa cuelga de su raíz (su demonio arranca ahí), una
+    /// absoluta se queda igual. Dueño único de esa regla: quien decide si una ruta de un `.env` de
+    /// la 4.x cae dentro de ella debe preguntar por la ruta ya anclada, no por su texto.
+    pub fn anclar(&self, ruta: PathBuf) -> PathBuf {
         if ruta.is_relative() {
             self.raiz.join(ruta)
         } else {
