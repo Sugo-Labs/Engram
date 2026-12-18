@@ -14,7 +14,7 @@
 //! como un fallo de carga (D-107) y nunca lo descarga; sin este paso el primer recall de una
 //! máquina nueva fallaría.
 
-use super::Preparacion;
+use super::{Numeracion, Preparacion};
 use crate::instalador::consola::Consola;
 use crate::modelos::descarga::{asegurar, Modelo};
 use crate::modelos::{asegurar_reranker, Proveedores};
@@ -31,10 +31,14 @@ const FRASE_DE_CALENTAMIENTO: &str = "warmup de instalación de SUGO Engram";
 ///
 /// # Errors
 /// El texto del fallo (descarga, carga del modelo o vector vacío), listo para `setup abortado`.
-pub fn calentar(p: &Preparacion, consola: &mut Consola) -> Result<(), String> {
+pub fn calentar(
+    p: &Preparacion,
+    numeracion: &mut Numeracion,
+    consola: &mut Consola,
+) -> Result<(), String> {
     consola.linea(&format!(
-        "
-[3/7] Warmup del modelo de embeddings ({})",
+        "\n{} Warmup del modelo de embeddings ({})",
+        numeracion.rotulo("3"),
         backend_activo(p.config)
     ));
     consola

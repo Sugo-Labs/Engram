@@ -63,6 +63,7 @@ use crate::actualizador::intercambio::{arranca, colocar_desechando, preparar, Bi
 use crate::actualizador::version::Version;
 use crate::actualizador::Diario;
 use crate::cifra::Huella;
+use crate::preparacion::opciones::BANDERA_DESDE_INSTALADOR;
 use crate::proceso::{lanzar_visible, Desenlace, Resultado};
 use crate::rutas::{instalacion, Rutas};
 use crate::tuberia::Plataforma;
@@ -215,7 +216,14 @@ fn preparar_modelo(bin: &Bin, carpeta: &Path, consola: &mut Consola) -> bool {
         "Preparando la base y el modelo (la primera vez descarga cientos de MB)",
     );
     let exe = bin.ejecutable().to_string_lossy();
-    let r = lanzar_visible(&exe, ["preparar"], Some(carpeta), TOPE_PREPARAR);
+    // Con la bandera, `preparar` no repite el bloque «pega estos bloques» ni la validación: el
+    // instalador ya cableó el cliente y valida él, una vez, al final de su flujo.
+    let r = lanzar_visible(
+        &exe,
+        ["preparar", BANDERA_DESDE_INSTALADOR],
+        Some(carpeta),
+        TOPE_PREPARAR,
+    );
     decir_causa(&r);
     if !r.exito() {
         consola.log(

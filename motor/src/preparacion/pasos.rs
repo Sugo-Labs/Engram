@@ -6,7 +6,7 @@
 //! herramienta `repair` y que `engram almacen reparar`); validación, de [`crate::salud`] (el mismo
 //! diagnóstico que `engram verificar` y que la verificación posterior del instalador).
 
-use super::Preparacion;
+use super::{Numeracion, Preparacion};
 use crate::almacen::consola::abrir_con;
 use crate::almacen::estadisticas::estadisticas;
 use crate::almacen::{Almacen, ModoAlmacen};
@@ -42,8 +42,15 @@ fn abrir(p: &Preparacion) -> Result<Almacen, String> {
 ///
 /// # Errors
 /// El texto del fallo, con la causa y qué mirar.
-pub fn motor_nativo(p: &Preparacion, consola: &mut Consola) -> Result<(), String> {
-    consola.linea("\n[2/7] Motor nativo (SQLite integrada)");
+pub fn motor_nativo(
+    p: &Preparacion,
+    numeracion: &mut Numeracion,
+    consola: &mut Consola,
+) -> Result<(), String> {
+    consola.linea(&format!(
+        "\n{} Motor nativo (SQLite integrada)",
+        numeracion.rotulo("2")
+    ));
     abrir(p).map_err(|e| {
         format!(
             "no se pudo abrir la base de datos. Causas típicas:\n   - La carpeta de datos no es escribible o el disco está lleno.\n   - La ruta de `MCP_MEMORY_DB` no existe o apunta a un fichero que no es de Engram.\n   Detalle: {e}"
@@ -57,8 +64,12 @@ pub fn motor_nativo(p: &Preparacion, consola: &mut Consola) -> Result<(), String
 ///
 /// # Errors
 /// El texto del fallo al abrir o al contar.
-pub fn base_de_datos(p: &Preparacion, consola: &mut Consola) -> Result<bool, String> {
-    consola.linea("\n[4/7] Base de datos");
+pub fn base_de_datos(
+    p: &Preparacion,
+    numeracion: &mut Numeracion,
+    consola: &mut Consola,
+) -> Result<bool, String> {
+    consola.linea(&format!("\n{} Base de datos", numeracion.rotulo("4")));
     let mut almacen = abrir(p)?;
     let total = almacen
         .leer(|l| estadisticas(l, false).map(|e| e.total))
@@ -73,8 +84,8 @@ pub fn base_de_datos(p: &Preparacion, consola: &mut Consola) -> Result<bool, Str
 /// Paso 5: estado del corpus. Ya no se siembra: arranca VACÍO a propósito. El ADN da el
 /// conocimiento operativo y el corpus se llena con la experiencia del propio usuario (el antiguo
 /// seed duplicaba el ADN como memorias y quedaba rancio al actualizarlo).
-pub fn estado_del_corpus(vacio: bool, consola: &mut Consola) {
-    consola.linea("\n[5/7] Estado del corpus");
+pub fn estado_del_corpus(vacio: bool, numeracion: &mut Numeracion, consola: &mut Consola) {
+    consola.linea(&format!("\n{} Estado del corpus", numeracion.rotulo("5")));
     if vacio {
         consola.linea("  Corpus vacío — correcto: el ADN (recursos/adn.json) ya da el conocimiento operativo;");
         consola.linea(
@@ -88,8 +99,11 @@ pub fn estado_del_corpus(vacio: bool, consola: &mut Consola) {
 /// Paso 5.5: backfill del corpus (vectores ausentes y grafo). Es lo que hace que una REINSTALACIÓN
 /// materialice lo que falte sin tocar el corpus a mano: el arreglo vive en el ciclo de instalación.
 /// Un fallo se informa y NO aborta (como en Node).
-pub fn rellenar_corpus(p: &Preparacion, consola: &mut Consola) {
-    consola.linea("\n[5.5/7] Backfill del corpus (vectores ausentes + grafo)");
+pub fn rellenar_corpus(p: &Preparacion, numeracion: &mut Numeracion, consola: &mut Consola) {
+    consola.linea(&format!(
+        "\n{} Backfill del corpus (vectores ausentes + grafo)",
+        numeracion.rotulo("5.5")
+    ));
     let almacen = match abrir(p) {
         Ok(a) => Mutex::new(a),
         Err(e) => {

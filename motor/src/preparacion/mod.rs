@@ -25,6 +25,7 @@
 
 mod bloques;
 mod modelo;
+mod numeracion;
 pub mod opciones;
 mod pasos;
 #[cfg(test)]
@@ -42,6 +43,7 @@ use crate::modelos::Proveedores;
 use crate::recall::FuenteDeConsulta;
 use crate::red::http::Opciones as OpcionesRed;
 use crate::rutas::Rutas;
+use numeracion::Numeracion;
 
 /// Lo que `preparar` necesita del mundo, inyectable (las pruebas ponen carpetas temporales y un
 /// embebedor sintético; el producto, el entorno y los modelos reales).
@@ -84,7 +86,7 @@ pub fn ejecutar(opciones: &Opciones, p: &Preparacion, consola: &mut Consola) -> 
         };
     }
     if opciones.solo_modelo {
-        return match modelo::calentar(p, consola) {
+        return match modelo::calentar(p, &mut Numeracion::completa(), consola) {
             Ok(()) => {
                 consola.linea("\n✅ Modelo listo en caché.");
                 0
@@ -92,30 +94,45 @@ pub fn ejecutar(opciones: &Opciones, p: &Preparacion, consola: &mut Consola) -> 
             Err(e) => abortar(consola, &e),
         };
     }
-    match recorrer(p, consola) {
+    match recorrer(p, opciones.desde_instalador, consola) {
         Ok(()) => {
             consola.linea("");
-            consola.linea("✅ setup completado. Revisa el bloque de config de arriba y reinicia el cliente MCP.");
+            // Con el instalador no hay «bloque de arriba» que revisar: lo cablea él.
+            consola.linea(if opciones.desde_instalador {
+                "✅ Base y modelo preparados."
+            } else {
+                "✅ setup completado. Revisa el bloque de config de arriba y reinicia el cliente MCP."
+            });
             0
         }
         Err(e) => abortar(consola, &e),
     }
 }
 
-/// Los pasos 0 a 7, en el orden de Node.
-fn recorrer(p: &Preparacion, consola: &mut Consola) -> Result<(), String> {
-    consola.linea("\n[0/7] Entorno");
+/// Los pasos 0 a 7, en el orden de Node. Con `desde_instalador` se omiten el 6 (bloques para pegar)
+/// y el 7 (validación): el instalador ya cableó el cliente y valida UNA vez al cerrar su flujo, y
+/// los pasos que quedan se numeran sobre los que de verdad se ejecutan.
+fn recorrer(p: &Preparacion, desde_instalador: bool, consola: &mut Consola) -> Result<(), String> {
+    let mut pasos_numerados = if desde_instalador {
+        Numeracion::del_instalador()
+    } else {
+        Numeracion::completa()
+    };
+    consola.linea(&format!("\n{} Entorno", pasos_numerados.rotulo("0")));
     consola.linea(&format!("  Motor: engram {}", p.entorno.version));
     consola.linea("  ✓ Ejecutable propio: no necesita Node ni node_modules.");
     consola.linea(&format!(
         "  Ruta de instalación: {}",
         p.entorno.raiz.replace('\\', "/")
     ));
-    pasos::motor_nativo(p, consola)?;
-    modelo::calentar(p, consola)?;
-    let vacio = pasos::base_de_datos(p, consola)?;
-    pasos::estado_del_corpus(vacio, consola);
-    pasos::rellenar_corpus(p, consola);
+    pasos::motor_nativo(p, &mut pasos_numerados, consola)?;
+    modelo::calentar(p, &mut pasos_numerados, consola)?;
+    let vacio = pasos::base_de_datos(p, &mut pasos_numerados, consola)?;
+    pasos::estado_del_corpus(vacio, &mut pasos_numerados, consola);
+    pasos::rellenar_corpus(p, &mut pasos_numerados, consola);
+    if desde_instalador {
+        return Ok(());
+    }
     consola.linea("\n[6/7] Config del cliente — pega estos bloques (rutas ya resueltas)");
     consola.linea(&regla());
     for l in bloques::texto(p.entorno)? {

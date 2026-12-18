@@ -182,6 +182,16 @@ pub(crate) fn comparar_salida(caso: &Caso, rust: &str, marcadores: &Marcadores) 
 
 /// Ejecuta `preparar` sobre el escenario del caso y devuelve (código, stdout, ruta de la base).
 fn correr(banco: &Banco, c: &Caso) -> (i32, String, Escenario, Option<(Carpeta, PathBuf)>) {
+    correr_desde(banco, c, false)
+}
+
+/// [`correr`] como si la orden la lanzara el instalador (`--desde-instalador`) cuando
+/// `desde_instalador`.
+fn correr_desde(
+    banco: &Banco,
+    c: &Caso,
+    desde_instalador: bool,
+) -> (i32, String, Escenario, Option<(Carpeta, PathBuf)>) {
     let e = Escenario::montar(banco, c);
     let base = c.base.as_deref().map(|b| banco.montar_base(b));
     let mut variables = variables_del_caso(&e, c);
@@ -207,8 +217,35 @@ fn correr(banco: &Banco, c: &Caso) -> (i32, String, Escenario, Option<(Carpeta, 
         crate::argumentos::Lectura::Ayuda(texto) => return (0, texto, e, base),
         crate::argumentos::Lectura::Uso { motivo, .. } => return (2, motivo, e, base),
     };
+    let opciones = Opciones {
+        desde_instalador,
+        ..opciones
+    };
     let codigo = ejecutar(&opciones, &p, &mut consola);
     (codigo, memoria.texto(), e, base)
+}
+
+/// Causa raíz: la primera instalación mostraba dos validaciones y un «pega estos bloques» que el
+/// instalador ya había cableado. Lanzada por el instalador, `preparar` no imprime ni lo uno ni lo
+/// otro y numera los pasos que ejecuta; a mano sigue igual (la prueba de paridad lo fija).
+#[test]
+fn desde_el_instalador_no_pega_bloques_ni_valida() {
+    let banco = Banco::cargar();
+    let c = banco
+        .casos("preparar")
+        .into_iter()
+        .find(|c| c.nombre == "preparar-vacia")
+        .expect("caso");
+    let (codigo, a_mano, _, _) = correr_desde(&banco, &c, false);
+    assert_eq!(codigo, 0, "{a_mano}");
+    assert_eq!(a_mano.matches("Validación de la instalación").count(), 1);
+    assert!(a_mano.contains("pega estos bloques"), "{a_mano}");
+    let (codigo, out, _, _) = correr_desde(&banco, &c, true);
+    assert_eq!(codigo, 0, "{out}");
+    assert!(!out.contains("pega estos bloques"), "{out}");
+    assert!(!out.contains("Validación de la instalación"), "{out}");
+    assert!(!out.contains("/7]"), "{out}");
+    assert!(out.contains("[6/6] Backfill del corpus"), "{out}");
 }
 
 #[test]

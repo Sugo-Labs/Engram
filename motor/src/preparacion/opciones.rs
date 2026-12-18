@@ -23,8 +23,23 @@ cablee el asistente).",
         "checkpoint",
         "Consolidar el WAL antes de copiar memories.db a otra máquina.",
     ),
+    Opcion::bandera(
+        NOMBRE_DESDE_INSTALADOR,
+        "Uso interno: la pasa `engram instalar`, que ya cablea el cliente y valida al final; omite los bloques para pegar y la validación.",
+    ),
 ])
-.con_excluyentes(&[&["warmup-only", "checkpoint"]]);
+.con_excluyentes(&[
+    &["warmup-only", "checkpoint"],
+    &[NOMBRE_DESDE_INSTALADOR, "warmup-only"],
+    &[NOMBRE_DESDE_INSTALADOR, "checkpoint"],
+]);
+
+/// Nombre (sin guiones) de la bandera con la que el instalador dice que es quien lanza `preparar`.
+const NOMBRE_DESDE_INSTALADOR: &str = "desde-instalador";
+
+/// La bandera tal como se pasa en la línea de órdenes. Dueño único: la usan la gramática y quien
+/// lanza `preparar` desde el instalador, para que nunca diverjan.
+pub const BANDERA_DESDE_INSTALADOR: &str = "--desde-instalador";
 
 /// Qué se pidió.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -33,6 +48,12 @@ pub struct Opciones {
     pub solo_modelo: bool,
     /// `--checkpoint`: consolidar el WAL y salir.
     pub checkpoint: bool,
+    /// `--desde-instalador`: lo lanza `engram instalar`.
+    ///
+    /// Causa raíz: el instalador ya cablea el cliente y valida al final de su flujo, pero `preparar`
+    /// imprimía igualmente «pega estos bloques» y su propia validación, así que la primera
+    /// instalación enseñaba un bloque que no tocaba pegar y validaba dos veces.
+    pub desde_instalador: bool,
 }
 
 impl Opciones {
@@ -41,6 +62,7 @@ impl Opciones {
         Opciones {
             solo_modelo: l.hay("warmup-only"),
             checkpoint: l.hay("checkpoint"),
+            desde_instalador: l.hay(NOMBRE_DESDE_INSTALADOR),
         }
     }
 }
@@ -65,6 +87,15 @@ mod pruebas {
             Lectura::Leidos(l) => assert!(Opciones::de(&l).checkpoint),
             otra => panic!("{otra:?}"),
         }
+        // La bandera con la que el instalador lanza `preparar` la lee esta gramática.
+        match leer(&[BANDERA_DESDE_INSTALADOR]) {
+            Lectura::Leidos(l) => assert!(Opciones::de(&l).desde_instalador),
+            otra => panic!("{otra:?}"),
+        }
+        assert!(matches!(
+            leer(&[BANDERA_DESDE_INSTALADOR, "--checkpoint"]),
+            Lectura::Uso { .. }
+        ));
         assert!(matches!(leer(&["--warmup-onyl"]), Lectura::Uso { .. }));
         assert!(matches!(leer(&["x"]), Lectura::Uso { .. }));
         assert!(matches!(
