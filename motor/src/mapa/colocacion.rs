@@ -8,7 +8,14 @@
 //! Modelo: fuerzas al estilo ForceAtlas2. Atracción lineal por par, proporcional a su peso;
 //! repulsión entre todos los nodos inversa a la distancia y proporcional a los grados, aproximada
 //! con un árbol cuaternario (Barnes-Hut); gravedad lineal hacia el origen; cohesión débil de cada
-//! nodo hacia el centro de su proyecto; enfriamiento lineal y número de pasos fijo.
+//! nodo hacia el centro de masas de su proyecto; enfriamiento lineal y número de pasos fijo. Cada
+//! paso lleva inercia (una fracción del anterior), que acelera los movimientos lentos de grupos
+//! enteros: sin ella, el frío terminaba lejos del equilibrio y cada tibio seguía relajándolo.
+//!
+//! Estabilidad en tibio: los nodos que ya estaban se atan a su posición previa con un muelle
+//! ([`Ajustes::anclaje`]) y, al terminar, el mapa se devuelve al marco del previo quitando la
+//! traslación y el giro de conjunto. Así una recolocación solo mueve lo que de verdad cambió y su
+//! entorno, y cien recolocaciones seguidas no hacen derivar el mapa.
 //!
 //! Propiedades que no se negocian:
 //! - Determinista: misma entrada, misma salida bit a bit en el mismo equipo. Un solo hilo, orden
@@ -255,6 +262,16 @@ pub struct Ajustes {
     /// Lo mismo para los nodos que ya tenían posición en una colocación en tibio (> 0): mucho
     /// menor, para que el mapa conocido apenas se mueva. Los nodos nuevos usan la de frío.
     pub temperatura_tibio: f64,
+    /// Constante del muelle que, en tibio, ata cada nodo que ya estaba a su posición previa
+    /// (>= 0; con 0 se desactiva). Las formas de mover el mapa que casi no cambian su energía
+    /// (grupos enteros que se deslizan) quedan quietas; los ajustes locales de verdad, los de
+    /// alrededor de lo que cambió, vencen al muelle.
+    pub anclaje: f64,
+    /// Fracción del paso anterior que se suma al siguiente (en `[0, 1)`; con 0 no hay inercia).
+    /// Acelera la convergencia de los modos lentos del mapa, los de grupos enteros que se
+    /// recolocan poco a poco: con el corpus real, sin inercia, 300 pasos dejaban el frío lejos del
+    /// equilibrio y cada tibio sin cambios seguía moviendo el mapa.
+    pub inercia: f64,
     /// Semilado del cuadrado del que salen las posiciones de partida (> 0).
     pub radio_inicial: f64,
 }
@@ -262,7 +279,7 @@ pub struct Ajustes {
 impl Default for Ajustes {
     fn default() -> Self {
         Ajustes {
-            pasos_frio: 300,
+            pasos_frio: 500,
             pasos_tibio: 40,
             repulsion: 1.0,
             gravedad: 0.05,
@@ -270,6 +287,8 @@ impl Default for Ajustes {
             apertura: 1.0,
             temperatura_frio: 0.1,
             temperatura_tibio: 0.005,
+            anclaje: 0.2,
+            inercia: 0.8,
             radio_inicial: 100.0,
         }
     }
@@ -311,8 +330,13 @@ impl Ajustes {
                 return Err(AjusteInvalido { nombre });
             }
         }
-        if !(self.cohesion.is_finite() && self.cohesion >= 0.0) {
-            return Err(AjusteInvalido { nombre: "cohesion" });
+        for (nombre, valor) in [("cohesion", self.cohesion), ("anclaje", self.anclaje)] {
+            if !(valor.is_finite() && valor >= 0.0) {
+                return Err(AjusteInvalido { nombre });
+            }
+        }
+        if !(0.0..1.0).contains(&self.inercia) {
+            return Err(AjusteInvalido { nombre: "inercia" });
         }
         for (nombre, pasos) in [
             ("pasos_frio", self.pasos_frio),

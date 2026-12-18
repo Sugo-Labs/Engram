@@ -22,6 +22,8 @@ pub(super) struct Partida {
     pub(super) ys: Vec<f64>,
     /// Temperatura de cada nodo (fracción del radio del mapa que puede moverse en el primer paso).
     pub(super) temperaturas: Vec<f64>,
+    /// Posición previa de cada nodo que ya estaba en el mapa (solo en tibio): su ancla.
+    pub(super) anclas: Vec<Option<Punto>>,
     pub(super) contadores: Contadores,
 }
 
@@ -56,6 +58,7 @@ pub(super) fn en_frio(grafo: &GrafoAcotado, ajustes: &Ajustes) -> Partida {
         xs,
         ys,
         temperaturas: vec![ajustes.temperatura_frio; grafo.nodos().len()],
+        anclas: vec![None; grafo.nodos().len()],
         contadores: Contadores::default(),
     }
 }
@@ -114,7 +117,11 @@ pub(super) fn en_tibio(
 
     let (grupo, n_grupos) = grupos(nodos);
     let centro = centros(&xs, &ys, &grupo, n_grupos, |k| {
-        colocado.get(k).copied().unwrap_or(false)
+        if colocado.get(k).copied().unwrap_or(false) {
+            1.0
+        } else {
+            0.0
+        }
     });
     let escala = radio(
         xs.iter()
@@ -161,6 +168,7 @@ pub(super) fn en_tibio(
         xs,
         ys,
         temperaturas,
+        anclas: previa,
         contadores,
     }
 }

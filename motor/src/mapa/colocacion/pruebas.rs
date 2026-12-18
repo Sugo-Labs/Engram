@@ -40,10 +40,71 @@ fn acumular(pesos: impl Iterator<Item = f64>) -> Vec<f64> {
 /// nodos muy conectados (grado esperado de 50 a 170 en un 14 % de ellos), `fuertes` pares de peso
 /// 0,5 a 1 casi siempre dentro del grupo y `debiles` pares de peso hasta 0,25 repartidos a medias.
 fn realista(n: usize, fuertes: usize, debiles: usize, semilla: u64) -> (Vec<Nodo>, Vec<Par>) {
+    let perfil = Perfil {
+        proyectos: PROYECTOS.to_vec(),
+        hubs: |_| 0.14,
+        afinidad_fuerte: 0.85,
+        afinidad_debil: 0.5,
+        debiles_por_entidad: false,
+    };
+    realista_con(n, fuertes, debiles, &perfil, semilla)
+}
+
+/// Cómo se reparte el grafo sintético entre proyectos.
+struct Perfil {
+    /// Tamaños de proyecto para 2.300 nodos (se escalan a los nodos pedidos).
+    proyectos: Vec<usize>,
+    /// Probabilidad de que un nodo de ese proyecto (o sin él) sea muy conectado.
+    hubs: fn(Option<usize>) -> f64,
+    /// Probabilidad de que un par fuerte quede dentro del grupo de su primer extremo.
+    afinidad_fuerte: f64,
+    /// Lo mismo para un par débil.
+    afinidad_debil: f64,
+    /// Si los pares débiles salen de camarillas por entidad (como en el corpus) en vez de sueltos.
+    debiles_por_entidad: bool,
+}
+
+/// Tamaños de proyecto con el perfil del corpus real para 2.300 nodos: 56 proyectos con reparto de
+/// Zipf (el mayor, 357; la mitad, de menos de 10 nodos), unos 1.400 nodos con proyecto.
+fn proyectos_como_el_corpus() -> Vec<usize> {
+    (1..=56)
+        .map(|k: i32| ((357.0 / f64::from(k).powf(1.1)).round() as usize).max(1))
+        .collect()
+}
+
+/// Grafo con el perfil del corpus real (ver [`proyectos_como_el_corpus`]) a escala de `n` nodos y
+/// con la misma densidad de pares por nodo. Reproduce el fallo del tibio que el grafo de doce
+/// proyectos no enseñaba: con la cohesión hacia la media SIMPLE de cada proyecto, muchos proyectos
+/// pequeños con nodos de masa muy distinta empujan y giran el mapa entero en cada recolocación.
+fn como_el_corpus(n: usize) -> (Vec<Nodo>, Vec<Par>) {
+    let perfil = Perfil {
+        proyectos: proyectos_como_el_corpus(),
+        // Los nodos muy conectados se concentran en los tres proyectos mayores.
+        hubs: |p| if p.is_some_and(|p| p < 3) { 0.35 } else { 0.06 },
+        // Las relaciones cruzan proyectos a menudo: los miembros de un proyecto pequeño quedan
+        // repartidos junto a los grandes con los que se relacionan.
+        afinidad_fuerte: 0.6,
+        afinidad_debil: 0.25,
+        debiles_por_entidad: true,
+    };
+    realista_con(n, n * 2, n * 23 / 2, &perfil, 0x00C0_4205)
+}
+
+/// Grafo sintético de `n` nodos, `fuertes` pares de peso 0,5 a 1 y `debiles` de peso hasta 0,25,
+/// repartido según `perfil`.
+fn realista_con(
+    n: usize,
+    fuertes: usize,
+    debiles: usize,
+    perfil: &Perfil,
+    semilla: u64,
+) -> (Vec<Nodo>, Vec<Par>) {
+    let proyectos = &perfil.proyectos;
+    let hubs = perfil.hubs;
     let mut azar = Azar::nuevo(semilla);
     let escala = n as f64 / 2300.0;
     let mut etiquetas: Vec<Option<usize>> = Vec::with_capacity(n);
-    for (p, &tam) in PROYECTOS.iter().enumerate() {
+    for (p, &tam) in proyectos.iter().enumerate() {
         let tam = ((tam as f64 * escala) as usize).max(1);
         etiquetas.extend(std::iter::repeat_n(Some(p), tam));
     }
@@ -55,12 +116,13 @@ fn realista(n: usize, fuertes: usize, debiles: usize, semilla: u64) -> (Vec<Nodo
     }
     let grupo: Vec<usize> = etiquetas
         .iter()
-        .map(|e| e.unwrap_or_else(|| PROYECTOS.len() + azar.indice(TEMAS_SIN_PROYECTO)))
+        .map(|e| e.unwrap_or_else(|| proyectos.len() + azar.indice(TEMAS_SIN_PROYECTO)))
         .collect();
-    let grado: Vec<f64> = (0..n)
-        .map(|_| {
+    let grado: Vec<f64> = etiquetas
+        .iter()
+        .map(|&e| {
             let u = azar.real();
-            if azar.real() < 0.14 {
+            if azar.real() < hubs(e) {
                 50.0 + 120.0 * u * u
             } else {
                 1.0 + 31.0 * u
@@ -80,7 +142,7 @@ fn realista(n: usize, fuertes: usize, debiles: usize, semilla: u64) -> (Vec<Nodo
         })
         .collect();
 
-    let n_grupos = PROYECTOS.len() + TEMAS_SIN_PROYECTO;
+    let n_grupos = proyectos.len() + TEMAS_SIN_PROYECTO;
     let miembros: Vec<Vec<usize>> = (0..n_grupos)
         .map(|g| (0..n).filter(|&k| grupo[k] == g).collect())
         .collect();
@@ -92,9 +154,15 @@ fn realista(n: usize, fuertes: usize, debiles: usize, semilla: u64) -> (Vec<Nodo
 
     let mut vistos = HashSet::new();
     let mut pares = Vec::new();
-    for (cuantos, mismo_grupo, peso_min, peso_rango) in
-        [(fuertes, 0.85, 0.5, 0.5), (debiles, 0.5, 0.02, 0.23)]
-    {
+    let debiles_sueltos = if perfil.debiles_por_entidad {
+        0
+    } else {
+        debiles
+    };
+    for (cuantos, mismo_grupo, peso_min, peso_rango) in [
+        (fuertes, perfil.afinidad_fuerte, 0.5, 0.5),
+        (debiles_sueltos, perfil.afinidad_debil, 0.02, 0.23),
+    ] {
         let objetivo = pares.len() + cuantos;
         let mut intentos = 0;
         while pares.len() < objetivo && intentos < 50 * cuantos {
@@ -113,6 +181,40 @@ fn realista(n: usize, fuertes: usize, debiles: usize, semilla: u64) -> (Vec<Nodo
                     j,
                     peso: peso_min + peso_rango * azar.real(),
                 });
+            }
+        }
+    }
+    if perfil.debiles_por_entidad {
+        // Como la entidad compartida real: cada entidad une por parejas a TODOS sus Sparks (una
+        // camarilla), con más peso cuanto más rara. Casi todas son pequeñas y unas pocas muy
+        // grandes.
+        let objetivo = pares.len() + debiles;
+        let mut entidades = 0;
+        while pares.len() < objetivo && entidades < 10 * debiles {
+            entidades += 1;
+            let u = azar.real();
+            let tam = 2 + (60.0 * u * u * u) as usize;
+            let primero = muestrear(&mut azar, &acum_total);
+            let g = grupo[primero];
+            let mut socios = vec![primero];
+            for _ in 1..tam {
+                let s = if azar.real() < perfil.afinidad_debil {
+                    miembros[g][muestrear(&mut azar, &acum_grupo[g])]
+                } else {
+                    muestrear(&mut azar, &acum_total)
+                };
+                if !socios.contains(&s) {
+                    socios.push(s);
+                }
+            }
+            let peso = (0.25 * 3.0 / socios.len() as f64).min(0.25);
+            for (k, &a) in socios.iter().enumerate() {
+                for &b in &socios[k + 1..] {
+                    let (i, j) = (a.min(b), a.max(b));
+                    if pares.len() < objetivo && vistos.insert((i, j)) {
+                        pares.push(Par { i, j, peso });
+                    }
+                }
             }
         }
     }
@@ -455,6 +557,130 @@ fn criterios_8_y_9_estabilidad_y_nodos_nuevos_en_grafo_medio() {
         assert!(vecinos < todos);
     }
     comprobar_salida(&e.tibia, nodos.len());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Estabilidad a lo largo de muchas recolocaciones (grafo con el perfil del corpus real)
+// ---------------------------------------------------------------------------------------------
+
+/// Nodos de prueba para el perfil del corpus real en la batería normal (en depuración, el de 2.300
+/// tarda minutos).
+const NODOS_COMO_EL_CORPUS: usize = 600;
+
+/// Las posiciones como se guardan: redondeadas a milésimas.
+fn redondear(puntos: &[Punto]) -> Vec<Punto> {
+    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+    puntos
+        .iter()
+        .map(|p| Punto {
+            x: r3(p.x),
+            y: r3(p.y),
+        })
+        .collect()
+}
+
+/// Posiciones previas de todos los nodos salvo los índices de `olvidar`.
+fn previas_sin(nodos: &[Nodo], puntos: &[Punto], olvidar: &[usize]) -> Vec<PosicionPrevia> {
+    nodos
+        .iter()
+        .zip(puntos)
+        .enumerate()
+        .filter(|(k, _)| !olvidar.contains(k))
+        .map(|(_, (n, &punto))| PosicionPrevia { id: n.id, punto })
+        .collect()
+}
+
+/// Mediana y percentil 90 de lo que se mueve cada nodo de `antes` a `despues` (sin los de
+/// `excluir`), en % de `diagonal`.
+fn movimiento(antes: &[Punto], despues: &[Punto], excluir: &[usize], diagonal: f64) -> (f64, f64) {
+    let mut v: Vec<f64> = antes
+        .iter()
+        .zip(despues)
+        .enumerate()
+        .filter(|(k, _)| !excluir.contains(k))
+        .map(|(_, (&a, &b))| 100.0 * dist(a, b) / diagonal)
+        .collect();
+    v.sort_by(f64::total_cmp);
+    (v[v.len() / 2], v[v.len() * 9 / 10])
+}
+
+/// Tres índices distintos para la recolocación `k`, repartidos por el grafo.
+fn tres_de(k: usize, n: usize) -> Vec<usize> {
+    let mut v = Vec::with_capacity(3);
+    let mut m = 0;
+    while v.len() < 3 {
+        let i = (k * 7_919 + m * 104_729 + 13) % n;
+        if !v.contains(&i) {
+            v.push(i);
+        }
+        m += 1;
+    }
+    v
+}
+
+/// Coloca en frío y encadena `rondas` recolocaciones en tibio, cada una partiendo de lo guardado
+/// por la anterior (redondeado) y olvidando tres posiciones distintas (la puerta los ve como
+/// nodos nuevos). Devuelve, tras cada ronda, mediana y p90 de lo que se ha movido cada nodo
+/// respecto al mapa INICIAL, en % de su diagonal (sin contar los tres recién recolocados).
+fn deriva(nodos: &[Nodo], pares: &[Par], ajustes: &Ajustes, rondas: usize) -> Vec<(f64, f64)> {
+    let g = grafo(nodos.to_vec(), pares.to_vec());
+    let p0 = redondear(&colocar_en_frio(&g, ajustes).unwrap().posiciones);
+    let diag = diagonal(caja(&p0));
+    let mut p = p0.clone();
+    (1..=rondas)
+        .map(|k| {
+            let olvidar = tres_de(k, nodos.len());
+            let c = colocar_en_tibio(&g, &previas_sin(nodos, &p, &olvidar), ajustes).unwrap();
+            comprobar_salida(&c, nodos.len());
+            p = redondear(&c.posiciones);
+            movimiento(&p0, &p, &olvidar, diag)
+        })
+        .collect()
+}
+
+/// Recolocar en tibio sin ningún cambio en el grafo, partiendo de lo guardado: (mediana, p90) en %
+/// de la diagonal.
+fn sin_cambios(nodos: &[Nodo], pares: &[Par], ajustes: &Ajustes) -> (f64, f64) {
+    let g = grafo(nodos.to_vec(), pares.to_vec());
+    let p0 = redondear(&colocar_en_frio(&g, ajustes).unwrap().posiciones);
+    let c = colocar_en_tibio(&g, &previas_sin(nodos, &p0, &[]), ajustes).unwrap();
+    assert_eq!(c.contadores.nuevos, 0);
+    movimiento(&p0, &c.posiciones, &[], diagonal(caja(&p0)))
+}
+
+#[test]
+fn tibio_sin_cambios_en_el_grafo_apenas_mueve_el_mapa() {
+    let (nodos, pares) = como_el_corpus(NODOS_COMO_EL_CORPUS);
+    let (mediana, p90) = sin_cambios(&nodos, &pares, &Ajustes::default());
+    eprintln!("tibio sin cambios: mediana {mediana:.4} %, p90 {p90:.4} % de la diagonal");
+    assert!(mediana < 0.05, "mediana {mediana} %");
+}
+
+#[test]
+fn tibio_con_tres_nuevos_deja_quieto_el_resto() {
+    let (nodos, pares) = como_el_corpus(NODOS_COMO_EL_CORPUS);
+    let e = estabilidad(&nodos, &pares, &Ajustes::default());
+    let (mediana, p90) = (100.0 * e.mediana / e.diagonal, 100.0 * e.p90 / e.diagonal);
+    eprintln!("tibio con tres nuevos: mediana {mediana:.4} %, p90 {p90:.4} % de la diagonal");
+    assert!(mediana < 0.3, "mediana {mediana} %");
+    assert!(p90 < 1.0, "p90 {p90} %");
+    for (vecinos, todos) in &e.nuevos {
+        assert!(vecinos < todos, "a sus vecinos {vecinos}, a todos {todos}");
+    }
+}
+
+#[test]
+fn la_deriva_de_veinte_recolocaciones_es_pequena_y_no_lineal() {
+    let (nodos, pares) = como_el_corpus(NODOS_COMO_EL_CORPUS);
+    let d = deriva(&nodos, &pares, &Ajustes::default(), 20);
+    for k in [1, 5, 10, 20] {
+        let (mediana, p90) = d[k - 1];
+        eprintln!("deriva tras {k:>2}: mediana {mediana:.4} %, p90 {p90:.4} % de la diagonal");
+    }
+    let (m10, m20) = (d[9].0, d[19].0);
+    assert!(m20 < 2.0, "mediana a las veinte {m20} %");
+    // En línea recta, la mediana a las veinte sería el doble de la de a las diez.
+    assert!(m20 < 1.8 * m10, "a las diez {m10} %, a las veinte {m20} %");
 }
 
 #[test]
@@ -804,4 +1030,25 @@ fn criterio_10_medidas_con_el_tamano_del_corpus_real() {
     assert!(e.mediana < 0.02 * e.diagonal);
     assert!(e2.t_frio < 1.0, "frío {} s", e2.t_frio);
     assert!(e2.t_tibio < 0.150, "tibio {} s", e2.t_tibio);
+
+    // Las tres propiedades de estabilidad con el perfil del corpus real a su tamaño.
+    let (nodos, pares) = como_el_corpus(2300);
+    let (mediana, p90) = sin_cambios(&nodos, &pares, &ajustes);
+    eprintln!("perfil del corpus, tibio sin cambios: mediana {mediana:.4} %, p90 {p90:.4} %");
+    let e = estabilidad(&nodos, &pares, &ajustes);
+    eprintln!(
+        "perfil del corpus, tres nuevos: mediana {:.4} %, p90 {:.4} %; frío {:.1} ms, tibio {:.1} ms",
+        100.0 * e.mediana / e.diagonal,
+        100.0 * e.p90 / e.diagonal,
+        1000.0 * e.t_frio,
+        1000.0 * e.t_tibio
+    );
+    let d = deriva(&nodos, &pares, &ajustes, 20);
+    for k in [5, 10, 20] {
+        let (m, p) = d[k - 1];
+        eprintln!("perfil del corpus, deriva tras {k:>2}: mediana {m:.4} %, p90 {p:.4} %");
+    }
+    assert!(mediana < 0.05);
+    assert!(100.0 * e.mediana / e.diagonal < 0.3 && 100.0 * e.p90 / e.diagonal < 1.0);
+    assert!(d[19].0 < 2.0 && d[19].0 < 1.8 * d[9].0);
 }
