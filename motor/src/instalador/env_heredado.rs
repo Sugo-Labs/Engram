@@ -165,11 +165,26 @@ mod pruebas {
         assert_eq!(env_resultante(&s), ["MCP_MEMORY_DB"]);
     }
 
-    /// Windows: mayúsculas y barras invertidas no despistan; las comillas no cambian nada.
+    /// Windows: mayúsculas y barras invertidas no despistan. Solo allí: la contención es de
+    /// `rutas::identidad`, que distingue mayúsculas donde el sistema de ficheros las distingue.
+    #[cfg(windows)]
     #[test]
     fn rutas_de_windows_se_comparan_normalizadas() {
         let mut e = env(&[("ENGRAM_QWEN_GGUF", "C:\\Viejo\\Engram\\data\\m.gguf")]);
         assert!(depurar(&mut e, Some("c:/viejo/engram")));
+        assert!(e.is_empty());
+    }
+
+    /// Fuera de Windows otra caja es otra ruta (`/Viejo` y `/viejo` son carpetas distintas): no cae
+    /// lo que solo coincide con la raíz 4.x en las mayúsculas; con la misma caja, las barras
+    /// invertidas siguen sin despistar.
+    #[cfg(not(windows))]
+    #[test]
+    fn fuera_de_windows_las_mayusculas_distinguen_rutas() {
+        let mut e = env(&[("ENGRAM_QWEN_GGUF", "C:\\Viejo\\Engram\\data\\m.gguf")]);
+        assert!(!depurar(&mut e, Some("c:/viejo/engram")));
+        assert_eq!(claves(&e), ["ENGRAM_QWEN_GGUF"]);
+        assert!(depurar(&mut e, Some("C:/Viejo/Engram")));
         assert!(e.is_empty());
     }
 }
