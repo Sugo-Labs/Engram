@@ -62,6 +62,20 @@ impl Sistema for SistemaReal {
         escribir_bytes(ruta, contenido.as_bytes())
     }
 
+    fn escribir_fichero_con_modo(
+        &self,
+        ruta: &Path,
+        contenido: &str,
+        modo: u32,
+    ) -> Result<(), ErrorServicio> {
+        crate::escritura_atomica::escribir_con_modo(ruta, contenido.as_bytes(), modo).map_err(|e| {
+            ErrorServicio::Escritura {
+                ruta: ruta.to_string_lossy().into_owned(),
+                detalle: e.to_string(),
+            }
+        })
+    }
+
     fn escribir_fichero_utf16(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
         escribir_bytes(ruta, &utf16_con_marca(contenido))
     }
@@ -298,6 +312,26 @@ mod pruebas {
             .escribir_fichero(&d.join("no").join("x"), "")
             .unwrap_err();
         assert!(matches!(e, ErrorServicio::Escritura { .. }));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    /// Causa raíz: el plist del LaunchAgent se escribía con los permisos que dejara la máscara del
+    /// proceso, o con los del fichero previo si existía: un destino privado (0600) lo dejaba ilegible
+    /// para launchd cuando el servicio corre en otra sesión. Debe quedar siempre en 0644.
+    #[cfg(unix)]
+    #[test]
+    fn el_plist_queda_en_0644_aunque_el_destino_previo_fuese_privado() {
+        use super::super::contrato::escribir_con_carpetas;
+        use std::os::unix::fs::PermissionsExt;
+        let d = temporal("plist-0644");
+        let ruta = d.join("LaunchAgents").join("agente.plist");
+        let s = sistema(&d);
+        escribir_con_carpetas(&s, &ruta, "uno", Some(0o644)).unwrap();
+        std::fs::set_permissions(&ruta, std::fs::Permissions::from_mode(0o600)).unwrap();
+        escribir_con_carpetas(&s, &ruta, "dos", Some(0o644)).unwrap();
+        let modo = std::fs::metadata(&ruta).unwrap().permissions().mode() & 0o777;
+        assert_eq!(modo, 0o644);
+        assert_eq!(std::fs::read_to_string(&ruta).unwrap(), "dos");
         std::fs::remove_dir_all(&d).unwrap();
     }
 

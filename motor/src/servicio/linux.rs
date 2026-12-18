@@ -226,7 +226,12 @@ impl Servicio for ServicioLinux {
     fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
         self.verificar_systemd(sistema)?;
         let a = artefactos_de(&self.def, &self.unidad);
-        escribir_con_carpetas(sistema, Path::new(&a.ruta_unidad), &a.contenido_unidad)?;
+        escribir_con_carpetas(
+            sistema,
+            Path::new(&a.ruta_unidad),
+            &a.contenido_unidad,
+            None,
+        )?;
         self.systemctl(sistema, &["daemon-reload"], "daemon-reload")?;
         self.systemctl(sistema, &["enable", "--now", &self.unidad], "enable --now")?;
         emitir(Mensaje::exito(format!(

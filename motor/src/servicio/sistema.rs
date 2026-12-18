@@ -74,6 +74,23 @@ pub trait Sistema {
     /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio>;
 
+    /// Como [`Sistema::escribir_fichero`] pero dejando el fichero con el modo exacto `modo` de Unix
+    /// (p. ej. `0o644`), sin depender de la máscara del proceso ni de los permisos del destino
+    /// previo. Por defecto delega en [`Sistema::escribir_fichero`]: los dobles de prueba anotan el
+    /// TEXTO escrito; la implementación de producción fija el modo de verdad.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
+    fn escribir_fichero_con_modo(
+        &self,
+        ruta: &Path,
+        contenido: &str,
+        _modo: u32,
+    ) -> Result<(), ErrorServicio> {
+        self.escribir_fichero(ruta, contenido)
+    }
+
     /// Escribe `contenido` en UTF-16 LE con marca de orden de bytes en `ruta`, reemplazando lo que
     /// hubiera. Es la codificación que Windows Script Host lee igual en cualquier página de códigos:
     /// sin marca, WSH interpreta el `.vbs` con la página ANSI del sistema y una ruta con «é» o «ñ»

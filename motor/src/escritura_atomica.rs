@@ -13,7 +13,7 @@
 //! Qué se verifica, el sufijo del temporal, si un parcial se conserva para reanudar y cuándo se
 //! borra el temporal tras un fallo es de cada sitio: depende de su protocolo (diario, reanudación).
 //!
-//! Puerta pública: [`escribir`], [`escribir_privado`], [`sincronizar_fichero`],
+//! Puerta pública: [`escribir`], [`escribir_privado`], [`escribir_con_modo`], [`sincronizar_fichero`],
 //! [`renombrar_duradero`] y [`sincronizar_directorio_de`]; y, solo
 //! dentro del crate, `crear_privado` (la creación exclusiva con permisos restringidos desde el
 //! primer instante, que comparten el temporal de [`escribir_privado`] y el testigo del demonio).
@@ -47,11 +47,31 @@ pub fn escribir(ruta: &Path, contenido: &[u8]) -> io::Result<()> {
     escribir_con(ruta, contenido, Permisos::DelDestino)
 }
 
+/// Escribe `contenido` en `ruta` de forma atómica y con un modo EXACTO de Unix (p. ej. `0o644`),
+/// para ficheros que otro proceso o usuario debe poder leer (la definición de un servicio).
+///
+/// Como [`escribir`] salvo en los permisos, por dos causas raíz: con [`escribir`] un fichero nuevo
+/// nace con lo que deje la máscara del proceso (`umask` restrictiva ⇒ ilegible para quien lo
+/// consume) y uno ya existente arrastra sus permisos viejos. Aquí el modo se fija con `chmod` sobre
+/// el temporal ANTES del renombrado, que la máscara no recorta. Pensado para contenido no secreto:
+/// el temporal existe un instante con los permisos por defecto (para secretos, [`escribir_privado`]).
+///
+/// En plataformas sin modos de Unix (Windows) `modo` se ignora y se comporta como [`escribir`].
+///
+/// # Errors
+///
+/// Los de [`escribir`], más el del `chmod`.
+pub fn escribir_con_modo(ruta: &Path, contenido: &[u8], modo: u32) -> io::Result<()> {
+    escribir_con(ruta, contenido, Permisos::Modo(modo))
+}
+
 /// Qué permisos tiene el fichero final.
 #[derive(Clone, Copy)]
 enum Permisos {
     /// Los del destino anterior si existía (los normales del sistema si no).
     DelDestino,
+    /// Un modo exacto de Unix, sea cual sea el destino anterior y la máscara del proceso.
+    Modo(u32),
     /// Solo el usuario actual, sea cual sea el destino anterior.
     Privados,
 }
@@ -146,7 +166,7 @@ fn escribir_y_renombrar(
     // Creación exclusiva en los dos casos: jamás se pisa un fichero ajeno que casualmente tuviera
     // ese nombre.
     let mut f = match permisos {
-        Permisos::DelDestino => fs::OpenOptions::new()
+        Permisos::DelDestino | Permisos::Modo(_) => fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(temporal)?,
@@ -165,8 +185,22 @@ fn escribir_y_renombrar(
         }
         // Ya nació privado y no se hereda nada del destino anterior (ver `escribir_privado`).
         Permisos::Privados => {}
+        Permisos::Modo(modo) => poner_modo(temporal, modo)?,
     }
     renombrar_duradero(temporal, real)
+}
+
+/// Fija el modo exacto de `ruta` (Unix); sin efecto donde no existen los modos.
+#[cfg(unix)]
+fn poner_modo(ruta: &Path, modo: u32) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(ruta, fs::Permissions::from_mode(modo))
+}
+
+/// Véase la versión de Unix.
+#[cfg(not(unix))]
+fn poner_modo(_ruta: &Path, _modo: u32) -> io::Result<()> {
+    Ok(())
 }
 
 /// Vuelca a disco el contenido de un fichero YA escrito y cerrado.
@@ -397,6 +431,24 @@ mod pruebas {
         escribir_privado(&f, b"dos y mas largo").unwrap();
         assert_eq!(fs::read(&f).unwrap(), b"dos y mas largo");
         assert_eq!(entradas(&d), vec!["identidad.json".to_owned()]);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// El modo pedido es el exacto, nuevo o sobre un destino con otro modo, y no queda temporal.
+    #[cfg(unix)]
+    #[test]
+    fn el_modo_explicito_se_aplica_al_nuevo_y_al_existente() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = carpeta("modo-explicito");
+        let f = d.join("def.plist");
+        let modo = |f: &Path| fs::metadata(f).unwrap().permissions().mode() & 0o777;
+        escribir_con_modo(&f, b"a", 0o644).unwrap();
+        assert_eq!(modo(&f), 0o644);
+        fs::set_permissions(&f, fs::Permissions::from_mode(0o600)).unwrap();
+        escribir_con_modo(&f, b"b", 0o644).unwrap();
+        assert_eq!(modo(&f), 0o644);
+        assert_eq!(fs::read(&f).unwrap(), b"b");
+        assert_eq!(entradas(&d), vec!["def.plist".to_owned()]);
         let _ = fs::remove_dir_all(&d);
     }
 

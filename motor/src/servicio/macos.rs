@@ -20,6 +20,9 @@ use crate::demonio::modelos::{VALOR_PRECALENTAMIENTO, VARIABLE_PRECALENTAMIENTO}
 use crate::error::ErrorServicio;
 use std::path::Path;
 
+/// Modo del plist del LaunchAgent: legible por todos, escribible solo por su dueño.
+const MODO_PLIST: u32 = 0o644;
+
 /// Etiqueta (`Label`) del LaunchAgent: identifica el servicio en launchd.
 pub const ETIQUETA: &str = "es.sugo.engram";
 
@@ -185,7 +188,15 @@ impl Servicio for ServicioMac {
 
     fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
         let a = artefactos(&self.def);
-        escribir_con_carpetas(sistema, Path::new(&a.ruta_plist), &a.contenido_plist)?;
+        // Modo exacto: launchd exige que el plist de un LaunchAgent no sea escribible por otros y
+        // el usuario debe poder leerlo; lo que deje la máscara del proceso o un destino previo
+        // privado (0600) no vale.
+        escribir_con_carpetas(
+            sistema,
+            Path::new(&a.ruta_plist),
+            &a.contenido_plist,
+            Some(MODO_PLIST),
+        )?;
         // API moderna (macOS 10.11 o posterior); si el sistema es viejo, `load` como respaldo.
         let dominio = format!("gui/{}", sistema.uid()?);
         let arranque = Self::launchctl(sistema, &["bootstrap", &dominio, &a.ruta_plist]);

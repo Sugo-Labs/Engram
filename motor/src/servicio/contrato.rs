@@ -284,16 +284,21 @@ pub fn crear(
 }
 
 /// Escribe `contenido` en `ruta` creando antes su carpeta (Linux y macOS: ni `~/.config/systemd/user`
-/// ni `~/Library/LaunchAgents` tienen por qué existir).
+/// ni `~/Library/LaunchAgents` tienen por qué existir). Con `modo`, el fichero queda con ese modo
+/// exacto de Unix; sin él, con los permisos normales del sistema.
 pub(super) fn escribir_con_carpetas(
     sistema: &dyn Sistema,
     ruta: &Path,
     contenido: &str,
+    modo: Option<u32>,
 ) -> Result<(), ErrorServicio> {
     if let Some(carpeta) = ruta.parent() {
         sistema.crear_carpetas(carpeta)?;
     }
-    sistema.escribir_fichero(ruta, contenido)
+    match modo {
+        Some(m) => sistema.escribir_fichero_con_modo(ruta, contenido, m),
+        None => sistema.escribir_fichero(ruta, contenido),
+    }
 }
 
 #[cfg(test)]
