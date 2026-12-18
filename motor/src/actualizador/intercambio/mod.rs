@@ -36,6 +36,7 @@
 
 pub mod comprobacion;
 pub mod limpieza;
+pub mod marca;
 pub mod nombres;
 pub mod pasos;
 pub mod recuperacion;
@@ -224,6 +225,9 @@ pub fn preparar(
         let _ = std::fs::remove_file(&destino);
         return Err(ErrorIntercambio::io(origen, e));
     }
+    // La copia puede arrastrar la marca de «descargado de internet» (Windows: `:Zone.Identifier`;
+    // macOS: cuarentena) y el sistema bloquearía o preguntaría por el ejecutable nuevo.
+    marca::quitar_marca_de_descarga(&destino);
     sincronizar_directorio_de(&destino);
     Ok(destino)
 }
