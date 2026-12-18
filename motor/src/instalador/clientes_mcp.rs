@@ -293,8 +293,20 @@ pub(super) fn sustituir(
         Registro::Escrito => {}
         Registro::SinCambios | Registro::Ajeno(_) => return Ok(()),
     }
-    ajustar_entrada(servidores, &previa);
-    cx.consola.log(Nivel::Info, mensaje);
+    let quitadas = ajustar_entrada(servidores, &previa);
+    // Los NOMBRES (nunca los valores: rutas de usuario o secretos) de lo que cayó del `env`
+    // heredado: el usuario debe saber que su entrada ya no lleva esas variables.
+    if quitadas.is_empty() {
+        cx.consola.log(Nivel::Info, mensaje);
+    } else {
+        cx.consola.log(
+            Nivel::Info,
+            &format!(
+                "{mensaje} Se han quitado de su env: {}.",
+                quitadas.join(", ")
+            ),
+        );
+    }
     // `para_instalar` y no el formato crudo: mismas reglas de BOM y salto final que el resto de
     // las fusiones del instalador.
     escribir_json_con_formato(
@@ -307,11 +319,12 @@ pub(super) fn sustituir(
 
 /// Deja la entrada recién escrita con la forma pedida: solo `command` y `args` (y su `env` si lo
 /// tenía), más los campos propios del usuario que traía la anterior. [`registrar_en_servidores`]
-/// siempre pone un `env` y no conoce otros campos; sin este ajuste un `disabled: true` del usuario
-/// se perdería y el servidor se reactivaría solo.
-fn ajustar_entrada(servidores: &mut Objeto, previa: &Valor) {
+/// pone un `env` (salvo el heredado que se vacía) y no conoce otros campos; sin este ajuste un
+/// `disabled: true` del usuario se perdería y el servidor se reactivaría solo. Devuelve las claves
+/// del `env` anterior que ya no están (las que depuró `env_heredado`).
+fn ajustar_entrada(servidores: &mut Objeto, previa: &Valor) -> Vec<String> {
     let Some(Valor::Objeto(nueva)) = servidores.obtener_mut(CLAVE_SERVIDOR_MCP) else {
-        return;
+        return Vec::new();
     };
     let env_vacio = nueva
         .obtener("env")
@@ -327,4 +340,17 @@ fn ajustar_entrada(servidores: &mut Objeto, previa: &Valor) {
             }
         }
     }
+    let ahora = nueva.obtener("env").and_then(Valor::como_objeto);
+    previa
+        .campo("env")
+        .and_then(Valor::como_objeto)
+        .map(|antes| {
+            antes
+                .iter()
+                .map(|(k, _)| k)
+                .filter(|k| ahora.is_none_or(|a| a.obtener(k).is_none()))
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
 }

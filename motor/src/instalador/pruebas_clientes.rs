@@ -133,6 +133,10 @@ fn cursor_del_origen_se_sustituye_y_gemini_con_otra_4x_se_avisa() {
     assert!(g[0].tipo == Tipo::Manual && g[0].descripcion.contains("no es la trasladada"));
     let salida = aplicar(&m, plan);
     assert!(salida.contains("pasado de la 4.x a la 5.0"), "{salida}");
+    assert!(
+        salida.contains("Se han quitado de su env: MCP_MEMORY_DB."),
+        "{salida}"
+    );
     let v = leer(&std::fs::read_to_string(&cursor).unwrap()).unwrap();
     let e = v.campo("mcpServers").unwrap().campo("engram").unwrap();
     assert_eq!(

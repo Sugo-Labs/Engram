@@ -185,9 +185,11 @@ pub fn registrar_en_servidores(
     );
     // Pasar de la 4.x a la 5.0 no puede heredar su base ni sus rutas (`env_heredado`): la 5.0
     // abriría la base vieja. Una entrada que ya era del ejecutable conserva su `env` íntegro.
+    let mut vaciado = false;
     if let (false, Some(cur), Valor::Objeto(e)) = (impone_env, &actual, &mut env) {
         if reconocer_servidor_mcp(cur) == Some(Forma::Node) {
-            super::env_heredado::depurar(e, raiz_node_de_servidor(cur).as_deref());
+            let quito = super::env_heredado::depurar(e, raiz_node_de_servidor(cur).as_deref());
+            vaciado = quito && e.is_empty();
         }
     }
     let mut entrada = Objeto::new();
@@ -196,7 +198,10 @@ pub fn registrar_en_servidores(
         "args",
         Valor::Lista(args.into_iter().map(Valor::Texto).collect()),
     );
-    entrada.insertar("env", env);
+    // Un `env` que solo tenía lo heredado de la 4.x no deja un `"env": {}` que el usuario no puso.
+    if !vaciado {
+        entrada.insertar("env", env);
+    }
     servidores.insertar(CLAVE_SERVIDOR_MCP, Valor::Objeto(entrada));
     Registro::Escrito
 }

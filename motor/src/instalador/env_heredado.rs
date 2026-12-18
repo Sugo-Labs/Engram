@@ -24,22 +24,20 @@ use crate::rutas::VARIABLE_BD;
 /// de rutas (nadie del producto la lee) pero apunta a la carpeta 4.x igual que ellas.
 const VARIABLE_RAIZ: &str = "ENGRAM_ROOT";
 
-/// Quita de `env` las claves que no deben sobrevivir al paso a la 5.0 y devuelve sus NOMBRES (nunca
-/// los valores: pueden llevar rutas de usuario o secretos).
+/// Quita de `env` las claves que no deben sobrevivir al paso a la 5.0. Devuelve si quitó alguna: a
+/// quien escribe la entrada le basta para no dejar un `"env": {}` que el usuario no tenía; los
+/// NOMBRES quitados los dice quien la escribe comparando el antes y el después.
 ///
 /// `raiz_node` es la carpeta de la 4.x a la que apuntaba la entrada; `None` (no se pudo deducir)
 /// solo retira `MCP_MEMORY_DB`, que cae sin mirar su valor.
-pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> Vec<String> {
+pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> bool {
     // La contención (`/v2/x` no está en `/v`) es de `Origen`, su único dueño.
     let raiz = raiz_node.map(Origen::de_raiz);
     let mut candidatas: Vec<&str> = vec![VARIABLE_BD];
     candidatas.extend(claves_de_ruta());
     candidatas.push(VARIABLE_RAIZ);
-    let mut quitadas: Vec<String> = Vec::new();
+    let mut quito = false;
     for clave in candidatas {
-        if quitadas.iter().any(|q| q == clave) {
-            continue;
-        }
         let cae = match env.obtener(clave) {
             None => false,
             Some(_) if clave == VARIABLE_BD => true,
@@ -48,10 +46,10 @@ pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> Vec<String> 
         };
         if cae {
             env.eliminar(clave);
-            quitadas.push(clave.to_string());
+            quito = true;
         }
     }
-    quitadas
+    quito
 }
 
 #[cfg(test)]
@@ -80,19 +78,15 @@ mod pruebas {
             ("ENGRAM_RERANKER_GGUF", "/m/r.gguf"),
             ("ENGRAM_ROOT", "/v"),
         ]);
-        let quitadas = depurar(&mut e, Some("/v"));
+        assert!(depurar(&mut e, Some("/v")));
         assert_eq!(claves(&e), ["A", "ENGRAM_RERANKER_GGUF"]);
-        assert_eq!(
-            quitadas,
-            ["MCP_MEMORY_DB", "ENGRAM_QWEN_GGUF", "ENGRAM_ROOT"]
-        );
     }
 
     /// Trampa del prefijo: `/v2/x` no está dentro de `/v`.
     #[test]
     fn un_prefijo_de_texto_no_es_contencion() {
         let mut e = env(&[("ENGRAM_QWEN_GGUF", "/v2/x.gguf"), ("ENGRAM_ROOT", "/v2")]);
-        assert!(depurar(&mut e, Some("/v")).is_empty());
+        assert!(!depurar(&mut e, Some("/v")));
         assert_eq!(e.len(), 2);
     }
 
@@ -103,7 +97,7 @@ mod pruebas {
             ("MCP_MEMORY_DB", "/otro/sitio.db"),
             ("ENGRAM_QWEN_GGUF", "/v/m"),
         ]);
-        assert_eq!(depurar(&mut e, None), ["MCP_MEMORY_DB"]);
+        assert!(depurar(&mut e, None));
         assert_eq!(claves(&e), ["ENGRAM_QWEN_GGUF"]);
     }
 
@@ -133,6 +127,33 @@ mod pruebas {
         assert_eq!(env_resultante(&s), ["A", "ENGRAM_RERANKER_GGUF"]);
     }
 
+    /// Un `env` que solo tenía lo heredado de la 4.x no deja un `"env": {}` que el usuario no tenía;
+    /// uno que ya estaba vacío se queda como estaba, y una entrada sin `env` recibe el de siempre.
+    #[test]
+    fn un_env_que_se_vacia_al_depurar_no_se_escribe() {
+        use crate::instalador::mcp::registrar_en_servidores;
+        let registrar = |entrada: &str| {
+            let mut s = servidores_con(entrada);
+            registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+            s.obtener("engram").and_then(|e| e.campo("env")).cloned()
+        };
+        let vacio = Some(Valor::Objeto(Objeto::new()));
+        assert_eq!(
+            registrar(
+                r#"{"command":"node","args":["/v/src/server.js"],"env":{"MCP_MEMORY_DB":"/v/d.db"}}"#
+            ),
+            None
+        );
+        assert_eq!(
+            registrar(r#"{"command":"node","args":["/v/src/server.js"],"env":{}}"#),
+            vacio
+        );
+        assert_eq!(
+            registrar(r#"{"command":"node","args":["/v/src/server.js"]}"#),
+            vacio
+        );
+    }
+
     /// Una entrada que YA es del ejecutable con otra ruta se actualiza sin tocar su `env`.
     #[test]
     fn una_entrada_ya_en_la_5_0_conserva_su_env() {
@@ -148,10 +169,7 @@ mod pruebas {
     #[test]
     fn rutas_de_windows_se_comparan_normalizadas() {
         let mut e = env(&[("ENGRAM_QWEN_GGUF", "C:\\Viejo\\Engram\\data\\m.gguf")]);
-        assert_eq!(
-            depurar(&mut e, Some("c:/viejo/engram")),
-            ["ENGRAM_QWEN_GGUF"]
-        );
+        assert!(depurar(&mut e, Some("c:/viejo/engram")));
         assert!(e.is_empty());
     }
 }
