@@ -4,6 +4,7 @@
 //! aquí y no en cada fichero de pruebas.
 
 use engram_motor::almacen::sqlite::{Conexion, ModoApertura, ModoPuntoControl, Sincronizacion};
+use engram_motor::json::{escribir, Valor};
 use engram_motor::rutas::NOMBRE_PAQUETE;
 use std::path::Path;
 
@@ -25,6 +26,19 @@ pub fn fabricar_nodo(nodo: &Path, version: &str) {
     std::fs::create_dir_all(nodo.join("bin")).unwrap();
     std::fs::write(nodo.join("src").join("server.js"), "// juguete").unwrap();
     std::fs::write(nodo.join("bin").join("init-engram.js"), "// juguete").unwrap();
+    // El repositorio real de la 4.x trae SIEMPRE, seguido por git, unos ajustes de VS Code que
+    // arrancan su propio servidor con `${workspaceFolder}`: quien clonó la 4.x los tiene dentro. La
+    // fábrica los lleva para que todo traslado se pruebe con ellos (un aviso falso sobre esa
+    // carpeta le saldría a todos los usuarios).
+    std::fs::create_dir_all(nodo.join(".vscode")).unwrap();
+    std::fs::write(
+        nodo.join(".vscode").join("settings.json"),
+        format!(
+            "{{\"claude.mcp.servers\":{{\"engram\":{{\"command\":\"node\",\"args\":[\"${{workspaceFolder}}/src/server.js\"],\"env\":{{\"ENGRAM_ROOT\":{}}}}}}}}}",
+            texto_json(&nodo.to_string_lossy())
+        ),
+    )
+    .unwrap();
     std::fs::write(
         nodo.join("package.json"),
         format!("{{\"name\":\"{NOMBRE_PAQUETE}\",\"version\":\"{version}\"}}"),
@@ -66,4 +80,23 @@ pub fn fabricar_nodo(nodo: &Path, version: &str) {
         ),
     )
     .unwrap();
+}
+
+/// `texto` como cadena JSON (con sus comillas y escapes): las rutas de Windows llevan barras.
+fn texto_json(texto: &str) -> String {
+    escribir(&Valor::Texto(texto.to_string())).unwrap()
+}
+
+/// El `~/.claude.json` que dejó Claude Code en una máquina con la 4.x en `nodo`: la carpeta figura
+/// en `projects` (por donde la encuentra el relevo aunque nadie la señale) y, con `con_servidor`,
+/// el registro MCP de usuario también arranca la 4.x, como lo dejó Node.
+pub fn claude_json_con_nodo(nodo: &Path, con_servidor: bool) -> String {
+    let carpeta = texto_json(&nodo.to_string_lossy());
+    let servidor = texto_json(&nodo.join("src").join("server.js").to_string_lossy());
+    let usuario = if con_servidor {
+        format!(",\"mcpServers\":{{\"engram\":{{\"command\":\"node\",\"args\":[{servidor}]}}}}")
+    } else {
+        String::new()
+    };
+    format!("{{\"projects\":{{{carpeta}:{{}}}}{usuario}}}")
 }

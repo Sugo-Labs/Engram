@@ -51,7 +51,7 @@ pub enum Motivo {
     Ilegible(String),
     /// Cliente que el instalador no edita.
     SoloAvisar,
-    /// El sitio está dentro de la carpeta de la 4.x.
+    /// El sitio está dentro de la carpeta de la 4.x: solo se avisa en el plan, no es un pendiente.
     DentroDeLaCuatro,
     /// Esta instalación no tiene sello del traslado.
     SinTraslado,
@@ -374,6 +374,12 @@ pub fn pendientes(
         let del_origen = origen.is_some_and(|o| o.es(&r.raiz));
         let (reparable, bloquea) = match &trato {
             Trato::PorSuPaso => continue,
+            // Misma excepción que los ilegibles (ver `trato_ilegible`): un sitio dentro de la
+            // carpeta de la 4.x solo se avisa en el plan. Causa raíz: como pendiente no bloqueante
+            // el cierre del instalador («Quedan N sitio(s)…») y la salud lo repetían para siempre
+            // sobre una carpeta que el traslado promete no tocar y que el usuario no puede
+            // «arreglar» sin borrarla.
+            Trato::Manual(Motivo::DentroDeLaCuatro) => continue,
             Trato::Sustituir | Trato::QuitarHooks => (true, del_origen),
             Trato::Manual(m) => (false, del_origen && m.bloquea()),
         };

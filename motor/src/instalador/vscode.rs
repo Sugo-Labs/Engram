@@ -158,6 +158,26 @@ pub(super) fn ajustes_en(plataforma: Plataforma, carpeta: &str) -> String {
     unir(plataforma, &[carpeta, ".vscode", "settings.json"])
 }
 
+/// Variable de VS Code que vale la carpeta del proyecto abierto.
+const VARIABLE_CARPETA: &str = "${workspaceFolder}";
+
+/// Resuelve `${workspaceFolder}` en un texto leído de los ajustes de VS Code de `carpeta`: DUEÑO
+/// ÚNICO de la regla «en los ajustes de un proyecto, esa variable es la carpeta de ese proyecto».
+/// Solo esa variable: es la que escribe la 4.x y la única que el inventario necesita entender.
+///
+/// Causa raíz: el repositorio de la 4.x trae seguido por git unos ajustes que arrancan su propio
+/// servidor con `${workspaceFolder}/src/server.js`; sin traducirla, la raíz leída era el literal de
+/// la variable, no coincidía con la 4.x trasladada y la propia carpeta de la 4.x salía como «otra
+/// instalación» (aviso falso permanente para cualquiera que la clonara). Un separador final de
+/// `carpeta` se recorta para no duplicarlo con el que ya lleva el texto tras la variable. No vale
+/// para el `.mcp.json` (Claude Code no expande la variable) ni para los ajustes de usuario (no
+/// tienen una carpeta única): quien llama solo la aplica a los de un proyecto.
+pub(super) fn con_carpeta_de_trabajo(texto: &str, carpeta: &str) -> String {
+    let limpia = carpeta.trim_end_matches(['/', '\\']);
+    let carpeta = if limpia.is_empty() { carpeta } else { limpia };
+    texto.replace(VARIABLE_CARPETA, carpeta)
+}
+
 /// Planifica la retirada de nuestro servidor de los ajustes de VS Code de la raíz (inverso de
 /// [`ejecutar`]): solo la entrada de esta instalación; el resto de los ajustes no se toca.
 pub fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {

@@ -21,7 +21,7 @@
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;
 
-use comun::nodo::{fabricar_nodo, MODELOS};
+use comun::nodo::{claude_json_con_nodo, fabricar_nodo, MODELOS};
 use comun::proceso::{nombre_exe, texto_de};
 use engram_motor::almacen::esquema::VERSION_MAXIMA;
 use engram_motor::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
@@ -44,7 +44,32 @@ impl Cajon {
         let suelto = base.colocar(EXE, "descargas");
         let c = Self { base, suelto };
         c.fabricar_nodo();
+        // Como en una máquina real, Claude Code conoce la carpeta de la 4.x (`projects`): por ahí
+        // el instalador lee sus ajustes de VS Code, que el repositorio de la 4.x siempre trae.
+        let hogar = comun::entorno::hogar_de(&c.base.cajon);
+        std::fs::create_dir_all(&hogar).unwrap();
+        std::fs::write(
+            hogar.join(".claude.json"),
+            claude_json_con_nodo(&c.nodo(), false),
+        )
+        .unwrap();
         c
+    }
+
+    /// Un relevo que termina bien no deja avisos falsos sobre la propia 4.x: el repositorio de la 4.x
+    /// trae unos ajustes de VS Code con `${workspaceFolder}` y, mal leídos, salían como «otra
+    /// instalación» y como cliente que sigue en la 4.x, para siempre.
+    fn sin_avisos_de_la_4x(salida: &Output) {
+        let texto = texto_de(salida);
+        for falso in ["que no es la trasladada", "Quedan", "workspaceFolder"] {
+            assert!(!texto.contains(falso), "{falso}: {texto}");
+        }
+        assert!(
+            !texto
+                .lines()
+                .any(|l| l.contains("Clientes que siguen usando la 4.x")),
+            "{texto}"
+        );
     }
 
     fn nodo(&self) -> PathBuf {
@@ -129,6 +154,7 @@ fn el_relevo_completo_deja_node_intacto_migra_la_copia_y_es_idempotente() {
     let antes = comun::proceso::huella_arbol(&c.nodo());
     let o = c.relevo(&["--apply"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    Cajon::sin_avisos_de_la_4x(&o);
 
     // Regla 1: la carpeta de Node, idéntica byte a byte (ni un fichero nuevo, ni un -wal).
     assert_eq!(
@@ -182,6 +208,7 @@ fn el_relevo_completo_deja_node_intacto_migra_la_copia_y_es_idempotente() {
     let pre = comun::proceso::huella_arbol(&raiz.join("data").join("pre-5.0.0"));
     let o = c.relevo(&["--apply"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    Cajon::sin_avisos_de_la_4x(&o);
     assert_eq!(comun::proceso::huella_arbol(&c.nodo()), antes);
     assert_eq!(memorias(&base), 6);
     assert_eq!(

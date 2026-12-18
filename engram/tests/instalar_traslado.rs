@@ -20,7 +20,7 @@
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;
 
-use comun::nodo::{fabricar_nodo, MEMORIAS};
+use comun::nodo::{claude_json_con_nodo, fabricar_nodo, MEMORIAS};
 use comun::proceso::{huella_arbol, nombre_exe, nombres_en, stdout_de, texto_de};
 use engram_motor::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
 use engram_motor::json::{leer, Valor};
@@ -58,16 +58,15 @@ impl Cajon {
         comun::entorno::hogar_de(&self.base.cajon)
     }
 
-    /// El `~/.claude.json` del hogar aislado apunta el servidor MCP a `nodo`, como lo dejó Node.
+    /// El `~/.claude.json` del hogar aislado apunta el servidor MCP a `nodo`, como lo dejó Node, y
+    /// la carpeta figura en `projects` (ver `comun::nodo`).
     fn dejar_rastro(&self, nodo: &Path) {
         std::fs::create_dir_all(self.hogar()).unwrap();
-        let servidor = nodo.join("src").join("server.js");
-        let json = format!(
-            "{{\"mcpServers\":{{\"engram\":{{\"command\":\"node\",\"args\":[{}]}}}}}}",
-            engram_motor::json::escribir(&Valor::Texto(servidor.to_string_lossy().into_owned()))
-                .unwrap()
-        );
-        std::fs::write(self.hogar().join(".claude.json"), json).unwrap();
+        std::fs::write(
+            self.hogar().join(".claude.json"),
+            claude_json_con_nodo(nodo, true),
+        )
+        .unwrap();
     }
 
     /// Una segunda 4.x, señalada por el `.mcp.json` del directorio de trabajo.

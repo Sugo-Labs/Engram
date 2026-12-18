@@ -578,3 +578,103 @@ fn sin_los_hooks_de_usuario_puestos_los_del_proyecto_se_retienen() {
         .unwrap()
         .contains("hook-stop.js"));
 }
+
+/// Escribe en `carpeta` unos ajustes de VS Code como los que trae seguidos por git el repositorio
+/// de la 4.x: arranca su propio servidor con `${workspaceFolder}`.
+fn ajustes_con_variable(carpeta: &Path) {
+    escribir_en(
+        &carpeta.join(".vscode").join("settings.json"),
+        r#"{"claude.mcp.servers":{"engram":{"command":"node","args":["${workspaceFolder}/src/server.js"],"env":{"ENGRAM_ROOT":"x"}}}}"#,
+    );
+}
+
+/// Inventario, clasificación, pendientes y plan de una máquina con `carpeta` como único proyecto
+/// que conoce Claude Code (y la 4.x trasladada sellada).
+fn vscode_de(
+    m: &Maquina,
+    carpeta: &Path,
+) -> (
+    Vec<super::inventario_node::Rastro>,
+    Vec<super::politica_node::Pendiente>,
+    Vec<Accion>,
+) {
+    use super::inventario_node::{inventariar, Alcance};
+    use super::origen::Origen;
+    use super::plan::{contexto_node, Momento};
+    use super::politica_node::pendientes;
+    m.sellar();
+    m.proyectos(&[carpeta], None);
+    let e = &m.entorno;
+    let rastros = inventariar(&Alcance::de_entorno(e)).rastros;
+    let cierre = contexto_node(e, &m.entradas(Ambito::Global), true, Momento::Cierre);
+    let quedan = pendientes(
+        &inventariar(&Alcance::de_entorno(e)),
+        Origen::de_la_instalacion(&e.raiz).as_ref(),
+        &cierre,
+    );
+    (rastros, quedan, m.plan_node(Ambito::Global))
+}
+
+/// Causa raíz: `${workspaceFolder}` quedaba como raíz literal y la propia carpeta de la 4.x salía
+/// como «otra instalación». Aquí el inventario la traduce (a), la política la trata como «dentro
+/// de la 4.x»: aviso en el plan, ni pendiente ni bloqueo (b).
+#[test]
+fn los_ajustes_de_vscode_dentro_de_la_4x_con_workspace_folder_son_de_la_propia_4x() {
+    use super::politica_node::{clasificar, Motivo, Trato};
+    let m = Maquina::nueva("vscode-dentro", true);
+    let o = m.origen();
+    ajustes_con_variable(&o);
+    let (rastros, quedan, plan) = vscode_de(&m, &o);
+    let r = rastros
+        .iter()
+        .find(|r| r.lugar == super::inventario_node::Lugar::VscodeProyecto)
+        .unwrap_or_else(|| panic!("sin rastro de VS Code: {rastros:?}"));
+    assert_eq!(norm_path(&r.raiz), norm_path(&o.to_string_lossy()));
+    assert!(!r.raiz.contains("${"), "{}", r.raiz);
+    let origen = super::origen::Origen::de_la_instalacion(&m.entorno.raiz);
+    assert_eq!(
+        clasificar(r, origen.as_ref(), true),
+        Trato::Manual(Motivo::DentroDeLaCuatro)
+    );
+    assert!(quedan.is_empty(), "{quedan:?}");
+    let aviso = una(&plan, &o.join(".vscode").join("settings.json"));
+    assert_eq!(aviso.len(), 1, "{plan:?}");
+    assert!(
+        aviso[0].descripcion.contains("dentro de la 4.x")
+            && !aviso[0].descripcion.contains("no es la trasladada"),
+        "{}",
+        aviso[0].descripcion
+    );
+}
+
+/// La misma entrada en OTRO proyecto es de verdad otra instalación, y el texto nombra la carpeta
+/// real de ese proyecto, no el literal de la variable (c).
+#[test]
+fn la_entrada_con_workspace_folder_de_otro_proyecto_nombra_su_carpeta_real() {
+    let m = Maquina::nueva("vscode-otra", true);
+    let q = m.proyecto("q");
+    ajustes_con_variable(&q);
+    let (_, quedan, plan) = vscode_de(&m, &q);
+    let aviso = una(&plan, &q.join(".vscode").join("settings.json"));
+    assert_eq!(aviso.len(), 1, "{plan:?}");
+    let d = &aviso[0].descripcion;
+    assert!(
+        d.contains("no es la trasladada") && d.contains(&q.to_string_lossy().into_owned()),
+        "{d}"
+    );
+    assert!(!d.contains("workspaceFolder"), "{d}");
+    // Otra 4.x: se avisa pero ni bloquea ni cuenta como pendiente de la trasladada.
+    assert!(quedan.iter().all(|p| !p.bloquea), "{quedan:?}");
+}
+
+/// La carpeta de ESTA instalación con esa entrada no se anuncia como «otra instalación» (d).
+#[test]
+fn la_raiz_propia_con_workspace_folder_no_se_anuncia() {
+    let m = Maquina::nueva("vscode-propia", true);
+    let propia = PathBuf::from(&m.entorno.raiz);
+    ajustes_con_variable(&propia);
+    let (rastros, quedan, plan) = vscode_de(&m, &propia);
+    assert_eq!(rastros.len(), 1, "{rastros:?}");
+    assert!(quedan.is_empty(), "{quedan:?}");
+    assert!(plan.is_empty(), "{plan:?}");
+}

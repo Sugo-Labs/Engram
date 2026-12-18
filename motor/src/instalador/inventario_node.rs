@@ -21,6 +21,9 @@
 //!    y el JSON que no se interpreta de un cliente que solo se detecta (VS Code admite comentarios)
 //!    se leen como texto: sus rastros llevan `de_engram` falso.
 //!
+//! En los ajustes de VS Code de un proyecto, `${workspaceFolder}` se traduce a la carpeta de ese
+//! proyecto antes de fijar la raíz ([`super::vscode::con_carpeta_de_trabajo`]).
+//!
 //! Cada fichero se lee una vez aunque lo nombren dos caminos (el directorio personal puede ser a la
 //! vez un proyecto). En los servidores MCP se miran las claves `engram` y la del nombre anterior
 //! (`miura-recall`). Un fichero que no se puede interpretar no es un fallo: queda en
@@ -42,7 +45,7 @@ use super::ordenes_propias::{
 };
 use super::proyectos_claude::de_json;
 use super::respaldo::{examinar_json, leer_texto_laxo, Examen};
-use super::vscode::{ajustes_en, CLAVE_SERVIDORES};
+use super::vscode::{ajustes_en, con_carpeta_de_trabajo, CLAVE_SERVIDORES};
 use crate::json::{Objeto, Valor};
 use crate::rutas::VARIABLE_BD;
 use crate::tuberia::Plataforma;
@@ -262,6 +265,16 @@ impl Recorrido<'_> {
                 .and_then(|e| e.campo(VARIABLE_BD))
                 .and_then(Valor::como_texto)
                 .map(str::to_string);
+            // Solo los ajustes de VS Code de un proyecto expanden `${workspaceFolder}` (ver su
+            // dueño): se traduce la raíz ya extraída (la variable es siempre su arranque) y la
+            // base del `env`, que usaría la misma variable.
+            let (raiz, base) = match (lugar, carpeta) {
+                (Lugar::VscodeProyecto, Some(c)) => (
+                    con_carpeta_de_trabajo(&raiz, c),
+                    base.map(|b| con_carpeta_de_trabajo(&b, c)),
+                ),
+                _ => (raiz, base),
+            };
             self.anotar_como(lugar, ruta, carpeta, raiz, true, base);
         }
     }
