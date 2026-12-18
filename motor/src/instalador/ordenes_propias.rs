@@ -351,8 +351,8 @@ pub fn raiz_node_de_servidor(entrada: &Valor) -> Option<String> {
 /// y meter un lector de TOML o de JSONC para leer una ruta sería código ajeno para nada. Se recorre
 /// cada cadena entrecomillada: entre `"…"` se deshacen `\\` y `\"` (JSON y TOML básico; `"C:\\x"`
 /// es `C:\x`), entre `'…'` se toma literal (TOML literal: `'C:\x'`). Fuera de una cadena, `#` y `//`
-/// abren un comentario hasta el fin de línea, para que un apóstrofo de un comentario (`// don't`)
-/// no abra una cadena falsa. A cada cadena se le aplican las dos reglas de siempre: la del hook
+/// abren un comentario hasta el fin de línea y `/*` uno hasta `*/`, para que un apóstrofo de un
+/// comentario (`// don't`, `/* it's */`) no abra una cadena falsa. A cada cadena se le aplican las dos reglas de siempre: la del hook
 /// ([`raiz_node_de_orden`]) y la del servidor (`…/src/server.js`). Como no se sabe bajo qué clave
 /// estaba, quien recibe una raíz así no la da por nuestra sin más (ver `inventario_node`).
 pub fn raices_node_en_texto(texto: &str) -> Vec<String> {
@@ -389,6 +389,10 @@ fn cadenas_del_texto(texto: &str) -> Vec<String> {
         match c {
             '#' => saltar_linea(&mut chars),
             '/' if chars.peek() == Some(&'/') => saltar_linea(&mut chars),
+            // Causa raíz (12b): sin saltar el bloque, un apóstrofo dentro (`/* it's */`) abría una
+            // cadena falsa que se tragaba hasta la siguiente comilla simple y escondía las rutas
+            // reales que había entre medias.
+            '/' if chars.peek() == Some(&'*') => saltar_bloque(&mut chars),
             '"' => {
                 let mut cadena = String::new();
                 while let Some(d) = chars.next() {
@@ -418,6 +422,18 @@ fn cadenas_del_texto(texto: &str) -> Vec<String> {
 fn saltar_linea(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
     for d in chars.by_ref() {
         if d == '\n' {
+            break;
+        }
+    }
+}
+
+/// Consume un comentario de bloque: el `*` que lo abre y todo hasta su `*/` (o el final, si no se
+/// cierra). El `*` de apertura se consume antes de buscar el cierre para que `/*/` no cuente como
+/// abierto y cerrado a la vez.
+fn saltar_bloque(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    chars.next();
+    while let Some(d) = chars.next() {
+        if d == '*' && chars.next_if_eq(&'/').is_some() {
             break;
         }
     }
@@ -778,6 +794,12 @@ args = ['C:\n\y\src\server.js', "C:\\n\\x\\src\\server.js"]
   /* hook */ "h": "node \"/v/e/bin/hook-stop.js\""
 }"#;
         assert_eq!(raices_node_en_texto(jsonc), ["/v/e"]);
+        // 12b: el apóstrofo de un comentario de bloque abría una cadena falsa hasta el de «it's» y
+        // se tragaba la orden de en medio.
+        let bloque = r#"{
+  /* it's mine */ "h": "node \"/v/b/bin/hook-stop.js\"",
+  /**/ "n": "it's", /* sin cerrar ' "#;
+        assert_eq!(raices_node_en_texto(bloque), ["/v/b"]);
         assert!(raices_node_en_texto(r#"{ "args": ["src/server.js"] roto"#).is_empty());
         assert_eq!(
             raices_node_en_texto(r#"{"a": "node /mi r/src/server.js""#),
