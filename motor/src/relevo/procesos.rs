@@ -39,6 +39,7 @@
 
 use super::hallazgo::InstalacionNode;
 use crate::instalador::consola::{Consola, Nivel};
+use crate::instalador::editores::Editor;
 use crate::instalador::ordenes_propias::GUION_OIDO;
 use crate::proceso::{padre_de, Proceso, ProcesoConOrden};
 use crate::rutas::identidad::clave;
@@ -55,6 +56,13 @@ pub trait Procesos {
 
     /// Termina `proceso` y confirma que ya no vive. `false` si sigue vivo.
     fn terminar(&self, proceso: Proceso) -> bool;
+
+    /// Los PID de los ancestros de ESTE proceso (la terminal desde la que se lanzó el relevo y lo que
+    /// la contiene). Sirve para avisar de que cerrar la aplicación de un cliente de la 4.x cerraría
+    /// también esta terminal. Vacío si no se sabe (es lo que dan por defecto los dobles de prueba).
+    fn ancestros_propios(&self) -> Vec<u32> {
+        Vec::new()
+    }
 }
 
 /// Qué es un proceso de la 4.x para el relevo (ver la cabecera del módulo).
@@ -95,21 +103,70 @@ pub struct Hallado {
     /// real: el `src/server.js` de la 4.22 no termina al cerrarse su cliente y queda colgado de
     /// `init`; decirle al usuario «cierra tus clientes» cuando ya los cerró no le deja salida.
     pub huerfano: bool,
+    /// El editor o cliente conocido dentro del que corre, si lo hay en su cadena de ancestros.
+    /// Causa raíz: el padre inmediato suele ser un intermediario (`agy.exe --hub` bajo `Code.exe`) y
+    /// «lanzado por agy.exe» no le dice al usuario qué cerrar.
+    pub aplicacion: Option<Aplicacion>,
+}
+
+/// La aplicación (un editor de [`EDITORES`](crate::instalador::editores::EDITORES)) dentro de la que
+/// corre un proceso de la 4.x.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Aplicacion {
+    /// El editor.
+    pub editor: Editor,
+    /// ¿Es su padre inmediato? Entonces el padre ya la nombra y no hace falta repetirla.
+    pub es_su_padre: bool,
+    /// ¿Cuelga de ella también la terminal desde la que se lanzó el relevo? Cerrarla cerraría esta
+    /// terminal. Lo rellena [`buscar`], que es quien sabe de dónde viene este proceso.
+    pub con_esta_terminal: bool,
 }
 
 impl Hallado {
-    /// «PID 123 (src/server.js, lanzado por Code.exe)»: cómo se nombra en los mensajes. Un cliente
-    /// huérfano lo dice en vez de nombrar a un padre que no es su cliente.
+    /// «PID 123 (src/server.js, lanzado por agy.exe, dentro de VS Code)»: cómo se nombra en los
+    /// mensajes. Un cliente huérfano lo dice en vez de nombrar a un padre que no es su cliente.
     pub fn describir(&self) -> String {
+        let dentro = self
+            .aplicacion
+            .as_ref()
+            .filter(|a| !a.es_su_padre)
+            .map(|a| format!(", dentro de {}", a.editor.nombre))
+            .unwrap_or_default();
         match &self.padre {
             _ if self.huerfano && self.clase == Clase::Cliente => format!(
                 "PID {} ({}, sin cliente: se quedó abierto al cerrarse quien lo lanzó)",
                 self.proceso.pid, self.guion
             ),
-            Some(p) => format!("PID {} ({}, lanzado por {p})", self.proceso.pid, self.guion),
-            None => format!("PID {} ({})", self.proceso.pid, self.guion),
+            Some(p) => format!(
+                "PID {} ({}, lanzado por {p}{dentro})",
+                self.proceso.pid, self.guion
+            ),
+            None => format!("PID {} ({}{dentro})", self.proceso.pid, self.guion),
         }
     }
+}
+
+/// Tope de saltos al subir por la cadena de padres de un proceso en busca de su aplicación: acota el
+/// recorrido ante un listado con ciclos (PID reutilizados) y sobra para cualquier lanzador real.
+const MAX_SALTOS: usize = 16;
+
+/// El primer editor conocido en la cadena de ancestros de `p` dentro de `lista` (el listado ya
+/// obtenido: no se vuelve a listar), con la distancia que lo separa. `padre_de` descarta los padres
+/// cuyo PID se reutilizó.
+fn aplicacion_de(lista: &[ProcesoConOrden], p: &ProcesoConOrden) -> Option<Aplicacion> {
+    let mut actual = p;
+    for salto in 0..MAX_SALTOS {
+        let padre = padre_de(lista, actual)?;
+        if let Some(editor) = nombre_del_programa(padre).and_then(|n| Editor::de_proceso(&n)) {
+            return Some(Aplicacion {
+                editor,
+                es_su_padre: salto == 0,
+                con_esta_terminal: false,
+            });
+        }
+        actual = padre;
+    }
+    None
 }
 
 /// Los procesos de `lista` que son de la instalación `nodo`, con su clase.
@@ -135,6 +192,7 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
                 guion: relativo.to_string_lossy().replace('\\', "/"),
                 huerfano: padre.is_none(),
                 padre: padre.and_then(nombre_del_programa),
+                aplicacion: aplicacion_de(lista, p),
             })
         })
         .collect()
@@ -230,9 +288,22 @@ fn es_node(p: &ProcesoConOrden) -> bool {
 /// # Errors
 /// Por qué no se pudieron enumerar.
 pub fn buscar(procesos: &dyn Procesos, nodo: &InstalacionNode) -> Result<Vec<Hallado>, String> {
-    procesos
-        .listar()
-        .map(|lista| de_la_instalacion(nodo, &lista))
+    let lista = procesos.listar()?;
+    let mut hallados = de_la_instalacion(nodo, &lista);
+    // Los ancestros de este proceso solo se piden si hay alguna aplicación que comparar con ellos
+    // (en Windows es una consulta más al sistema).
+    if hallados.iter().any(|h| h.aplicacion.is_some()) {
+        let de_la_terminal: Vec<Editor> = procesos
+            .ancestros_propios()
+            .iter()
+            .filter_map(|pid| lista.iter().find(|q| q.proceso.pid == *pid))
+            .filter_map(|q| nombre_del_programa(q).and_then(|n| Editor::de_proceso(&n)))
+            .collect();
+        for a in hallados.iter_mut().filter_map(|h| h.aplicacion.as_mut()) {
+            a.con_esta_terminal = de_la_terminal.contains(&a.editor);
+        }
+    }
+    Ok(hallados)
 }
 
 /// Los de clase `clase` de `hallados`.
@@ -264,6 +335,7 @@ pub fn avisar_de_clientes(clientes: &[&Hallado], cola: &str, consola: &mut Conso
     for c in clientes {
         consola.log(Nivel::Info, &c.describir());
     }
+    nombrar_aplicaciones(clientes, consola);
     if !todos_huerfanos {
         consola.log(
             Nivel::Info,
@@ -443,8 +515,42 @@ pub fn anunciar(hallados: Result<&[Hallado], &str>, cerrar_clientes: bool, conso
             clientes.len()
         ),
     );
-    for c in clientes {
+    for c in &clientes {
         consola.log(Nivel::Info, &c.describir());
+    }
+    nombrar_aplicaciones(&clientes, consola);
+}
+
+/// Dice qué aplicaciones hay que cerrar para soltar `clientes` y, si la terminal desde la que se
+/// lanzó el relevo cuelga de alguna, que cerrarla cerrará también esta terminal (sin avisarlo, el
+/// usuario cortaría el relevo sin saber por qué). Nada si ningún cliente corre dentro de un editor
+/// conocido: no se inventa una aplicación.
+fn nombrar_aplicaciones(clientes: &[&Hallado], consola: &mut Consola) {
+    let mut nombres: Vec<&str> = Vec::new();
+    let mut con_esta_terminal: Vec<&str> = Vec::new();
+    for a in clientes.iter().filter_map(|c| c.aplicacion.as_ref()) {
+        if !nombres.contains(&a.editor.nombre) {
+            nombres.push(a.editor.nombre);
+        }
+        if a.con_esta_terminal && !con_esta_terminal.contains(&a.editor.nombre) {
+            con_esta_terminal.push(a.editor.nombre);
+        }
+    }
+    if nombres.is_empty() {
+        return;
+    }
+    consola.log(
+        Nivel::Info,
+        &format!("Para soltarlos hay que cerrar: {}.", nombres.join(", ")),
+    );
+    if !con_esta_terminal.is_empty() {
+        consola.log(
+            Nivel::Aviso,
+            &format!(
+                "Esta terminal está dentro de {}: al cerrarlo se cerrará también y cortará este comando. Lanza el relevo desde una terminal que no cuelgue de él (la del sistema) y repítelo.",
+                con_esta_terminal.join(" y de ")
+            ),
+        );
     }
 }
 

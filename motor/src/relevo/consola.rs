@@ -169,6 +169,13 @@ impl Procesos for ProcesosReales {
     fn terminar(&self, proceso: Proceso) -> bool {
         crate::proceso::terminar(proceso, TOPE_TERMINAR)
     }
+
+    fn ancestros_propios(&self) -> Vec<u32> {
+        crate::proceso::ancestros()
+            .into_iter()
+            .map(|p| p.pid)
+            .collect()
+    }
 }
 
 /// Lo que se lee de la configuración de los clientes de ESTE usuario (raíces de Node a las que

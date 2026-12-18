@@ -14,6 +14,13 @@
 //! NO verificado (siguen el esquema habitual de cada editor): el resto de nombres de orden y de carpetas, y las ubicaciones fijas de
 //! `%ProgramFiles%` y de macOS. Una ubicación o una orden que no exista simplemente se salta.
 //!
+//! También dice cómo se llama cada editor para el usuario ([`Editor::nombre`]) y con qué programa
+//! corre ([`Editor::ejecutables`], [`Editor::de_proceso`]): lo usa el relevo para decir qué aplicación
+//! cerrar. Verificado en un equipo real: `Code.exe` (VS Code); el resto de nombres de programa siguen
+//! el esquema de Electron (el binario se llama como el producto) y, si no existen, simplemente no
+//! coinciden con nada. El programa de macOS (`Electron`, con ayudantes de nombre propio) no se
+//! reconoce a propósito: no está comprobado.
+//!
 //! Puerta pública: [`EDITORES`], [`Editor`], [`carpetas_de_extensiones`], [`editores_en_uso`],
 //! [`UbicacionFija`], [`localizar_orden`], [`extensiones_con_prefijo`], [`extensiones_de`], [`Extension`],
 //! [`version_en`].
@@ -55,6 +62,12 @@ pub struct Editor {
     /// Sitios donde buscar la orden si no está en el PATH (el instalador de Windows de estos
     /// editores no siempre la añade). Solo los verificados; el resto se salta.
     pub fijas: &'static [UbicacionFija],
+    /// Nombre legible del editor, para decirle al usuario qué aplicación cerrar.
+    pub nombre: &'static str,
+    /// Nombres del programa del editor tal como aparecen en una línea de órdenes, en minúsculas y
+    /// sin extensión (`Code.exe` es `code`). Vacío si el editor no corre como un programa propio
+    /// (el servidor remoto de VS Code lo ejecuta `node`).
+    pub ejecutables: &'static [&'static str],
 }
 
 /// Todos los editores, en el orden en que se recorren.
@@ -62,6 +75,8 @@ pub const EDITORES: [Editor; 8] = [
     Editor {
         carpeta: ".vscode",
         orden: Some("code"),
+        nombre: "VS Code",
+        ejecutables: &["code"],
         fijas: &[
             UbicacionFija {
                 plataforma: Plataforma::Windows,
@@ -83,26 +98,36 @@ pub const EDITORES: [Editor; 8] = [
     Editor {
         carpeta: ".vscode-insiders",
         orden: Some("code-insiders"),
+        nombre: "VS Code Insiders",
+        ejecutables: &["code - insiders", "code-insiders"],
         fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".vscode-oss",
         orden: Some("codium"),
+        nombre: "VSCodium",
+        ejecutables: &["vscodium", "codium"],
         fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".cursor",
         orden: Some("cursor"),
+        nombre: "Cursor",
+        ejecutables: &["cursor"],
         fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".windsurf",
         orden: Some("windsurf"),
+        nombre: "Windsurf",
+        ejecutables: &["windsurf"],
         fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".antigravity",
         orden: Some("antigravity"),
+        nombre: "Antigravity",
+        ejecutables: &["antigravity"],
         fijas: SIN_FIJAS,
     },
     // Causa raíz: el editor derivado de VS Code pasó a llamarse «Antigravity IDE» (carpeta
@@ -112,6 +137,8 @@ pub const EDITORES: [Editor; 8] = [
     Editor {
         carpeta: ".antigravity-ide",
         orden: Some("antigravity-ide"),
+        nombre: "Antigravity IDE",
+        ejecutables: &["antigravity ide", "antigravity-ide"],
         fijas: &[UbicacionFija {
             plataforma: Plataforma::Windows,
             base: Some("LOCALAPPDATA"),
@@ -121,6 +148,8 @@ pub const EDITORES: [Editor; 8] = [
     Editor {
         carpeta: ".vscode-server",
         orden: None,
+        nombre: "VS Code (servidor remoto)",
+        ejecutables: &[],
         fijas: SIN_FIJAS,
     },
 ];
@@ -129,6 +158,19 @@ impl Editor {
     /// Carpeta `extensions` de este editor bajo `home`.
     pub fn extensiones(&self, home: &str) -> PathBuf {
         Path::new(home).join(self.carpeta).join("extensions")
+    }
+
+    /// El editor cuyo programa es `programa` (el primer argumento de la línea de órdenes de un
+    /// proceso: con o sin carpeta, con o sin `.exe`, sin distinguir mayúsculas), o `None`. Es la
+    /// correspondencia ejecutable → aplicación, con UN solo dueño (la tabla [`EDITORES`]): el relevo
+    /// la usa para decir qué aplicación hay que cerrar para soltar un proceso de la 4.x.
+    pub fn de_proceso(programa: &str) -> Option<Editor> {
+        let nombre = programa.rsplit(['/', '\\']).next()?.trim().to_lowercase();
+        let nombre = nombre.strip_suffix(".exe").unwrap_or(&nombre);
+        EDITORES
+            .iter()
+            .find(|e| e.ejecutables.contains(&nombre))
+            .copied()
     }
 }
 
@@ -352,6 +394,37 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// El programa de una línea de órdenes da su editor, sin importar carpeta, `.exe` ni mayúsculas;
+    /// lo que no es un editor conocido (`agy.exe`, `node`, el servidor remoto) no da ninguno.
+    #[test]
+    fn el_programa_de_un_proceso_da_su_editor() {
+        let nombre = |p: &str| Editor::de_proceso(p).map(|e| e.nombre);
+        assert_eq!(nombre("Code.exe"), Some("VS Code"));
+        assert_eq!(
+            nombre("C:\\Programas\\Microsoft VS Code\\Code.exe"),
+            Some("VS Code")
+        );
+        assert_eq!(nombre("/usr/share/code/code"), Some("VS Code"));
+        assert_eq!(
+            nombre("C:\\x\\Code - Insiders.exe"),
+            Some("VS Code Insiders")
+        );
+        assert_eq!(nombre("CURSOR.EXE"), Some("Cursor"));
+        assert_eq!(nombre("agy.exe"), None);
+        assert_eq!(nombre("node"), None);
+        assert_eq!(nombre(""), None);
+        // Cada nombre de programa es de un solo editor: la tabla no puede dar dos dueños.
+        let mut vistos: Vec<&str> = EDITORES
+            .iter()
+            .flat_map(|e| e.ejecutables)
+            .copied()
+            .collect();
+        let total = vistos.len();
+        vistos.sort_unstable();
+        vistos.dedup();
+        assert_eq!(vistos.len(), total);
     }
 
     /// Cuentan los editores con carpeta `extensions`, también el que no tiene orden de consola (7).

@@ -91,6 +91,8 @@ struct ProcesosFalsos {
     aparece_al_instalar: RefCell<Option<ProcesoConOrden>>,
     /// Cuántas veces se han listado los procesos: en Windows cada listado real cuesta segundos.
     listados: Cell<u32>,
+    /// Los ancestros de este proceso (la terminal desde la que se lanzó el relevo).
+    ancestros: Vec<u32>,
 }
 
 impl ProcesosFalsos {
@@ -102,6 +104,7 @@ impl ProcesosFalsos {
             aparece_con: RefCell::new(None),
             aparece_al_instalar: RefCell::new(None),
             listados: Cell::new(0),
+            ancestros: Vec::new(),
         }
     }
 
@@ -142,6 +145,9 @@ impl Procesos for ProcesosFalsos {
             .borrow()
             .clone()
             .ok_or_else(|| "el listado simulado no responde".to_string())
+    }
+    fn ancestros_propios(&self) -> Vec<u32> {
+        self.ancestros.clone()
     }
     fn terminar(&self, p: Proceso) -> bool {
         self.diario.borrow_mut().push(format!("terminar {}", p.pid));
@@ -1354,6 +1360,71 @@ fn con_clientes_abiertos_el_relevo_no_empieza_y_los_nombra_con_quien_los_lanzo()
     assert_eq!(arbol(&b.nodo), antes, "ni la marca");
     assert!(!b.destino.exists());
     assert!(b.llamadas.borrow().is_empty());
+}
+
+/// Caso real: `node src/server.js` bajo `agy.exe --hub`, hijo de `Code.exe`. Decir solo «lanzado por
+/// agy.exe» no le dice al usuario qué cerrar: se sube por la cadena de padres hasta el primer editor
+/// conocido y se nombra («dentro de VS Code»), sin perder el padre inmediato. Sin editor en la
+/// cadena no se inventa ninguno.
+#[test]
+fn un_cliente_dentro_de_un_editor_nombra_la_aplicacion_que_hay_que_cerrar() {
+    let mut b = Banco::nuevo();
+    b.procesos = ProcesosFalsos::con(Some(vec![
+        proceso(40, &["C:\\Programas\\Code\\Code.exe"]),
+        proceso(41, &["C:\\Programas\\Antigravity\\agy.exe", "--hub"]),
+        cliente(&b, 42, Some(41)),
+        proceso(43, &["C:\\Otros\\lanzador.exe"]),
+        cliente(&b, 44, Some(43)),
+    ]));
+    // Las dos cadenas de juguete: 42 → 41 → 40 y 44 → 43 (sin editor).
+    if let Some(l) = b.procesos.lista.borrow_mut().as_mut() {
+        l[1].padre = Some(40);
+    }
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 3, "{texto}");
+    assert!(
+        texto.contains("PID 42 (src/server.js, lanzado por agy.exe, dentro de VS Code)"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("PID 44 (src/server.js, lanzado por lanzador.exe)"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("Para soltarlos hay que cerrar: VS Code."),
+        "{texto}"
+    );
+}
+
+/// Si la terminal desde la que se lanza el relevo cuelga de la misma aplicación que hay que cerrar,
+/// se avisa: cerrarla cerraría también esta terminal y cortaría el comando. Una terminal que cuelga
+/// de otra aplicación (o de ninguna conocida) no provoca el aviso.
+#[test]
+fn si_la_terminal_cuelga_de_la_aplicacion_a_cerrar_se_avisa() {
+    for (ancestro, avisa) in [(45, true), (46, false)] {
+        let mut b = Banco::nuevo();
+        let mut cursor = proceso(46, &["C:\\Programas\\Cursor\\Cursor.exe"]);
+        cursor.padre = None;
+        b.procesos = ProcesosFalsos::con(Some(vec![
+            proceso(40, &["C:\\Programas\\Code\\Code.exe"]),
+            cliente(&b, 42, Some(40)),
+            // La terminal del usuario, dentro de otro proceso de la misma aplicación (VS Code).
+            proceso(45, &["C:\\Programas\\Code\\Code.exe", "--type=ptyHost"]),
+            cursor,
+        ]));
+        b.procesos.ancestros = vec![ancestro];
+        let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+        assert_eq!(codigo, 3, "{texto}");
+        assert!(
+            texto.contains("Para soltarlos hay que cerrar: VS Code."),
+            "{texto}"
+        );
+        assert_eq!(
+            texto.contains("Esta terminal está dentro de VS Code"),
+            avisa,
+            "{texto}"
+        );
+    }
 }
 
 #[test]
