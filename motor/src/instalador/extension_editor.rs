@@ -653,6 +653,35 @@ mod pruebas {
         b.entorno(mundo(notas, &b.home(), ed, d))
     }
 
+    /// «Antigravity IDE» guarda sus extensiones en `.antigravity-ide` y su orden no está en el PATH
+    /// de Windows: vive en `%LOCALAPPDATA%\Programs\Antigravity IDE\bin`. El instalador debe
+    /// encontrarla ahí y usarla (la plataforma se simula para probarlo también desde Linux).
+    #[test]
+    fn antigravity_ide_se_encuentra_en_su_ubicacion_fija_y_se_le_instala() {
+        let b = Banco::nuevo("agy-ide", &[".antigravity-ide/extensions"], &[]);
+        let local = b.base.join("local");
+        let bin = local.join("Programs").join("Antigravity IDE").join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("antigravity-ide.cmd"), b"x").unwrap();
+        let notas = Notas::default();
+        let mut e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        e.plataforma = Plataforma::Windows;
+        e.variables.insert(
+            "LOCALAPPDATA".to_string(),
+            local.to_string_lossy().into_owned(),
+        );
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.sin_ella, r.cambiado), (0, true), "{texto}");
+        assert!(
+            notas
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("antigravity-ide --install-extension ")),
+            "{:?} {texto}",
+            notas.borrow()
+        );
+    }
+
     /// 7: la carpeta del servidor remoto de VS Code (sin orden de consola) también se mira. Con una
     /// extensión de la 4.x es un paso fallido con la instrucción manual y la salud la avisa; con una
     /// 5.x más vieja, solo aviso. Nada se descarga ni se lanza por ella, y la desinstalación sigue

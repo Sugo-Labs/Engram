@@ -6,15 +6,16 @@
 //! Engram tiene cada editor?) y cada una recorría `~/.vscode/extensions` por su cuenta, así que
 //! añadir un editor obligaba a tocar varias listas. Quien necesite un editor se lo pide aquí.
 //!
-//! Verificado en un equipo real: la carpeta `.antigravity/extensions` y, en Windows, la orden
-//! `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd`. En esa instalación de Antigravity NO hay
-//! orden de consola (sin `bin` con lanzador y sin `antigravity` en el PATH): su nombre en la tabla es
-//! el habitual de los forks de VS Code y, sin lanzador, sale «no se encuentra su orden de consola».
+//! Verificado en un equipo real: la carpeta `.antigravity/extensions` (sin orden de consola en esa
+//! instalación: sale «no se encuentra su orden de consola»); la carpeta `.antigravity-ide/extensions`
+//! de «Antigravity IDE», cuya orden `antigravity-ide` no está en el PATH de Windows y vive en
+//! `%LOCALAPPDATA%\Programs\Antigravity IDE\bin\antigravity-ide.cmd`; y, en Windows, la orden
+//! `%LOCALAPPDATA%\Programs\Microsoft VS Code\bin\code.cmd`.
 //! NO verificado (siguen el esquema habitual de cada editor): el resto de nombres de orden y de carpetas, y las ubicaciones fijas de
 //! `%ProgramFiles%` y de macOS. Una ubicación o una orden que no exista simplemente se salta.
 //!
 //! Puerta pública: [`EDITORES`], [`Editor`], [`carpetas_de_extensiones`], [`editores_en_uso`],
-//! [`localizar_orden`], [`extensiones_con_prefijo`], [`extensiones_de`], [`Extension`],
+//! [`UbicacionFija`], [`localizar_orden`], [`extensiones_con_prefijo`], [`extensiones_de`], [`Extension`],
 //! [`version_en`].
 
 use super::ejecutables::en_path;
@@ -25,6 +26,23 @@ use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
 use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
 
+/// Dónde está la orden de un editor cuando no aparece en el PATH. Es un DATO de cada [`Editor`]:
+/// añadir un editor con lanzador fuera del PATH no obliga a tocar la lógica de búsqueda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UbicacionFija {
+    /// Sistema en el que vale esta ubicación.
+    pub plataforma: Plataforma,
+    /// Variable de entorno cuya carpeta es el comienzo de la ruta; `None` si `tramos` ya es
+    /// absoluta.
+    pub base: Option<&'static str>,
+    /// Tramos de la ruta, uno por componente: se unen con `join` para no depender del separador
+    /// del sistema que ejecute el código (las pruebas simulan Windows desde Linux).
+    pub tramos: &'static [&'static str],
+}
+
+/// Editor sin ubicación fija conocida: solo se le busca en el PATH.
+const SIN_FIJAS: &[UbicacionFija] = &[];
+
 /// Un editor de la familia VS Code.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Editor {
@@ -34,37 +52,76 @@ pub struct Editor {
     /// Orden de consola que instala y quita extensiones. `None` si el editor no se maneja así (la
     /// carpeta del servidor remoto de VS Code la llena el cliente, no una orden local).
     pub orden: Option<&'static str>,
+    /// Sitios donde buscar la orden si no está en el PATH (el instalador de Windows de estos
+    /// editores no siempre la añade). Solo los verificados; el resto se salta.
+    pub fijas: &'static [UbicacionFija],
 }
 
 /// Todos los editores, en el orden en que se recorren.
-pub const EDITORES: [Editor; 7] = [
+pub const EDITORES: [Editor; 8] = [
     Editor {
         carpeta: ".vscode",
         orden: Some("code"),
+        fijas: &[
+            UbicacionFija {
+                plataforma: Plataforma::Windows,
+                base: Some("LOCALAPPDATA"),
+                tramos: &["Programs", "Microsoft VS Code", "bin", "code.cmd"],
+            },
+            UbicacionFija {
+                plataforma: Plataforma::Windows,
+                base: Some("ProgramFiles"),
+                tramos: &["Microsoft VS Code", "bin", "code.cmd"],
+            },
+            UbicacionFija {
+                plataforma: Plataforma::Posix,
+                base: None,
+                tramos: &["/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"],
+            },
+        ],
     },
     Editor {
         carpeta: ".vscode-insiders",
         orden: Some("code-insiders"),
+        fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".vscode-oss",
         orden: Some("codium"),
+        fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".cursor",
         orden: Some("cursor"),
+        fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".windsurf",
         orden: Some("windsurf"),
+        fijas: SIN_FIJAS,
     },
     Editor {
         carpeta: ".antigravity",
         orden: Some("antigravity"),
+        fijas: SIN_FIJAS,
+    },
+    // Causa raíz: el editor derivado de VS Code pasó a llamarse «Antigravity IDE» (carpeta
+    // `.antigravity-ide`, orden `antigravity-ide`) y en Windows su lanzador no está en el PATH, así
+    // que sin esta fila no se le ponía la extensión nueva ni se le quitaba la antigua. La fila
+    // antigua se conserva: hay equipos que aún tienen la carpeta vieja.
+    Editor {
+        carpeta: ".antigravity-ide",
+        orden: Some("antigravity-ide"),
+        fijas: &[UbicacionFija {
+            plataforma: Plataforma::Windows,
+            base: Some("LOCALAPPDATA"),
+            tramos: &["Programs", "Antigravity IDE", "bin", "antigravity-ide.cmd"],
+        }],
     },
     Editor {
         carpeta: ".vscode-server",
         orden: None,
+        fijas: SIN_FIJAS,
     },
 ];
 
@@ -126,28 +183,22 @@ pub fn editores_en_uso(home: &str) -> Vec<Editor> {
         .collect()
 }
 
-/// Ubicaciones FIJAS de la orden de VS Code estable, por si no está en el PATH (el instalador de
-/// VS Code para Windows solo lo añade al PATH si se marca esa casilla). Solo VS Code estable: del
-/// resto no se conocen con certeza.
+/// Ubicaciones FIJAS de la orden de `editor` en la plataforma del entorno, por si no está en el
+/// PATH (el instalador de VS Code para Windows solo lo añade si se marca esa casilla). Salen de los
+/// datos de [`Editor::fijas`]; una variable de entorno ausente descarta esa ubicación.
 fn ubicaciones_fijas(entorno: &Entorno, editor: &Editor) -> Vec<PathBuf> {
-    if editor.carpeta != ".vscode" {
-        return Vec::new();
-    }
-    match entorno.plataforma {
-        Plataforma::Windows => [
-            ("LOCALAPPDATA", "Programs\\Microsoft VS Code"),
-            ("ProgramFiles", "Microsoft VS Code"),
-        ]
+    editor
+        .fijas
         .iter()
-        .filter_map(|(variable, resto)| {
-            let base = entorno.variable(variable)?;
-            Some(Path::new(base).join(resto).join("bin").join("code.cmd"))
+        .filter(|u| u.plataforma == entorno.plataforma)
+        .filter_map(|u| {
+            let inicio = match u.base {
+                Some(variable) => PathBuf::from(entorno.variable(variable)?),
+                None => PathBuf::new(),
+            };
+            Some(u.tramos.iter().fold(inicio, |ruta, t| ruta.join(t)))
         })
-        .collect(),
-        Plataforma::Posix => vec![PathBuf::from(
-            "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code",
-        )],
-    }
+        .collect()
 }
 
 /// La orden de consola de `editor`, si se encuentra: primero en el PATH y después en sus
