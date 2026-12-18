@@ -51,6 +51,29 @@ fn reparar_da_lo_mismo_que_repair_js() {
     for c in casos {
         let (_carpeta, ruta) = banco.montar_base(c.base.as_deref().unwrap());
         let (codigo, out, err) = almacen(&args_de(&c.args, &ruta), c.reloj, &EmbebedorSintetico);
+        // Divergencia deliberada: `repair.js` recalculaba `(trigger, lesson)` para TODAS las filas y
+        // pisaba el hash propio del relevo y de la pendiente de límite (que llevan ámbito y
+        // sesión), así que cada reparación «migraba» 1 fila y la siguiente escritura del tipo la
+        // devolvía a su fórmula. Rust respeta la fórmula de cada tipo: no detecta nada y el único
+        // desvío con el estado grabado de Node es el `content_hash` de esas filas. El vector de
+        // Node no se edita: el caso se comprueba contra la divergencia.
+        if c.nombre == "reparar-cosecha" {
+            assert_eq!(codigo, 0, "{}: stderr: {err}", c.nombre);
+            assert!(!out.contains("content_hash legacy"), "{out}");
+            assert!(out.contains("sin vectores ausentes que reparar"), "{out}");
+            let node = Estado::de_json(c.estado.as_ref().unwrap()).unwrap();
+            let d = diferencias(&node, &estado_de(&ruta));
+            assert!(
+                d.iter().all(|x| matches!(
+                    x,
+                    crate::almacen::diferencial::estado::Diferencia::Tabla { tabla, .. }
+                        if tabla == "memories"
+                )),
+                "{}: más diferencias que el hash de la fila: {d:?}",
+                c.nombre
+            );
+            continue;
+        }
         assert_eq!(codigo, c.codigo, "{}: código; stderr: {err}", c.nombre);
         if c.codigo == 0 {
             assert!(

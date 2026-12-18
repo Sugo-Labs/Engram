@@ -89,6 +89,18 @@ fn filas_del_slot(
         .collect())
 }
 
+/// `content_hash` de un handoff: único dueño de su fórmula, que usan tanto su escritura como
+/// `migrar_hashes_legacy`. Invariante: el hash sale solo de columnas guardadas (ámbito almacenado,
+/// `trigger` = resumen, `lesson` = detalle) y lleva el ámbito para que dos proyectos con el mismo
+/// texto no colisionen; si la migración lo recalculara con `(trigger, lesson)` a secas lo
+/// reescribiría en cada `repair`.
+pub(crate) fn hash_de_handoff(ambito: Option<&str>, resumen: &str, detalle: &str) -> String {
+    hash_de_contenido(
+        &format!("handoff:{}:{resumen}", ambito.unwrap_or("")),
+        detalle,
+    )
+}
+
 /// Crea o PISA el handoff de un proyecto (`upsertHandoff`). Si hay un slot activo del mismo
 /// proyecto (por clave de casado) se pisa en su sitio, conservando id y el `project_scope`
 /// almacenado («normalizar para casar, display para mostrar»); no se encadena supersede, lo pisado
@@ -142,13 +154,7 @@ pub fn guardar_handoff(
             }
             // El hash usa el ámbito ALMACENADO de la fila, no el recibido: la columna no se toca y
             // el hash debe seguir coherente con lo que hay en ella.
-            let hash = hash_de_contenido(
-                &format!(
-                    "handoff:{}:{resumen}",
-                    destino.project_scope.as_deref().unwrap_or("")
-                ),
-                detalle,
-            );
+            let hash = hash_de_handoff(destino.project_scope.as_deref(), resumen, detalle);
             t.conexion().preparar(PISAR)?.ejecutar(&[
                 &resumen,
                 &detalle,
@@ -162,10 +168,7 @@ pub fn guardar_handoff(
                 creada: false,
             });
         }
-        let hash = hash_de_contenido(
-            &format!("handoff:{}:{resumen}", ambito.unwrap_or("")),
-            detalle,
-        );
+        let hash = hash_de_handoff(ambito, resumen, detalle);
         let c = t.conexion();
         c.preparar(INSERTAR)?.ejecutar(&[
             &resumen,

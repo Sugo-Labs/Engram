@@ -182,7 +182,11 @@ fn validar_despertar(
 /// cortadas por el mismo límite generan EXACTAMENTE el mismo texto y, como el hash es UNIQUE y la
 /// clave del dedup, las fundiría en una fila (la segunda sesión no despertaría nunca). Con la
 /// sesión dentro cada una tiene la suya y el dedup sigue valiendo dentro de la misma sesión.
-fn hash_de_pendiente(
+///
+/// Único dueño de la fórmula: la usan el alta, la edición, el movimiento del límite y
+/// `migrar_hashes_legacy`; todo sale de columnas guardadas (`trigger`, `lesson`, `wake_origin`,
+/// `wake_session`), así que la migración puede reconstruirlo sin reescribirlo en cada `repair`.
+pub(crate) fn hash_de_pendiente(
     trigger: &str,
     lesson: &str,
     wake_origin: Option<&str>,

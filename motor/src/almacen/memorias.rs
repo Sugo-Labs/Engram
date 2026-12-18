@@ -27,6 +27,8 @@
 use super::grafo::poner_entidades;
 use super::id::IdMemoria;
 use super::modelo::{columnas_memoria, CampoFila, Memoria, MemoriaLigera};
+use super::pendientes::handoff::hash_de_handoff;
+use super::pendientes::hash_de_pendiente;
 use super::sqlite::{Conexion, NumeroJs};
 use super::transaccion::{Lectura, Transaccion};
 use super::uso::riqueza_interaccion;
@@ -76,7 +78,8 @@ const ID_POR_HASH: &str = "SELECT id FROM memories WHERE content_hash = ?1";
 /// cabecera): una memoria del alta nunca nace con el tipo NULL.
 const INSERTAR: &str = "INSERT INTO memories (project_scope, sector, topic, trigger, lesson, evidence, source_path, origin, anchor, content_hash, created_at, updated_at, generated_by_model, generated_by_client, generated_by_version, generated_by_provider, importance, volatility, interaction_richness, visibility, type) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 'memory')";
 /// SparkStore.updateMemory, lectura del contenido actual (`SparkStore.js:272`).
-const CONTENIDO_ACTUAL: &str = "SELECT trigger, lesson FROM memories WHERE id = ?1";
+/// Trae también las columnas de las que depende el hash del tipo de la fila ([`hash_que_toca`]).
+const CONTENIDO_ACTUAL: &str = "SELECT trigger, lesson, type, project_scope, wake_origin, wake_session FROM memories WHERE id = ?1";
 /// SparkStore.updateMemory, el UPDATE (`SparkStore.js:285`). Node lo construye con un `format!`
 /// por los campos presentes; aquí es una sentencia fija con una pareja (¿presente?, valor) por
 /// campo, que da el mismo efecto sin construir SQL (§3.5): `CASE WHEN ?flag THEN ?valor ELSE
@@ -90,7 +93,8 @@ const HAY_VECTOR_TRIGGER: &str = "SELECT 1 FROM memory_vectors_trigger WHERE mem
 /// SparkStore.checkLessonVectorStatus (`SparkStore.js:390-391`).
 const TOTAL_MEMORIAS: &str = "SELECT COUNT(*) FROM memories";
 /// `repair.js:76-81`: el contenido y el hash de todas las filas, y la migración de una.
-const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash FROM memories";
+/// Además del contenido trae lo que decide la fórmula de cada tipo ([`hash_que_toca`]).
+const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash, type, project_scope, wake_origin, wake_session FROM memories";
 const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
 const TOTAL_VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
 
@@ -409,10 +413,19 @@ pub fn cambiar(
     t.anidada(|t| {
         let c = t.conexion();
         let id_js = NumeroJs::from(id);
-        let (trigger, lesson) = c
+        let (trigger, lesson, mut formula) = c
             .preparar(CONTENIDO_ACTUAL)?
             .una(&[&id_js], |f| {
-                Ok((f.texto(0)?.to_owned(), f.texto(1)?.to_owned()))
+                Ok((
+                    f.texto(0)?.to_owned(),
+                    f.texto(1)?.to_owned(),
+                    FormulaDeHash {
+                        tipo: Option::<String>::leer(f, 2)?,
+                        project_scope: Option::<String>::leer(f, 3)?,
+                        wake_origin: Option::<String>::leer(f, 4)?,
+                        wake_session: Option::<String>::leer(f, 5)?,
+                    },
+                ))
             })?
             .ok_or_else(|| ErrorAlmacen::regla(format!("updateMemory: id {id} no existe")))?;
         // `fields.trigger ?? current.trigger`: un NULL explícito también cae al actual (y luego
@@ -427,7 +440,12 @@ pub fn cambiar(
             .as_ref()
             .and_then(Option::as_deref)
             .unwrap_or(&lesson);
-        let hash = hash_de_contenido(nuevo_trigger, nueva_leccion);
+        // Mismo dueño que la migración: editar un relevo o una pendiente con la fórmula canónica
+        // dejaría un hash que `repair` volvería a cambiar. El ámbito cuenta con su valor NUEVO.
+        if let Some(nuevo) = &campos.project_scope {
+            formula.project_scope.clone_from(nuevo);
+        }
+        let hash = hash_que_toca(nuevo_trigger, nueva_leccion, &formula);
         let (a, b) = par(&campos.project_scope);
         let (d, e) = par(&campos.sector);
         let (f, g) = par(&campos.topic);
@@ -548,7 +566,34 @@ pub struct HashesLegacy {
     pub duplicados: Vec<IdMemoria>,
 }
 
-/// Migra al hash canónico ([`hash_de_contenido`]) los `content_hash` que no lo son (`repair.js`,
+/// Columnas, además de `trigger` y `lesson`, de las que depende el hash de una fila.
+struct FormulaDeHash {
+    tipo: Option<String>,
+    project_scope: Option<String>,
+    wake_origin: Option<String>,
+    wake_session: Option<String>,
+}
+
+/// Único punto que dice qué `content_hash` le toca a una fila según su tipo. Invariante: cada tipo
+/// con fórmula propia (relevo de sesión, pendiente) la tiene en su módulo dueño y la usan a la vez
+/// su escritura y esta migración; si aquí se aplicara siempre la canónica, `repair` reescribiría
+/// esos hashes y la siguiente escritura del tipo los volvería a cambiar, en bucle. Todas las
+/// fórmulas se reconstruyen solo con columnas guardadas, así que ninguna fila queda sin cubrir.
+fn hash_que_toca(trigger: &str, lesson: &str, f: &FormulaDeHash) -> String {
+    match f.tipo.as_deref() {
+        Some("handoff") => hash_de_handoff(f.project_scope.as_deref(), trigger, lesson),
+        Some("prospective") => hash_de_pendiente(
+            trigger,
+            lesson,
+            f.wake_origin.as_deref(),
+            f.wake_session.as_deref(),
+        ),
+        _ => hash_de_contenido(trigger, lesson),
+    }
+}
+
+/// Migra al hash que le toca a cada fila ([`hash_que_toca`]: el canónico [`hash_de_contenido`] o
+/// la fórmula propia de su tipo) los `content_hash` que no lo son (`repair.js`,
 /// paso 2). Causa raíz: `upsertPreference` hasheaba `trigger + lesson` SIN separador, así que la
 /// columna UNIQUE llegó a tener dos esquemas y un `set_preference` con el mismo texto que una
 /// preferencia ya corregida (hash canónico) no casaba y creaba un duplicado.
@@ -575,11 +620,17 @@ pub fn migrar_hashes_legacy(
                 String::leer(f, 1)?,
                 String::leer(f, 2)?,
                 Option::<String>::leer(f, 3)?,
+                FormulaDeHash {
+                    tipo: Option::<String>::leer(f, 4)?,
+                    project_scope: Option::<String>::leer(f, 5)?,
+                    wake_origin: Option::<String>::leer(f, 6)?,
+                    wake_session: Option::<String>::leer(f, 7)?,
+                },
             ))
         })?
         .into_iter()
-        .filter_map(|(id, trigger, lesson, hash)| {
-            let canonico = hash_de_contenido(&trigger, &lesson);
+        .filter_map(|(id, trigger, lesson, hash, formula)| {
+            let canonico = hash_que_toca(&trigger, &lesson, &formula);
             (hash.as_deref() != Some(canonico.as_str())).then_some((id, canonico))
         })
         .collect();

@@ -93,6 +93,69 @@ fn los_hashes_legacy_distinguen_el_duplicado_real_de_cualquier_otro_fallo() {
     assert!(e.to_string().contains("fallo simulado"), "{e}");
 }
 
+/// Los hashes de todas las filas, por id: para comprobar que una migración no los toca.
+fn hashes_de_todas(a: &mut Almacen) -> Vec<(i64, String)> {
+    a.escribir(|t| {
+        Ok(t.conexion()
+            .preparar("SELECT id, content_hash FROM memories ORDER BY id")?
+            .filas(&[], |f| Ok((f.entero(0)?, f.texto(1)?.to_owned())))?)
+    })
+    .unwrap()
+}
+
+#[test]
+fn la_migracion_de_hashes_respeta_la_formula_propia_del_relevo_y_del_limite() {
+    use super::memorias::{hash_de_contenido, migrar_hashes_legacy};
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let normal = memoria("normal", 1);
+    let id_normal = a.escribir(|t| alta(t, &normal)).unwrap().id;
+    a.escribir(|t| guardar_handoff(t, "resumen", Some("detalle"), Some("proyecto-x")))
+        .unwrap();
+    let vec_limite = v(2);
+    a.escribir(|t| {
+        fijar_limite(
+            t,
+            &FijarLimite {
+                sesion: "sesion-1",
+                due_at: T0 + 60_000,
+                project_scope: None,
+                accion: "retomar",
+                detalle: Some("detalle del límite"),
+            },
+            Some(&vec_limite),
+        )
+    })
+    .unwrap();
+    let antes = hashes_de_todas(&mut a);
+
+    // Causa raíz: la migración recalculaba `(trigger, lesson)` para TODAS las filas y pisaba los
+    // hashes que el relevo y el límite firman con su ámbito y su sesión. Con fórmula respetada,
+    // un corpus recién escrito no tiene nada que migrar, ni en simulacro ni aplicado.
+    let simulacro = a.escribir(|t| migrar_hashes_legacy(t, true)).unwrap();
+    assert_eq!(simulacro.detectados, 0, "{simulacro:?}");
+    let r = a.escribir(|t| migrar_hashes_legacy(t, false)).unwrap();
+    assert_eq!((r.detectados, r.arreglados), (0, 0), "{r:?}");
+    assert_eq!(hashes_de_todas(&mut a), antes);
+
+    // Una fila normal con hash antiguo se sigue arreglando a su canónico.
+    a.escribir(|t| {
+        t.conexion()
+            .preparar("UPDATE memories SET content_hash = 'rancio' WHERE id = ?1")?
+            .ejecutar(&[&id_normal])?;
+        Ok(())
+    })
+    .unwrap();
+    let r = a.escribir(|t| migrar_hashes_legacy(t, false)).unwrap();
+    assert_eq!((r.detectados, r.arreglados), (1, 1), "{r:?}");
+    let canonico = hash_de_contenido(&normal.trigger, &normal.lesson);
+    assert_eq!(hashes_de_todas(&mut a), {
+        let mut esperado = antes;
+        esperado[0].1 = canonico;
+        esperado
+    });
+}
+
 #[test]
 fn borrar_quita_los_dos_vectores_del_indice_y_de_las_tablas() {
     let c = Carpeta::nueva();
