@@ -7,7 +7,8 @@
 //! - `colmena`: `admin.colmena.preguntar`, `admin.colmena.avalar` y `admin.colmena.reconectar`.
 //! - `entorno`: `admin.env` y `admin.envSet`.
 //! - `oido`: `oido.registrar` y `oido.despedir`.
-//! - `panel`: `admin.snapshot`, `admin.list`, `admin.share` y `admin.serves`.
+//! - `panel`: `admin.snapshot`, `admin.list`, `admin.share`, `admin.serves` y `admin.spark`.
+//! - `mapa`: `admin.grafo` y `admin.grafoEntidad`.
 //! - `herramienta`: `tool.call`.
 //! - `evento`: `hook.event`.
 
@@ -16,6 +17,7 @@ pub mod colmena;
 pub mod entorno;
 pub mod evento;
 pub mod herramienta;
+pub mod mapa;
 pub mod oido;
 pub mod panel;
 pub mod status;
