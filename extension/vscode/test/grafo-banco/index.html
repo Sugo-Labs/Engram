@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <title>Banco del mapa del corpus</title>
 <!-- Se abre directamente como fichero, sin servidor. Carga la vista tal cual, con un doble del
-     anfitrión. Parámetros de la URL: ?tema=claro|oscuro  ?datos=ruta.json  ?auto=1 (mide y deja el
+     anfitrión. Parámetros de la URL: ?tema=claro|oscuro  ?datos=ruta.json  ?datosJs=ruta.js (script que deja
+     {grafo, entidad} en self.DATOS_MAPA, vale sobre file://)  ?clases=parecido,hermanas,juntas,entidad
+     (las que arrancan puestas; solo esas)  ?auto=1 (mide y deja el
      resultado en #resultado y en el título). -->
 <link rel="stylesheet" href="../../src/grafo/vista/mapa.css">
 <link rel="stylesheet" href="banco.css">

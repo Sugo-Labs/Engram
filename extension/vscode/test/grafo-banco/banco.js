@@ -141,12 +141,39 @@
     aplicarTema(params.get('tema') === 'claro' ? 'claro' : 'oscuro');
     instancia = g.GrafoVista.mapa.crear(document.getElementById('grafo'), g.GrafoVista.puente);
 
-    // Un JSON de la URL se lee con fetch: Chrome lo bloquea sobre file://. Sin servidor, usa el
-    // selector de fichero o abre el navegador con --allow-file-access-from-files.
+    // Clases con las que arranca la leyenda (?clases=parecido,hermanas): las demás quedan quitadas.
+    // Se mandan junto a los datos, como haría el panel al restaurar lo guardado.
+    var pedidas = params.get('clases');
+    if (pedidas !== null) {
+        var lista = pedidas.split(',');
+        clasesGuardadas = {};
+        ['parecido', 'hermanas', 'juntas', 'entidad'].forEach(function (c) { clasesGuardadas[c] = lista.indexOf(c) !== -1; });
+    }
+
+    /**
+     * Carga un script de datos (p. ej. el datos.js de la herramienta mapa_de_un_fichero, que deja el
+     * envoltorio {grafo, entidad} en self.DATOS_MAPA). Un <script src> sí funciona sobre file://,
+     * donde fetch está bloqueado.
+     */
+    function cargarScriptDeDatos(ruta) {
+        return new Promise(function (resolver, rechazar) {
+            var s = document.createElement('script');
+            s.onload = function () { resolver(g.DATOS_MAPA); };
+            s.onerror = function () { rechazar(new Error('no se pudo cargar ' + ruta)); };
+            s.src = ruta;
+            document.head.appendChild(s);
+        });
+    }
+
+    // Un JSON de la URL se lee con fetch: Chrome lo bloquea sobre file://. Sin servidor, usa
+    // ?datosJs=, el selector de fichero o abre el navegador con --allow-file-access-from-files.
     var url = params.get('datos');
-    var inicio = url
-        ? fetch(url).then(function (r) { return r.json(); })
-        : Promise.resolve(g.GeneradorGrafo.generarGrafo());
+    var scriptDatos = params.get('datosJs');
+    var inicio = scriptDatos
+        ? cargarScriptDeDatos(scriptDatos)
+        : url
+            ? fetch(url).then(function (r) { return r.json(); })
+            : Promise.resolve(g.GeneradorGrafo.generarGrafo());
     inicio.then(ponerDatos).then(function () {
         if (params.get('auto') === '1') cuandoEntidadLista(function () { setTimeout(medirTodo, 100); });
     }).catch(function (e) { estado.textContent = 'No se pudo cargar los datos: ' + e.message + ' (usa el selector de fichero).'; });
