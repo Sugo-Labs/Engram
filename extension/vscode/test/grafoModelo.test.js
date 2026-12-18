@@ -117,9 +117,9 @@ test('estilo: radios en el rango, opacidades 1 / 0,6 / 0,25 y leyenda normalizad
 test('estilo: el tema manda y, si no define la variable, se usa el respaldo', () => {
   const t = estilo.leerTema({ getPropertyValue: (v) => (v === '--vscode-descriptionForeground' ? ' #123456 ' : '') });
   assert.equal(t.neutro, '#123456');
-  assert.equal(t.clases.parecido, '#5b9bd5');
-  assert.equal(t.paleta.length, 6);
-  assert.equal(estilo.colorDeProyecto(t, 7), t.paleta[1]);
+  assert.equal(t.clases.parecido, '#2fd3ff');
+  assert.equal(t.paleta.length, 5);
+  assert.equal(estilo.colorDeProyecto(t, 7), t.paleta[2]);
 });
 
 // Causa raíz del ajuste visual: líneas y proyectos compartían variables del tema (Hermanas y un
@@ -132,7 +132,15 @@ test('estilo: ninguna variable de las clases de línea aparece en la paleta de p
   const colores = Object.values(t.clases).concat(t.paleta, [t.neutro]);
   assert.equal(new Set(colores).size, colores.length, 'ningún color de respaldo se repite entre líneas y proyectos');
   const paleta = new Set(); // variables de PALETA = las leídas que no son de clase ni el neutro
-  vistas.forEach((v) => { if (!delasClases.has(v) && v !== '--vscode-descriptionForeground') paleta.add(v); });
+  vistas.forEach((v) => { if (!delasClases.has(v) && v !== '--vscode-descriptionForeground' && v !== '--engram-luz-sumada') paleta.add(v); });
   assert.equal(paleta.size, t.paleta.length);
   delasClases.forEach((v) => assert.ok(!paleta.has(v), v + ' está en la paleta'));
+});
+
+// La luz que se suma la decide el tema (mapa.css): solo el valor «1» la enciende.
+test('estilo: luzSumada sale de --engram-luz-sumada (1 activa; 0 o ausente, no)', () => {
+  const con = (valor) => estilo.leerTema({ getPropertyValue: (v) => (v === '--engram-luz-sumada' ? valor : '') }).luzSumada;
+  assert.equal(con(' 1 '), true);
+  assert.equal(con('0'), false);
+  assert.equal(con(''), false);
 });

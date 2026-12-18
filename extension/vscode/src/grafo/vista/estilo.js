@@ -27,31 +27,38 @@
      * para la luz de nivel 2 y cuáles se pintan de entrada. `factor` atenúa la clase sobre la luz de
      * su línea (la de entidad es muy numerosa: más tenue para no apelmazar el mapa).
      *
-     * Los colores de línea son una gama PROPIA y apagada (`--engram-linea-*`, definida por tipo de
-     * tema en mapa.css), disjunta de la paleta de proyectos: antes compartían los azules, verdes,
-     * naranjas y morados del tema y una línea «Hermanas» se confundía con un proyecto verde. La
+     * Los colores de línea son una gama PROPIA, eléctrica y FRÍA (cian, azul, violeta;
+     * `--engram-linea-*`, definida por tipo de tema en mapa.css), disjunta de la paleta de proyectos
+     * (cálida): antes compartían los azules, verdes, naranjas y morados del tema y una línea
+     * «Hermanas» se confundía con un proyecto verde. La
      * disjunción la fija una prueba (ninguna variable de CLASES puede estar en PALETA).
      */
     var CLASES = [
-        { clave: 'parecido', etiqueta: 'Parecido', fuerte: true, factor: 0.55, variable: '--engram-linea-parecido', respaldo: '#5b9bd5' },
-        { clave: 'hermanas', etiqueta: 'Hermanas', fuerte: true, factor: 0.55, variable: '--engram-linea-hermanas', respaldo: '#3fb8a5' },
-        { clave: 'juntas', etiqueta: 'Recordados juntos', fuerte: true, factor: 0.55, variable: '--engram-linea-juntas', respaldo: '#c9b48a' },
-        { clave: 'entidad', etiqueta: 'Entidad compartida', fuerte: false, factor: 0.3, variable: '--engram-linea-entidad', respaldo: '#8a8a8a' }
+        { clave: 'parecido', etiqueta: 'Parecido', fuerte: true, factor: 0.55, variable: '--engram-linea-parecido', respaldo: '#2fd3ff' },
+        { clave: 'hermanas', etiqueta: 'Hermanas', fuerte: true, factor: 0.55, variable: '--engram-linea-hermanas', respaldo: '#4d7cff' },
+        { clave: 'juntas', etiqueta: 'Recordados juntos', fuerte: true, factor: 0.55, variable: '--engram-linea-juntas', respaldo: '#b06cff' },
+        { clave: 'entidad', etiqueta: 'Entidad compartida', fuerte: false, factor: 0.3, variable: '--engram-linea-entidad', respaldo: '#5a6a8a' }
     ];
 
     /**
-     * Variables (con respaldo) de la paleta de proyectos encendidos (seis colores vivos del tema,
-     * sin ninguno de la gama de líneas), y del neutro del resto.
+     * Variables (con respaldo) de la paleta de proyectos encendidos (cinco colores CÁLIDOS del tema,
+     * sin ningún tono de la gama de líneas: el violeta es ahora de línea), y del neutro del resto.
      */
     var PALETA = [
         { variable: '--vscode-charts-orange', respaldo: '#d18616' },
         { variable: '--vscode-charts-green', respaldo: '#89d185' },
-        { variable: '--vscode-charts-purple', respaldo: '#b180d7' },
-        { variable: '--vscode-charts-red', respaldo: '#f14c4c' },
         { variable: '--vscode-charts-yellow', respaldo: '#cca700' },
+        { variable: '--vscode-charts-red', respaldo: '#f14c4c' },
         { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' }
     ];
     var NEUTRO = { variable: '--vscode-descriptionForeground', respaldo: '#9d9d9d' };
+
+    /**
+     * Propiedad (en mapa.css, por tipo de tema) que activa la luz que se suma: 1 en los temas
+     * oscuros, 0 en los claros. Sobre fondo claro sumar luz no enciende nada (satura a blanco), por
+     * eso el tema decide y el pintor solo obedece.
+     */
+    var VARIABLE_LUZ_SUMADA = '--engram-luz-sumada';
 
     /**
      * Estado de la leyenda de partida: las tres clases fuertes pintadas, la de entidad no (sirve para
@@ -119,12 +126,13 @@
      * @param {{getPropertyValue: function(string): string}} estilo `getComputedStyle(body)`: desde el `body` se ven
      *        tanto las variables del tema (heredadas de la raíz) como las `--engram-linea-*`, que mapa.css
      *        define bajo la clase de tema del propio `body` y que la raíz no puede ver.
-     * @returns {{paleta: string[], neutro: string, clases: Object<string, string>}}
+     * @returns {{paleta: string[], neutro: string, clases: Object<string, string>, luzSumada: boolean}}
      */
     function leerTema(estilo) {
         var clases = {};
         for (var i = 0; i < CLASES.length; i++) clases[CLASES[i].clave] = leerColor(estilo, CLASES[i]);
-        return { paleta: PALETA.map(function (d) { return leerColor(estilo, d); }), neutro: leerColor(estilo, NEUTRO), clases: clases };
+        var luzSumada = String(estilo.getPropertyValue(VARIABLE_LUZ_SUMADA) || '').trim() === '1';
+        return { paleta: PALETA.map(function (d) { return leerColor(estilo, d); }), neutro: leerColor(estilo, NEUTRO), clases: clases, luzSumada: luzSumada };
     }
 
     /**

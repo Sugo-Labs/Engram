@@ -7,6 +7,10 @@
  * `Path2D` por nivel de luz (3 por clase), de modo que 26.000 líneas de entidad son 3 llamadas de
  * trazo y no 26.000. Los puntos igual: un trazado por combinación de color y nivel. Las líneas
  * totalmente fuera de pantalla se descartan antes de añadirlas al trazado.
+ *
+ * LUZ SUMADA: si el tema la pide (`tema.luzSumada`, solo oscuros) las líneas se pintan con
+ * 'lighter' (donde se cruzan se encienden) y los puntos a plena luz llevan un halo. El pintor no
+ * decide nada de eso: obedece al tema.
  */
 (function (g) {
     'use strict';
@@ -14,6 +18,49 @@
     var luces = g.GrafoVista.luces;
     var estilo = g.GrafoVista.estilo;
     var TAU = Math.PI * 2;
+
+    /** Radio del halo respecto al del punto, y lado en píxeles del sello pre-pintado. */
+    var FACTOR_HALO = 3;
+    var LADO_SELLO = 64;
+
+    /**
+     * Sellos de halo por tema y color. La clave es el OBJETO tema: `leerTema` devuelve uno nuevo al
+     * cambiar el tema y el viejo se descarta con su caché (WeakMap), de modo que no hace falta
+     * invalidar a mano ni queda un sello con el color del tema anterior.
+     * @type {WeakMap<Object, Object<string, HTMLCanvasElement>>}
+     */
+    var sellosPorTema = new WeakMap();
+
+    /**
+     * Sello de halo de un color: lienzo auxiliar con degradado radial (opaco medio en el centro, casi
+     * nada en el borde). Se pinta una vez por color y tema; `shadowBlur` cuesta un desenfoque por
+     * punto y por fotograma, un `drawImage` de sello no. El color se vuelca y luego se recorta con
+     * 'destination-in' para aceptar cualquier sintaxis CSS (hex, rgb, nombres) sin parsearla.
+     * @param {Object} tema Objeto tema vigente (clave de la caché).
+     * @param {string} color Color CSS.
+     * @returns {HTMLCanvasElement}
+     */
+    function selloDeHalo(tema, color) {
+        var porColor = sellosPorTema.get(tema);
+        if (!porColor) { porColor = {}; sellosPorTema.set(tema, porColor); }
+        if (porColor[color]) return porColor[color];
+        var lienzo = document.createElement('canvas');
+        lienzo.width = LADO_SELLO;
+        lienzo.height = LADO_SELLO;
+        var c = lienzo.getContext('2d');
+        c.fillStyle = color;
+        c.fillRect(0, 0, LADO_SELLO, LADO_SELLO);
+        var mitad = LADO_SELLO / 2;
+        var grad = c.createRadialGradient(mitad, mitad, 0, mitad, mitad, mitad);
+        grad.addColorStop(0, 'rgba(0,0,0,0.6)');
+        grad.addColorStop(0.35, 'rgba(0,0,0,0.3)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        c.globalCompositeOperation = 'destination-in';
+        c.fillStyle = grad;
+        c.fillRect(0, 0, LADO_SELLO, LADO_SELLO);
+        porColor[color] = lienzo;
+        return lienzo;
+    }
 
     /**
      * Pinta un fotograma completo.
@@ -59,6 +106,8 @@
     function pintarLineas(ctx, p, sx, sy) {
         var niveles = p.modelo.niveles;
         ctx.lineWidth = estilo.GROSOR_LINEA;
+        // Suma de luz: sin ella, líneas superpuestas se tapan; con ella se encienden (efecto neurona).
+        if (p.tema.luzSumada) ctx.globalCompositeOperation = 'lighter';
         for (var c = 0; c < estilo.CLASES.length; c++) {
             var clase = estilo.CLASES[c];
             var col = p.modelo.relaciones[clase.clave];
@@ -83,6 +132,7 @@
             }
         }
         ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
     }
 
     /**
@@ -136,6 +186,7 @@
             trazo.moveTo(x + m.radios[i], y);
             trazo.arc(x, y, m.radios[i], 0, TAU);
         }
+        if (p.tema.luzSumada) pintarHalos(ctx, p, sx, sy, margen);
         for (var nivel = luces.TENUE; nivel <= luces.PLENA; nivel++) {
             ctx.globalAlpha = estilo.opacidadDeNivel(nivel);
             grupos.forEach(function (trazo, clave) {
@@ -147,6 +198,33 @@
         }
         ctx.globalAlpha = 1;
         if (p.hover >= 0) pintarAnillos(ctx, p, sx, sy);
+    }
+
+    /**
+     * Halo de los puntos a PLENA luz de un proyecto encendido (los de media luz y apagados no lo
+     * llevan: el resplandor es lo que distingue lo que está activo). Un `drawImage` del sello del
+     * color del proyecto, aditivo, antes de los puntos para que estos queden nítidos encima.
+     * @param {CanvasRenderingContext2D} ctx
+     * @param {Object} p Parámetros del fotograma.
+     * @param {Float32Array} sx
+     * @param {Float32Array} sy
+     * @param {number} margen Margen de descarte fuera de pantalla.
+     */
+    function pintarHalos(ctx, p, sx, sy, margen) {
+        var m = p.modelo;
+        var holgura = margen + estilo.RADIO_MAX * FACTOR_HALO;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 1;
+        for (var i = 0; i < m.n; i++) {
+            if (m.niveles[i] !== luces.PLENA) continue;
+            var pr = m.proyectoDe[i];
+            if (pr < 0 || !m.encendido.proyectos[pr]) continue;
+            var x = sx[i], y = sy[i];
+            if (x < -holgura || y < -holgura || x > p.ancho + holgura || y > p.alto + holgura) continue;
+            var r = m.radios[i] * FACTOR_HALO;
+            ctx.drawImage(selloDeHalo(p.tema, estilo.colorDeProyecto(p.tema, pr)), x - r, y - r, r * 2, r * 2);
+        }
+        ctx.globalCompositeOperation = 'source-over';
     }
 
     /**
