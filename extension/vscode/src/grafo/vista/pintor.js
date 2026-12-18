@@ -28,10 +28,13 @@
  * recargar y se dice por qué. Cambiar de tema oscuro a claro cambia de pintor en caliente. Si la GPU
  * falla una vez ya no se reintenta en esta vista: el aviso no debe bailar.
  *
- * ARRANQUE: la GPU se pide en cuanto se crea la vista, en paralelo con la petición de datos al
- * motor (el primer adaptador de una ventana nueva tarda del orden de 2 s). Mientras llega, si los
- * datos ya están se pinta con el 2D y el de GPU entra después con un fundido: el mapa no sale nunca
- * en blanco y el primer dibujo no espera a la tarjeta gráfica.
+ * ARRANQUE: la GPU se pide justo después del primer dibujo con el 2D (o, como mucho, a los
+ * ESPERA_MAX_GPU_MS de crearse la vista si los datos tardan), y entra después con un fundido: el
+ * mapa no sale nunca en blanco y el primer dibujo no espera a la tarjeta gráfica. El primer
+ * adaptador de un proceso nuevo tarda del orden de 2 s y MIENTRAS tanto el proceso de GPU está
+ * ocupado: medido en una ventana de pruebas, pedirlo ANTES del primer dibujo del 2D (en paralelo
+ * con la petición de datos al motor) dejaba ese primer dibujo esperando ~2,2 s (lienzo 2D acelerado
+ * contra un proceso de GPU ocupado); pedirlo después lo deja en 0,2 a 0,3 s desde abrir la pestaña y la GPU llega solo ~0,2 s más tarde.
  *
  * ANIMACIÓN (spec 17): solo con el pintor GPU, con la pestaña visible y la ventana en primer plano,
  * con el ajuste activado y sin «reducir movimiento»; tope de 30 fotogramas por segundo. Fuera de eso
@@ -61,6 +64,8 @@
     var SALTO_MAX_S = 0.1;
     /** Duración del fundido entre pintores; debe ser la de la transición de `.gv-lienzo` en mapa.css. */
     var FUNDIDO_MS = 350;
+    /** Espera máxima al primer dibujo del 2D antes de pedir la GPU de todos modos (datos que no llegan). */
+    var ESPERA_MAX_GPU_MS = 500;
 
     /** Propiedades y métodos del contrato (ver la cabecera). */
     var CONTRATO = {
@@ -188,6 +193,8 @@
             visible: function () { return document.visibilityState === 'visible'; },
             enFoco: function () { return document.hasFocus(); },
             reducirMovimiento: function () { return !!(reducir && reducir.matches); },
+            esperar: function (fn, ms) { return g.setTimeout(fn, ms); },
+            cancelarEspera: function (id) { g.clearTimeout(id); },
             pedirFotograma: function (fn) { return g.requestAnimationFrame(fn); },
             cancelarFotograma: function (id) { g.cancelAnimationFrame(id); },
             ahora: function () { return g.performance.now(); },
@@ -241,6 +248,9 @@
         var log = op.log || function () {};
 
         var activo = null;
+        var liberado = false;
+        /** Temporizador de salvaguarda del arranque de la GPU (null: ya no se espera al primer dibujo). */
+        var esperaGpu = null;
         /** Motivo por el que la GPU quedó descartada en esta vista (null mientras pueda usarse). */
         var descartada = null;
         /** Generación de la petición de GPU en curso; cualquier otra cosa que la invalide la incrementa. */
@@ -365,12 +375,36 @@
             });
         }
 
+        /**
+         * Pide la GPU tras el primer dibujo del 2D, o a los ESPERA_MAX_GPU_MS si no llega a haberlo
+         * (ver «ARRANQUE» en la cabecera: pedirla antes bloquea ese primer dibujo).
+         */
+        function arrancarGpuTrasPrimerDibujo() {
+            esperaGpu = entorno.esperar(function () { esperaGpu = null; arrancarSiProcede(); }, ESPERA_MAX_GPU_MS);
+        }
+
+        /** Arranca la GPU si sigue siendo lo que toca y no hay ya una en marcha o activa. */
+        function arrancarSiProcede() {
+            if (liberado || !quiereGpu() || enCamino || (activo && activo.nombre === 'gpu')) return;
+            arrancarGpu();
+        }
+
+        /** Primer dibujo del 2D hecho: ya se puede pedir la GPU (en el siguiente fotograma, con lo pintado ya entregado). */
+        function primerDibujoHecho() {
+            if (esperaGpu === null) return;
+            entorno.cancelarEspera(esperaGpu);
+            esperaGpu = null;
+            entorno.pedirFotograma(arrancarSiProcede);
+        }
+
         /** Revisa si el pintor activo es el que toca (arranque, cambio de tema, datos que llegan). */
         function reconsiderar() {
             if (quiereGpu()) {
-                if ((!activo || activo.nombre !== 'gpu') && !enCamino) arrancarGpu();
+                // Mientras se espera al primer dibujo (arranque) no se adelanta la petición.
+                if (esperaGpu === null) arrancarSiProcede();
                 return;
             }
+            if (esperaGpu !== null) { entorno.cancelarEspera(esperaGpu); esperaGpu = null; }
             if (enCamino) { generacion++; enCamino = false; }
             if (!activo || activo.nombre === 'gpu') {
                 if (activo || cargado) pasarA2d(!!activo);
@@ -416,6 +450,7 @@
             var ms = entorno.ahora() - t0;
             if (pintado !== false) {
                 fotogramas++;
+                if (a.nombre === '2d') primerDibujoHecho();
                 if (primerDibujoEn[a.nombre] === undefined) primerDibujoEn[a.nombre] = entorno.ahora();
             }
             if (lienzoPorMostrar === a.lienzo) { entorno.mostrar(a.lienzo); lienzoPorMostrar = null; }
@@ -472,7 +507,7 @@
         var dejarDeEscuchar = entorno.alCambiarEntorno(reevaluarAnimacion);
 
         // ── Arranque ──
-        if (quiereGpu()) arrancarGpu(); else pasarA2d(false);
+        if (quiereGpu()) arrancarGpuTrasPrimerDibujo(); else pasarA2d(false);
 
         return {
             /** Llegaron los datos del mapa (tras modelo.cargar): se cargan en el pintor activo. */
@@ -518,8 +553,11 @@
             motivo: nota,
             lienzo: function () { return activo ? activo.lienzo : null; },
             liberar: function () {
+                liberado = true;
                 generacion++;
                 dejarDeEscuchar();
+                if (esperaGpu !== null) entorno.cancelarEspera(esperaGpu);
+                esperaGpu = null;
                 if (idBucle !== null) entorno.cancelarFotograma(idBucle);
                 if (idPeticion !== null) entorno.cancelarFotograma(idPeticion);
                 idBucle = idPeticion = null;

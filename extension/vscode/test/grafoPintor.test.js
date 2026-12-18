@@ -42,7 +42,7 @@ function modeloCargado() {
 
 /** Entorno del navegador controlable: reloj, cola de fotogramas, visibilidad, foco y «reducir movimiento». */
 function entornoFalso() {
-  const e = { visible: true, foco: true, reducir: false, t: 1000, cola: [], sig: 1, oyentes: [], puestos: [], retirados: [], mostrados: [], n: 0 };
+  const e = { visible: true, foco: true, reducir: false, t: 1000, cola: [], sig: 1, oyentes: [], puestos: [], retirados: [], mostrados: [], n: 0, temporizadores: [] };
   const entorno = {
     crearLienzo: () => Object.assign(lienzo2dFalso(), { id: ++e.n }),
     poner: (l, entrando) => e.puestos.push({ l, entrando }),
@@ -51,13 +51,23 @@ function entornoFalso() {
     visible: () => e.visible,
     enFoco: () => e.foco,
     reducirMovimiento: () => e.reducir,
+    esperar: (fn, ms) => { const id = e.sig++; e.temporizadores.push({ id, vence: e.t + ms, fn }); return id; },
+    cancelarEspera: (id) => { e.temporizadores = e.temporizadores.filter((x) => x.id !== id); },
     pedirFotograma: (fn) => { const id = e.sig++; e.cola.push({ id, fn }); return id; },
     cancelarFotograma: (id) => { e.cola = e.cola.filter((c) => c.id !== id); },
     ahora: () => e.t,
     alCambiarEntorno: (fn) => { e.oyentes.push(fn); return () => { e.oyentes = e.oyentes.filter((o) => o !== fn); }; }
   };
   /** Pasa `ms` de reloj y ejecuta los fotogramas que había pedidos (como un vsync). */
-  e.avanzar = (ms) => { e.t += ms; const q = e.cola; e.cola = []; q.forEach((c) => c.fn()); };
+  e.avanzar = (ms) => {
+    e.t += ms;
+    const vencidos = e.temporizadores.filter((x) => x.vence <= e.t);
+    e.temporizadores = e.temporizadores.filter((x) => x.vence > e.t);
+    vencidos.forEach((x) => x.fn());
+    const q = e.cola;
+    e.cola = [];
+    q.forEach((c) => c.fn());
+  };
   /** Avisa de un cambio de visibilidad, foco o preferencia de movimiento. */
   e.cambiar = () => e.oyentes.slice().forEach((f) => f());
   return { e, entorno };
@@ -111,7 +121,10 @@ function montar({ tema = OSCURO, preferencia, rechazo, manual, adaptador, datos 
   const avisos = [];
   const estado = { ancho: 800, alto: 600, dpr: 1, vista: { escala: 1, ox: 0, oy: 0 }, escalaEncaje: 1, clases: estilo.clasesPorDefecto(), hover: -1 };
   const p = pintor.crear({ modelo, tema, estado: () => estado, alCambiar: (c) => avisos.push(c), entorno, gpu, preferencia });
-  if (datos) p.datos();
+  if (datos) {
+    p.datos();
+    e.avanzar(16); // el primer dibujo del 2D pide la GPU en el fotograma siguiente
+  }
   return { e, p, gpu, avisos, modelo, estado };
 }
 
@@ -119,17 +132,42 @@ const pintadas = (a) => a.log.filter((x) => x[0] === 'pintar').length;
 
 // ── Elección y respaldo (spec 17, puntos 1 a 5; criterio 37) ──
 
-test('tema oscuro: la GPU se pide en cuanto se crea la vista, antes de que lleguen los datos', async () => {
-  const t = montar({ datos: false });
-  assert.equal(t.gpu.llamadas.length, 1, 'se pidió al crear');
+// Causa raíz medida con el corpus real en una ventana nueva: pedir la GPU ANTES del primer dibujo del
+// 2D dejaba ese dibujo esperando ~2,2 s (el proceso de GPU está ocupado con el adaptador); pedirla
+// después lo deja en 0,2 a 0,3 s desde abrir la pestaña y la GPU llega solo ~0,2 s más tarde.
+test('tema oscuro: la GPU se pide justo después del primer dibujo del 2D, no antes', async () => {
+  const t = montar({ datos: false, manual: true });
+  assert.equal(t.gpu.llamadas.length, 0, 'al crear la vista todavía no');
+  t.p.datos();
+  assert.equal(t.p.nombre(), '2d', 'el primer dibujo es del 2D');
+  assert.equal(t.gpu.llamadas.length, 0, 'ni en el mismo instante del dibujo');
+  t.e.avanzar(16);
+  assert.equal(t.gpu.llamadas.length, 1, 'en el fotograma siguiente');
   assert.deepEqual([t.gpu.llamadas[0].ancho, t.gpu.llamadas[0].alto, t.gpu.llamadas[0].dpr], [800, 600, 1]);
+  assert.ok(t.e.temporizadores.length === 0, 'la salvaguarda se cancela');
+});
+
+test('si los datos no llegan, la GPU se pide igualmente a los 500 ms y, si llega antes que los datos, pinta ella sola', async () => {
+  const t = montar({ datos: false });
+  assert.equal(t.gpu.llamadas.length, 0);
+  t.e.avanzar(499);
+  assert.equal(t.gpu.llamadas.length, 0);
+  t.e.avanzar(2);
+  assert.equal(t.gpu.llamadas.length, 1);
   assert.equal(t.p.nombre(), null, 'sin datos y sin GPU todavía no hay pintor (no hay nada que pintar)');
   await tick();
   assert.equal(t.p.nombre(), 'gpu');
   assert.deepEqual(t.avisos.at(-1), { nombre: 'gpu', motivo: null });
+  assert.equal(t.e.puestos.length, 1, 'no se creó ningún 2D');
 });
 
-test('si los datos llegan antes que la GPU se pinta ya con el 2D y la GPU entra después, con fundido', async () => {
+test('un cambio de tema mientras se espera al primer dibujo no adelanta la petición de la GPU', () => {
+  const t = montar({ datos: false });
+  t.p.tema(OSCURO);
+  assert.equal(t.gpu.llamadas.length, 0);
+});
+
+test('el mapa se pinta ya con el 2D y la GPU entra después, con fundido', async () => {
   const t = montar({ manual: true });
   assert.equal(t.p.nombre(), '2d', 'el mapa no espera a la tarjeta gráfica');
   t.e.avanzar(16);
@@ -145,8 +183,9 @@ test('si los datos llegan antes que la GPU se pinta ya con el 2D y la GPU entra 
   assert.ok(pintadas(g) >= 1);
 });
 
-test('si la GPU llega antes que los datos no se llega a crear ningún 2D', async () => {
+test('si la GPU llega antes que los datos (los de verdad tardaron más de 500 ms) no se llega a crear ningún 2D', async () => {
   const t = montar({ datos: false });
+  t.e.avanzar(600);
   await tick();
   t.p.datos();
   t.e.avanzar(16);
@@ -280,6 +319,7 @@ test('si la GPU no admite los datos (tope superado) cae al 2D y el mapa se sigue
 
 test('los avisos solo se emiten cuando algo cambia', async () => {
   const t = montar({ datos: false });
+  t.e.avanzar(600);
   await tick();
   const n = t.avisos.length;
   t.p.datos();

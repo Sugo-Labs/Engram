@@ -42,6 +42,9 @@
      */
     var CUERPO = { base: 3.0, importancia: 5.5, apagado: 0.72, zoomExponente: 0.6, zoomRelativoMin: 0.01 };
 
+    /** Código de la clase de entidad en el crate: su posición en `estilo.CLASES` (la que llega aparte, sin recargar nada). */
+    var CODIGO_ENTIDAD = estilo.CLASES.map(function (c) { return c.clave; }).indexOf('entidad');
+
     /** Promesa del módulo ya inicializado: se carga una sola vez por página (también al reintentar la GPU). */
     var moduloCargado = null;
 
@@ -145,7 +148,7 @@
 
             cargarEntidad: function (modelo) {
                 var col = modelo.relaciones.entidad;
-                if (col) pares(estilo.CLASES.length - 1, col);
+                if (col) pares(CODIGO_ENTIDAD, col);
             },
 
             cambiarLuces: function (modelo) {
