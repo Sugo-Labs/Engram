@@ -54,6 +54,52 @@ fn id_de(texto: &str) -> u64 {
         .unwrap()
 }
 
+/// H1: la respuesta de `pending add` y `pending edit` enseña el detalle que quedó guardado, y no
+/// lo inventa cuando no lo hay (un detalle en blanco se guarda como el trigger).
+#[test]
+fn pending_enseña_el_detalle_guardado() {
+    let (a, _) = montar("da-detalle");
+    let mut c = a.cruda_autenticada();
+    let (t, error) = herramienta(
+        &mut c,
+        1.0,
+        "S1",
+        "pending",
+        r#"{"op":"add","action":"Llamar","detail":"con el presupuesto","project_scope":"p"}"#,
+    );
+    assert!(
+        !error && t.ends_with("\n📝 Detalle: con el presupuesto"),
+        "{t}"
+    );
+    let id = id_de(&t);
+    let (t, error) = herramienta(
+        &mut c,
+        2.0,
+        "S1",
+        "pending",
+        &format!(r#"{{"op":"edit","id":{id},"detail":"sin prisa"}}"#),
+    );
+    assert!(!error && t.contains("\"detail\": \"sin prisa\""), "{t}");
+    // Sin detalle propio no hay nada que enseñar: ni línea en el alta ni valor en la edición.
+    let (t, error) = herramienta(
+        &mut c,
+        3.0,
+        "S1",
+        "pending",
+        r#"{"op":"add","action":"Otra cosa","detail":"   ","project_scope":"p"}"#,
+    );
+    assert!(!error && !t.contains("Detalle"), "{t}");
+    let otra = id_de(&t);
+    let (t, error) = herramienta(
+        &mut c,
+        4.0,
+        "S1",
+        "pending",
+        &format!(r#"{{"op":"edit","id":{otra},"cue_kind":"event"}}"#),
+    );
+    assert!(!error && t.contains("\"detail\": null"), "{t}");
+}
+
 #[test]
 fn pending_y_preferencias_por_el_demonio() {
     let (a, espejo) = montar("da-agenda");

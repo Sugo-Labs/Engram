@@ -128,6 +128,27 @@ fn a_respuesta_de_rust(v: &Valor) -> Valor {
     json::leer(&textos::a_texto_de_rust(&t)).unwrap()
 }
 
+/// Divergencia deliberada H1: `pending add` termina su texto con «\n📝 Detalle: …» y `pending edit`
+/// añade `detail` a su JSON, para que se vea lo que quedó guardado (Node no lo enseñaba, y un
+/// detalle mal nombrado se perdía sin rastro). Se quita aquí, en el lado de Rust, para seguir
+/// comparando el resto de la respuesta con las grabaciones de Node, que no se tocan.
+pub(crate) fn sin_detalle_guardado(h: Herramienta, r: Respuesta) -> Respuesta {
+    if h != Herramienta::Pending {
+        return r;
+    }
+    match r {
+        Respuesta::Texto(t) => match t.find("\n📝 Detalle: ") {
+            Some(i) => Respuesta::Texto(t[..i].to_string()),
+            None => Respuesta::Texto(t),
+        },
+        Respuesta::Json(Valor::Objeto(mut o)) => {
+            o.eliminar("detail");
+            Respuesta::Json(Valor::Objeto(o))
+        }
+        otra => otra,
+    }
+}
+
 pub(crate) fn texto<'a>(v: &'a Valor, campo: &str) -> &'a str {
     v.campo(campo).and_then(Valor::como_texto).unwrap()
 }
@@ -336,6 +357,10 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         let sin_args = paso.campo("sin_args") == Some(&Valor::Booleano(true));
         let args = if sin_args { None } else { paso.campo("args") };
         let respuesta = ejecutar(h, &mut cx, args);
+        // H1: lo único que Rust añade a propósito a la respuesta de `pending add`/`edit` es el
+        // detalle guardado; se comparan las dos respuestas sin él (la prueba propia del detalle
+        // vive en `agenda::pendientes`).
+        let respuesta_comparable = sin_detalle_guardado(h, respuesta.clone());
         // El efecto del espejo, escrito como lo escribe el demonio: su línea va al registro.
         if let Some(prefs) = cx.efectos.espejo.take() {
             if let Some(linea) = regenerar(&config, corpus.as_deref(), &prefs).linea_de_registro() {
@@ -392,7 +417,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
             cob.respuesta_sin_equivalente += 1;
         } else {
             assert_eq!(
-                respuesta.a_mcp(),
+                respuesta_comparable.a_mcp(),
                 a_respuesta_de_rust(paso.campo("respuesta").unwrap()),
                 "respuesta en {lugar}"
             );

@@ -325,7 +325,7 @@ fn guardar_sparks(a: &Armado, textos: &[(&str, &str)]) {
     let mut c = a.cruda_autenticada();
     for (i, (trigger, topic)) in textos.iter().enumerate() {
         let args = format!(
-            r#"{{"trigger":"{trigger}","lesson":"l","evidence":"e","topic":"{topic}","sector":"s","force":true}}"#
+            r#"{{"trigger":"{trigger}","lesson":"l","evidence":"e","topic":"{topic}","force":true}}"#
         );
         let (texto, error) = herramienta(&mut c, i as f64 + 1.0, "S1", "remember", &args);
         assert!(!error, "{texto}");

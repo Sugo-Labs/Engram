@@ -8,6 +8,8 @@
 //!    aunque no se anuncie).
 //! 4. Nombre fuera de la lista anunciada: `unknown_tool` (antes del despacho, para dar el código
 //!    estable en vez de un `isError` que el cliente confundiría con un fallo de la herramienta).
+//!    Antes de crear sesión, una clave que el esquema de la herramienta no declara es un error de la
+//!    herramienta (`isError`) y no se ejecuta nada ([`herramientas::validar_claves`]).
 //! 5. Se resuelve (y crea) la sesión y, si la clave `client_scope` viaja, se fija su scope. La
 //!    presencia de la clave importa: ausente = host anterior a 4.10.0 y no se toca; con `null` o
 //!    vacío el cliente AFIRMA «sin proyecto».
@@ -120,6 +122,12 @@ pub fn tool_call(p: &Peticion) -> Resultado {
             "tool no registrada: {nombre}"
         )));
     }
+    // Clave ajena = error de la herramienta ANTES de crear sesión o escribir nada: una clave mal
+    // nombrada (`detalle` por `detail`) perdía el texto sin aviso. Ver `validar_claves`.
+    let args = p.params.campo("args");
+    if let Err(mensaje) = herramientas::validar_claves(nombre, args) {
+        return Ok(forma_mcp(mensaje, true));
+    }
     let ambito = p
         .params
         .campo("client_scope")
@@ -132,7 +140,6 @@ pub fn tool_call(p: &Peticion) -> Resultado {
     // Despacho en vuelo: mientras no baje a 0, la descarga de modelos no libera nada (un cálculo
     // en curso con su modelo liberado debajo casca en nativo, y el cliente puede haberse ido ya).
     let _despacho = p.estado.despacho();
-    let args = p.params.campo("args");
     if nombre == "get_adn" {
         return Ok(get_adn(p, args));
     }

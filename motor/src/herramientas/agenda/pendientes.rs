@@ -19,6 +19,11 @@
 //!   `detail` que no es texto se ignora (como en Node); en `edit`, otro tipo es DH-1.
 //! - `id`: [`id_obligatorio`].
 //!
+//! Respuesta (H1): `add` termina con la línea «📝 Detalle: …» y `edit` lleva `detail` en su JSON, con
+//! lo que QUEDÓ guardado (releído en la misma escritura; `null`/sin línea si no hay detalle propio),
+//! para que un detalle perdido o recortado se vea en el momento. Es divergencia deliberada con Node
+//! (ver `diferencial::sin_detalle_guardado`).
+//!
 //! Embeber: en `add` el trigger se embebe ANTES de validar (orden de Node); en `edit`, solo si el
 //! trigger cambia y antes de escribir (DA-4: Node escribía la fila y embebía después).
 //!
@@ -107,10 +112,15 @@ fn add<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
         vector: &vector,
         ..Default::default()
     };
-    let r = match cx
-        .base
-        .con(|a| a.escribir(|t| insertar_pendiente(t, &nueva)))
-    {
+    // El detalle se relee en la misma escritura: lo que se enseña es lo que quedó guardado (el
+    // almacén recorta, o lo sustituye por el trigger si venía en blanco), no lo que se mandó.
+    let (r, guardado) = match cx.base.con(|a| {
+        a.escribir(|t| {
+            let r = insertar_pendiente(t, &nueva)?;
+            let guardado = detalle_guardado(&t.lectura(), r.id)?;
+            Ok((r, guardado))
+        })
+    }) {
         Ok(r) => r,
         Err(e) => return fallo(&e.mensaje_cliente()),
     };
@@ -134,10 +144,21 @@ fn add<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
     } else {
         ""
     };
+    // Causa raíz de H1: un detalle mal nombrado se perdía sin que la respuesta lo delatara. Mostrar
+    // el guardado hace visible, de un vistazo, lo que de verdad quedó.
+    let detalle_txt = guardado.map_or_else(String::new, |d| format!("\n📝 Detalle: {d}"));
     Respuesta::Texto(format!(
-        "📋 Pendiente #{} {verbo}.\n\n🎯 {trigger}{plazo_txt}{despierta}",
+        "📋 Pendiente #{} {verbo}.\n\n🎯 {trigger}{plazo_txt}{despierta}{detalle_txt}",
         r.id
     ))
+}
+
+/// El detalle propio de una pendiente: su `lesson` guardada si no es el trigger (sin detalle el
+/// almacén guarda el trigger en su lugar, y repetirlo no enseña nada).
+fn detalle_guardado(l: &Lectura<'_>, id: IdMemoria) -> Result<Option<String>, ErrorAlmacen> {
+    Ok(por_id_ligera(l, id)?
+        .filter(|m| m.lesson != m.trigger)
+        .map(|m| m.lesson))
 }
 
 /// Lo que encontró `list`: las del ámbito (y globales) o, si no hay, todas las vivas.
@@ -271,10 +292,11 @@ fn edit<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
     let hecho = cx.base.con(|a| {
         a.escribir(|t| {
             exigir_pendiente(&t.lectura(), Some(id))?;
-            actualizar_pendiente(t, id, &cambios, vector.as_deref())
+            let r = actualizar_pendiente(t, id, &cambios, vector.as_deref())?;
+            Ok((r, detalle_guardado(&t.lectura(), id)?))
         })
     });
-    let r = match hecho {
+    let (r, guardado) = match hecho {
         Ok(r) => r,
         Err(e) => return fallo(&e.mensaje_cliente()),
     };
@@ -292,6 +314,8 @@ fn edit<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
                     .collect(),
             ),
         ),
+        // Lo que quedó guardado (ver `add`); `null` si no hay detalle propio.
+        ("detail", guardado.map_or(Valor::Nulo, Valor::Texto)),
     ]))
 }
 

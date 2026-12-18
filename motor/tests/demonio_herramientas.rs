@@ -157,3 +157,63 @@ fn sin_embebedor_remember_falla_claro_y_no_escribe() {
     let (t, error) = herramienta(&mut c, 3.0, "S1", "propose_reflection", "{}");
     assert!(!error && t.contains("\"total_candidates\": 0"), "{t}");
 }
+
+/// Cerrojo de H1: ninguna herramienta del catálogo ignora en silencio una clave que su esquema no
+/// declara. Recorre el catálogo publicado (no una lista aparte), así que una herramienta nueva
+/// queda cubierta sola; sin embebedor ni modelos, porque el rechazo ocurre antes de ejecutar.
+#[test]
+fn toda_herramienta_rechaza_una_clave_inventada() {
+    let mut a = Armado::nuevo("dh-claves-ajenas");
+    a.arrancar();
+    let mut c = a.cruda_autenticada();
+    let catalogo = engram_motor::demonio::herramientas::lista().unwrap();
+    assert!(!catalogo.is_empty());
+    for (i, t) in catalogo.iter().enumerate() {
+        let nombre = t.campo("name").and_then(Valor::como_texto).unwrap();
+        let (texto, error) = herramienta(
+            &mut c,
+            1000.0 + i as f64,
+            "S1",
+            nombre,
+            r#"{"clave_inventada_zzz":1}"#,
+        );
+        assert!(
+            error && texto.contains("parámetro desconocido \"clave_inventada_zzz\""),
+            "{nombre} no rechazó la clave inventada: {texto}"
+        );
+        assert!(texto.starts_with(&format!("{nombre}: ")), "{texto}");
+    }
+}
+
+/// El caso real que lo motivó: `detalle` (la clave de `handoff`) en `pending` perdía el texto sin
+/// aviso. Ahora el error la nombra, sugiere `detail` y lista los válidos; y nada se escribió.
+#[test]
+fn pending_con_detalle_sugiere_detail_y_no_escribe() {
+    let mut a = Armado::nuevo("dh-claves-sugerencia");
+    a.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
+    let mut c = a.cruda_autenticada();
+    let (t, error) = herramienta(
+        &mut c,
+        1.0,
+        "S1",
+        "pending",
+        r#"{"op":"add","action":"revisar","detalle":"texto largo"}"#,
+    );
+    assert!(error, "{t}");
+    assert!(
+        t.starts_with("pending: parámetro desconocido \"detalle\"; ¿querías \"detail\"?"),
+        "{t}"
+    );
+    assert!(t.contains("Válidos: op, action, detail,"), "{t}");
+    let (t, error) = herramienta(&mut c, 2.0, "S1", "pending", r#"{"op":"list"}"#);
+    assert!(!error && t.contains("No hay acciones pendientes"), "{t}");
+    // Y `handoff` sí admite `detalle`: la clave válida pasa el filtro.
+    let (t, error) = herramienta(
+        &mut c,
+        3.0,
+        "S1",
+        "handoff",
+        r#"{"op":"set","resumen":"x","detalle":"y"}"#,
+    );
+    assert!(!error, "{t}");
+}
