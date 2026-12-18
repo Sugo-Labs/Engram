@@ -256,6 +256,10 @@ pub fn barrer(
         if cerrados == 0 {
             consola.seccion("Procesos de la 4.x");
         }
+        let objetivo = reconfirmar(procesos, nodo, objetivo, consola);
+        if objetivo.is_empty() {
+            continue;
+        }
         let tercos: Vec<String> = objetivo
             .iter()
             .filter(|h| !procesos.terminar(h.proceso))
@@ -289,6 +293,45 @@ pub fn barrer(
         ),
     );
     Err(3)
+}
+
+/// Los de `objetivo` que se pueden terminar con seguridad. Sin instante de arranque (el listado de
+/// macOS no lo da) la identidad es solo el PID, y entre listar y terminar ese número puede haber
+/// pasado a otro programa: terminarlo mataría a un desconocido. Para esos se vuelve a listar justo
+/// antes y solo se terminan si el mismo PID sigue siendo el mismo guion de esta 4.x; los demás se
+/// dejan y se dice (la siguiente vuelta de [`barrer`] los vuelve a buscar). Con instante de
+/// arranque, el propio terminar ya lo comprueba ([`crate::proceso::terminar`]).
+fn reconfirmar<'a>(
+    procesos: &dyn Procesos,
+    nodo: &InstalacionNode,
+    objetivo: Vec<&'a Hallado>,
+    consola: &mut Consola,
+) -> Vec<&'a Hallado> {
+    if objetivo.iter().all(|h| h.proceso.arranque.is_some()) {
+        return objetivo;
+    }
+    let ahora = buscar(procesos, nodo);
+    let (seguros, dejados): (Vec<&Hallado>, Vec<&Hallado>) = objetivo.into_iter().partition(|h| {
+        h.proceso.arranque.is_some()
+            || ahora.as_ref().is_ok_and(|a| {
+                a.iter()
+                    .any(|x| x.proceso.pid == h.proceso.pid && x.guion == h.guion)
+            })
+    });
+    for h in dejados {
+        let por_que = match &ahora {
+            Ok(_) => "su número ya es de otro programa".to_string(),
+            Err(causa) => format!("no se ha podido volver a comprobar ({causa})"),
+        };
+        consola.log(
+            Nivel::Aviso,
+            &format!(
+                "No se cierra el proceso {} ({}): {por_que}.",
+                h.proceso.pid, h.guion
+            ),
+        );
+    }
+    seguros
 }
 
 /// El bloque del plan sobre los procesos de la 4.x: qué hay y qué se hará con ellos.
@@ -442,5 +485,58 @@ pub(crate) mod pruebas {
         de_init.padre = Some(1);
         let lista = [proceso(1, &["/sbin/init"]), de_init];
         assert!(de_la_instalacion(&n, &lista)[0].huerfano);
+    }
+
+    /// Listados sucesivos de juguete (el último se repite) y lo que se termina.
+    struct Sucesivos {
+        listados: std::cell::RefCell<Vec<Vec<ProcesoConOrden>>>,
+        terminados: std::cell::RefCell<Vec<u32>>,
+    }
+
+    impl Procesos for Sucesivos {
+        fn listar(&self) -> Result<Vec<ProcesoConOrden>, String> {
+            let mut l = self.listados.borrow_mut();
+            Ok(if l.len() > 1 {
+                l.remove(0)
+            } else {
+                l[0].clone()
+            })
+        }
+        fn terminar(&self, p: Proceso) -> bool {
+            self.terminados.borrow_mut().push(p.pid);
+            true
+        }
+    }
+
+    /// Sin instante de arranque (macOS), un PID que entre el listado y el cierre ha pasado a otro
+    /// programa no se toca: se vuelve a listar justo antes y se dice. Uno que sigue siendo el mismo
+    /// guion sí se cierra.
+    #[test]
+    fn sin_instante_de_arranque_se_reconfirma_el_pid_antes_de_terminarlo() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("nodo");
+        let n = nodo(&raiz);
+        let oido = |pid| proceso(pid, &["node", &guion(&raiz, "bin/hook-oido.js")]);
+        let p = Sucesivos {
+            listados: std::cell::RefCell::new(vec![
+                // Lo que ve la búsqueda: dos oídos.
+                vec![oido(80), oido(81)],
+                // Justo antes de cerrar: el 80 ya es otro programa; el 81 sigue.
+                vec![proceso(80, &["/usr/bin/vim"]), oido(81)],
+                // Después: nada de la 4.x.
+                vec![proceso(80, &["/usr/bin/vim"])],
+            ]),
+            terminados: std::cell::RefCell::default(),
+        };
+        let (mut consola, memoria) = Consola::en_memoria();
+        assert_eq!(barrer(&p, &n, false, "", &mut consola), Ok(()));
+        assert_eq!(*p.terminados.borrow(), [81], "el 80 no se toca");
+        let texto = memoria.texto();
+        assert!(
+            texto.contains(
+                "No se cierra el proceso 80 (bin/hook-oido.js): su número ya es de otro programa."
+            ),
+            "{texto}"
+        );
     }
 }
