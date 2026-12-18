@@ -142,9 +142,8 @@ fn una_capa_admite_32_patrones_y_no_33() {
     );
 }
 
-/// Tabla de coincidencias: `(patrón, ruta, ¿casa?)`. La semántica de `**` es la literal («cualquier
-/// cosa, `/` incluida»), no la de `.gitignore`: `src/**/*.php` necesita al menos dos `/` tras `src`
-/// y por eso NO casa `src/c.php`.
+/// Tabla de coincidencias: `(patrón, ruta, ¿casa?)`. `**/` casa cero o más directorios (estilo
+/// `.gitignore`); `**` sin barra detrás es «cualquier cosa, `/` incluida».
 #[test]
 fn tabla_de_coincidencias() {
     let tabla = [
@@ -159,13 +158,26 @@ fn tabla_de_coincidencias() {
         // Con `/`: contra la ruta entera con `**/` implícito delante.
         ("src/**/*.php", "c:/web/src/a/b/c.php", true),
         ("src/**/*.php", "c:/web/src/a/c.php", true),
-        ("src/**/*.php", "c:/web/src/c.php", false),
+        ("src/**/*.php", "c:/web/src/c.php", true),
         ("src/**/*.php", "c:/web/xsrc/c.php", false),
         ("src/**/*.php", "src/a/c.php", true),
         ("src/*.rs", "c:/p/src/a.rs", true),
         ("src/*.rs", "c:/p/src/b/a.rs", false),
         ("src/*.rs", "c:/p/xsrc/a.rs", false),
         ("**/target/**", "c:/p/target/debug/x.d", true),
+        ("**/*.rs", "main.rs", true),
+        ("**/*.rs", "c:/p/a/b/c/main.rs", true),
+        ("**/*.rs", "c:/p/main.rs.bak", false),
+        ("src/**", "c:/p/src/a/b.txt", true),
+        ("src/**", "c:/p/src/x", true),
+        // `src/**` casa el directorio con su barra final y no la ruta `src` a secas: tras `src` el
+        // patrón exige la `/`, aunque lo que sigue pueda ser vacío.
+        ("src/**", "c:/p/src/", true),
+        ("src/**", "c:/p/src", false),
+        ("src/**", "c:/p/xsrc/a", false),
+        ("a/**/b/**/c.rs", "a/b/c.rs", true),
+        ("a/**/b/**/c.rs", "x/a/q/r/b/s/c.rs", true),
+        ("a/**/b/**/c.rs", "a/c.rs", false),
         // `?` y `*` no cruzan `/`.
         ("x/s?a.rs", "c:/x/sXa.rs", true),
         ("x/s?a.rs", "c:/x/s/a.rs", false),
@@ -521,4 +533,22 @@ fn una_fila_corrupta_da_error_con_tipo_y_se_puede_reparar_retocandola() {
     })
     .unwrap();
     assert_eq!(a.leer(listar_capas).unwrap().len(), 1);
+}
+
+/// Varios `**/` encadenados sobre una ruta larga que NO casa: retroceso polinómico de grado alto.
+/// Debe terminar (con `false` o, si agota el presupuesto, con `LimiteDePasos`), nunca colgarse.
+#[test]
+fn varios_doble_asterisco_encadenados_terminan_dentro_del_limite() {
+    let patron = PatronDeFichero::nuevo("**/a/**/a/**/a/**/a/**/a/**/a/**/b").unwrap();
+    let ruta = RutaNormalizada::nueva(&"a/".repeat(2_000));
+    let inicio = std::time::Instant::now();
+    match patron.casa(&ruta) {
+        Ok(casa) => assert!(!casa),
+        Err(e) => assert!(matches!(motivo(e), MotivoCapas::LimiteDePasos { .. })),
+    }
+    assert!(
+        inicio.elapsed() < std::time::Duration::from_secs(5),
+        "tardó {:?}",
+        inicio.elapsed()
+    );
 }

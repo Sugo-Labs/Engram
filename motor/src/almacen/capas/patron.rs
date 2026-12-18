@@ -3,7 +3,8 @@
 //! patrón y cómo se compara con una ruta.
 //!
 //! Comodines: `*` (cualquier cosa menos `/`), `**` (cualquier cosa, `/` incluida; una racha de dos o
-//! más asteriscos es un solo `**`) y `?` (un carácter que no sea `/`). Todo lo demás es literal:
+//! más asteriscos es un solo `**`) y `?` (un carácter que no sea `/`). `**/` (con su barra) casa CERO
+//! o más directorios, como en `.gitignore`. Todo lo demás es literal:
 //! `.`, `+`, `(`, `[`, `{`... se escapan al traducir, de modo que un patrón nunca puede colar sintaxis
 //! de expresión regular. Por la misma razón el motor traduce el patrón y no lo recibe tal cual.
 //!
@@ -17,8 +18,10 @@
 //!   ruta completa o un sufijo que empieza en frontera de componente (`src/*.rs` casa
 //!   `c:/p/src/a.rs` y no `c:/p/xsrc/a.rs`).
 //!
-//! `**` es literalmente «cualquier cosa»: `src/**/*.php` exige al menos dos `/` tras `src` y por eso
-//! NO casa `src/c.php` (en el estilo de `.gitignore`, `**/` casaría cero directorios; aquí no).
+//! Ejemplos de `**`: `src/**/*.php` casa `src/c.php` y `src/a/b/c.php` pero no `xsrc/c.php`; `**/*.rs`
+//! casa `main.rs` en la raíz y a cualquier profundidad; `src/**` casa todo lo que cuelga de `src/`
+//! (la ruta `.../src/` con la barra final y su contenido) pero NO la ruta `.../src` a secas, porque
+//! tras `src` el patrón exige la `/`.
 //!
 //! Puerta pública: [`PatronDeFichero`], [`RutaNormalizada`] y las constantes de tope.
 
@@ -182,7 +185,16 @@ fn traducir(glob: &str, con_barra: bool) -> String {
                 while caracteres.next_if_eq(&'*').is_some() {
                     racha += 1;
                 }
-                fuente.push_str(if racha >= 2 { "[\\s\\S]*" } else { "[^/]*" });
+                fuente.push_str(if racha == 1 {
+                    "[^/]*"
+                } else if caracteres.next_if_eq(&'/').is_some() {
+                    // `**/` consume su barra y casa cero o más directorios: sin esto,
+                    // `src/**/*.php` no casaría `src/c.php` (la barra tendría que aparecer dos
+                    // veces) y `**/*.rs` no casaría `main.rs` en la raíz.
+                    "(?:[\\s\\S]*/)?"
+                } else {
+                    "[\\s\\S]*"
+                });
             }
             '?' => fuente.push_str("[^/]"),
             // Sintaxis de expresión regular: se escapa para que sea el carácter literal.
