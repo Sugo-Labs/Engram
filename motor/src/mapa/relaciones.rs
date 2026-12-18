@@ -92,15 +92,14 @@ pub fn peso_juntas(veces: u32) -> f64 {
 
 /// Peso de un par por entidad compartida, hasta [`PESO_MAXIMO_ENTIDAD`].
 ///
-/// `rareza` es el IDF de la entidad más rara que comparten y `total_activas` el `N` de ese IDF.
-/// Se normaliza por el IDF máximo posible, `ln(N)` (una entidad en un solo Spark): una entidad
-/// única da el techo y una que está en casi todos, casi cero. Con `N <= 1` no hay escala y pesa 0.
-pub fn peso_entidad(rareza: f64, total_activas: f64) -> f64 {
-    let maximo = total_activas.ln();
-    if !(maximo.is_finite() && maximo > 0.0) {
+/// `rareza` es el IDF de la entidad más rara que comparten y `rareza_maxima` el mayor IDF posible
+/// (una entidad en un solo Spark), que da quien calculó la rareza. Una entidad única da el techo
+/// y una que está en casi todos, casi cero. Si la escala no es finita o no es positiva pesa 0.
+pub fn peso_entidad(rareza: f64, rareza_maxima: f64) -> f64 {
+    if !(rareza_maxima.is_finite() && rareza_maxima > 0.0) {
         return 0.0;
     }
-    PESO_MAXIMO_ENTIDAD * unidad(rareza / maximo)
+    PESO_MAXIMO_ENTIDAD * unidad(rareza / rareza_maxima)
 }
 
 /// Suma los pesos de las clases de un mismo par con tope [`PESO_MAXIMO_PAR`]. Cada sumando no
@@ -149,13 +148,16 @@ mod pruebas {
         let n = 1000.0_f64;
         // Una entidad en un solo Spark es la más rara: techo.
         let unica = idf_por_frecuencia(n, Some(1));
-        assert!(casi(peso_entidad(unica, n), PESO_MAXIMO_ENTIDAD));
+        assert!(casi(peso_entidad(unica, unica), PESO_MAXIMO_ENTIDAD));
         // Una presente en todos no distingue nada.
         let omnipresente = idf_por_frecuencia(n, Some(1000));
-        assert!(casi(peso_entidad(omnipresente, n), 0.0));
-        let media = peso_entidad(idf_por_frecuencia(n, Some(30)), n);
+        assert!(casi(peso_entidad(omnipresente, unica), 0.0));
+        let media = peso_entidad(idf_por_frecuencia(n, Some(30)), unica);
         assert!(media > 0.0 && media < PESO_MAXIMO_ENTIDAD);
-        assert!(peso_entidad(unica, 1.0).abs() < f64::EPSILON);
+        // Con N = 1 la escala es 0: no hay con qué normalizar.
+        let sin_escala = idf_por_frecuencia(1.0, Some(1));
+        assert!(peso_entidad(unica, sin_escala).abs() < f64::EPSILON);
+        assert!(peso_entidad(unica, -1.0).abs() < f64::EPSILON);
     }
 
     #[test]
@@ -169,7 +171,7 @@ mod pruebas {
     fn un_valor_no_finito_pesa_cero() {
         for malo in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             assert!(casi(peso_parecido(malo), 0.0));
-            assert!(casi(peso_entidad(malo, 100.0), 0.0));
+            assert!(casi(peso_entidad(malo, 6.9), 0.0));
             assert!(casi(combinar_pesos([malo, 0.3]), 0.3));
         }
         assert!(casi(peso_entidad(1.0, f64::NAN), 0.0));

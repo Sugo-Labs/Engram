@@ -155,9 +155,10 @@ pub struct GrafoFuerte {
 /// Pares por entidad compartida con la escala de su rareza.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParesEntidad {
-    /// `N` con el que se calculó cada IDF (`total_de_activas`), necesario para normalizar la
-    /// rareza al convertirla en peso.
-    pub total_activas: f64,
+    /// La mayor rareza posible con este corpus: el IDF de una entidad en un solo Spark, pedido a
+    /// `idf_por_frecuencia`. Viaja con los pares para normalizar la rareza al convertirla en peso
+    /// sin que nadie recalcule el IDF fuera de su dueño.
+    pub rareza_maxima: f64,
     /// Un par por pareja, ordenados por `(a, b)`.
     pub pares: Vec<ParEntidad>,
 }
@@ -213,7 +214,8 @@ pub fn leer_grafo_fuerte(l: &Lectura<'_>) -> Result<GrafoFuerte, ErrorAlmacen> {
 
 /// Lee los pares por entidad compartida: uno por pareja de nodos, con la rareza de la entidad más
 /// rara que comparten. La rareza reutiliza `idf_por_frecuencia` y `total_de_activas` de
-/// `entidades.rs`; la frecuencia se cuenta sobre los nodos del mapa.
+/// `entidades.rs`; la frecuencia se cuenta sobre los nodos del mapa. Devuelve además la rareza
+/// máxima posible (`idf_por_frecuencia(N, Some(1))`) como escala del peso.
 ///
 /// # Errors
 ///
@@ -244,7 +246,7 @@ pub fn leer_pares_entidad(l: &Lectura<'_>) -> Result<ParesEntidad, ErrorAlmacen>
         }
     }
     Ok(ParesEntidad {
-        total_activas,
+        rareza_maxima: idf_por_frecuencia(total_activas, Some(1)),
         pares,
     })
 }
@@ -444,8 +446,12 @@ mod pruebas {
         };
         // `y` está en 2 nodos y `x` en 3: la pareja (1,2) toma el IDF de `y`; (1,3) solo tiene `x`.
         assert!(rareza(2) > rareza(3));
-        assert!((rareza(2) - idf_por_frecuencia(pe.total_activas, Some(2))).abs() < 1e-12);
-        assert!((rareza(3) - idf_por_frecuencia(pe.total_activas, Some(3))).abs() < 1e-12);
+        let n = k.a.leer(total_de_activas).unwrap();
+        assert!((rareza(2) - idf_por_frecuencia(n, Some(2))).abs() < 1e-12);
+        assert!((rareza(3) - idf_por_frecuencia(n, Some(3))).abs() < 1e-12);
+        // La escala del peso nunca queda por debajo de la rareza de un par.
+        assert!(pe.pares.iter().all(|p| pe.rareza_maxima >= p.rareza));
+        assert!((pe.rareza_maxima - idf_por_frecuencia(n, Some(1))).abs() < 1e-12);
     }
 
     #[test]
