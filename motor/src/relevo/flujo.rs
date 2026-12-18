@@ -73,7 +73,9 @@ use super::parada::{self, parar_destino, parar_node, Demonio, Tiempos, CIERRA_LA
 use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
 use super::sello::{self, Sello};
-use super::traslado::{trasladar, Clase as ClaseTraslado, Resultado as ResultadoTraslado};
+use super::traslado::{
+    prever, trasladar, Clase as ClaseTraslado, Previsto, Resultado as ResultadoTraslado,
+};
 use crate::actualizador::cerrojo::{self, Testigo, TestigoRelevo};
 use crate::colmena::colmena_activada;
 use crate::formato::formatear_bytes;
@@ -1216,22 +1218,12 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         );
     }
     imprimir_corpus(consola, nodo, corpus, opciones.dejar_atras);
-    for (m, nombre) in [
-        (Modelo::Embebedor, "embebedor"),
-        (Modelo::Reranker, "reranker"),
-    ] {
-        consola.log(
-            Nivel::Plan,
-            &format!(
-                "Copiar el modelo {nombre} ({}) y comprobar su huella SHA-256; si no cuadra, se descarta y se descarga por el cauce normal",
-                tamano(&nodo.modelo(m))
-            ),
-        );
-    }
+    imprimir_modelos(consola, nodo, destino);
     consola.log(
         Nivel::Plan,
-        "Traer el .env (con sus rutas puestas al día; si la nueva ya tiene uno, solo las claves que le falten) y los ficheros del usuario (identidad de la Colmena, anclajes medidos)",
+        "Traer el .env (con sus rutas puestas al día; si la nueva ya tiene uno, solo las claves que le falten)",
     );
+    imprimir_ficheros_del_usuario(consola, nodo, destino);
     if colmena_activada(nodo.config()) {
         consola.log(Nivel::Aviso, AVISO_COLMENA);
     }
@@ -1265,6 +1257,82 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         Nivel::Plan,
         "Al final se comprueba que la 4.x sigue quieta (ni su demonio ni sus procesos han vuelto, su base no ha cambiado desde la copia); si no, el relevo no se da por terminado",
     );
+}
+
+/// Carpeta de datos de la 4.x: la de su base (que su `.env` puede haber movido) o, sin ella, la
+/// de por defecto. De ahí salen los ficheros del usuario.
+fn carpeta_vieja(nodo: &InstalacionNode) -> PathBuf {
+    nodo.base()
+        .parent()
+        .map_or_else(|| nodo.rutas().datos(), Path::to_path_buf)
+}
+
+/// Qué decide el traslado para un fichero. Un fallo al comparar no impide enseñar el plan: se
+/// anuncia la copia, que es lo que se intentará.
+fn previsto_o_copiar(origen: &Path, destino: &Path, clase: ClaseTraslado) -> Previsto {
+    prever(origen, destino, clase).unwrap_or(Previsto::Copiar)
+}
+
+/// Las líneas del plan sobre los modelos. Lo anunciado sale de [`prever`], el mismo dueño que lo
+/// aplica después: un modelo ya presente no se anuncia como copia (el traslado lo deja como está).
+fn imprimir_modelos(consola: &mut Consola, nodo: &InstalacionNode, destino: &Path) {
+    // Sin el `.env` de la nueva (aún no existe) valen las rutas por defecto, como en la copia; si
+    // no se puede leer, no se sabe dónde irían y se anuncian las copias.
+    let cfg = config::de_la_instalacion_nueva(destino).ok();
+    for (m, nombre) in [
+        (Modelo::Embebedor, "embebedor"),
+        (Modelo::Reranker, "reranker"),
+    ] {
+        let origen = nodo.modelo(m);
+        let previsto = cfg.as_ref().map_or(Previsto::Copiar, |c| {
+            previsto_o_copiar(&origen, &m.ruta(c, destino), ClaseTraslado::Modelo)
+        });
+        match previsto {
+            Previsto::YaEsta => consola.log(
+                Nivel::Plan,
+                &format!(
+                    "El modelo {nombre} ya está en la instalación nueva: no se copia"
+                ),
+            ),
+            Previsto::Copiar | Previsto::Descartar(_) => consola.log(
+                Nivel::Plan,
+                &format!(
+                    "Copiar el modelo {nombre} ({}) y comprobar su huella SHA-256; si no cuadra, se descarta y se descarga por el cauce normal",
+                    tamano(&origen)
+                ),
+            ),
+        }
+    }
+}
+
+/// La línea del plan sobre los ficheros del usuario (identidad de la Colmena, anclajes medidos):
+/// solo los que de verdad se copiarán; si ya están todos, se dice; si la 4.x no tiene ninguno, nada.
+fn imprimir_ficheros_del_usuario(consola: &mut Consola, nodo: &InstalacionNode, destino: &Path) {
+    let vieja = carpeta_vieja(nodo);
+    let nuevos = Rutas::desde_raiz(destino).datos();
+    let nombres = ficheros_del_usuario(&vieja);
+    let por_copiar: Vec<&String> = nombres
+        .iter()
+        .filter(|n| {
+            previsto_o_copiar(&vieja.join(n), &nuevos.join(n), ClaseTraslado::Reservado)
+                == Previsto::Copiar
+        })
+        .collect();
+    if !por_copiar.is_empty() {
+        let lista: Vec<&str> = por_copiar.iter().map(|n| n.as_str()).collect();
+        consola.log(
+            Nivel::Plan,
+            &format!(
+                "Copiar los ficheros del usuario (identidad de la Colmena, anclajes medidos): {}",
+                lista.join(", ")
+            ),
+        );
+    } else if !nombres.is_empty() {
+        consola.log(
+            Nivel::Plan,
+            "Los ficheros del usuario (identidad de la Colmena, anclajes medidos) ya están en la instalación nueva: no se copian",
+        );
+    }
 }
 
 /// Aviso de una 4.x sin base donde dice su `.env` (`origen`), en el plan y en el cierre. Antes solo
@@ -1445,13 +1513,10 @@ fn copiar_datos(
         );
     }
 
-    let carpeta_vieja = nodo
-        .base()
-        .parent()
-        .map_or_else(|| nodo.rutas().datos(), Path::to_path_buf);
-    for nombre in ficheros_del_usuario(&carpeta_vieja) {
+    let vieja = carpeta_vieja(nodo);
+    for nombre in ficheros_del_usuario(&vieja) {
         let r = trasladar(
-            &carpeta_vieja.join(&nombre),
+            &vieja.join(&nombre),
             &datos.join(&nombre),
             ClaseTraslado::Reservado,
         )?;

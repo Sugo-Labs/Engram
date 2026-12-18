@@ -2118,6 +2118,25 @@ fn el_plan_nombra_la_base_si_no_esta_en_su_sitio() {
     assert!(!texto.contains("Copiar el corpus (de "), "{texto}");
 }
 
+/// El plan solo anuncia las copias que el traslado va a hacer: con el modelo ya en el destino (un
+/// relevo repetido) no dice «Copiar el modelo»; sin él, sí.
+#[test]
+fn el_plan_no_anuncia_copiar_un_modelo_que_ya_esta_en_el_destino() {
+    let b = Banco::nuevo();
+    let (_, antes) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(antes.contains("Copiar el modelo embebedor"), "{antes}");
+    assert!(antes.contains("Copiar el modelo reranker"), "{antes}");
+
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    let (_, repetido) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!repetido.contains("Copiar el modelo"), "{repetido}");
+    assert!(
+        repetido.contains("El modelo embebedor ya está en la instalación nueva"),
+        "{repetido}"
+    );
+}
+
 /// El desenlace de la instalación de juguete a partir de un código, como lo traduce el dueño de la
 /// tabla (`primera`): 0 hecha, el del modelo, y cualquier otro un fallo.
 fn instalado(codigo: i32) -> Instalado {

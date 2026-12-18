@@ -14,7 +14,8 @@
 //! Nunca se sobrescribe un destino que ya existe y difiere del origen: pudo escribirlo Rust
 //! después del primer relevo y es más nuevo; se deja como está y se dice.
 //!
-//! Puerta pública: [`trasladar`], [`Clase`], [`Resultado`], [`Motivo`].
+//! Puerta pública: [`trasladar`], [`prever`] (la misma decisión sin escribir, para el plan),
+//! [`Clase`], [`Resultado`], [`Previsto`], [`Motivo`].
 
 use super::error::ErrorRelevo;
 use crate::cifra::Huella;
@@ -82,6 +83,42 @@ pub enum Resultado {
     Descartado(Motivo),
 }
 
+/// Lo que [`trasladar`] hará con un fichero, decidido sin escribir nada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Previsto {
+    /// Hay que copiarlo: el origen es válido y el destino no existe.
+    Copiar,
+    /// El destino ya tiene el contenido del origen (o es el mismo fichero): no se copia.
+    YaEsta,
+    /// No se copiará, por este motivo.
+    Descartar(Motivo),
+}
+
+/// Decide qué hará [`trasladar`] con `origen` y `destino`, solo leyendo.
+///
+/// Es el ÚNICO dueño de la regla «¿hay que copiarlo?»: el plan del relevo lo anuncia con ella y
+/// [`trasladar`] la aplica, así que lo anunciado y lo hecho no pueden separarse (antes el plan
+/// decía «Copiar el modelo…» aunque el traslado fuese a dejarlo como estaba).
+///
+/// # Errors
+/// [`ErrorRelevo::Io`] si no se puede leer un fichero que hay que comparar.
+pub fn prever(origen: &Path, destino: &Path, clase: Clase) -> Result<Previsto, ErrorRelevo> {
+    if !origen.is_file() {
+        return Ok(Previsto::Descartar(Motivo::OrigenAusente));
+    }
+    // Modelo compartido por ruta del `.env` fuera de la instalación: origen y destino son el mismo
+    // fichero y copiarlo sobre sí mismo lo truncaría.
+    if let (Ok(a), Ok(b)) = (origen.canonicalize(), destino.canonicalize()) {
+        if a == b {
+            return Ok(Previsto::YaEsta);
+        }
+    }
+    match clase {
+        Clase::Modelo => prever_modelo(origen, destino),
+        Clase::Reservado => prever_reservado(origen, destino),
+    }
+}
+
 /// Traslada `origen` a `destino`.
 ///
 /// # Errors
@@ -101,19 +138,13 @@ fn trasladar_con(
     clase: Clase,
     copia: Copia<'_>,
 ) -> Result<Resultado, ErrorRelevo> {
-    if !origen.is_file() {
-        return Ok(Resultado::Descartado(Motivo::OrigenAusente));
-    }
-    // Modelo compartido por ruta del `.env` fuera de la instalación: origen y destino son el mismo
-    // fichero y copiarlo sobre sí mismo lo truncaría.
-    if let (Ok(a), Ok(b)) = (origen.canonicalize(), destino.canonicalize()) {
-        if a == b {
-            return Ok(Resultado::YaEstaba);
-        }
-    }
-    match clase {
-        Clase::Modelo => trasladar_modelo(origen, destino, copia),
-        Clase::Reservado => trasladar_reservado(origen, destino),
+    match prever(origen, destino, clase)? {
+        Previsto::YaEsta => Ok(Resultado::YaEstaba),
+        Previsto::Descartar(motivo) => Ok(Resultado::Descartado(motivo)),
+        Previsto::Copiar => match clase {
+            Clase::Modelo => copiar_modelo(origen, destino, copia),
+            Clase::Reservado => copiar_reservado(origen, destino),
+        },
     }
 }
 
@@ -138,22 +169,28 @@ fn huella_de(ruta: &Path) -> Result<Huella, ErrorRelevo> {
     Huella::de_fichero(ruta).map_err(|e| ErrorRelevo::io("no se pudo leer", ruta, &e))
 }
 
-fn trasladar_modelo(
+fn prever_modelo(origen: &Path, destino: &Path) -> Result<Previsto, ErrorRelevo> {
+    if !es_gguf(origen) {
+        return Ok(Previsto::Descartar(Motivo::OrigenNoValido));
+    }
+    // La huella del origen solo se calcula aquí si hay algo con lo que compararla: sin destino, la
+    // copia la calcula una sola vez (un GGUF son cientos de MB).
+    if !destino.is_file() {
+        return Ok(Previsto::Copiar);
+    }
+    Ok(if huella_de(destino)? == huella_de(origen)? {
+        Previsto::YaEsta
+    } else {
+        Previsto::Descartar(Motivo::DestinoDistinto)
+    })
+}
+
+fn copiar_modelo(
     origen: &Path,
     destino: &Path,
     copia: Copia<'_>,
 ) -> Result<Resultado, ErrorRelevo> {
-    if !es_gguf(origen) {
-        return Ok(Resultado::Descartado(Motivo::OrigenNoValido));
-    }
     let del_origen = huella_de(origen)?;
-    if destino.is_file() {
-        return Ok(if huella_de(destino)? == del_origen {
-            Resultado::YaEstaba
-        } else {
-            Resultado::Descartado(Motivo::DestinoDistinto)
-        });
-    }
     if let Some(carpeta) = destino.parent() {
         std::fs::create_dir_all(carpeta)
             .map_err(|e| ErrorRelevo::io("no se pudo crear", carpeta, &e))?;
@@ -191,7 +228,30 @@ fn trasladar_modelo(
     })
 }
 
-fn trasladar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, ErrorRelevo> {
+fn prever_reservado(origen: &Path, destino: &Path) -> Result<Previsto, ErrorRelevo> {
+    let contenido = match leer_acotado(origen, TOPE_RESERVADO) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
+            return Ok(Previsto::Descartar(Motivo::OrigenNoValido));
+        }
+        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", origen, &e)),
+    };
+    if !destino.is_file() {
+        return Ok(Previsto::Copiar);
+    }
+    // Un destino por encima del tope no puede ser igual al origen (que cabe): es distinto, y no se
+    // carga entero para decirlo.
+    Ok(match leer_acotado(destino, TOPE_RESERVADO) {
+        Ok(actual) if actual == contenido => Previsto::YaEsta,
+        Ok(_) => Previsto::Descartar(Motivo::DestinoDistinto),
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
+            Previsto::Descartar(Motivo::DestinoDistinto)
+        }
+        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", destino, &e)),
+    })
+}
+
+fn copiar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, ErrorRelevo> {
     let contenido = match leer_acotado(origen, TOPE_RESERVADO) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
@@ -199,18 +259,6 @@ fn trasladar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, Error
         }
         Err(e) => return Err(ErrorRelevo::io("no se pudo leer", origen, &e)),
     };
-    if destino.is_file() {
-        // Un destino por encima del tope no puede ser igual al origen (que cabe): es distinto, y
-        // no se carga entero para decirlo.
-        return Ok(match leer_acotado(destino, TOPE_RESERVADO) {
-            Ok(actual) if actual == contenido => Resultado::YaEstaba,
-            Ok(_) => Resultado::Descartado(Motivo::DestinoDistinto),
-            Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
-                Resultado::Descartado(Motivo::DestinoDistinto)
-            }
-            Err(e) => return Err(ErrorRelevo::io("no se pudo leer", destino, &e)),
-        });
-    }
     if let Some(carpeta) = destino.parent() {
         std::fs::create_dir_all(carpeta)
             .map_err(|e| ErrorRelevo::io("no se pudo crear", carpeta, &e))?;
@@ -320,6 +368,25 @@ mod pruebas {
         assert_eq!(
             trasladar(&c.fichero("no-esta"), &nuevo, Clase::Modelo).unwrap(),
             Resultado::Descartado(Motivo::OrigenAusente)
+        );
+    }
+
+    #[test]
+    fn prever_coincide_con_lo_que_trasladar_hace_y_no_escribe() {
+        let c = Carpeta::nueva();
+        let (o, d) = (c.fichero("o.gguf"), c.fichero("d.gguf"));
+        gguf(&o, 2);
+        assert_eq!(
+            prever(&o, &d, Clase::Modelo).unwrap(),
+            Previsto::Copiar
+        );
+        assert!(!d.exists());
+        trasladar(&o, &d, Clase::Modelo).unwrap();
+        assert_eq!(prever(&o, &d, Clase::Modelo).unwrap(), Previsto::YaEsta);
+        std::fs::write(&d, b"otro").unwrap();
+        assert_eq!(
+            prever(&o, &d, Clase::Modelo).unwrap(),
+            Previsto::Descartar(Motivo::DestinoDistinto)
         );
     }
 
