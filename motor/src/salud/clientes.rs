@@ -392,7 +392,7 @@ fn extension_de_vscode(mundo: &Mundo, informe: &mut Informe) {
         return;
     };
     for (id, etiqueta, detalle) in
-        extension_editor::avisos_de_salud(&hogar.to_string_lossy(), propia)
+        extension_editor::avisos_de_salud(&hogar.to_string_lossy(), &mundo.raiz, propia)
     {
         informe.anadir(&id, &etiqueta, Estado::Aviso, detalle, None);
     }
