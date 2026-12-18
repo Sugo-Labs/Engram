@@ -760,7 +760,7 @@ fn un_corpus_de_destino_con_memorias_de_menos_o_ilegible_detiene_el_relevo_sin_t
             assert_eq!(node.cierres.get(), 0, "Node no se para: {texto}");
             if i == 0 {
                 assert!(
-                    texto.contains("ya tiene memorias (1) y a la 4.x le quedan 3"),
+                    texto.contains("ya tiene memorias (1 registro en total: memorias, preferencias, pendientes y traspasos de sesión) y a la 4.x le quedan 3"),
                     "{texto}"
                 );
             }
@@ -783,9 +783,12 @@ fn una_nueva_con_todo_el_corpus_de_la_4x_es_idempotente_y_queda_sellada() {
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("ya tiene todo el corpus de la 4.x (4 memorias)"),
+        texto.contains("ya tiene todo el corpus de la 4.x (4 registros en total: memorias, preferencias, pendientes y traspasos de sesión)"),
         "{texto}"
     );
+    // Esa cifra cuenta TODAS las filas de la base, no solo las memorias: no se rotula como tal
+    // (la validación posterior cuenta otra cosa y las dos cifras parecían contradecirse).
+    assert!(!texto.contains("(4 memorias)"), "{texto}");
     assert!(!texto.contains("puede ser más nuevo"), "{texto}");
     let s = sello::leer(&b.destino).unwrap().expect("sellada");
     assert!(s.base_origen.ends_with("data/memories.db"), "{s:?}");
@@ -1815,7 +1818,7 @@ fn sin_sello_un_origen_identico_al_copiado_no_deja_nada_atras() {
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, SALIDA_SIN_FUSION, "{texto}");
     assert!(
-        texto.contains("La instalación nueva ya tiene memorias (4) y a la 4.x le quedan 1 que no están en ella."),
+        texto.contains("La instalación nueva ya tiene memorias (4 registros en total: memorias, preferencias, pendientes y traspasos de sesión) y a la 4.x le quedan 1 que no están en ella."),
         "{texto}"
     );
     assert!(
@@ -1873,7 +1876,7 @@ fn una_nueva_sin_nada_propio_se_sustituye_por_una_copia_nueva_de_la_4x() {
     let (codigo, texto) = b.correr(&b.opciones(false), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("La instalación nueva está tal como la dejó el relevo (4 memorias; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x."),
+        texto.contains("La instalación nueva está tal como la dejó el relevo (4 registros en total: memorias, preferencias, pendientes y traspasos de sesión; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x."),
         "{texto}"
     );
     assert_eq!(contar(&b.base_nueva()), 4);
@@ -1882,7 +1885,7 @@ fn una_nueva_sin_nada_propio_se_sustituye_por_una_copia_nueva_de_la_4x() {
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes 4 memorias, ahora 7)."),
+        texto.contains("Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes 4 registros, ahora 7 registros; se cuentan memorias, preferencias, pendientes y traspasos de sesión)."),
         "{texto}"
     );
     assert_eq!(contar(&b.base_nueva()), 7);

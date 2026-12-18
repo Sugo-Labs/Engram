@@ -46,10 +46,23 @@ struct Fila {
     creada: i64,
 }
 
+/// Qué tipos de fila entran en una cifra de [`Recuento::en_destino`] o de [`base::contar_registros`]:
+/// TODAS las de `memories`. La validación posterior (`doctor`, vía las estadísticas del almacén)
+/// cuenta otra cosa (deja fuera pendientes y traspasos de sesión), así que las dos cifras difieren
+/// y la del relevo no puede llamarse «memorias» a secas.
+pub const TIPOS_DE_REGISTRO: &str = "memorias, preferencias, pendientes y traspasos de sesión";
+
+/// Cómo se dice al usuario una cifra que cuenta todas las filas de la base (con su singular).
+pub fn registros(n: u64) -> String {
+    let unidad = if n == 1 { "registro" } else { "registros" };
+    format!("{n} {unidad} en total: {TIPOS_DE_REGISTRO}")
+}
+
 /// El resultado de [`contar`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Recuento {
-    /// Filas de `memories` en el destino (todas: memorias, preferencias, pendientes y handoffs).
+    /// Filas de `memories` en el destino (todas: memorias, preferencias, pendientes y traspasos de
+    /// sesión). Se dice con [`registros`].
     pub en_destino: u64,
     /// Filas del origen que no están en el destino (con `desde_ms`, solo las creadas desde entonces).
     pub sin_trasladar: u64,

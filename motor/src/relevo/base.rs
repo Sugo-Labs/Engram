@@ -267,8 +267,10 @@ pub fn apartar_vacia(ruta: &Path, ahora_ms: i64) -> Result<PathBuf, ErrorRelevo>
     Ok(apartada)
 }
 
-/// Cuántas memorias tiene la base de `ruta` (solo lectura, en su sitio); `None` si no se puede leer.
-pub fn contar_memorias(ruta: &Path) -> Option<u64> {
+/// Cuántas filas tiene la tabla `memories` de la base de `ruta` (solo lectura, en su sitio): TODAS,
+/// de cualquier tipo (ver [`super::recuento::registros`] para cómo se dice); `None` si no se puede
+/// leer.
+pub fn contar_registros(ruta: &Path) -> Option<u64> {
     let c = Conexion::abrir(ruta, ModoApertura::SoloLectura, Sincronizacion::Completa).ok()?;
     let n = c
         .preparar("SELECT COUNT(*) FROM memories")
@@ -316,7 +318,7 @@ pub fn descartar_sustituta(base: &Path) {
 
 /// Sustituye la base de la instalación nueva por la copia preparada con [`preparar_sustituta`].
 /// Quien llama ya ha comprobado que nadie ha usado esa base (huella del sello), ha parado su demonio y tiene el
-/// cerrojo. Devuelve cuántas memorias tenía la base vieja y, si no se pudo borrar su copia de
+/// cerrojo. Devuelve cuántas filas (registros) tenía la base vieja y, si no se pudo borrar su copia de
 /// seguridad al final, su ruta (residuo que nombrar).
 ///
 /// Garantía: en la ruta de la base hay SIEMPRE una base entera, la vieja o la nueva, nunca nada ni
@@ -361,7 +363,7 @@ fn sustituir_con(
         ),
     };
     // 1. Contar sus memorias (para el mensaje) y volcarla.
-    let antes = contar_memorias(base).unwrap_or(0);
+    let antes = contar_registros(base).unwrap_or(0);
     {
         let c = Conexion::abrir(
             base,
@@ -1079,7 +1081,7 @@ pub(crate) mod pruebas {
         let (antes, residuo) = sustituir(&b, 1_765_000_000_123).unwrap();
         assert_eq!((antes, residuo), (2, None));
         assert_eq!(contar(&b), 4);
-        assert_eq!(contar_memorias(&b), Some(4));
+        assert_eq!(contar_registros(&b), Some(4));
         assert!(h.bytes > 0);
         assert_eq!(
             nombres(b.parent().unwrap()),

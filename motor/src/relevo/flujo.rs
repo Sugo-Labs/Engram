@@ -999,7 +999,8 @@ fn bloqueo(
         (_, _, Some(Ok(r))) => (
             format!(
                 "La instalación nueva ya tiene memorias ({}) y a la 4.x le quedan {} que no están en ella.",
-                r.en_destino, r.sin_trasladar
+                recuento::registros(r.en_destino),
+                r.sin_trasladar
             ),
             Some(r.sin_trasladar),
         ),
@@ -1361,7 +1362,8 @@ fn imprimir_corpus(
             consola.log(
                 Nivel::Plan,
                 &format!(
-                    "La instalación nueva ya tiene todo el corpus de la 4.x ({en_destino} memorias): no se vuelve a copiar ni se toca"
+                    "La instalación nueva ya tiene todo el corpus de la 4.x ({}): no se vuelve a copiar ni se toca",
+                    recuento::registros(en_destino)
                 ),
             );
             return;
@@ -1369,7 +1371,8 @@ fn imprimir_corpus(
         Decision::Recopiar => consola.log(
             Nivel::Plan,
             &format!(
-                "La instalación nueva está tal como la dejó el relevo ({en_destino} memorias; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x."
+                "La instalación nueva está tal como la dejó el relevo ({}; nadie la ha usado) y la 4.x ha cambiado desde entonces: se sustituirá su corpus por una copia nueva del de la 4.x.",
+                recuento::registros(en_destino)
             ),
         ),
         // Dejar atrás y detener (también una base que no se puede examinar) los explica el
@@ -1724,9 +1727,10 @@ fn copiar_corpus(
         consola.log(
             Nivel::Exito,
             &format!(
-                "Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes {antes_m} memorias, ahora {}).",
-                base::contar_memorias(base_nueva)
-                    .map_or_else(|| "?".to_string(), |n| n.to_string())
+                "Corpus de la instalación nueva sustituido por una copia nueva y verificada del de la 4.x (antes {antes_m} registros, ahora {} registros; se cuentan {}).",
+                base::contar_registros(base_nueva)
+                    .map_or_else(|| "?".to_string(), |n| n.to_string()),
+                recuento::TIPOS_DE_REGISTRO
             ),
         );
         if let Some(r) = residuo {
