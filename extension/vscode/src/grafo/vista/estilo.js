@@ -1,0 +1,141 @@
+'use strict';
+/*
+ * Dueño ÚNICO del aspecto del mapa y del vocabulario de clases de relación: opacidades por luz,
+ * radios, colores (variables del tema de VS Code con valores de respaldo), etiquetas y clases
+ * pintadas de entrada. Todos los números «de partida» que se afinarán viven AQUÍ y solo aquí.
+ *
+ * Lo comparten el webview y el panel del lado de la extensión (que lo `require`), de modo que las
+ * claves de clase del protocolo («parecido», «hermanas», «juntas», «entidad») tienen un único dueño.
+ */
+(function (g) {
+    'use strict';
+
+    /** Opacidad de un punto según su nivel de luz (índice = nivel - 1: tenue, media, plena). */
+    var OPACIDAD_POR_NIVEL = [0.25, 0.6, 1];
+
+    /** Radio del punto en píxeles: de la importancia más baja a la más alta. */
+    var RADIO_MIN = 2;
+    var RADIO_MAX = 6;
+
+    /** Grosor de las líneas normales y de las resaltadas al señalar un punto. */
+    var GROSOR_LINEA = 1;
+    var GROSOR_LINEA_RESALTADA = 1.6;
+    var OPACIDAD_LINEA_RESALTADA = 0.95;
+
+    /**
+     * Las cuatro clases de relación, en el orden de la leyenda. `fuerte` decide qué clases cuentan
+     * para la luz de nivel 2 y cuáles se pintan de entrada. `factor` atenúa la clase sobre la luz de
+     * su línea (la de entidad es muy numerosa: más tenue para no apelmazar el mapa).
+     */
+    var CLASES = [
+        { clave: 'parecido', etiqueta: 'Parecido', fuerte: true, factor: 0.55, variable: '--vscode-charts-blue', respaldo: '#3794ff' },
+        { clave: 'hermanas', etiqueta: 'Hermanas', fuerte: true, factor: 0.55, variable: '--vscode-charts-green', respaldo: '#89d185' },
+        { clave: 'juntas', etiqueta: 'Recordados juntos', fuerte: true, factor: 0.55, variable: '--vscode-charts-orange', respaldo: '#d18616' },
+        { clave: 'entidad', etiqueta: 'Entidad compartida', fuerte: false, factor: 0.3, variable: '--vscode-charts-purple', respaldo: '#b180d7' }
+    ];
+
+    /** Variables (con respaldo) de la paleta de proyectos encendidos, y del neutro del resto. */
+    var PALETA = [
+        { variable: '--vscode-charts-orange', respaldo: '#d18616' },
+        { variable: '--vscode-charts-green', respaldo: '#89d185' },
+        { variable: '--vscode-charts-purple', respaldo: '#b180d7' },
+        { variable: '--vscode-charts-red', respaldo: '#f14c4c' },
+        { variable: '--vscode-charts-yellow', respaldo: '#cca700' },
+        { variable: '--vscode-terminal-ansiCyan', respaldo: '#11a8cd' },
+        { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' },
+        { variable: '--vscode-charts-blue', respaldo: '#3794ff' }
+    ];
+    var NEUTRO = { variable: '--vscode-descriptionForeground', respaldo: '#9d9d9d' };
+
+    /**
+     * Estado de la leyenda de partida: las tres clases fuertes pintadas, la de entidad no (sirve para
+     * colocar y aparece al señalar un punto o al activarla).
+     * @returns {Object<string, boolean>}
+     */
+    function clasesPorDefecto() {
+        var r = {};
+        for (var i = 0; i < CLASES.length; i++) r[CLASES[i].clave] = CLASES[i].fuerte;
+        return r;
+    }
+
+    /**
+     * Normaliza una leyenda recordada (puede venir de un `globalState` antiguo o manipulado): solo
+     * claves conocidas y booleanas; lo demás cae al valor de partida.
+     * @param {*} crudo
+     * @returns {Object<string, boolean>}
+     */
+    function normalizarClases(crudo) {
+        var r = clasesPorDefecto();
+        if (crudo && typeof crudo === 'object') {
+            for (var i = 0; i < CLASES.length; i++) {
+                var v = crudo[CLASES[i].clave];
+                if (typeof v === 'boolean') r[CLASES[i].clave] = v;
+            }
+        }
+        return r;
+    }
+
+    /**
+     * Radio en píxeles de un punto según su importancia (0 a 1; fuera de rango se recorta).
+     * @param {number} importancia
+     * @returns {number}
+     */
+    function radioDeImportancia(importancia) {
+        var t = importancia > 0 ? (importancia < 1 ? importancia : 1) : 0;
+        return RADIO_MIN + (RADIO_MAX - RADIO_MIN) * t;
+    }
+
+    /**
+     * Opacidad de un punto o línea según su nivel de luz (1, 2 o 3).
+     * @param {number} nivel
+     * @returns {number}
+     */
+    function opacidadDeNivel(nivel) {
+        return OPACIDAD_POR_NIVEL[nivel - 1];
+    }
+
+    /**
+     * Lee un color de una variable CSS; si el tema no la define, usa el respaldo.
+     * @param {{getPropertyValue: function(string): string}} estilo Estilo computado de la raíz.
+     * @param {{variable: string, respaldo: string}} def
+     * @returns {string}
+     */
+    function leerColor(estilo, def) {
+        var v = String(estilo.getPropertyValue(def.variable) || '').trim();
+        return v || def.respaldo;
+    }
+
+    /**
+     * Resuelve todos los colores del mapa contra el tema vigente. Se vuelve a llamar cuando el tema
+     * cambia (VS Code reescribe las variables en la raíz del documento del webview).
+     *
+     * @param {{getPropertyValue: function(string): string}} estilo `getComputedStyle(raíz)`.
+     * @returns {{paleta: string[], neutro: string, clases: Object<string, string>}}
+     */
+    function leerTema(estilo) {
+        var clases = {};
+        for (var i = 0; i < CLASES.length; i++) clases[CLASES[i].clave] = leerColor(estilo, CLASES[i]);
+        return { paleta: PALETA.map(function (d) { return leerColor(estilo, d); }), neutro: leerColor(estilo, NEUTRO), clases: clases };
+    }
+
+    /**
+     * Color de un proyecto encendido. Estable por índice de proyecto (no por orden de encendido)
+     * para que encender o apagar otros no recolorée los demás.
+     * @param {{paleta: string[]}} tema
+     * @param {number} proyecto Índice de proyecto (>= 0).
+     * @returns {string}
+     */
+    function colorDeProyecto(tema, proyecto) {
+        return tema.paleta[proyecto % tema.paleta.length];
+    }
+
+    var api = {
+        CLASES: CLASES, RADIO_MIN: RADIO_MIN, RADIO_MAX: RADIO_MAX, GROSOR_LINEA: GROSOR_LINEA,
+        GROSOR_LINEA_RESALTADA: GROSOR_LINEA_RESALTADA, OPACIDAD_LINEA_RESALTADA: OPACIDAD_LINEA_RESALTADA,
+        clasesPorDefecto: clasesPorDefecto, normalizarClases: normalizarClases,
+        radioDeImportancia: radioDeImportancia, opacidadDeNivel: opacidadDeNivel,
+        leerTema: leerTema, colorDeProyecto: colorDeProyecto
+    };
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    else (g.GrafoVista = g.GrafoVista || {}).estilo = api;
+})(typeof self !== 'undefined' ? self : this);
