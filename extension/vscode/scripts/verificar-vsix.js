@@ -4,12 +4,15 @@
 //  1. el nombre del fichero es el canónico que fija Rust (`Objetivo::vsix`);
 //  2. lleva el motor (`extension/motor/engram[.exe]`) y es BYTE A BYTE el ejecutable dado;
 //  3. lleva dist-core/ y NO lleva test/ ni scripts/;
+//  3b. lleva la vista del mapa (grafoPanel, apertura, mapa.css y todos los scripts de la vista);
 //  4. la versión del package.json empaquetado == la del ejecutable == la del nombre.
 // Uso: node scripts/verificar-vsix.js <vsix> --exe <ejecutable>
 const fs = require('fs');
 const path = require('path');
 const { listar, leer } = require('./lib/zip');
 const { versionDelEjecutable, nombresDeRust } = require('./lib/motor');
+// Carga sin VS Code: grafoPanel solo pide `vscode` dentro de `show`.
+const { SCRIPTS_VISTA, ESTILOS_VISTA } = require('../src/grafo/grafoPanel');
 
 /**
  * Comprueba una VSIX ya leída. Pura: no toca disco ni lanza procesos (así se prueba con un zip
@@ -36,6 +39,14 @@ function verificarVsix({ zip, nombreFichero, ejecutable, version, nombres }) {
   for (const n of porNombre.keys()) {
     if (n.startsWith('extension/test/') || n.startsWith('extension/scripts/')) fallos.push('no debería llevar ' + n);
   }
+
+  // Causa: si un cambio de .vscodeignore o del empaquetado deja fuera la vista del mapa, la VSIX
+  // pasaría el resto de comprobaciones y la pestaña saldría en blanco. La lista sale de la fuente
+  // única (SCRIPTS_VISTA/ESTILOS_VISTA) para que no se desincronice con la del panel.
+  const vista = ['grafoPanel.js', 'apertura.js']
+    .map((f) => 'extension/src/grafo/' + f)
+    .concat(ESTILOS_VISTA.concat(SCRIPTS_VISTA).map((f) => 'extension/src/grafo/vista/' + f));
+  for (const f of vista) if (!porNombre.has(f)) fallos.push('falta ' + f + ' (vista del mapa)');
 
   const ePkg = porNombre.get('extension/package.json');
   if (!ePkg) fallos.push('falta extension/package.json');
