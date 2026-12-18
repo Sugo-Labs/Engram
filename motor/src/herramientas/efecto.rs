@@ -45,20 +45,32 @@ impl Efecto {
 
     /// Qué decirle a quien llama cuando el demonio no contestó dentro del tope: lo que de verdad
     /// se sabe (la operación pudo completarse) y qué hacer según el efecto.
-    pub fn al_agotarse(self) -> &'static str {
+    pub fn al_agotarse(self) -> String {
+        self.consejo("El daemon no contestó a tiempo")
+    }
+
+    /// Qué decirle cuando la conexión murió con la llamada en vuelo (entrega ambigua): el mismo
+    /// riesgo que un tiempo agotado —el demonio pudo ejecutarla antes de caer la conexión—, así que
+    /// el mismo consejo según el efecto. Antes decía «puede estar reiniciándose», que no responde
+    /// a si la operación se hizo.
+    pub fn al_caer_la_conexion(self) -> String {
+        self.consejo("Se cortó la conexión con el daemon con la operación en curso")
+    }
+
+    /// El consejo común a toda interrupción sin respuesta: `hecho` cuenta qué pasó y el resto sale
+    /// del efecto, único dueño de si repetir es seguro.
+    fn consejo(self, hecho: &str) -> String {
         match self {
-            Efecto::Lectura => {
-                "El daemon no contestó a tiempo; puedes repetir la consulta sin más."
-            }
-            Efecto::EscrituraRepetible => {
-                "El daemon no contestó a tiempo y la operación puede haberse completado. \
+            Efecto::Lectura => format!("{hecho}; puedes repetir la consulta sin más."),
+            Efecto::EscrituraRepetible => format!(
+                "{hecho} y la operación puede haberse completado. \
                  Reintentarla es seguro: si ya estaba hecha, no se duplica ni se estropea nada."
-            }
-            Efecto::EscrituraAComprobar => {
-                "El daemon no contestó a tiempo y la operación puede haberse completado. \
+            ),
+            Efecto::EscrituraAComprobar => format!(
+                "{hecho} y la operación puede haberse completado. \
                  Comprueba su estado antes de repetirla: un segundo intento podría dar error \
                  porque ya estaba hecha."
-            }
+            ),
         }
     }
 }

@@ -328,11 +328,24 @@ fn vigilar(rele: &Weak<Rele>, avisos: &Receiver<Aviso>) {
 /// causa. CAUSA RAÍZ del arreglo: un tiempo agotado no significa que el demonio esté reiniciándose,
 /// sino que no contestó a tiempo y la operación pudo completarse (él no se entera de que el cliente
 /// dejó de esperar). Por eso el consejo tras un `timeout` sale del [`Efecto`] de la herramienta, y
-/// «puede estar reiniciándose» queda solo para cuando no hay conexión con el demonio.
+/// «puede estar reiniciándose» queda solo para cuando no hay conexión con el demonio. Igual la
+/// conexión caída con la llamada en vuelo (entrega ambigua: también pudo completarse), y los
+/// rechazos de identidad o de versión no son reinicios: reintentar tal cual no los arregla.
 fn texto_de_error(e: &ErrorTuberia, efecto: Efecto) -> String {
     let consejo = match e {
         ErrorTuberia::Timeout(_) => efecto.al_agotarse(),
-        _ => "Reintenta la operación; el daemon puede estar reiniciándose.",
+        ErrorTuberia::ConexionCaida(_) => efecto.al_caer_la_conexion(),
+        ErrorTuberia::Unauthorized(_) => {
+            "El daemon no aceptó la identidad de este cliente (token no válido o ya cambiado); \
+             reintentar no lo arregla. Reinicia el cliente para que lea el token vigente."
+                .to_string()
+        }
+        ErrorTuberia::ProtoIncompatible(_) => {
+            "El daemon habla una versión del protocolo más nueva que la de este cliente; \
+             reintentar no lo arregla. Actualiza Engram en este cliente."
+                .to_string()
+        }
+        _ => "Reintenta la operación; el daemon puede estar reiniciándose.".to_string(),
     };
     format!(
         "[engram] no se pudo contactar con el daemon ({}): {}. {consejo}",
@@ -392,6 +405,48 @@ mod pruebas {
         let t = agotado("recall");
         assert!(t.contains("puedes repetir la consulta sin más"), "{t}");
         assert!(!t.contains("reiniciándose"), "{t}");
+    }
+
+    fn caida(nombre: &str) -> String {
+        let e =
+            ErrorTuberia::ConexionCaida("conexión cerrada con la petición en vuelo".to_string());
+        texto_de_error(&e, efecto_de(nombre, None))
+    }
+
+    /// La conexión murió con la llamada en vuelo: entrega ambigua, mismo riesgo que un timeout
+    /// (la operación pudo completarse), así que mismo dueño del consejo y nada de «reiniciándose».
+    #[test]
+    fn la_conexion_caida_en_una_escritura_dice_que_pudo_completarse() {
+        let t = caida("remember");
+        assert!(
+            t.starts_with("[engram] no se pudo contactar con el daemon (conexion_caida): "),
+            "{t}"
+        );
+        assert!(t.contains("puede haberse completado"), "{t}");
+        assert!(t.contains("Reintentarla es seguro"), "{t}");
+        assert!(!t.contains("reiniciándose"), "{t}");
+        let t = caida("forget");
+        assert!(t.contains("Comprueba su estado antes de repetirla"), "{t}");
+        let t = caida("recall");
+        assert!(t.contains("puedes repetir la consulta sin más"), "{t}");
+    }
+
+    /// Un rechazo de identidad o de versión no es un reinicio: reintentar tal cual no lo arregla.
+    #[test]
+    fn unauthorized_y_proto_incompatible_dicen_lo_que_pasa() {
+        let u = texto_de_error(
+            &ErrorTuberia::Unauthorized("prueba inválida".to_string()),
+            efecto_de("recall", None),
+        );
+        assert!(u.starts_with("[engram] no se pudo contactar con el daemon (unauthorized): "));
+        assert!(u.contains("no aceptó la identidad"), "{u}");
+        assert!(!u.contains("reiniciándose"), "{u}");
+        let p = texto_de_error(
+            &ErrorTuberia::ProtoIncompatible("proto 9".to_string()),
+            efecto_de("recall", None),
+        );
+        assert!(p.contains("versión del protocolo"), "{p}");
+        assert!(!p.contains("reiniciándose"), "{p}");
     }
 
     /// «Reiniciándose» sigue saliendo cuando de verdad no hay conexión con el demonio.
