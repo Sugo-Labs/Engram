@@ -11,9 +11,11 @@
 //! - cómo se registra el arranque automático y de quién es una entrada: [`crate::servicio`].
 //!
 //! Reglas del dueño del producto que mandan sobre cualquier otra consideración:
-//! 1. La carpeta de la instalación de Node queda INTACTA: aquí no hay ninguna operación que borre,
-//!    mueva ni escriba dentro de ella (el corpus y los modelos se COPIAN). Única excepción: la marca
-//!    «traslado en curso» ([`marca`]), que el propio relevo pone y retira.
+//! 1. Los datos de la instalación de Node quedan INTACTOS: aquí no hay ninguna operación que borre,
+//!    mueva ni cambie su corpus, modelos o ficheros (se COPIAN). Única excepción dentro de su
+//!    carpeta: la marca «traslado en curso» ([`marca`]), que el propio relevo pone y retira. Lo que
+//!    sí se le hace a Node (cierre de su demonio, cambio de sus clientes y de su arranque) lo dice
+//!    [`LA_4X_QUEDA`], y los textos no pueden afirmar más que eso.
 //! 2. Los modelos se copian de la instalación vieja en vez de descargarse.
 //! 3. Tras copiarlos se comprueba su huella SHA-256; si no cuadra, se descarta la copia y se sigue
 //!    el cauce normal (`engram preparar` los descarga).
@@ -40,6 +42,24 @@
 //! Puerta pública: [`consola::ejecutar_proceso`], [`propuesta::ejecutar_proceso`],
 //! [`flujo::ejecutar`], [`hallazgo::buscar`], [`hallazgo::InstalacionNode`], [`sello::leer`],
 //! [`sello::memorias_sin_trasladar`].
+
+/// Lo que el relevo hace y NO hace con la instalación de Node, en una sola frase (una sola
+/// redacción para el plan, la pregunta del instalador y la ayuda). Es macro y no solo constante
+/// porque la ayuda la compone con `concat!`, que solo admite literales.
+///
+/// Invariante: cada afirmación tiene su operación en el código. «No se borran ni se cambian» son
+/// el corpus, los modelos y los ficheros (se COPIAN: [`traslado`], [`base`]); el cierre limpio y los
+/// procesos de escucha son [`parada`] y [`procesos`]; la marca es [`marca`]; el arranque y los
+/// clientes son la sustitución anunciada en el plan y la primera instalación. Si el relevo pasa a
+/// hacer otra cosa con Node, se cambia aquí y en ningún otro sitio.
+macro_rules! la_4x_queda {
+    () => {
+        "Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes y su arranque automático (si lo tenía) pasan a usar la instalación nueva."
+    };
+}
+
+/// La frase de [`la_4x_queda!`] como constante, para los textos que se componen en ejecución.
+pub const LA_4X_QUEDA: &str = la_4x_queda!();
 
 pub mod base;
 pub mod comprobacion;

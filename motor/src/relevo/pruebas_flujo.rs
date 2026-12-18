@@ -2137,6 +2137,16 @@ fn el_plan_no_anuncia_copiar_un_modelo_que_ya_esta_en_el_destino() {
     );
 }
 
+/// El plan no afirma que la 4.x «no se modifica» a secas: el relevo le pide el cierre a su demonio,
+/// le pone una marca temporal y le cambia el arranque y los clientes. Lo dice con la frase única.
+#[test]
+fn el_plan_no_dice_que_la_4x_no_se_modifica_a_secas() {
+    let b = Banco::nuevo();
+    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!texto.to_lowercase().contains("no se modifica"), "{texto}");
+    assert!(texto.contains(super::LA_4X_QUEDA), "{texto}");
+}
+
 /// El desenlace de la instalación de juguete a partir de un código, como lo traduce el dueño de la
 /// tabla (`primera`): 0 hecha, el del modelo, y cualquier otro un fallo.
 fn instalado(codigo: i32) -> Instalado {

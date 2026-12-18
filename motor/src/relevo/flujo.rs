@@ -73,6 +73,7 @@ use super::parada::{self, parar_destino, parar_node, Demonio, Tiempos, CIERRA_LA
 use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
 use super::sello::{self, Sello};
+use super::LA_4X_QUEDA;
 use super::traslado::{
     prever, trasladar, Clase as ClaseTraslado, Previsto, Resultado as ResultadoTraslado,
 };
@@ -1197,10 +1198,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         Nivel::Info,
         &format!("Instalación nueva: {}", destino.display()),
     );
-    consola.log(
-        Nivel::Plan,
-        "La carpeta de Node NO se modifica: ni se borra ni se mueve nada; el corpus y los modelos se COPIAN.",
-    );
+    consola.log(Nivel::Plan, LA_4X_QUEDA);
     if bloqueado {
         // Un plan que no va a ejecutarse no anuncia paradas, copias ni cableados: lo que lo impide
         // se explica justo debajo.

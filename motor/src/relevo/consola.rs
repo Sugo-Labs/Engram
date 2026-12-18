@@ -31,10 +31,11 @@ use std::path::{Path, PathBuf};
 /// enseña el plan.
 pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "relevo",
-    "pasa una instalación de Node 4.x a la de Rust sin tocar la de Node",
+    "pasa una instalación de Node 4.x a la de Rust conservando intactos los datos de la de Node",
 )
-.con_detalle(
-    "La carpeta de Node no se modifica: el corpus y los modelos se copian y se verifican. Con --apply,
+.con_detalle(concat!(
+    la_4x_queda!(),
+    " El corpus y los modelos se copian y se verifican. Con --apply,
 no empieza mientras haya clientes abiertos que usen la 4.x (sale con 3); después cierra los procesos
 de escucha de la 4.x (uno por sesión abierta de un cliente; no guardan datos) y, si el demonio de
 Node está en marcha, le pide un cierre limpio antes de copiar (nunca se mata). Si la 4.x vuelve a
@@ -42,7 +43,7 @@ moverse durante el traslado, sale con 3 sin darlo por terminado. Sale con 4 si t
 falta bajar el modelo (engram preparar) y con 5 si la instalación nueva ya tiene memorias y a la
 4.x le quedan otras que no están en ella (dos corpus no se fusionan; --dejar-atras completa el relevo
 sin traerlas, que siguen en la 4.x).",
-)
+))
 .con_opciones(&[
     Opcion::valor(
         "desde",
@@ -325,6 +326,8 @@ mod pruebas {
             otra => panic!("{otra:?}"),
         }
         assert!(GRAMATICA.ayuda().contains("--cerrar-clientes"));
+        assert!(!GRAMATICA.ayuda().to_lowercase().contains("no se modifica"));
+        assert!(GRAMATICA.ayuda().contains(crate::relevo::LA_4X_QUEDA));
     }
 
     #[test]

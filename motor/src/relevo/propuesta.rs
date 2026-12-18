@@ -40,6 +40,7 @@ use super::config::base_de_la_nueva;
 use super::consola::{ejecutar_real, hallar_del_proceso};
 use super::flujo::Opciones as OpcionesRelevo;
 use super::hallazgo::{Hallazgo, InstalacionNode};
+use super::LA_4X_QUEDA;
 use crate::argumentos::Leidos;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::instalador::consola::{Consola, Nivel};
@@ -127,9 +128,10 @@ fn nombre(nodo: &InstalacionNode) -> String {
 /// distraído no debe decidirlo.
 fn texto_de_la_pregunta(nodo: &InstalacionNode) -> String {
     format!(
-        "He encontrado tu Engram 4.x en {} (versión {}). ¿Traslado tus memorias, modelos y configuración a la instalación nueva? Tu carpeta de la 4.x no se modifica (es tu vuelta atrás); si su servicio está en marcha se le pedirá un cierre limpio. [s/n] ",
+        "He encontrado tu Engram 4.x en {} (versión {}). ¿Traslado tus memorias, modelos y configuración a la instalación nueva? {} [s/n] ",
         nodo.raiz().display(),
-        nodo.version()
+        nodo.version(),
+        LA_4X_QUEDA
     )
 }
 
@@ -614,7 +616,7 @@ mod pruebas {
             "{salida}"
         );
         assert!(
-            salida.contains("Tu carpeta de la 4.x no se modifica"),
+            !salida.to_lowercase().contains("no se modifica") && salida.contains(LA_4X_QUEDA),
             "{salida}"
         );
         assert!(salida.trim_end().ends_with("[s/n]"), "{salida}");

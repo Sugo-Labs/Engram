@@ -141,7 +141,7 @@ fn la_simulacion_enseña_el_plan_y_no_crea_nada() {
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
     let salida = String::from_utf8_lossy(&o.stdout).into_owned();
     assert!(
-        salida.contains("--apply") && salida.contains("NO se modifica"),
+        salida.contains("--apply") && salida.contains("no se borran ni se cambian"),
         "{salida}"
     );
     assert!(!c.destino().exists());

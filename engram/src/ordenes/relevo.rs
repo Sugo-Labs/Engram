@@ -1,4 +1,4 @@
-//! `engram relevo`: pasa una instalación de Node 4.x a la de Rust sin tocar la de Node.
+//! `engram relevo`: pasa una instalación de Node 4.x a la de Rust conservando intactos los datos de la de Node.
 //!
 //! Cáscara fina: toda la lógica (hallazgo, copia verificada del corpus y de los modelos, `.env`,
 //! arranque automático) vive en `engram_motor::relevo`, que es también el dueño de los códigos de
