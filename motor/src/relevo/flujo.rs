@@ -20,9 +20,10 @@
 //!    si el relevo no termina bien; una ya presente no es suya y no la retira salvo al confirmar.
 //! 3. Limpieza de procesos de la 4.x ([`procesos::barrer`]): los de escucha se cierran por su
 //!    identidad (y los de clientes, con `--cerrar-clientes`), y se vuelve a buscar hasta que no
-//!    queda ninguno. Se hace justo antes de pedir el cierre a su demonio, después de pararlo y
-//!    después de copiar el corpus. Al demonio se le PARA por su tubería ([`super::parada`]) y se
-//!    vigila que nadie lo relance; jamás se le mata.
+//!    queda ninguno. Se hace justo antes de pedir el cierre a su demonio, después de pararlo (solo
+//!    si estaba en marcha: sin parada no ha pasado nada entre medias) y después de copiar el
+//!    corpus. Al demonio se le PARA por su tubería ([`super::parada`]) y se vigila que nadie lo
+//!    relance; jamás se le mata.
 //! 4. Raíz nueva con su marcador, `.env` (con las rutas puestas al día; dice dónde van el corpus y
 //!    los modelos) y corpus: instantánea consistente y verificada ([`super::base`]), con la foto
 //!    de la base de origen para la comprobación final. Una base SIN memorias se aparta con nombre
@@ -410,8 +411,7 @@ fn parar_y_trasladar(
         )
     };
     // Los oídos, antes que el demonio: con ellos vivos, lo relanzarían a los pocos segundos de
-    // pararlo (y también, sin demonio en marcha, durante la copia). Y otra vez tras pararlo: una
-    // sesión puede haber lanzado uno nuevo entre tanto.
+    // pararlo (y también, sin demonio en marcha, durante la copia).
     if let Err(codigo) = barrer(consola) {
         return Salida::antes(codigo);
     }
@@ -425,6 +425,16 @@ fn parar_y_trasladar(
         ) {
             return Salida::antes(codigo);
         }
+        // Otra vez tras pararlo: durante la parada y su vigilancia una sesión puede haber lanzado
+        // un oído nuevo. Sin parada no hay «entre tanto» y repetirla sería otro listado de procesos
+        // sin nada que ver (en Windows cuesta segundos cada uno; antes se hacía siempre). Si falla,
+        // Node ya está parado por este relevo y el aviso de cómo volver a arrancarlo es verdad.
+        if let Err(codigo) = barrer(consola) {
+            return Salida {
+                node_parado: true,
+                ..Salida::antes(codigo)
+            };
+        }
         if cx.repaso {
             // Tras un relevo hecho, la 4.x solo vuelve si algo abierto desde antes la relanza.
             consola.log(
@@ -434,22 +444,18 @@ fn parar_y_trasladar(
         }
     }
     // Desde aquí, si lo estaba, el demonio de Node está parado por este relevo.
-    let mut salida = copiar_e_instalar(cx, testigo, montaje, barrer, consola);
+    let mut salida = copiar_e_instalar(cx, testigo, montaje, consola);
     salida.node_parado = en_marcha;
     salida
 }
 
-/// Pasos 3 (segunda limpieza) a 8, con el demonio de Node ya parado.
+/// Pasos 4 a 8, con el demonio de Node ya parado y sus oídos cerrados.
 fn copiar_e_instalar(
     cx: &Contexto<'_>,
     testigo: Option<Cerrojos>,
     montaje: Option<Montaje>,
-    barrer: impl Fn(&mut Consola) -> Result<(), i32>,
     consola: &mut Consola,
 ) -> Salida {
-    if let Err(codigo) = barrer(consola) {
-        return Salida::antes(codigo);
-    }
     let foto = match copiar_datos(cx, testigo, consola) {
         Ok(Copia::Completa { foto }) => foto,
         Ok(Copia::Cortada(codigo)) => return Salida::antes(codigo),

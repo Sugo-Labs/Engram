@@ -89,6 +89,8 @@ struct ProcesosFalsos {
     /// Aparece este proceso en cuanto se llama a la primera instalación (un cliente abierto que
     /// relanza algo mientras se instala).
     aparece_al_instalar: RefCell<Option<ProcesoConOrden>>,
+    /// Cuántas veces se han listado los procesos: en Windows cada listado real cuesta segundos.
+    listados: Cell<u32>,
 }
 
 impl ProcesosFalsos {
@@ -99,6 +101,7 @@ impl ProcesosFalsos {
             diario: Rc::default(),
             aparece_con: RefCell::new(None),
             aparece_al_instalar: RefCell::new(None),
+            listados: Cell::new(0),
         }
     }
 
@@ -125,6 +128,7 @@ impl ProcesosFalsos {
 
 impl Procesos for ProcesosFalsos {
     fn listar(&self) -> Result<Vec<ProcesoConOrden>, String> {
+        self.listados.set(self.listados.get() + 1);
         let llega = {
             let a = self.aparece_con.borrow();
             a.as_ref().is_some_and(|(f, _)| f.exists())
@@ -459,6 +463,26 @@ fn relevo_limpio_copia_todo_verifica_y_deja_la_carpeta_de_node_intacta() {
         b.notas.borrow()
     );
     assert!(texto.contains("no se ha modificado"));
+}
+
+/// Cada listado de procesos real cuesta segundos en Windows (PowerShell): el relevo lista una vez
+/// por motivo. Sin demonio de Node en marcha no hay parada, así que no se vuelve a barrer «tras
+/// pararlo»: plan, limpieza previa, limpieza tras la copia y comprobación final. Con demonio, una
+/// más tras la parada. Causa raíz que fija: la segunda limpieza se hacía siempre, pegada a la
+/// primera, y con varios relevos a la vez en una máquina lenta la orden superaba su plazo.
+#[test]
+fn el_relevo_lista_los_procesos_una_vez_por_motivo() {
+    for (vivo, esperados) in [(false, 4), (true, 5)] {
+        let b = Banco::nuevo();
+        let (codigo, texto) = b.correr(&b.opciones(true), None, vivo, 0);
+        assert_eq!(codigo, 0, "{texto}");
+        assert_eq!(b.procesos.listados.get(), esperados, "demonio vivo: {vivo}");
+    }
+    // La simulación solo lista para el plan.
+    let b = Banco::nuevo();
+    let (codigo, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert_eq!(codigo, 0, "{texto}");
+    assert_eq!(b.procesos.listados.get(), 1);
 }
 
 /// Cambia la versión declarada por el `package.json` del Node de juguete.
