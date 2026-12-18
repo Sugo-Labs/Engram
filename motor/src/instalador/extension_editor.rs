@@ -93,12 +93,28 @@ impl MundoEditores {
 /// Resultado de [`aplicar`].
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Resumen {
-    /// Editores en uso que se quedaron SIN la extensión al día tras intentarlo.
-    pub sin_ella: usize,
+    /// Editores CON orden de consola que se quedaron sin la extensión al día tras intentarlo (la
+    /// orden falla, no hay VSIX, la VSIX se rechaza): un fallo.
+    pub fallidos: usize,
+    /// Editores en uso que la necesitaban pero no tienen orden de consola utilizable: desde aquí no
+    /// se puede hacer nada por ellos y ya se ha avisado del camino manual. Un aviso, no un fallo.
+    pub sin_orden: usize,
     /// Mensajes de las extensiones obsoletas (4.x) que SOBREVIVEN: son un paso fallido.
     pub obsoletas_vivas: Vec<String>,
     /// ¿Se instaló o desinstaló algo? Entonces el editor debe recargarse.
     pub cambiado: bool,
+}
+
+impl Resumen {
+    /// ¿Falló el paso? Lo decide aquí, para que la orden no lo recalcule.
+    ///
+    /// Falla un editor CON orden que se quedó sin ella, o una extensión de la 4.x que sobrevive
+    /// (también en un editor sin orden: puede deshacer el traslado). Que falte la orden de consola
+    /// es solo aviso: repetir no lo arreglaría y ya se dijo el camino manual (causa raíz: la orden
+    /// salía con 1 por eso).
+    pub fn ha_fallado(&self) -> bool {
+        self.fallidos > 0 || !self.obsoletas_vivas.is_empty()
+    }
 }
 
 /// La VSIX que da el usuario (`engram instalar-extension --vsix <fichero>`).
@@ -293,7 +309,7 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
                 let remedio =
                     remedio_sin_orden(vsix.map(|d| d.ruta), &carpeta_de_descargas(entorno));
                 avisar_con(cx, &r.editor, causa, &remedio);
-                resumen.sin_ella += 1;
+                resumen.sin_orden += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, &r);
             }
         }
@@ -312,7 +328,7 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
                 &format!("Extensión de VS Code: {causa}. Para ponerla: {REMEDIO}."),
             );
             for (r, _) in &con_orden {
-                resumen.sin_ella += 1;
+                resumen.fallidos += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, r);
             }
             return resumen;
@@ -336,7 +352,7 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
         if hecho {
             continue;
         }
-        resumen.sin_ella += 1;
+        resumen.fallidos += 1;
         // La de la 4.x es dañina: si no se puede sustituir, se quita. Se relee antes porque una
         // instalación a medias pudo cambiar lo que hay.
         let ahora = situacion_en(&r.editor.extensiones(&cx.entorno.home), propia);
@@ -818,7 +834,7 @@ mod pruebas {
             local.to_string_lossy().into_owned(),
         );
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.sin_ella, r.cambiado), (0, true), "{texto}");
+        assert_eq!((r.fallidos, r.cambiado), (0, true), "{texto}");
         assert!(
             notas
                 .borrow()
@@ -913,7 +929,7 @@ mod pruebas {
         );
         assert!(notas.borrow().is_empty(), "planificar no descarga ni lanza");
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.sin_ella, r.cambiado), (0, true), "{texto}");
+        assert_eq!((r.fallidos, r.cambiado), (0, true), "{texto}");
         let n = notas.borrow().clone();
         assert_eq!(n[0], "descargar 5.0.0");
         assert!(
@@ -946,7 +962,7 @@ mod pruebas {
             a.descripcion
         );
         let (r, _) = correr(&e, None);
-        assert_eq!(r.sin_ella, 0);
+        assert_eq!(r.fallidos, 0);
         assert!(r.obsoletas_vivas.is_empty());
         let n = notas.borrow().clone();
         assert_eq!(
@@ -971,7 +987,7 @@ mod pruebas {
         let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
         let (r, texto) = correr(&e, None);
         assert!(r.obsoletas_vivas.is_empty(), "{texto}");
-        assert_eq!(r.sin_ella, 1);
+        assert_eq!(r.fallidos, 1);
         assert!(notas
             .borrow()
             .iter()
@@ -1047,7 +1063,7 @@ mod pruebas {
         // La propia es 5.0.1 para que la 5.0.0 sea «anterior».
         e.version = "5.0.1".into();
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.sin_ella, r.obsoletas_vivas.len()), (1, 0), "{texto}");
+        assert_eq!((r.fallidos, r.obsoletas_vivas.len()), (1, 0), "{texto}");
         assert!(notas
             .borrow()
             .iter()
@@ -1085,7 +1101,7 @@ mod pruebas {
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
         let (r, texto) = correr(&e, None);
-        assert_eq!(r.sin_ella, 2);
+        assert_eq!(r.fallidos, 2);
         assert_eq!(texto.matches("Para ponerla").count(), 2, "{texto}");
         assert_eq!(notas.borrow().len(), 1, "se intentó bajar una sola vez");
     }
@@ -1096,12 +1112,63 @@ mod pruebas {
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.sin_ella, r.obsoletas_vivas.len()), (1, 0));
+        assert_eq!(
+            (r.fallidos, r.sin_orden, r.obsoletas_vivas.len()),
+            (0, 1, 0)
+        );
         assert!(
             texto.contains("no se encuentra su orden de consola"),
             "{texto}"
         );
         assert!(notas.borrow().is_empty(), "sin orden no se baja nada");
+    }
+
+    /// Causa raíz: `engram instalar-extension` salía con 1 en cuanto un editor no tenía orden de
+    /// consola, aunque la orden ya no pudiera hacer nada más ahí y explicara el camino manual. Que
+    /// falte la orden es aviso; falla solo un editor CON orden que se queda sin ella, o una de la
+    /// 4.x que sobrevive.
+    #[test]
+    fn la_falta_de_orden_es_aviso_y_no_fallo() {
+        // Uno con orden que queda bien y el servidor remoto, sin orden: aviso.
+        let b = Banco::nuevo(
+            "aviso-mixto",
+            &[".vscode/extensions", ".vscode-server/extensions"],
+            &["code"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.fallidos, r.sin_orden), (0, 1), "{texto}");
+        assert!(!r.ha_fallado(), "{texto}");
+
+        // Ninguno donde instalar de verdad: aviso.
+        let b = Banco::nuevo("aviso-todos", &[".vscode-server/extensions"], &[]);
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.fallidos, r.sin_orden), (0, 1), "{texto}");
+        assert!(!r.ha_fallado(), "{texto}");
+
+        // Uno con orden que falla, junto a uno sin orden: fallo.
+        let b = Banco::nuevo(
+            "fallo-mixto",
+            &[".vscode/extensions", ".vscode-server/extensions"],
+            &["code"],
+        );
+        let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.fallidos, r.sin_orden), (1, 1), "{texto}");
+        assert!(r.ha_fallado(), "{texto}");
+
+        // Una de la 4.x que sobrevive en el editor sin orden: fallo (puede deshacer el traslado).
+        let b = Banco::nuevo(
+            "fallo-obsoleta",
+            &[".vscode-server/extensions/sugo-labs.sugo-engram-0.9.1"],
+            &[],
+        );
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.fallidos, r.obsoletas_vivas.len()), (0, 1), "{texto}");
+        assert!(r.ha_fallado(), "{texto}");
     }
 
     /// Causa raíz: el aviso de un editor SIN orden de consola aconsejaba repetir
@@ -1134,7 +1201,7 @@ mod pruebas {
         };
         let e = entorno_con(&b, &notas, ed, descargada);
         let (r, texto) = correr(&e, None);
-        assert_eq!(r.sin_ella, 1);
+        assert_eq!(r.fallidos, 1);
         assert!(
             texto.contains("la orden del editor devolvió un error"),
             "{texto}"
@@ -1149,7 +1216,7 @@ mod pruebas {
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let fichero = vsix_de(&b, "5.0.0");
         let (r, texto) = correr(&e, Some(&fichero));
-        assert_eq!(r.sin_ella, 0, "{texto}");
+        assert_eq!(r.fallidos, 0, "{texto}");
         assert!(
             notas.borrow().iter().all(|n| !n.starts_with("descargar")),
             "{:?}",
@@ -1183,7 +1250,7 @@ mod pruebas {
                 texto.contains("trae la 0.9.1") && texto.contains("no se instala"),
                 "{texto}"
             );
-            assert_eq!(r.sin_ella, 2, "{texto}");
+            assert_eq!(r.fallidos, 2, "{texto}");
             assert_eq!(r.obsoletas_vivas.len(), 1, "{texto}");
         }
     }
@@ -1202,7 +1269,7 @@ mod pruebas {
             texto.contains("no se puede leer la versión de esta VSIX"),
             "{texto}"
         );
-        assert_eq!(r.sin_ella, 1);
+        assert_eq!(r.fallidos, 1);
     }
 
     /// Causa raíz: una VSIX más vieja que la que ya tiene un editor la retrocedía. Ahora ese editor
@@ -1296,7 +1363,7 @@ mod pruebas {
         let mut e = entorno_con(&b, &notas, ed, descargada);
         e.version = "5.0.1".into();
         let (r, texto) = correr(&e, None);
-        assert_eq!(r.sin_ella, 1);
+        assert_eq!(r.fallidos, 1);
         assert!(texto.contains("no quedó en la 5.0.1"), "{texto}");
     }
 
@@ -1313,7 +1380,7 @@ mod pruebas {
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let (r, _) = correr(&e, None);
-        assert_eq!(r.sin_ella, 0);
+        assert_eq!(r.fallidos, 0);
         let n = notas.borrow().clone();
         assert!(
             n.iter()

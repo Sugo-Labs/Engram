@@ -6,9 +6,11 @@
 //! un aviso, pero esta orden EXISTE para dejar la extensión puesta, así que no conseguirlo es su
 //! fallo.
 //!
-//! Códigos: 0 todos los editores en uso acaban al día o con una más nueva (también si no hay
-//! ninguno en uso) · 1 algún editor acaba sin ella, con una más vieja o con una de la 4.x · 2 uso
-//! erróneo (lo emite la gramática).
+//! Códigos ([`super::extension_editor::Resumen::ha_fallado`] lo decide): 0 todos los editores con
+//! orden de consola acaban al día o con una más nueva (también si no hay ninguno en uso, o si los
+//! que la necesitan solo carecen de orden: eso es aviso, con el camino manual) · 1 algún editor con
+//! orden acaba sin ella o con una más vieja (orden que falla, sin VSIX, VSIX rechazada), o sobrevive
+//! una de la 4.x · 2 uso erróneo (lo emite la gramática).
 //!
 //! Puerta pública: [`GRAMATICA`], [`ejecutar_proceso`].
 
@@ -27,7 +29,7 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "instala la extensión de VS Code de SUGO Engram en tus editores",
 )
 .con_detalle(
-    "Pone la extensión de la versión de este ejecutable en cada editor de la familia VS Code en uso (VS Code, Insiders, VSCodium, Cursor, Windsurf, Antigravity): sustituye una más antigua y nunca retrocede una más nueva. Descarga la VSIX verificada de la release; con --vsix usa ese fichero y no descarga nada. Una extensión de la 4.x que no se pueda sustituir se desinstala, porque puede volver a arrancar la 4.x. Sale con 0 si todos los editores en uso quedan con la extensión al día (o más nueva) y con 1 si alguno queda sin ella.",
+    "Pone la extensión de la versión de este ejecutable en cada editor de la familia VS Code en uso (VS Code, Insiders, VSCodium, Cursor, Windsurf, Antigravity): sustituye una más antigua y nunca retrocede una más nueva. Descarga la VSIX verificada de la release; con --vsix usa ese fichero y no descarga nada. Una extensión de la 4.x que no se pueda sustituir se desinstala, porque puede volver a arrancar la 4.x. Sale con 0 si todos los editores que tienen orden de consola quedan con la extensión al día (o más nueva); uno sin orden de consola solo da un aviso con el camino manual. Sale con 1 si alguno con orden queda sin ella o si sigue instalada una de la 4.x.",
 )
 .con_opciones(&[
     Opcion::valor(
@@ -76,5 +78,5 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
     for m in &resumen.obsoletas_vivas {
         eprintln!("❌ {m}");
     }
-    i32::from(resumen.sin_ella > 0)
+    i32::from(resumen.ha_fallado())
 }
