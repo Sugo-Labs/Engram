@@ -34,23 +34,30 @@ pub enum Traslado {
         raiz_origen: PathBuf,
         /// Su base de datos.
         base_origen: PathBuf,
+        /// Cuántas memorias de esa base no están en la de esta instalación (creadas desde el
+        /// traslado); `Ok(None)` si la base de origen ya no existe, `Err` si no se pudo contar.
+        faltan: Result<Option<u64>, String>,
     },
     /// Hay sello pero no se puede leer (el motivo).
     Ilegible(String),
 }
 
-/// Quien lee el sello del traslado de la raíz dada. Costura: en producción es el sello del relevo
-/// ([`crate::relevo::sello`]) y las pruebas inyectan el que quieran, sin bases reales.
+/// Quien lee el sello del traslado de la raíz dada y cuenta lo que falta. Costura: en producción es
+/// el sello del relevo ([`crate::relevo::sello`]) sobre la base del mundo y las pruebas inyectan el
+/// que quieran, sin bases reales.
 pub type LectorDeTraslado = Arc<dyn Fn(&Path) -> Traslado + Send + Sync>;
 
-/// El lector de producción. Es, con `instalador::origen`, el único sitio de la salud que toca la API
-/// del sello: un cambio en ella se absorbe aquí.
-fn leer_traslado(raiz: &Path) -> Traslado {
-    match crate::relevo::sello::leer(raiz) {
+/// El lector de producción sobre la base `base` de la instalación. Es, con `instalador::origen`, el
+/// único sitio de la salud que toca la API del sello: un cambio en ella se absorbe aquí. La cuenta
+/// abre la base vieja en solo lectura y sin migrarla (la regla es del sello).
+fn leer_traslado(raiz: &Path, base: &Path) -> Traslado {
+    use crate::relevo::sello;
+    match sello::leer(raiz) {
         Ok(None) => Traslado::SinSello,
         Ok(Some(s)) => Traslado::Sellado {
             raiz_origen: s.raiz_origen,
             base_origen: s.base_origen,
+            faltan: sello::memorias_sin_trasladar(raiz, base),
         },
         Err(e) => Traslado::Ilegible(e),
     }
@@ -124,7 +131,10 @@ impl Mundo {
             revisa_extension_de_editor: true,
             proyectos_extra: Vec::new(),
             revisa_traslado: true,
-            traslado: Arc::new(leer_traslado),
+            traslado: {
+                let base = ruta_bd.to_path_buf();
+                Arc::new(move |raiz: &Path| leer_traslado(raiz, &base))
+            },
             config,
             raiz,
         }

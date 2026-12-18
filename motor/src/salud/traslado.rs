@@ -1,4 +1,5 @@
-//! Lo que queda de la 4.x (Node) tras un traslado: clientes que la siguen arrancando.
+//! Lo que queda de la 4.x (Node) tras un traslado: clientes que la siguen arrancando y memorias que
+//! se guardaron en ella después.
 //!
 //! Por qué: tras el relevo, un cliente cableado según el README de la 4.x (Cursor, Gemini CLI, el
 //! ámbito local de un proyecto…) sigue arrancándola y guardando en su base vieja; nada lo decía y
@@ -9,6 +10,9 @@
 //! No repite lo que ya cubre la comprobación de migración (`hooks_migrar`: el `.mcp.json` y los
 //! ajustes de Claude Code de esta carpeta y los globales, `~/.claude.json` y Antigravity). Nivel
 //! aviso, como un cliente en Node.
+//!
+//! Las memorias: si la instalación tiene sello del traslado, se cuenta (con la regla del sello) lo
+//! que la 4.x de origen tiene y esta no; algo ahí es la prueba de que un cliente la siguió usando.
 //!
 //! Puerta pública (del módulo padre): `traslado`.
 
@@ -34,6 +38,54 @@ pub(super) fn traslado(mundo: &Mundo, informe: &mut Informe) {
     }
     let leido = (mundo.traslado)(&mundo.raiz);
     clientes_en_node(mundo, &leido, informe);
+    traslado_memorias(&leido, informe);
+}
+
+/// Memorias guardadas en la 4.x de origen después del traslado (solo si hay sello).
+fn traslado_memorias(leido: &Traslado, informe: &mut Informe) {
+    let error = |causa: &str| {
+        (
+            Estado::Aviso,
+            format!("no se pudo comparar con la 4.x de origen ({causa})"),
+        )
+    };
+    let (estado, detalle) = match leido {
+        Traslado::SinSello => return,
+        Traslado::Ilegible(causa) => error(causa),
+        Traslado::Sellado {
+            raiz_origen,
+            base_origen,
+            faltan,
+        } => match faltan {
+            Ok(Some(0)) => (
+                Estado::Ok,
+                format!(
+                    "la 4.x de origen ({}) no tiene memorias que falten aquí",
+                    raiz_origen.display()
+                ),
+            ),
+            Ok(Some(n)) => (
+                Estado::Aviso,
+                format!(
+                    "la 4.x de origen ({}) tiene {n} memoria(s) que no están aquí: algún cliente siguió usándola tras el traslado. Están a salvo en {}; mira «Clientes que siguen usando la 4.x».",
+                    raiz_origen.display(),
+                    base_origen.display()
+                ),
+            ),
+            Ok(None) => (
+                Estado::Ok,
+                "la 4.x de origen ya no está en disco: no hay nada que comparar".to_string(),
+            ),
+            Err(causa) => error(causa),
+        },
+    };
+    informe.anadir(
+        "traslado_memorias",
+        "Memorias guardadas en la 4.x después del traslado",
+        estado,
+        detalle,
+        None,
+    );
 }
 
 /// ¿Están los hooks de ESTA instalación en los ajustes globales de Claude Code? Si no, los de un
@@ -119,6 +171,7 @@ mod pruebas {
             traslado: Arc::new(move |_| Traslado::Sellado {
                 raiz_origen: origen.clone(),
                 base_origen: origen.join("data").join("memories.db"),
+                faltan: Ok(Some(0)),
             }),
         }
     }
@@ -174,5 +227,46 @@ mod pruebas {
         .unwrap();
         assert_eq!(linea(&mundo), None);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// La línea de memorias con la costura inyectada (sin bases reales).
+    fn memorias(leido: Traslado) -> Option<(Estado, String)> {
+        let mut informe = Informe::default();
+        traslado_memorias(&leido, &mut informe);
+        informe
+            .comprobaciones
+            .into_iter()
+            .find(|c| c.id == "traslado_memorias")
+            .map(|c| (c.estado, c.detalle))
+    }
+
+    /// Sin sello no hay línea; 0 es verde; N es aviso con la cifra y dónde están; sin base de origen,
+    /// verde con su texto; un fallo al contar o un sello ilegible, aviso con la causa.
+    #[test]
+    fn las_memorias_de_la_4x_tras_el_traslado_se_cuentan_por_la_costura() {
+        let sellado = |faltan| Traslado::Sellado {
+            raiz_origen: "/n/o".into(),
+            base_origen: "/n/o/data/memories.db".into(),
+            faltan,
+        };
+        assert_eq!(memorias(Traslado::SinSello), None);
+        let (e, d) = memorias(sellado(Ok(Some(0)))).unwrap();
+        assert!(
+            e == Estado::Ok && d.contains("no tiene memorias que falten aquí"),
+            "{d}"
+        );
+        let (e, d) = memorias(sellado(Ok(Some(3)))).unwrap();
+        assert_eq!(e, Estado::Aviso);
+        assert!(d.contains("tiene 3 memoria(s)"), "{d}");
+        assert!(
+            d.contains(&Path::new("/n/o/data/memories.db").display().to_string()),
+            "{d}"
+        );
+        let (e, d) = memorias(sellado(Ok(None))).unwrap();
+        assert!(e == Estado::Ok && d.contains("ya no está en disco"), "{d}");
+        let (e, d) = memorias(sellado(Err("base rota".into()))).unwrap();
+        assert!(e == Estado::Aviso && d.contains("(base rota)"), "{d}");
+        let (e, _) = memorias(Traslado::Ilegible("sello roto".into())).unwrap();
+        assert_eq!(e, Estado::Aviso);
     }
 }
