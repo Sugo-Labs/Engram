@@ -44,6 +44,16 @@ use engram_motor::reranker::{
 use reranker_comun::{ruta_gguf_reranker, GGUF_RERANKER};
 use std::path::PathBuf;
 
+/// Escenario cuyo entorno lleva basura numérica (`12abc`, `-3`): Node leía `parseInt` y usaba el
+/// tramo 12; el motor, por el lector único de números (D-731), descarta el valor que el catálogo no
+/// admite y usa los de por defecto. La grabación de Node para ese escenario ya no es la referencia
+/// (el motor está bien, la referencia es la que quedó desfasada): DIVERGENCIA DELIBERADA, y su
+/// resultado debe ser el del escenario [`REFERENCIA_POR_DEFECTO`], que usa esos mismos valores.
+/// El JSON grabado no se toca.
+const ESCENARIO_BASURA: &str = "rrf_tramo12_basura";
+/// Escenario con los valores por defecto del modo `rrf`: la referencia de [`ESCENARIO_BASURA`].
+const REFERENCIA_POR_DEFECTO: &str = "rrf";
+
 /// Error maximo admitido de una puntuacion frente a Node, en logit (lo medido es 4,5e-2: el
 /// error de redondeo del reranker de Node frente al de Rust, que no son el mismo orden de sumas).
 const TOLERANCIA: f64 = 1e-1;
@@ -112,6 +122,16 @@ fn el_orden_final_del_recall_coincide_con_node() {
     for esc in escenarios {
         let nombre = texto(esc, "nombre");
         let env = esc.campo("env").unwrap();
+        // El entorno es el del escenario (con su basura, que es lo que se prueba); lo que se
+        // espera, en el caso divergente, es lo que Node dio con los valores por defecto.
+        let esperado = if nombre == ESCENARIO_BASURA {
+            escenarios
+                .iter()
+                .find(|e| texto(e, "nombre") == REFERENCIA_POR_DEFECTO)
+                .unwrap()
+        } else {
+            esc
+        };
         let valor = |k: &str| env.campo(k).and_then(Valor::como_texto);
         let ajustes = Ajustes {
             presupuesto_cpu: PresupuestoProcesador::SinLimite,
@@ -125,14 +145,14 @@ fn el_orden_final_del_recall_coincide_con_node() {
         assert!(r.aplicado, "{nombre}: no se reordeno ({:?})", r.aviso);
         assert!(r.aviso.is_none());
 
-        let ids_node: Vec<usize> = esc
+        let ids_node: Vec<usize> = esperado
             .campo("orden")
             .and_then(Valor::como_lista)
             .unwrap()
             .iter()
             .map(|x| x.como_numero().unwrap() as usize)
             .collect();
-        let puntos_node: Vec<Option<f64>> = esc
+        let puntos_node: Vec<Option<f64>> = esperado
             .campo("puntuaciones")
             .and_then(Valor::como_lista)
             .unwrap()
