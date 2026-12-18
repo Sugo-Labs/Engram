@@ -98,8 +98,8 @@ pub fn ruta_admite_cableado(ruta: &str) -> bool {
     !ruta.chars().any(es_espacio_js)
 }
 
-/// Construye el bloque `engram-bootloader`. Devuelve también los avisos que Node escribía al
-/// componerlo (una ruta con espacios no es cableable en Antigravity).
+/// Construye el bloque `engram-bootloader`. Devuelve también los avisos al componerlo (una ruta con
+/// espacios no es cableable en Antigravity; sale UN aviso, no uno por hook).
 ///
 /// Las rutas llevan `/` incluso en Windows y SIN comillas (FIX 17-09-2026): el host tokeniza el
 /// comando por su cuenta y pasa las comillas literales al programa, así que `node "C:/x/hook.js"`
@@ -111,13 +111,16 @@ pub fn bloque_bootloader(entorno: &Entorno) -> (Valor, Vec<String>) {
     let bin_dir = entorno.bin();
     let mut bloque = Objeto::new();
     let mut avisos = Vec::new();
+    // Los cuatro hooks lanzan el MISMO ejecutable, así que la ruta con espacios es UN problema y se
+    // avisa una vez, citando ese ejecutable. Antes se avisaba por hook (cuatro veces) y con el
+    // guion de Node de la 4.x, que en la 5.0 ya no existe.
+    let ejecutable = entorno.ejecutable_instalado().replace('\\', "/");
+    if !ruta_admite_cableado(&ejecutable) {
+        avisos.push(format!(
+            "Antigravity: el ejecutable «{ejecutable}» está en una ruta con espacios y el host no acepta comillas en el comando; mueve la instalación a una ruta sin espacios para cablear los hooks."
+        ));
+    }
     for h in &HOOKS_ANTIGRAVITY {
-        let ruta = entorno.unir(&[&bin_dir, h.guion]).replace('\\', "/");
-        if !ruta_admite_cableado(&ruta) {
-            avisos.push(format!(
-                "Antigravity: la ruta «{ruta}» contiene espacios y el host no acepta comillas en el comando; mueve la instalación a una ruta sin espacios para cablear este hook."
-            ));
-        }
         let mut handler = Objeto::new();
         handler.insertar("type", Valor::Texto("command".into()));
         handler.insertar(
@@ -372,7 +375,14 @@ mod pruebas {
         let mut e = entorno_de_prueba();
         e.raiz = "C:\\Engram con espacios".into();
         let (bloque, avisos) = bloque_bootloader(&e);
-        assert_eq!(avisos.len(), HOOKS_ANTIGRAVITY.len());
+        // Causa raíz: el aviso salía una vez por hook (cuatro) y citaba el guion de Node de la 4.x,
+        // que en la 5.0 no existe. Es UN problema (el ejecutable) y se dice una vez, con su ruta.
+        assert_eq!(avisos.len(), 1, "{avisos:?}");
+        assert!(
+            avisos[0].contains("C:/Engram con espacios/bin/engram.exe"),
+            "{avisos:?}"
+        );
+        assert!(!avisos[0].contains(".js"), "{avisos:?}");
         for h in &HOOKS_ANTIGRAVITY {
             assert_eq!(estado_de(Some(&bloque), h), EstadoHook::RutaConEspacios);
             assert_eq!(estado_de(None, h), EstadoHook::Ausente);
