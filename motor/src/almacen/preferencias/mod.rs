@@ -14,8 +14,11 @@
 //! - [`simulacion`]: la función PURA que valida un plan contra un conjunto y da el resultado;
 //! - [`cuentas`] e [`instantanea`]: lo que guarda cada revisión, con su JSON de ida y vuelta;
 //! - [`historial`]: la tabla `preferencias_revisiones`;
-//! - [`escritura`]: el SQL de las filas de preferencias (también el alta de la puerta antigua);
-//! - [`aplicacion`]: preparar contra la base y aplicar un plan, todo o nada.
+//! - [`escritura`]: el SQL de las filas de preferencias (altas y cambios del plan);
+//! - [`aplicacion`]: preparar contra la base y aplicar un plan, todo o nada (también la puerta del
+//!   usuario en persona, [`aplicar_en_persona`]);
+//! - [`propuestas`]: la tabla `preferencias_propuestas` (plan simulado a la espera del sí);
+//! - [`repaso`]: qué capas ha leído en modo repaso una sesión y la regla «faltan estas capas».
 //!
 //! Invariante central (criterio 3 de la spec): una entrada solo desaparece por `fundir`, `partir`,
 //! `retirar` o `restaurar`, y siempre consta en las cuentas con destino y motivo. La simulación lo
@@ -27,8 +30,8 @@
 //! reexportan los submódulos ([`Plan`], [`Operacion`], [`NuevaEntrada`], [`Trigger`],
 //! [`Leccion`], [`Motivo`], [`Resumen`], [`simular`], [`Simulacion`], [`Tocada`], [`Cuenta`], [`Destino`],
 //! [`Instantanea`], [`revision_vigente`], [`listar_revisiones`], [`leer_revision`],
-//! [`ResumenDeRevision`], [`RevisionGuardada`], [`preparar`], [`aplicar`], [`Aplicado`] y
-//! [`guardar_preferencia`]).
+//! [`ResumenDeRevision`], [`RevisionGuardada`], [`preparar`], [`aplicar`], [`aplicar_en_persona`],
+//! [`Aplicado`], [`Propuesta`] y [`Repaso`]; `guardar_preferencia` solo con `cargo test`).
 
 pub mod aplicacion;
 pub mod cuentas;
@@ -37,17 +40,22 @@ pub mod historial;
 pub mod instantanea;
 pub mod plan;
 mod plan_json;
+pub mod propuestas;
+pub mod repaso;
 pub mod simulacion;
 pub mod textos;
 
-pub use aplicacion::{aplicar, preparar, Aplicado};
+pub use aplicacion::{aplicar, aplicar_en_persona, preparar, Aplicado};
 pub use cuentas::{Cuenta, Destino};
+#[cfg(test)]
 pub use escritura::guardar_preferencia;
 pub use historial::{
     leer_revision, listar_revisiones, revision_vigente, ResumenDeRevision, RevisionGuardada,
 };
 pub use instantanea::Instantanea;
 pub use plan::{NuevaEntrada, Operacion, Plan};
+pub use propuestas::{Propuesta, Propuesto};
+pub use repaso::Repaso;
 pub use simulacion::{simular, Simulacion, Tocada};
 pub use textos::{Leccion, Motivo, Resumen, Trigger};
 
@@ -444,3 +452,5 @@ mod pruebas_aplicacion;
 mod pruebas_azar;
 #[cfg(test)]
 mod pruebas_plan;
+#[cfg(test)]
+mod pruebas_propuestas;

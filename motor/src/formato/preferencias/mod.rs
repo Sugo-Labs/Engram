@@ -18,8 +18,8 @@
 //! - [`indice`]: el bloque «Capas bajo demanda»;
 //! - [`antes_y_despues`]: lo que se enseña al usuario antes de confirmar un plan.
 //!
-//! Puerta pública: [`render_capa`], [`render_base_e_indice`], [`render_indice_de_capas`] y
-//! [`render_antes_y_despues`].
+//! Puerta pública: [`render_capa`], [`render_base_e_indice`], [`render_indice_de_capas`],
+//! [`render_antes_y_despues`] y [`acotar_respuesta`].
 
 mod antes_y_despues;
 mod indice;
@@ -65,6 +65,29 @@ pub fn render_base_e_indice(conjunto: &Conjunto) -> String {
         texto.push_str(&indice);
     }
     texto
+}
+
+/// Recorta `texto` a `tope` caracteres para que ninguna respuesta pase del tope de capa (por encima,
+/// Claude Code desvía la respuesta a un fichero y el modelo no la lee). Corta en un salto de línea
+/// y añade el aviso; devuelve también si recortó, porque una lectura recortada NO cuenta como
+/// repaso (el modelo no ha visto la capa entera).
+///
+/// Solo actúa con una capa que YA estaba por encima del tope (el tope se impone al crecer, no a lo
+/// que existía antes); con el motor en uso normal no recorta nunca.
+pub fn acotar_respuesta(texto: String, tope: usize) -> (String, bool) {
+    if texto.chars().count() <= tope {
+        return (texto, false);
+    }
+    let aviso = format!(
+        "\n\n[Respuesta recortada: supera el tope de {tope} caracteres. Pide al usuario que reduzca la capa desde el panel o la extensión.]"
+    );
+    let cabida = tope.saturating_sub(aviso.chars().count());
+    let corte = texto
+        .char_indices()
+        .nth(cabida)
+        .map_or(texto.len(), |(i, _)| i);
+    let hasta = texto[..corte].rfind('\n').unwrap_or(corte);
+    (format!("{}{aviso}", &texto[..hasta]), true)
 }
 
 /// Entradas del conjunto que pertenecen a `capa`, en orden canónico.

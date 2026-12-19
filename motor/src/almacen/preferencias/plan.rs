@@ -247,4 +247,24 @@ impl Plan {
     pub fn operaciones(&self) -> &[Operacion] {
         &self.0
     }
+
+    /// Descripción corta y estable del plan para el resumen de una revisión cuando quien lo
+    /// propone no aporta la suya: las operaciones agrupadas por nombre, en orden de primera
+    /// aparición («2 crear, 1 fundir»). Vive aquí, junto a [`Operacion::nombre`], para que el texto
+    /// de cada operación tenga un solo dueño. Cabe de sobra en el tope del resumen: hay once
+    /// nombres de operación posibles.
+    pub fn descripcion(&self) -> String {
+        let mut cuentas: Vec<(&'static str, usize)> = Vec::new();
+        for op in &self.0 {
+            match cuentas.iter_mut().find(|(n, _)| *n == op.nombre()) {
+                Some((_, n)) => *n = n.saturating_add(1),
+                None => cuentas.push((op.nombre(), 1)),
+            }
+        }
+        cuentas
+            .iter()
+            .map(|(nombre, n)| format!("{n} {nombre}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
 }

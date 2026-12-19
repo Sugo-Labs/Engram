@@ -208,6 +208,34 @@ pub fn aplicar(
     })
 }
 
+/// Aplica `plan` por la puerta del USUARIO en persona (panel y extensión): sin repaso ni
+/// propuesta, con su propio origen. Dueño único de «leer la revisión vigente y aplicar en el mismo
+/// acto» para las superficies que no tienen una revisión leída antes.
+///
+/// Con `revision_esperada` se comporta como [`aplicar`] (rechaza una revisión antigua); sin ella
+/// aplica sobre la vigente DENTRO de la misma transacción, así que no hay carrera entre leer y
+/// escribir. Esa es la puerta de quien está viendo la lista en pantalla y actúa sobre una fila
+/// concreta: el plan nombra ids, y un id que ya no existe lo rechaza la simulación.
+///
+/// # Errors
+///
+/// Los de [`aplicar`].
+pub fn aplicar_en_persona(
+    a: &mut crate::almacen::Almacen,
+    plan: &Plan,
+    revision_esperada: Option<Revision>,
+    origen: Origen,
+    resumen: &Resumen,
+) -> Result<Aplicado, ErrorAlmacen> {
+    a.escribir(|t| {
+        let revision = match revision_esperada {
+            Some(r) => r,
+            None => super::revision_vigente(&t.lectura())?,
+        };
+        aplicar(t, plan, revision, origen, resumen)
+    })
+}
+
 /// Escribe la diferencia entre `antes` y lo simulado. Devuelve el id real de cada provisional.
 fn escribir(
     t: &mut Transaccion<'_>,

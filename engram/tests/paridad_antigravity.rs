@@ -19,6 +19,9 @@
 //! `vscode-turno` se fijó a `{}` (lo que dice D-185 y esta prueba ya exigía) porque Node imprimía
 //! por stdout el indicador de progreso de `node-llama-cpp` según el estado de su instalación, que era
 //! la causa de que esta prueba fuera intermitente.
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! Lo que diverge A PROPÓSITO está catalogado (D-184 en adelante) y se declara
 //! aquí como divergencia esperada del escenario: la prueba falla si aparece una distinta o si una
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).

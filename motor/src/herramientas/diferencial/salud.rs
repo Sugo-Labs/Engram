@@ -5,6 +5,8 @@
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_salud.mjs` y ya sin Node en la prueba. Tras borrar Node se
 //! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! Cada caso del oráculo trae una base, un hogar y una carpeta de trabajo sintéticos y la respuesta
 //! de Node. Aquí se reconstruye esa misma base desde su volcado y se restaura el mundo de ficheros
 //! (con la carpeta de la prueba y la raíz del repositorio en lugar de las marcas de ruta), se abre la base
@@ -15,7 +17,10 @@
 //! comprobación que diverge, y en esa la forma de Rust.
 
 use super::congelado::{cargar, raiz_repo};
-use super::dobles::{EmbebedorSintetico, PresupuestoDePrueba, RerankerSintetico, SesionDePrueba};
+use super::dobles::{
+    EmbebedorSintetico, PresupuestoDePrueba, RerankerSintetico, SesionDePrueba,
+    PREFERENCIAS_DE_PRUEBA,
+};
 use super::{ejecutar, Contexto, EntornoHerramientas, Herramienta};
 use super::{texto, SinColmena};
 use crate::actualizador::intercambio::comprobacion::version_declarada;
@@ -262,6 +267,7 @@ fn health_como_el_de_node() {
             reranker: &RerankerSintetico,
             colmena: &SinColmena,
             sesion: &sesion,
+            preferencias: &PREFERENCIAS_DE_PRUEBA,
             entorno: &entorno,
             ambito: &Ambito::SinInformar,
             presupuesto: &presupuesto,

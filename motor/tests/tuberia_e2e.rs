@@ -172,7 +172,8 @@ fn arranque_automatico_saludo_y_llamadas_reales() {
 
     let tools = c.llamar_por_defecto("admin.tools", obj(vec![])).unwrap();
     let lista = tools.campo("tools").unwrap().como_lista().unwrap();
-    assert!(lista.len() >= 19, "tools: {}", lista.len());
+    // 17 desde la 5.1.0 (se retiraron `edit_preference` y `delete_preference`).
+    assert!(lista.len() >= 17, "tools: {}", lista.len());
     let nombres: Vec<&str> = lista
         .iter()
         .filter_map(|x| x.campo("name").and_then(Valor::como_texto))

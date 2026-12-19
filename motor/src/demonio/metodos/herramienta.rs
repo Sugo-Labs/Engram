@@ -37,7 +37,7 @@ use super::admin::{no_implementado, respuesta_reload};
 use super::texto_recortado;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
-use crate::almacen::preferencias::Conjunto;
+use crate::almacen::preferencias::{Conjunto, Revision};
 use crate::almacen::IdMemoria;
 use crate::compat_js::ahora_ms;
 use crate::demonio::estado::Estado;
@@ -45,11 +45,12 @@ use crate::demonio::herramientas;
 use crate::demonio::opciones::Opciones;
 use crate::demonio::reparto::{Peticion, Resultado};
 use crate::demonio::sesiones::{Ambito, Sesiones};
-use crate::error::ErrorTuberia;
+use crate::error::{ErrorAlmacen, ErrorTuberia};
 use crate::espejo_preferencias::regenerar_de_base;
 use crate::herramientas::respuesta::forma_mcp;
 use crate::herramientas::{
-    ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, SesionDeRender,
+    ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, SesionDePreferencias,
+    SesionDeRender,
 };
 use crate::hooks::canario::registrar_evento;
 use crate::json::Valor;
@@ -195,6 +196,27 @@ impl SesionDeRender for RenderDeSesion<'_> {
     }
 }
 
+/// Identidad y repaso de preferencias de una sesión MCP, en su registro del mapa de sesiones (cada
+/// consulta pasa por su cerrojo, así que anotar y exigir son atómicos entre llamadas de la sesión).
+struct PreferenciasDeSesion<'a> {
+    sesiones: &'a Sesiones,
+    id: &'a str,
+}
+
+impl SesionDePreferencias for PreferenciasDeSesion<'_> {
+    fn identificador(&self) -> &str {
+        self.id
+    }
+    fn anotar_repaso(&self, capa: &str, revision: Revision) {
+        self.sesiones
+            .resolver(self.id, |s| s.repaso.anotar(capa, revision));
+    }
+    fn exigir_repaso(&self, conjunto: &Conjunto) -> Result<(), ErrorAlmacen> {
+        self.sesiones
+            .resolver(self.id, |s| s.repaso.exigir(conjunto))
+    }
+}
+
 /// El entorno resuelto de las herramientas desde la configuración del demonio. Dueño único: lo usan
 /// las herramientas y los eventos de hook (que componen el mismo recall y la misma agenda), así que
 /// una variable nueva se lee en un solo sitio. `con_salud` solo para `health`.
@@ -249,6 +271,10 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
         sesiones: &p.estado.sesiones,
         id: session_id,
     };
+    let preferencias = PreferenciasDeSesion {
+        sesiones: &p.estado.sesiones,
+        id: session_id,
+    };
     let mut cx = Contexto {
         base: &p.estado.base,
         documentos: opciones.documentos.0.as_ref(),
@@ -256,6 +282,7 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
         reranker: opciones.reordenador.0.as_ref(),
         colmena: &p.estado.colmena,
         sesion: &sesion,
+        preferencias: &preferencias,
         entorno: &entorno,
         ambito: &ambito,
         presupuesto: &presupuesto,

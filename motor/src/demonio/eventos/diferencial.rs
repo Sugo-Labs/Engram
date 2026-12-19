@@ -9,6 +9,8 @@
 //! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que
 //! NO se regenera: si hay que tocarlo, se edita a mano revisando el diff.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! El oráculo ejecutó `runUserPromptHook`, `runSessionStartHook`, `runSubagentStartHook` y
 //! `runPostModelSwitchHook` sobre bases temporales con el embebedor sintético, el reloj congelado y la
 //! zona fijada, y guarda por paso la salida ENTERA, el registro (`stderr` y `log`), las líneas del

@@ -44,11 +44,11 @@ use super::arranque::TOPE_DE_SALIDA;
 
 /// Puntero para un subagente sin `CLAUDE.md`: dice el PORQUÉ, porque un subagente no sabe que él,
 /// a diferencia de la conversación principal, no ha recibido las preferencias.
-const PUNTERO_PREFERENCIAS: &str = "## 🎯 Preferencias del usuario — NO están en tu contexto\n\nEste agente arranca SIN los ficheros CLAUDE.md del usuario y del proyecto, así que el\nespejo de preferencias que normalmente entra por ahí NO te ha llegado, y no caben aquí\n(el canal de este evento tiene un tope de tamaño y se truncarían). CÁRGALAS TÚ, antes de\nempezar a trabajar: `get_preferences()` del MCP `engram` (esa vía no está capada).\nSi esa herramienta no figura entre las tuyas, hazlo constar en tu informe final.";
+const PUNTERO_PREFERENCIAS: &str = "## 🎯 Preferencias del usuario — NO están en tu contexto\n\nEste agente arranca SIN los ficheros CLAUDE.md del usuario y del proyecto, así que el\nespejo de preferencias que normalmente entra por ahí NO te ha llegado, y no caben aquí\n(el canal de este evento tiene un tope de tamaño y se truncarían). CÁRGALAS TÚ, antes de\nempezar a trabajar: `get_preferences()` del MCP `engram` (esa vía no está capada). Las reglas\npor tema (un lenguaje, por ejemplo) van en capas aparte: antes de escribir ficheros de un tema, pide\nsu capa con `get_preferences(capa: \"<nombre>\")`; el motor te devuelve sin ejecutar la escritura\nsi no la has cargado TÚ, aunque la sesión principal ya la tenga. Si esa herramienta no figura\nentre las tuyas, hazlo constar en tu informe final.";
 
 /// Cabecera de las preferencias cuando SÍ caben en línea. Dice que no se recarguen por tool: sin
 /// esa línea el agente paga dos veces lo mismo.
-const CABECERA_EN_LINEA: &str = "## 🎯 Preferencias del usuario\n\nEste agente arranca SIN los ficheros CLAUDE.md del usuario y del proyecto, así que sus\npreferencias viajan COMPLETAS aquí abajo: NO llames a `get_preferences` para cargarlas.";
+const CABECERA_EN_LINEA: &str = "## 🎯 Preferencias del usuario\n\nEste agente arranca SIN los ficheros CLAUDE.md del usuario y del proyecto, así que sus\npreferencias viajan COMPLETAS aquí abajo: NO llames a `get_preferences` para cargarlas\n(solo para pedir una capa por tema con `get_preferences(capa: \"<nombre>\")` antes de escribir\nficheros de ese tema: el motor devuelve sin ejecutar la escritura si no la has cargado TÚ).";
 
 /// La consulta del recall: tarea explícita (si el contrato la incluyera), tipo de agente y nombre
 /// de proyecto (último segmento no vacío del `cwd`).

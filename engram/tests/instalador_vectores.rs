@@ -16,6 +16,12 @@
 //! preferencias necesitan que Claude Code lance el hook para esas herramientas). Los vectores se
 //! regeneraron con la herramienta de abajo y un motivo escrito, revisando que lo único que cambia en
 //! cada fichero son esas líneas de `matcher`; no se regeneran con Node ni se parchean para que pasen.
+//!
+//! SEGUNDA DIFERENCIA DELIBERADA (fase 3 de las capas): el espejo de preferencias que escribe el
+//! instalador lleva el preámbulo y la cabecera nuevos (capas bajo demanda y `set_preference` con
+//! repaso; ya no se nombra `delete_preference`) y los punteros del arranque hablan de capas. Los
+//! vectores se regeneraron otra vez con motivo escrito, revisando que lo único que cambia son esos
+//! textos.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

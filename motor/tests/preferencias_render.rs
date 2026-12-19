@@ -6,10 +6,10 @@
 //! Render de preferencias de punta a punta con el demonio real (criterios 20 y 21 de la spec de
 //! las capas, 5.1.0): la herramienta `get_preferences`, el espejo de fichero y el carril en línea
 //! del arranque entregan EL MISMO texto (capa base más índice), con capas y sin ellas, y ese texto
-//! no cambia aunque se «toque» una preferencia sin cambiarla.
+//! no cambia aunque se «toque» una preferencia (se retoca y se devuelve a su texto).
 //!
-//! La base se siembra ANTES de arrancar el demonio y por el dueño del conjunto (un plan), porque la
-//! puerta de las capas para el modelo llega en la fase de las puertas: aquí solo se prueba el render.
+//! La base se siembra ANTES de arrancar el demonio y por el dueño del conjunto (un plan), porque
+//! crear capas es cosa del modelo con su repaso: aquí solo se prueba el render.
 
 mod comun;
 
@@ -107,6 +107,18 @@ fn por_carril_en_linea(c: &mut Cruda, n: f64) -> String {
     salida[corte..].to_owned()
 }
 
+/// Retoca la preferencia `id` a un texto provisional y la devuelve a `original`, las dos veces por
+/// la puerta humana (dos revisiones nuevas). Usa los números `n` y `n + 0.5` de petición.
+fn ida_y_vuelta(c: &mut Cruda, n: f64, id: u32, original: &str) {
+    for (paso, lesson) in [(n, "texto provisional"), (n + 0.5, original)] {
+        let params = format!(
+            r#"{{"origen":"panel","plan":[{{"op":"retocar","id":{id},"lesson":"{lesson}","motivo":"prueba"}}]}}"#
+        );
+        let r = c.llamar(paso, "admin.preferenciasAplicar", json(&params));
+        assert!(r.campo("result").is_some(), "{r:?}");
+    }
+}
+
 fn los_tres_canales_dicen_lo_mismo(nombre: &str, plan: &str, con_indice: bool) {
     let (a, espejo) = montar(nombre, plan);
     let mut c = a.cruda_autenticada();
@@ -124,26 +136,13 @@ fn los_tres_canales_dicen_lo_mismo(nombre: &str, plan: &str, con_indice: bool) {
         assert!(!herramienta_1.contains("Sin unwrap."));
     }
 
-    // «Tocar» una preferencia sin cambiarla (la puerta antigua con el mismo texto le cambia
-    // `updated_at`) escribe el espejo y no debe alterar NADA de lo que se enseña (criterio 21).
-    let (t, error) = herramienta(
-        &mut c,
-        2.0,
-        "S1",
-        "set_preference",
-        r#"{"trigger":"Estilo","lesson":"Español de España."}"#,
-    );
-    assert!(!error && t.contains("actualizada."), "{t}");
+    // «Tocar» una preferencia (retocarla y devolverla a su texto, por la puerta humana: la puerta
+    // antigua que la tocaba sin cambiarla ya no existe) reescribe el espejo, deja revisiones nuevas
+    // y su `updated_at` cambia, pero no debe alterar NADA de lo que se enseña (criterio 21).
+    ida_y_vuelta(&mut c, 2.0, 1, "Español de España.");
     let espejo_1 = std::fs::read_to_string(&espejo).unwrap();
     let herramienta_2 = por_herramienta(&mut c, 3.0);
-    let (t, error) = herramienta(
-        &mut c,
-        4.0,
-        "S1",
-        "set_preference",
-        r#"{"trigger":"Calidad","lesson":"Sin atajos."}"#,
-    );
-    assert!(!error && t.contains("actualizada."), "{t}");
+    ida_y_vuelta(&mut c, 4.0, 2, "Sin atajos.");
     assert_eq!(herramienta_1, herramienta_2);
     assert_eq!(herramienta_1, por_herramienta(&mut c, 5.0));
     assert_eq!(espejo_1, std::fs::read_to_string(&espejo).unwrap());

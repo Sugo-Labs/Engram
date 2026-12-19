@@ -61,7 +61,7 @@ const MOVER_LIMITE: &str =
 const LIMPIAR_DESPERTAR: &str =
     "UPDATE memories SET wake_origin = NULL, wake_session = NULL WHERE id = ?1";
 
-/// Lo que devuelven `upsertPreference` (ahora en [`super::preferencias::guardar_preferencia`]),
+/// Lo que devuelven `upsertPreference` (ahora en `preferencias::guardar_preferencia`, solo con `cargo test`),
 /// `insertPendingSync` y `upsertHandoff`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResultadoCreacion {

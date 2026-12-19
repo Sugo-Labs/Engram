@@ -19,7 +19,8 @@
 //! Misma regla que el resto: UNA fuente (los ficheros del repositorio, `include_str!`), sin
 //! sustituto en disco, y quien los necesita se los pide a este módulo.
 //!
-//! Puerta pública: [`Fichero`], [`datos`], [`reglas_del_agente`], [`skills`].
+//! Puerta pública: [`Fichero`], [`datos`], [`reglas_del_agente`], [`instrucciones_de_repaso`],
+//! [`skills`].
 
 use crate::error::ErrorRecursos;
 use crate::json::{leer, Valor};
@@ -115,6 +116,14 @@ fn en_lf(crudo: &str) -> String {
 pub fn reglas_del_agente() -> &'static str {
     static REGLAS: OnceLock<String> = OnceLock::new();
     REGLAS.get_or_init(|| en_lf(include_str!("../../docs/universal-agent-rules.md")))
+}
+
+/// Instrucciones del repaso de preferencias (`recursos/repaso-preferencias.md`), con fin de línea LF.
+/// UN solo texto, igual para cualquier cliente: lo antepone `get_preferences(repaso: true)` y lo
+/// cita el procedimiento que devuelve `set_preference` cuando no se la llama con un plan.
+pub fn instrucciones_de_repaso() -> &'static str {
+    static REPASO: OnceLock<String> = OnceLock::new();
+    REPASO.get_or_init(|| en_lf(include_str!("../../recursos/repaso-preferencias.md")))
 }
 
 /// Skills de producto: pares (carpeta, contenido íntegro del `SKILL.md` con fin de línea LF),

@@ -221,6 +221,34 @@ pub enum MotivoPreferencias {
         /// Qué no cuadra.
         detalle: String,
     },
+    /// Proponer un plan sin haber leído en modo repaso todas las capas en la revisión vigente.
+    CapasSinRepasar {
+        /// Revisión vigente sobre la que había que repasar.
+        revision: i64,
+        /// Capas que faltan (`base` incluida), en el orden del conjunto.
+        faltan: Vec<String>,
+    },
+    /// El token de confirmación no corresponde a ninguna propuesta viva: nunca existió, ya se
+    /// confirmó o otra propuesta de la misma sesión la sustituyó.
+    PropuestaNoExiste,
+    /// La propuesta existe pero pasó su vigencia.
+    PropuestaCaducada {
+        /// Horas de vigencia de una propuesta.
+        horas: i64,
+    },
+    /// La propuesta guardada no se puede interpretar (plan o resumen ilegibles).
+    PropuestaCorrupta {
+        /// Qué falla.
+        detalle: String,
+    },
+    /// El «antes y después» del plan no cabe entero bajo el tope de una respuesta: el usuario no
+    /// podría leerlo completo antes de confirmar, así que no se acepta.
+    PropuestaDemasiadoGrande {
+        /// Caracteres del texto que había que enseñar.
+        medida: usize,
+        /// Tope.
+        tope: usize,
+    },
 }
 
 impl fmt::Display for MotivoPreferencias {
@@ -367,6 +395,37 @@ impl fmt::Display for MotivoPreferencias {
             MotivoPreferencias::Incoherencia { detalle } => write!(
                 f,
                 "fallo interno del motor al aplicar el plan (no se ha cambiado nada): {detalle}"
+            ),
+            MotivoPreferencias::CapasSinRepasar { revision, faltan } => {
+                let lista = faltan
+                    .iter()
+                    .map(|c| format!("«{c}»"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                write!(
+                    f,
+                    "antes de proponer hay que repasar TODAS las capas en la revisión vigente \
+                     ({revision}); faltan por leer en modo repaso: {lista}. Léelas con \
+                     get_preferences(capa: \"<nombre>\", repaso: true) y vuelve a proponer"
+                )
+            }
+            MotivoPreferencias::PropuestaNoExiste => write!(
+                f,
+                "no hay ninguna propuesta viva con ese token (no existe, ya se confirmó o otra \
+                 propuesta de esta sesión la sustituyó): vuelve a proponer el plan"
+            ),
+            MotivoPreferencias::PropuestaCaducada { horas } => write!(
+                f,
+                "la propuesta caducó (vigencia de {horas} h): vuelve a proponer el plan"
+            ),
+            MotivoPreferencias::PropuestaCorrupta { detalle } => {
+                write!(f, "la propuesta guardada es ilegible: {detalle}")
+            }
+            MotivoPreferencias::PropuestaDemasiadoGrande { medida, tope } => write!(
+                f,
+                "el «antes y después» de este plan mide {medida} caracteres y no cabe entero en una \
+                 respuesta (tope {tope}): el usuario no podría leerlo completo antes de confirmar. \
+                 Divídelo en varios planes más pequeños"
             ),
         }
     }

@@ -39,12 +39,12 @@ use std::path::{Path, PathBuf};
 /// Comentario HTML de cabecera SIN su cierre `-->` (lo pone [`cabecera`]).
 const COMENTARIO: [&str; 3] = [
     "<!-- Generado por SUGO Engram — NO editar a mano: se regenera al cambiar las",
-    "     preferencias (set_preference / delete_preference) y se reconcilia en cada",
+    "     preferencias (set_preference) y se reconcilia en cada",
     "     arranque. Fuente de verdad: el corpus (memories type=preference).",
 ];
 
 /// Preámbulo visible: le dice al AGENTE que el bloque ya está en su contexto.
-const PREAMBULO: &str = "\nPreferencias del usuario inyectadas por SUGO Engram (espejo del corpus). Ya están\nen tu contexto: NO llames a `get_preferences` para cargarlas (solo para auditar);\nse gestionan con `set_preference` / `delete_preference`.\n";
+const PREAMBULO: &str = "\nPreferencias del usuario inyectadas por SUGO Engram (espejo del corpus). Ya están\nen tu contexto: NO llames a `get_preferences` para cargarlas. Las capas por tema que\nfiguran abajo se piden por su nombre con `get_preferences(capa: \"<nombre>\")`. Las\npreferencias se cambian con `set_preference`: repaso de todas las capas y confirmación\ndel usuario.\n";
 
 /// Cabecera completa. Sin `corpus` se omite la línea del dueño y el comentario cierra en su última
 /// línea (formato anterior al dueño, byte a byte).

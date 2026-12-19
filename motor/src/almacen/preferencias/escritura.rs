@@ -6,15 +6,20 @@
 //! recall, dedup, aristas y colmena sin aportar nada). Su `content_hash` es el canónico
 //! ([`hash_de_contenido`]) y es ÚNICO en toda la tabla.
 //!
-//! [`guardar_preferencia`] se mudó aquí desde `almacen::pendientes` (5.1.0) con su comportamiento
-//! exacto: es la escritura de las puertas actuales (`set_preference`, `POST /mcp/set_preference`)
-//! hasta que la fase 3 las pase al plan.
+//! [`guardar_preferencia`] (el «crear o tocar» por contenido de `upsertPreference`) YA NO es puerta
+//! de ninguna superficie: `set_preference`, el panel y la extensión escriben por un plan, que deja
+//! revisión con su origen, y esta función no deja ninguna. Se conserva solo con `cargo test`, como
+//! alta rápida de los bancos de pruebas y como la operación que el arnés diferencial reproduce de
+//! Node; por eso no existe en el ejecutable.
 //!
-//! Puerta pública: [`guardar_preferencia`].
+//! Puerta pública (solo en pruebas): [`guardar_preferencia`].
 
 use super::Entrada;
 use crate::almacen::id::IdMemoria;
-use crate::almacen::memorias::{hash_de_contenido, id_por_hash};
+use crate::almacen::memorias::hash_de_contenido;
+#[cfg(test)]
+use crate::almacen::memorias::id_por_hash;
+#[cfg(test)]
 use crate::almacen::pendientes::ResultadoCreacion;
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::Transaccion;
@@ -24,6 +29,7 @@ use crate::error::ErrorAlmacen;
 /// SparkStore.upsertPreference (`SparkStore.js:426-436`): tocar la idéntica. Misma sentencia que el
 /// toque de una pendiente, pero OTRA regla (subir una preferencia en el orden por tocarla), que
 /// muere con la puerta antigua; por eso no se comparte con `pendientes`.
+#[cfg(test)]
 const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
 /// Alta de una preferencia. `?1` NULL deja que `AUTOINCREMENT` dé el id; con valor, una
 /// restauración reinserta la entrada con SU id original. Las fechas van como `Number` de JS (REAL)
@@ -36,6 +42,7 @@ fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
     NumeroJs::from(t.lectura().ahora())
 }
 
+#[cfg(test)]
 /// Crea o toca una PREFERENCIA por `content_hash` (`upsertPreference`), en la capa base y al
 /// final. Sin vector.
 ///
@@ -48,6 +55,7 @@ fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
 ///
 /// [`ErrorAlmacen`] de regla si el trigger o la lección no son válidos; también si falla la
 /// escritura en SQLite.
+#[cfg(test)]
 pub fn guardar_preferencia(
     t: &mut Transaccion<'_>,
     trigger: &str,

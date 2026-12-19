@@ -7,6 +7,8 @@
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
 //! se edita a propósito revisando el diff. Plataforma: independiente.
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec 7.5): las lecciones adn-013 y adn-021 de `recursos/adn.json` nombran ahora las capas de preferencias (`get_preferences(capa)`). El oráculo se editó a propósito sustituyendo esas dos lecciones, tanto en el genoma que viaja como argumento como en lo que Node respondió; regenerarlo desde Node perdería el cambio, así que NO se regenera.
 
 mod comun;
 

@@ -15,6 +15,7 @@
 //!
 //! Puerta pública: [`Sesiones`], [`Sesion`], [`Ambito`], [`AutoSupersede`], [`TTL_SESION_MS`].
 
+use crate::almacen::preferencias::Repaso;
 use crate::almacen::IdMemoria;
 use crate::compat_js::ahora_ms;
 use crate::sincro::bloquear;
@@ -108,6 +109,10 @@ pub struct Sesion {
     pub auto_supersede: AutoSupersede,
     /// Scope del workspace del cliente.
     pub ambito: Ambito,
+    /// Capas de preferencias que la sesión ha leído en modo repaso y en qué revisión: lo que
+    /// `set_preference` exige antes de aceptar un plan. Volátil como el resto de la sesión:
+    /// perderlo solo obliga a repasar de nuevo.
+    pub repaso: Repaso,
     ultimo_uso: i64,
 }
 
