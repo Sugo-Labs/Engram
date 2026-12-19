@@ -107,7 +107,7 @@ El motor corre en el procesador. El reordenado de resultados se acelera en una g
 
 ### Qué no hacer
 
-**No intentes actualizar una 4.x a la 5.0 con las órdenes de la 4.x.** Su aviso de versión nueva dirá «hay versión nueva v5.0.0… npm run upgrade», pero `npm run upgrade` falla con mensajes como «refusing to merge unrelated histories» o «Tu master local divergió de origin». Es lo esperado: no rompe nada y la 4.x sigue funcionando como siempre. Tampoco fuerces el cambio con git: poner la carpeta de la 4.x en la etiqueta v5.0.0 la dejaría inservible. El paso se hace descargando el ejecutable de la 5.0 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases); sirve cualquier 4.x, sin pasos intermedios.
+**No intentes actualizar una 4.x a la 5 con las órdenes de la 4.x.** Su aviso de versión nueva dirá «hay versión nueva v5.x.x… npm run upgrade» (con el número de la última 5 publicada), pero `npm run upgrade` falla con mensajes como «refusing to merge unrelated histories» o «Tu master local divergió de origin». Es lo esperado: no rompe nada y la 4.x sigue funcionando como siempre. Tampoco fuerces el cambio con git: poner la carpeta de la 4.x en una etiqueta de la 5 la dejaría inservible. El paso se hace descargando el ejecutable de la 5 desde la [página de versiones](https://github.com/Sugo-Labs/Engram/releases); sirve cualquier 4.x, sin pasos intermedios.
 
 ### Antes de empezar
 
