@@ -42,6 +42,10 @@ pub const CLAVE_RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 pub const NOMBRE_VALOR: &str = "SUGO Engram Daemon";
 /// Nombre del lanzador oculto que se genera en `data/`.
 pub const NOMBRE_VBS: &str = "daemon-launcher.vbs";
+/// Programa del sistema que ejecuta el lanzador, tanto desde `Run` como desde `servicio start`.
+/// Windows está retirando VBScript de forma progresiva: cuando falte, el arranque fallará en
+/// silencio, y la salud (`salud::arranque`) pregunta por este nombre para avisarlo.
+pub const PROGRAMA_LANZADOR: &str = "wscript.exe";
 
 /// Lo que `install` deja en el sistema, calculado sin tocar nada.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +87,7 @@ pub fn artefactos(def: &Definicion) -> Artefactos {
     ]
     .join("\r\n");
     // wscript.exe (no cscript) no abre consola; la ruta va entre comillas por si la raíz tiene espacios.
-    let valor_run = format!("wscript.exe \"{ruta_vbs}\"");
+    let valor_run = format!("{PROGRAMA_LANZADOR} \"{ruta_vbs}\"");
     let args_reg_add = args_reg_add(CLAVE_RUN, NOMBRE_VALOR, &valor_run);
     Artefactos {
         ruta_vbs,
@@ -272,7 +276,7 @@ impl Servicio for ServicioWindows {
         if !sistema.existe(Path::new(&vbs)) {
             return Err(ErrorServicio::SinLanzador { ruta: vbs });
         }
-        let r = sistema.ejecutar("wscript.exe", std::slice::from_ref(&vbs));
+        let r = sistema.ejecutar(PROGRAMA_LANZADOR, std::slice::from_ref(&vbs));
         if !r.ok() {
             return Err(ErrorServicio::LanzadorFallido {
                 codigo: r.status,

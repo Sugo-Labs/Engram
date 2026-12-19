@@ -9,6 +9,7 @@
 //! Puerta pública (del módulo padre): [`Mundo`], [`LectorDeVersion`], [`LectorDeTraslado`],
 //! [`Traslado`].
 
+use super::arranque::LectorDeArranque;
 use crate::actualizador::intercambio::version_del_ejecutable;
 use crate::actualizador::version::Version;
 use crate::config::Config;
@@ -82,6 +83,10 @@ pub struct Mundo {
     pub revisa_traslado: bool,
     /// Quien lee el sello del traslado.
     pub traslado: LectorDeTraslado,
+    /// Quien mira el arranque automático del demonio (solo Windows): si falta el programa que
+    /// ejecuta su lanzador. El oráculo de Node no tiene esta comprobación y la diferencial inyecta
+    /// «sin problema».
+    pub arranque: LectorDeArranque,
 }
 
 impl fmt::Debug for Mundo {
@@ -122,8 +127,33 @@ impl Mundo {
                 let base = ruta_bd.to_path_buf();
                 Arc::new(move |raiz: &Path| super::origen_trasladado::leer(raiz, &base))
             },
+            arranque: {
+                let raiz = raiz.clone();
+                Arc::new(move || super::arranque::del_sistema(&raiz))
+            },
             config,
             raiz,
+        }
+    }
+
+    /// Mundo mínimo para pruebas de UNA comprobación: raíz y hogar vacíos dentro de `base`, sin
+    /// traslado, sin editores y con un arranque sin problema. La prueba cambia el campo que ejerce.
+    #[cfg(test)]
+    pub(super) fn de_prueba(base: &Path) -> Mundo {
+        Mundo {
+            config: Config::desde_pares(Vec::<(String, String)>::new()),
+            raiz: base.join("raiz"),
+            hogar: Some(base.join("home")),
+            cwd: base.join("ws"),
+            corpus: None,
+            ejecutable: base.join("raiz").join("bin").join("engram"),
+            version_esperada: None,
+            version_de: Arc::new(|_| None),
+            revisa_extension_de_editor: false,
+            proyectos_extra: Vec::new(),
+            revisa_traslado: false,
+            traslado: Arc::new(|_| Traslado::SinSello),
+            arranque: Arc::new(|| super::arranque::Arranque::SinProblema),
         }
     }
 

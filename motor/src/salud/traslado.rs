@@ -179,6 +179,7 @@ mod pruebas {
                 faltan: Ok(Some(0)),
                 sin_cambios: false,
             }),
+            arranque: Arc::new(|| super::super::arranque::Arranque::SinProblema),
         }
     }
 

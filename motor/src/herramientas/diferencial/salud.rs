@@ -244,6 +244,8 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
         revisa_traslado: false,
         proyectos_extra: Vec::new(),
         traslado: Arc::new(|_: &Path| crate::salud::mundo::Traslado::SinSello),
+        // Ni el arranque automático de Windows (comprobación nueva de Rust).
+        arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)
