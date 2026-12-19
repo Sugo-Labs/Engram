@@ -18,7 +18,7 @@
 //! que bajen a la vez el mismo destino escribirían el mismo parcial. Quien lo necesite pone su
 //! propio cerrojo por encima.
 //!
-//! Puerta pública: [`asegurar_fichero`], [`verificar_huella`], [`ruta_parcial`], [`Resultado`],
+//! Puerta pública: [`asegurar_fichero`], [`esta_presente`], [`verificar_huella`], [`ruta_parcial`], [`Resultado`],
 //! [`ErrorDescarga`].
 
 use crate::cifra::Huella;
@@ -87,6 +87,13 @@ fn disco(ruta: &Path) -> impl FnOnce(io::Error) -> ErrorDescarga + '_ {
     }
 }
 
+/// ¿Hay ya un fichero útil en `destino`? Un fichero vacío no es un fichero bueno: un cero de una
+/// descarga rota no debe valer como «presente». Dueño único de esa regla: la usan [`asegurar_fichero`]
+/// y quien decide antes de llamarla (la verificación del modelo puesto a mano).
+pub fn esta_presente(destino: &Path) -> bool {
+    fs::metadata(destino).is_ok_and(|m| m.is_file() && m.len() > 0)
+}
+
 /// Fichero parcial de un destino: el mismo nombre con `.parcial` detrás, en la misma carpeta (el
 /// renombrado final solo es atómico dentro de un volumen).
 pub fn ruta_parcial(destino: &Path) -> PathBuf {
@@ -140,9 +147,7 @@ pub fn asegurar_fichero(
     opciones: &Opciones,
     tope: Option<u64>,
 ) -> Result<Resultado, ErrorDescarga> {
-    // Un fichero vacío no es un fichero bueno: un cero de una descarga rota no debe valer como
-    // «presente».
-    if fs::metadata(destino).is_ok_and(|m| m.is_file() && m.len() > 0) {
+    if esta_presente(destino) {
         return Ok(Resultado::YaPresente);
     }
     if let Some(dir) = destino.parent() {

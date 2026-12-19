@@ -33,6 +33,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 pub mod descarga;
+pub(crate) mod oficial;
+mod sello;
 
 #[cfg(test)]
 mod pruebas;

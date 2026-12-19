@@ -12,8 +12,9 @@
 //! Qué garantiza (por delegación en `red::descarga`):
 //! - Un modelo ya presente NO se descarga ni se toca (`skipExisting` de Node): la red no se abre.
 //! - El destino nunca queda a medias y un corte se REANUDA con un rango.
-//! - No fija huella: Node no verificaba el fichero y el catálogo no trae la de los GGUF oficiales
-//!   (D-251, D-258). Fijarlas es decisión pendiente del dueño del producto.
+//! - El modelo por defecto se verifica contra su huella y tamaño oficiales ([`crate::modelos::oficial`]),
+//!   al descargarlo y, una vez, si lo puso el usuario a mano; un origen propio no se verifica y se
+//!   dice. Node no verificaba nada (D-251, D-258).
 //! - La URL sale de la URI `hf:<usuario>/<repo>/<fichero>[#rama]` con las reglas de
 //!   `node-llama-cpp` ([`url_de_uri`]); el servidor base lo cambian `MODEL_ENDPOINT` o
 //!   `HF_ENDPOINT` (en ese orden, solo si son URL válidas), como en Node.
@@ -23,7 +24,10 @@
 //! (`engram preparar`, `engram cambiar-embebedor` y el demonio para el reranker).
 
 use crate::catalogo::buscar_entrada;
+use crate::cifra::Huella;
 use crate::config::Config;
+use crate::modelos::oficial::{oficial_de, Oficial};
+use crate::modelos::sello;
 use crate::red::descarga::{self, Resultado};
 use crate::red::http::{Opciones, Progreso};
 use crate::red::url::Url;
@@ -41,6 +45,25 @@ pub enum ErrorDescarga {
     UriNoValida(String),
     /// Fallo al descargar el fichero (red, disco o huella): el detalle es de `red::descarga`.
     Fichero(descarga::ErrorDescarga),
+    /// Se descargó el modelo por defecto y su huella no es la oficial: el parcial se descartó.
+    DescargaDistinta {
+        /// Huella oficial.
+        esperada: Huella,
+        /// Huella de lo descargado.
+        obtenida: Huella,
+    },
+    /// Hay un fichero en el sitio del modelo por defecto que no es el oficial. No se toca: puede
+    /// ser otro modelo que el usuario puso a propósito.
+    FicheroPuestoDistinto {
+        /// Fichero encontrado.
+        ruta: PathBuf,
+        /// Variable donde declarar un origen propio.
+        variable_uri: &'static str,
+        /// Qué se esperaba (huella y tamaño).
+        esperado: String,
+        /// Qué se encontró (tamaño o huella).
+        hallado: String,
+    },
 }
 
 impl fmt::Display for ErrorDescarga {
@@ -48,6 +71,20 @@ impl fmt::Display for ErrorDescarga {
         match self {
             Self::UriNoValida(u) => write!(f, "URI de modelo no válida: «{u}»"),
             Self::Fichero(e) => write!(f, "{e}"),
+            Self::DescargaDistinta { esperada, obtenida } => write!(
+                f,
+                "el fichero descargado no es el esperado (huella {obtenida} en lugar de {esperada}); se ha descartado. Vuelve a intentarlo y, si se repite, revisa la red o el espejo que usas"
+            ),
+            Self::FicheroPuestoDistinto {
+                ruta,
+                variable_uri,
+                esperado,
+                hallado,
+            } => write!(
+                f,
+                "el fichero {} no es el modelo oficial esperado ({esperado}; hallado {hallado}). No lo he tocado por si es otro modelo tuyo. Para seguir: bórralo y Engram descargará el oficial, o declara su origen propio en {variable_uri}",
+                ruta.display()
+            ),
         }
     }
 }
@@ -140,7 +177,7 @@ impl Modelo {
     }
 
     /// Variable que fija de dónde se baja.
-    fn variable_de_uri(self) -> &'static str {
+    pub(crate) fn variable_de_uri(self) -> &'static str {
         match self {
             Modelo::Embebedor => "ENGRAM_QWEN_GGUF_URI",
             Modelo::Reranker => "ENGRAM_RERANKER_GGUF_URI",
@@ -200,21 +237,96 @@ fn progreso_por_lineas<'a>(linea: &'a mut dyn FnMut(&str)) -> impl FnMut(Progres
     }
 }
 
+/// Comprueba por primera vez un fichero presente que no descargó Engram contra el oficial, o se
+/// fía del sello si ya se comprobó. Un fichero que no cuadra NO se borra: puede ser otro modelo
+/// que el usuario puso a propósito.
+///
+/// El tamaño se compara antes de leer: un GGUF de otro modelo casi nunca mide lo mismo y así no se
+/// lee en vano medio gigabyte. Por eso también el «hallado» de ese caso es el tamaño.
+fn comprobar_a_mano(
+    destino: &Path,
+    oficial: &Oficial,
+    esperada: &Huella,
+    variable_uri: &'static str,
+    linea: &mut dyn FnMut(&str),
+) -> Result<(), ErrorDescarga> {
+    let disco = |causa| {
+        ErrorDescarga::Fichero(descarga::ErrorDescarga::Disco {
+            ruta: destino.to_path_buf(),
+            causa,
+        })
+    };
+    let meta = std::fs::metadata(destino).map_err(disco)?;
+    if sello::vigente(destino, &meta, esperada) {
+        return Ok(());
+    }
+    let distinto = |hallado: String| ErrorDescarga::FicheroPuestoDistinto {
+        ruta: destino.to_path_buf(),
+        variable_uri,
+        esperado: format!("huella {esperada}, {} bytes", oficial.bytes),
+        hallado,
+    };
+    if meta.len() != oficial.bytes {
+        return Err(distinto(format!("{} bytes", meta.len())));
+    }
+    linea(&format!(
+        "  Comprobando la huella de {} (solo esta vez)…",
+        destino.display()
+    ));
+    let obtenida = Huella::de_fichero(destino).map_err(disco)?;
+    if &obtenida != esperada {
+        return Err(distinto(format!("huella {obtenida}")));
+    }
+    sellar(destino, esperada, linea);
+    Ok(())
+}
+
+/// Sella `destino` como comprobado con `huella`. Un sello que no se puede escribir (carpeta de
+/// solo lectura) no invalida el modelo: solo se volverá a comprobar la próxima vez, y se dice.
+fn sellar(destino: &Path, huella: &Huella, linea: &mut dyn FnMut(&str)) {
+    let Ok(meta) = std::fs::metadata(destino) else {
+        return;
+    };
+    if let Err(e) = sello::grabar(destino, &meta, huella) {
+        linea(&format!(
+            "  (no se pudo guardar el sello de verificación: {e})"
+        ));
+    }
+}
+
 /// Deja el GGUF de `modelo` en su sitio según `config` (bajo `raiz` salvo la variable de ruta) y
 /// cuenta por `linea` lo que hace: la descarga, su progreso y el resultado. Devuelve la ruta del
 /// modelo y qué pasó. Dueño único de esa secuencia para el instalador, el cambio de embebedor y
 /// la descarga de fondo del reranker en el demonio.
 ///
 /// La URL se comprueba aunque el fichero ya esté: una URI mal escrita se descubre al instalar y no
-/// el día que haga falta descargar. No fija huella: Node no verificaba el fichero y el catálogo no
-/// trae la de los GGUF oficiales (D-258). El destino solo aparece con su nombre final cuando está
-/// entero (parcial + renombrado de `red::descarga`), de modo que un cargador que lo vea nunca lee
-/// medio modelo.
+/// el día que haga falta descargar. El destino solo aparece con su nombre final cuando está entero
+/// (parcial + renombrado de `red::descarga`), de modo que un cargador que lo vea nunca lee medio
+/// modelo.
+///
+/// Verificación: si la URI resuelta ES la oficial del modelo ([`oficial_de`]) se exige su huella y
+/// su tamaño exacto, también con un espejo (`MODEL_ENDPOINT`/`HF_ENDPOINT`): el fichero debe ser el
+/// mismo y un espejo que sirva otra cosa es justo lo que hay que detectar. Con una URI propia no se
+/// verifica y se dice. Un fichero ya presente en el sitio por defecto se comprueba UNA vez
+/// ([`sello`]); si el usuario fijó la ruta con la variable de ruta, el fichero es elección suya y
+/// no se juzga.
 ///
 /// # Errors
-/// [`ErrorDescarga`]: URI inválida, red, disco o huella.
+/// [`ErrorDescarga`]: URI inválida, red, disco, huella o fichero presente distinto del oficial.
 pub fn asegurar(
     modelo: Modelo,
+    config: &Config,
+    raiz: &Path,
+    red: &Opciones,
+    linea: &mut dyn FnMut(&str),
+) -> Result<(PathBuf, Resultado), ErrorDescarga> {
+    asegurar_contra(modelo, oficial_de(modelo), config, raiz, red, linea)
+}
+
+/// [`asegurar`] contra un [`Oficial`] explícito (las pruebas inyectan uno pequeño).
+pub(crate) fn asegurar_contra(
+    modelo: Modelo,
+    oficial: &Oficial,
     config: &Config,
     raiz: &Path,
     red: &Opciones,
@@ -223,17 +335,36 @@ pub fn asegurar(
     let destino = modelo.ruta(config, raiz);
     let uri = modelo.uri(config);
     let url = url_de_uri(&uri, config)?;
-    if !destino.is_file() {
-        linea(&format!(
-            "  Descargando {uri} → {} (una vez)…",
-            destino.display()
-        ));
+    let variable_uri = modelo.variable_de_uri();
+    let huella = (uri.trim() == oficial.uri)
+        .then(|| oficial.huella())
+        .flatten();
+    let presente = descarga::esta_presente(&destino);
+    if presente {
+        // Causa raíz de verificar solo en la ruta por defecto: con la variable de ruta el usuario
+        // señala SU fichero, y juzgarlo contra el modelo oficial lo dejaría sin arrancar.
+        if let (Some(esperada), None) = (&huella, config.texto(modelo.variable_de_ruta())) {
+            comprobar_a_mano(&destino, oficial, esperada, variable_uri, linea)?;
+        }
+        return Ok((destino, Resultado::YaPresente));
     }
+    linea(&format!(
+        "  Descargando {uri} → {} (una vez)…",
+        destino.display()
+    ));
     let resultado = {
         let mut aviso = progreso_por_lineas(linea);
-        // Sin tope: el GGUF lo elige el usuario y el catálogo no declara su tamaño (D-258).
-        descarga::asegurar_fichero(&destino, &url, None, &mut aviso, red, None)
-            .map_err(ErrorDescarga::Fichero)?
+        // El tope solo existe con el oficial: el GGUF de un origen propio no tiene tamaño
+        // conocido. Con el oficial, un servidor que sirva más no llena el disco.
+        let tope = huella.map(|_| oficial.bytes);
+        descarga::asegurar_fichero(&destino, &url, huella.as_ref(), &mut aviso, red, tope).map_err(
+            |e| match e {
+                descarga::ErrorDescarga::HuellaDistinta { esperada, obtenida } => {
+                    ErrorDescarga::DescargaDistinta { esperada, obtenida }
+                }
+                e => ErrorDescarga::Fichero(e),
+            },
+        )?
     };
     if let Resultado::Descargado { bytes, reanudados } = resultado {
         let nota = if reanudados > 0 {
@@ -246,6 +377,11 @@ pub fn asegurar(
             destino.display(),
             bytes / (1024 * 1024)
         ));
+        match &huella {
+            // La huella ya se comprobó al bajar: se sella para que la siguiente pasada no relea.
+            Some(h) => sellar(&destino, h, linea),
+            None => linea("  Sin verificar: origen elegido por ti."),
+        }
     }
     Ok((destino, resultado))
 }

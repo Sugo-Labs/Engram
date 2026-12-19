@@ -36,6 +36,16 @@ fn vacia() -> crate::config::Config {
     crate::config::Config::desde_pares::<[(&str, &str); 0], &str, &str>([])
 }
 
+/// Configuración con el GGUF de mentira declarado como origen propio. Con la URI por defecto, un
+/// fichero ajeno en el sitio del modelo oficial se rechaza por su huella (lo que debe ocurrir con
+/// un modelo puesto a mano); estas pruebas no ejercitan eso sino el flip de embebedor.
+fn con_modelo_propio() -> crate::config::Config {
+    crate::config::Config::desde_pares([(
+        "ENGRAM_QWEN_GGUF_URI",
+        "hf:prueba/modelo/Qwen3-Embedding-0.6B-Q8_0.gguf",
+    )])
+}
+
 /// Los argumentos de Node más `--db`.
 fn argumentos(ruta: &Path, args_de_node: &[String]) -> Vec<String> {
     let mut v = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
@@ -121,7 +131,7 @@ fn cambiar_embebedor_da_lo_mismo_que_use_embedder_js() {
         let antes = estado_de(&ruta);
         let args = argumentos(&ruta, &c.args);
         let (codigo, out, err) = con_raiz_de_prueba(
-            &vacia(),
+            &con_modelo_propio(),
             raiz.ruta(),
             c.reloj,
             &EmbebedorSintetico,
@@ -218,7 +228,7 @@ fn correr_sobre_datos(
     let mut a: Vec<String> = args.iter().map(|s| (*s).to_owned()).collect();
     a.extend(["--db".to_owned(), ruta.to_str().unwrap().to_owned()]);
     let (c, out, err) = con_raiz_de_prueba(
-        &vacia(),
+        &con_modelo_propio(),
         raiz.ruta(),
         1_780_003_600_000,
         &EmbebedorSintetico,
@@ -312,7 +322,7 @@ fn cambiar_embebedor_el_fallo_a_mitad_dice_como_volver_y_la_copia_lo_permite() {
     let antes = estado_de(&ruta);
     let args = argumentos(&ruta, &[]);
     let (codigo, _out, err) = con_raiz_de_prueba(
-        &vacia(),
+        &con_modelo_propio(),
         raiz.ruta(),
         c.reloj,
         &EmbebedorSintetico,
@@ -351,7 +361,7 @@ fn cambiar_embebedor_es_idempotente() {
     }
     let a = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
     let (c, _out, err) = con_raiz_de_prueba(
-        &vacia(),
+        &con_modelo_propio(),
         raiz.ruta(),
         1_780_003_600_000,
         &EmbebedorSintetico,
@@ -400,7 +410,7 @@ fn cambiar_embebedor_resella_el_perfil_de_un_corpus_de_otro_embebedor() {
     .unwrap();
     let a = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
     let (codigo, _out, err) = con_raiz_de_prueba(
-        &vacia(),
+        &con_modelo_propio(),
         raiz.ruta(),
         1_780_003_600_000,
         &EmbebedorSintetico,
@@ -445,7 +455,7 @@ fn cambiar_embebedor_la_copia_es_el_estado_previo_sin_migrar() {
     .unwrap();
     let a = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
     let (codigo, _out, err) = con_raiz_de_prueba(
-        &vacia(),
+        &con_modelo_propio(),
         raiz.ruta(),
         1_780_003_600_000,
         &EmbebedorSintetico,

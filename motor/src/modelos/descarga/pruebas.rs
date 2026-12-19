@@ -218,3 +218,173 @@ fn una_uri_invalida_del_reranker_falla_sin_tocar_la_red() {
     assert!(matches!(e, ErrorDescarga::UriNoValida(_)), "{e}");
     assert!(!destino_por_defecto(&c).exists());
 }
+
+// ── Huella oficial del modelo por defecto y avisos de red ────────────────────────────────────
+// El «oficial» de estas pruebas es un fichero de unos bytes: la lógica es la misma que con el GGUF
+// real, solo cambian URI, huella y tamaño (se inyectan en `asegurar_contra`).
+
+use crate::cifra::Huella;
+use crate::modelos::oficial::Oficial;
+use crate::modelos::sello::ruta_sello;
+
+const URI_OFICIAL: &str = "hf:u/r/f.gguf";
+
+/// Descriptor oficial de unos datos de prueba, con la huella reconocible.
+fn oficial_de_prueba(datos: &[u8]) -> Oficial {
+    Oficial {
+        uri: URI_OFICIAL,
+        huella: Box::leak(Huella::de_contenido(datos).to_string().into_boxed_str()),
+        bytes: datos.len() as u64,
+    }
+}
+
+/// URI por defecto (la oficial) servida por un espejo local: el caso «oficial + espejo».
+fn con_espejo(puerto: u16) -> Config {
+    Config::desde_pares([
+        ("ENGRAM_RERANKER_GGUF_URI", URI_OFICIAL.to_string()),
+        ("MODEL_ENDPOINT", format!("http://127.0.0.1:{puerto}")),
+    ])
+}
+
+type Salida = (Result<(PathBuf, Resultado), ErrorDescarga>, Vec<String>);
+
+fn bajar_contra(config: &Config, c: &Carpeta, oficial: &Oficial) -> Salida {
+    let mut lineas = Vec::new();
+    let r = asegurar_contra(
+        Modelo::Reranker,
+        oficial,
+        config,
+        c.ruta(),
+        &Opciones::default(),
+        &mut |l| lineas.push(l.to_string()),
+    );
+    (r, lineas)
+}
+
+fn sirve(datos: Vec<u8>) -> (u16, std::thread::JoinHandle<Vec<String>>) {
+    servidor(1, move |_, _| {
+        respuesta(
+            "200 OK",
+            &format!("Content-Length: {}\r\n", datos.len()),
+            &datos,
+        )
+    })
+}
+
+#[test]
+fn con_la_huella_oficial_el_modelo_se_descarga_y_queda_sellado() {
+    let c = Carpeta::nueva();
+    let datos = cuerpo(3000);
+    let (p, h) = sirve(datos.clone());
+    let (r, _) = bajar_contra(&con_espejo(p), &c, &oficial_de_prueba(&datos));
+    let (ruta, res) = r.unwrap();
+    assert!(matches!(res, Resultado::Descargado { bytes: 3000, .. }));
+    assert_eq!(std::fs::read(&ruta).unwrap(), datos);
+    assert!(
+        ruta_sello(&ruta).is_file(),
+        "lo verificado al bajar se sella"
+    );
+    h.join().unwrap();
+}
+
+#[test]
+fn una_descarga_con_otra_huella_se_descarta_y_dice_que_se_reintente() {
+    let c = Carpeta::nueva();
+    let esperado = cuerpo(3000);
+    // Mismo tamaño y distinto contenido: lo que serviría un espejo que sirve otra cosa.
+    let servido: Vec<u8> = esperado.iter().map(|b| b ^ 0x5a).collect();
+    let (p, h) = sirve(servido);
+    let (r, _) = bajar_contra(&con_espejo(p), &c, &oficial_de_prueba(&esperado));
+    let e = r.unwrap_err();
+    assert!(matches!(e, ErrorDescarga::DescargaDistinta { .. }), "{e}");
+    let texto = e.to_string();
+    assert!(texto.contains("no es el esperado"), "{texto}");
+    assert!(texto.contains("intentarlo"), "{texto}");
+    let destino = destino_por_defecto(&c);
+    assert!(!destino.exists());
+    assert!(!crate::red::descarga::ruta_parcial(&destino).exists());
+    h.join().unwrap();
+}
+
+#[test]
+fn un_origen_propio_no_se_verifica_y_se_avisa() {
+    let c = Carpeta::nueva();
+    let datos = cuerpo(2000);
+    let (p, h) = sirve(datos.clone());
+    // Otra URI distinta de la oficial: el usuario eligió el origen.
+    let (r, lineas) = bajar_contra(
+        &con_uri(p, "/mio.gguf"),
+        &c,
+        &oficial_de_prueba(b"otra cosa"),
+    );
+    let (ruta, _) = r.unwrap();
+    assert_eq!(std::fs::read(&ruta).unwrap(), datos);
+    assert!(
+        lineas.iter().any(|l| l.contains("Sin verificar")),
+        "{lineas:?}"
+    );
+    assert!(!ruta_sello(&ruta).exists());
+    h.join().unwrap();
+}
+
+#[test]
+fn un_fichero_a_mano_correcto_se_sella_y_la_segunda_pasada_no_lo_relee() {
+    let c = Carpeta::nueva();
+    let datos = cuerpo(2500);
+    let destino = destino_por_defecto(&c);
+    std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+    std::fs::write(&destino, &datos).unwrap();
+    let oficial = oficial_de_prueba(&datos);
+    // Puerto sin nadie: la red no debe abrirse.
+    let (r, lineas) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert_eq!(r.unwrap().1, Resultado::YaPresente);
+    assert!(
+        lineas.iter().any(|l| l.contains("Comprobando")),
+        "{lineas:?}"
+    );
+    assert!(ruta_sello(&destino).is_file());
+    let (r, lineas) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert_eq!(r.unwrap().1, Resultado::YaPresente);
+    assert!(
+        !lineas.iter().any(|l| l.contains("Comprobando")),
+        "con sello vigente no se relee el modelo: {lineas:?}"
+    );
+}
+
+#[test]
+fn un_fichero_a_mano_distinto_falla_claro_y_no_se_borra() {
+    for tam in [2500usize, 77] {
+        let c = Carpeta::nueva();
+        let esperado = cuerpo(2500);
+        let destino = destino_por_defecto(&c);
+        std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+        // Mismo tamaño (obliga a leer) y tamaño distinto (se ve sin leer).
+        let ajeno: Vec<u8> = cuerpo(tam).iter().map(|b| b ^ 0x33).collect();
+        std::fs::write(&destino, &ajeno).unwrap();
+        let (r, _) = bajar_contra(&con_espejo(1), &c, &oficial_de_prueba(&esperado));
+        let e = r.unwrap_err();
+        assert!(
+            matches!(e, ErrorDescarga::FicheroPuestoDistinto { .. }),
+            "{e}"
+        );
+        let texto = e.to_string();
+        assert!(texto.contains("ENGRAM_RERANKER_GGUF_URI"), "{texto}");
+        assert!(texto.contains("bórralo"), "{texto}");
+        assert_eq!(std::fs::read(&destino).unwrap(), ajeno, "no se toca");
+        assert!(!ruta_sello(&destino).exists());
+    }
+}
+
+#[test]
+fn con_una_ruta_elegida_por_el_usuario_el_fichero_presente_no_se_verifica() {
+    let c = Carpeta::nueva();
+    let otro = c.fichero("otro").join("mio.gguf");
+    std::fs::create_dir_all(otro.parent().unwrap()).unwrap();
+    std::fs::write(&otro, b"mi propio modelo").unwrap();
+    let config = Config::desde_pares([
+        ("ENGRAM_RERANKER_GGUF", otro.to_string_lossy().into_owned()),
+        ("ENGRAM_RERANKER_GGUF_URI", URI_OFICIAL.to_string()),
+    ]);
+    let (r, _) = bajar_contra(&config, &c, &oficial_de_prueba(&cuerpo(500)));
+    assert_eq!(r.unwrap().1, Resultado::YaPresente);
+}
