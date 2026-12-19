@@ -9,7 +9,7 @@
 //!
 //! No repite lo que ya cubre la comprobación de migración (`hooks_migrar`: el `.mcp.json` y los
 //! ajustes de Claude Code de esta carpeta y los globales, `~/.claude.json` y Antigravity). Nivel
-//! aviso, como un cliente en Node.
+//! fallo (como `hooks_migrar`): ese cliente parte la memoria en dos.
 //!
 //! Las memorias: si la instalación tiene sello del traslado, se cuenta (con la regla del sello) lo
 //! que la 4.x de origen tiene y esta no; algo ahí es la prueba de que un cliente la siguió usando.
@@ -132,10 +132,14 @@ fn clientes_en_node(mundo: &Mundo, leido: &Traslado, informe: &mut Informe) {
     if quedan.is_empty() {
         return;
     }
+    // FALLO y no aviso: un sitio que sigue arrancando la 4.x guarda en su base vieja y no hay
+    // fusión de corpus, así que la memoria queda partida sin que nadie lo note. `verificar` debe
+    // salir con error; quien consume el informe (instalar, relevo, preparar) lo muestra como
+    // «te queda esto por hacer» sin dar por rota una operación que sí se completó.
     informe.anadir(
         "clientes_en_node",
         "Clientes que siguen usando la 4.x (Node)",
-        Estado::Aviso,
+        Estado::Fallo,
         format!(
             "{} sitio(s) siguen arrancando la 4.x y guardarían en su base vieja, no en esta: {}. Ejecuta engram instalar --apply para pasar los que se pueden cambiar solos; el resto se arregla a mano (lo explica el instalador).",
             quedan.len(),
@@ -188,10 +192,10 @@ mod pruebas {
             .map(|c| (c.estado, c.detalle, c.remedio.is_some()))
     }
 
-    /// Un proyecto de la carpeta de lanzamiento que arranca la 4.x trasladada sale como aviso con el
+    /// Un proyecto de la carpeta de lanzamiento que arranca la 4.x trasladada sale como FALLO con el
     /// remedio del instalador; pasado a la 5.0, la línea desaparece. Apagada, nunca sale.
     #[test]
-    fn un_proyecto_en_node_sale_como_aviso_y_al_pasarlo_desaparece() {
+    fn un_proyecto_en_node_sale_como_fallo_y_al_pasarlo_desaparece() {
         let base = std::env::temp_dir().join(format!("engram-salud-tras-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let mut mundo = mundo_en(&base);
@@ -209,7 +213,7 @@ mod pruebas {
         )
         .unwrap();
         let (estado, detalle, remedio) = linea(&mundo).unwrap();
-        assert_eq!(estado, Estado::Aviso);
+        assert_eq!(estado, Estado::Fallo);
         assert!(
             detalle.starts_with("1 sitio(s) siguen arrancando la 4.x"),
             "{detalle}"

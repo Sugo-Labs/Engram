@@ -58,6 +58,67 @@ fn informe_de_node(respuesta: &Valor) -> Valor {
     json::leer(&super::textos::a_texto_de_rust(t)).unwrap()
 }
 
+/// DIVERGENCIA DELIBERADA (5.1.0): `hooks_migrar` es FALLO en Rust cuando alguna orden sigue
+/// lanzando Node, y el oráculo congelado lo tiene en `warn`. Esa orden arranca la 4.x, que guarda en
+/// su base vieja (no hay fusión de corpus): la memoria queda partida sin que nadie lo note. El
+/// oráculo NO se edita (es el de Node): se traduce aquí el informe de Node al contrato de Rust,
+/// subiendo esa comprobación de `warn` a `fail` y rehaciendo con el MISMO criterio de Node `ok`,
+/// `summary`, `fails` y `warns` (los cuatro derivan de los estados de las comprobaciones).
+fn con_migracion_en_fallo(mut informe: Valor) -> Valor {
+    let mut checks = informe
+        .campo("checks")
+        .and_then(Valor::como_lista)
+        .unwrap()
+        .to_vec();
+    for c in &mut checks {
+        if texto(c, "id") == "hooks_migrar" && texto(c, "status") == "warn" {
+            if let Valor::Objeto(o) = c {
+                o.insertar("status", Valor::Texto("fail".to_string()));
+            }
+        }
+    }
+    let con_estado = |estado: &str| {
+        checks
+            .iter()
+            .filter(|c| texto(c, "status") == estado)
+            .collect::<Vec<_>>()
+    };
+    let (fallos, avisos) = (con_estado("fail"), con_estado("warn"));
+    let ids = |v: &[&Valor]| {
+        Valor::Lista(
+            v.iter()
+                .map(|c| Valor::Texto(texto(c, "id").to_string()))
+                .collect(),
+        )
+    };
+    let rotulos = |v: &[&Valor]| {
+        v.iter()
+            .map(|c| texto(c, "label").to_string())
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let resumen = if !fallos.is_empty() {
+        format!("❌ FALTA: {}", rotulos(&fallos))
+    } else if avisos.is_empty() {
+        "✅ TODO EN VERDE".to_string()
+    } else {
+        format!(
+            "OK con {} aviso(s) menor(es): {}",
+            avisos.len(),
+            rotulos(&avisos)
+        )
+    };
+    let (ok, ids_fallos, ids_avisos) = (fallos.is_empty(), ids(&fallos), ids(&avisos));
+    if let Valor::Objeto(o) = &mut informe {
+        o.insertar("ok", Valor::Booleano(ok));
+        o.insertar("summary", Valor::Texto(resumen));
+        o.insertar("fails", ids_fallos);
+        o.insertar("warns", ids_avisos);
+        o.insertar("checks", Valor::Lista(checks));
+    }
+    informe
+}
+
 /// La comprobación `id` de un informe.
 fn comprobacion<'a>(informe: &'a Valor, id: &str) -> &'a Valor {
     informe
@@ -290,15 +351,17 @@ fn health_como_el_de_node() {
             None if nombre == CASO_D366 => &["anclajes"],
             _ => &[],
         };
-        let (i_node, i_rust) =
-            sin_remedios_de_d579(&informe_de_node(node), &informe(&rust), ajenas);
+        let de_node = informe_de_node(node);
         let cuenta = |i: &Valor, campo: &str| {
             i.campo(campo)
                 .and_then(Valor::como_lista)
                 .map_or(0, <[Valor]>::len)
         };
-        fallos += cuenta(&i_node, "fails");
-        avisos += cuenta(&i_node, "warns");
+        // La cobertura cuenta lo que dice Node, antes de la divergencia de `hooks_migrar`.
+        fallos += cuenta(&de_node, "fails");
+        avisos += cuenta(&de_node, "warns");
+        let (i_node, i_rust) =
+            sin_remedios_de_d579(&con_migracion_en_fallo(de_node), &informe(&rust), ajenas);
         match divergencia {
             None if nombre != CASO_D366 => {
                 // La respuesta entera salvo el texto del informe (D-579 ya cotejado arriba): el

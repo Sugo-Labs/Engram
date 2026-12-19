@@ -119,6 +119,46 @@ fn verificar_da_lo_mismo_que_verify_js() {
     }
 }
 
+/// Un cliente que sigue lanzando la 4.x (Node) hace que `verificar` salga con error y lo marque en
+/// rojo: lo que ese cliente guarda va a la base vieja, no a esta, y la memoria queda partida sin que
+/// nadie lo note. Entorno aislado: hogar y raíz temporales, nada del equipo real.
+#[test]
+fn un_cliente_en_node_hace_que_verificar_salga_con_error() {
+    let banco = Banco::cargar();
+    let casos = banco.casos("verificar");
+    let c = casos.first().unwrap();
+    let (carpeta, ruta) = banco.montar_base(c.base.as_deref().unwrap());
+    let base = carpeta.fichero("mundo");
+    let raiz = base.join("raiz");
+    let args = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
+    let (codigo, out, err) = con_entorno_de_prueba(
+        c.reloj,
+        &SinEmbebedor,
+        &SinEmbebedor,
+        |entorno, out, err| {
+            let mundo = mundo_de(&base, &raiz, &banco.genoma(&c.genoma));
+            let config = crate::instalador::mcp_antigravity::RUTA_BAJO_HOME
+                .iter()
+                .fold(mundo.hogar.clone().unwrap(), |r, p| r.join(p));
+            std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+            std::fs::write(
+                config,
+                r#"{"mcpServers":{"engram":{"command":"node","args":["viejo/src/server.js"]}}}"#,
+            )
+            .unwrap();
+            verificar::ejecutar(&args, entorno, &|_| mundo.clone(), out, err)
+        },
+    );
+    assert_eq!(err, "");
+    let marcado = bloques(&out)
+        .into_iter()
+        .find(|(rotulo, _)| rotulo.contains("Órdenes en forma vieja"))
+        .unwrap_or_else(|| panic!("sin la comprobación de migración:\n{out}"));
+    assert!(marcado.0.contains('❌'), "{marcado:?}\n{out}");
+    assert!(marcado.1.contains("siguen lanzando Node"), "{marcado:?}");
+    assert_eq!(codigo, 1, "{out}");
+}
+
 #[test]
 fn verificar_ayuda_argumento_desconocido_y_base_ausente() {
     let ejecutar = |args: &[&str]| {

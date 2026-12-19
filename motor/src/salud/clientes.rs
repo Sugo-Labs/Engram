@@ -490,8 +490,8 @@ fn antigravity(mundo: &Mundo, propias: &Propias, recuento: &mut Recuento, inform
     }
 }
 
-/// Migración al ejecutable: órdenes viejas pendientes (aviso: siguen funcionando mientras el guion
-/// exista) y el ejecutable instalado. Un ejecutable AUSENTE con órdenes nuevas cableadas es fallo:
+/// Migración al ejecutable: órdenes viejas pendientes (fallo: arrancan la 4.x y parten la memoria)
+/// y el ejecutable instalado. Un ejecutable AUSENTE con órdenes nuevas cableadas es fallo:
 /// cada uno de esos hooks fallaría en cada evento.
 fn migracion(mundo: &Mundo, recuento: &Recuento, informe: &mut Informe) {
     let pendientes = &recuento.pendientes;
@@ -504,10 +504,13 @@ fn migracion(mundo: &Mundo, recuento: &Recuento, informe: &mut Informe) {
     informe.anadir(
         "hooks_migrar",
         "Órdenes en forma vieja: hooks y servidor MCP (migración al ejecutable)",
+        // Fallo y no aviso: una orden que aún lanza Node arranca la 4.x, que guarda en su base
+        // vieja y no en esta (no hay fusión de corpus): la memoria queda partida sin que nadie
+        // lo note. Es divergencia deliberada con Node, que lo dejaba en aviso.
         if pendientes.is_empty() {
             Estado::Ok
         } else {
-            Estado::Aviso
+            Estado::Fallo
         },
         if pendientes.is_empty() {
             "ninguna orden propia lanza ya un guion de Node de un hook ni del servidor MCP".to_string()
@@ -627,10 +630,10 @@ mod pruebas {
         (c.estado, c.detalle.clone())
     }
 
-    /// Un servidor MCP de Antigravity que sigue lanzando Node tras un traslado NO sale en verde y
-    /// el aviso nombra el cliente y el fichero; ya migrado, vuelve a verde.
+    /// Un servidor MCP de Antigravity que sigue lanzando Node tras un traslado sale como FALLO y el
+    /// detalle nombra el cliente y el fichero; ya migrado, vuelve a verde.
     #[test]
-    fn el_mcp_de_antigravity_en_node_no_sale_en_verde() {
+    fn el_mcp_de_antigravity_en_node_sale_como_fallo() {
         let base = std::env::temp_dir().join(format!("engram-salud-ag-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let mundo = mundo_en(&base);
@@ -644,7 +647,7 @@ mod pruebas {
             r#"{"mcpServers":{"engram":{"command":"node","args":["C:\\viejo\\src\\server.js"]}}}"#,
         );
         let (estado, detalle) = migracion_de(&mundo);
-        assert_eq!(estado, Estado::Aviso);
+        assert_eq!(estado, Estado::Fallo);
         assert!(
             detalle.contains("servidor MCP (Antigravity, mcp_config.json)"),
             "{detalle}"
@@ -681,7 +684,7 @@ mod pruebas {
         let mundo = mundo_en(&base);
         escribir_hook_global(&mundo, "node \"C:/MiEngram/bin/hook-stop.js\"");
         let (estado, detalle) = migracion_de(&mundo);
-        assert_eq!(estado, Estado::Aviso, "{detalle}");
+        assert_eq!(estado, Estado::Fallo, "{detalle}");
         assert!(detalle.contains("Stop"), "{detalle}");
         escribir_hook_global(&mundo, "\"/otra/bin/engram\" hook stop");
         assert_eq!(migracion_de(&mundo).0, Estado::Ok);

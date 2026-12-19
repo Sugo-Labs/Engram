@@ -23,7 +23,10 @@
 //! (lee ficheros y puede interrogar al ejecutable con tope de 10 s: no debe retener el cerrojo).
 //!
 //! Divergencias con Node: D-112 (backend activo del dueño), D-113 (ruta del GGUF del dueño), D-114
-//! (genoma ilegible como fallo del informe) y D-366 (anclaje semilla en uso).
+//! (genoma ilegible como fallo del informe) y D-366 (anclaje semilla en uso). Desde la 5.1.0,
+//! `hooks_migrar` (y `clientes_en_node`, que Node no tiene) es FALLO y no aviso: una orden que aún
+//! lanza la 4.x guarda en su base vieja y parte la memoria; la diferencial la traduce sin tocar el
+//! oráculo.
 //!
 //! Puerta pública: [`diagnosticar`], [`HechosCorpus`], [`Mundo`], [`LectorDeVersion`],
 //! [`Informe`], [`Comprobacion`], [`Estado`], [`Remedio`].
