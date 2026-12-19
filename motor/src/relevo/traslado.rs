@@ -237,13 +237,20 @@ fn copiar_modelo(
     })
 }
 
+/// Único dueño de «leer el origen de un reservado»: `None` si supera el tope (no es lo esperado y
+/// no se carga entero), `Some` con su contenido si no. Lo comparten la previsión y la copia para que
+/// lo anunciado y lo hecho no puedan discrepar en qué origen vale.
+fn leer_origen_reservado(origen: &Path) -> Result<Option<Vec<u8>>, ErrorRelevo> {
+    match leer_acotado(origen, TOPE_RESERVADO) {
+        Ok(c) => Ok(Some(c)),
+        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => Ok(None),
+        Err(e) => Err(ErrorRelevo::io("no se pudo leer", origen, &e)),
+    }
+}
+
 fn prever_reservado(origen: &Path, destino: &Path) -> Result<Previsto, ErrorRelevo> {
-    let contenido = match leer_acotado(origen, TOPE_RESERVADO) {
-        Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
-            return Ok(Previsto::Descartar(Motivo::OrigenNoValido));
-        }
-        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", origen, &e)),
+    let Some(contenido) = leer_origen_reservado(origen)? else {
+        return Ok(Previsto::Descartar(Motivo::OrigenNoValido));
     };
     if !destino.is_file() {
         return Ok(Previsto::Copiar);
@@ -261,12 +268,8 @@ fn prever_reservado(origen: &Path, destino: &Path) -> Result<Previsto, ErrorRele
 }
 
 fn copiar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, ErrorRelevo> {
-    let contenido = match leer_acotado(origen, TOPE_RESERVADO) {
-        Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::FileTooLarge => {
-            return Ok(Resultado::Descartado(Motivo::OrigenNoValido));
-        }
-        Err(e) => return Err(ErrorRelevo::io("no se pudo leer", origen, &e)),
+    let Some(contenido) = leer_origen_reservado(origen)? else {
+        return Ok(Resultado::Descartado(Motivo::OrigenNoValido));
     };
     if let Some(carpeta) = destino.parent() {
         std::fs::create_dir_all(carpeta)
