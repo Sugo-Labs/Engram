@@ -7,10 +7,14 @@
 //! silencio. Solo es aviso: el demonio sigue arrancando cuando un cliente lo usa (auto-arranque de
 //! la tubería), así que nada deja de funcionar, solo el arranque al iniciar sesión.
 //!
-//! La lógica es pura: el sistema (disco y registro) entra por la costura [`LectorDeArranque`] del
-//! mundo. La pregunta «¿hay arranque registrado?» la responde el servicio y la búsqueda del programa
-//! la del PATH ([`en_path`]); aquí solo se decide el orden (lo barato primero, para no consultar el
-//! registro en cada diagnóstico de una máquina sana) y el texto.
+//! Qué es puro y qué no: la comprobación [`arranque`] y [`veredicto`] (el orden: lo barato primero,
+//! para no consultar el registro en cada diagnóstico de una máquina sana, y el texto) no tocan el
+//! sistema; el mundo las alimenta por la costura [`LectorDeArranque`]. Lo que SÍ toca el sistema es
+//! el lector de producción ([`del_sistema`]): lee `SystemRoot`, `PATH` y `PATHEXT` directamente del
+//! entorno del proceso (no de la configuración del mundo ni de un doble) y consulta el registro por
+//! el servicio. Por eso las pruebas inyectan el lector entero y no sus piezas. La pregunta «¿hay
+//! arranque registrado?» la responde el servicio y la búsqueda del programa la del PATH
+//! ([`en_path`]).
 //!
 //! Puerta pública (del módulo padre): `arranque`, [`Arranque`], [`LectorDeArranque`].
 
@@ -91,7 +95,8 @@ fn veredicto(
 /// ¿Hay un [`PROGRAMA_LANZADOR`] donde Windows lo buscaría? Lo lanzan el shell (clave `Run`) y
 /// `servicio start`, y ambos lo resuelven por la carpeta del sistema y luego el `PATH`: se mira
 /// `<SystemRoot>\System32` y el `PATH` con la búsqueda única del instalador ([`en_path`]), que
-/// descarta las entradas relativas (dependen de la carpeta actual).
+/// descarta las entradas relativas (dependen de la carpeta actual). Las variables se leen del
+/// entorno del proceso con `std::env::var`, sin costura: no es comprobable con un doble.
 fn lanzador_en_el_sistema() -> bool {
     let sistema = std::env::var("SystemRoot")
         .ok()
