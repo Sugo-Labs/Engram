@@ -321,7 +321,7 @@ mod pruebas {
         let c = Carpeta::nueva();
         let raiz = c.fichero("raiz");
         let todas: Vec<PathBuf> = (0..MAX_CARPETAS)
-            .map(|i| c.fichero(&format!("p-{i}")))
+            .map(|i| c.fichero(format!("p-{i}")))
             .collect();
         escribir(&raiz, &todas).unwrap();
         assert!(apuntar(&raiz, &c.fichero("p-de-mas")).is_err());
