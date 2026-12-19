@@ -2,8 +2,11 @@
 //! el contexto de arranque de sesión (genoma + preferencias del usuario). Funde `bin/get-adn.js`
 //! (sin `--preferencias`) y `bin/init.js` (con ella): eran el mismo volcado con y sin base.
 //!
-//! Cáscara fina: el genoma lo lee [`Adn`], las preferencias las lee la puerta del almacén y aquí
-//! solo se analizan argumentos y se presenta. Salida de texto y JSON idénticas a las de Node (ver
+//! Cáscara fina: el genoma lo lee [`Adn`], las preferencias las lee su dueño (el conjunto de
+//! preferencias) y aquí solo se analizan argumentos y se presenta. La excepción es `--json`, que
+//! vuelca las filas CRUDAS de `memories` (todas las columnas, supersedidas incluidas) como hacía
+//! `init.js`: no es una lista de preferencias vigentes, sino un volcado de tabla.
+//! Salida de texto y JSON idénticas a las de Node (ver
 //! `motor/tests/datos/casos_consola.mjs`), con una excepción heredada A PROPÓSITO: la cabecera del
 //! modo `--preferencias` dice «v1.0» fija, como `init.js`, y no la versión viva del genoma.
 //!
@@ -17,6 +20,10 @@ use std::path::PathBuf;
 use super::{ruta_adn, Adn};
 use crate::almacen::consola::abrir;
 use crate::almacen::memorias::listar_por_tipo_todas;
+use crate::almacen::modelo::Memoria;
+use crate::almacen::preferencias::{
+    leer_conjunto, medida_de_capa, nombre_visible, Conjunto, TOPE_DE_CAPA,
+};
 use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::compat_js::fecha::{ahora_ms, iso_desde_ms};
@@ -76,6 +83,53 @@ fn bloque_spark(lineas: &mut Vec<String>, nivel: &str, titulo: String, leccion: 
     lineas.push(String::new());
     lineas.push(leccion.to_owned());
     lineas.push(String::new());
+}
+
+/// Lo que lee `--preferencias` según el formato: el volcado crudo de filas para `--json` y el
+/// conjunto del dueño para el texto.
+enum Leidas {
+    Crudas(Vec<Memoria>),
+    Conjunto(Conjunto),
+}
+
+/// El bloque de preferencias del texto. Sin capas en el registro es la lista de siempre (en el
+/// orden canónico del conjunto); con capas, antes de la lista va cuántas entradas tiene cada una y
+/// cuánto ocupa frente al tope, y cada preferencia de una capa con nombre lo dice en su título.
+fn lineas_de_preferencias(l: &mut Vec<String>, c: &Conjunto) {
+    if c.entradas.is_empty() {
+        l.extend(["(Sin preferencias configuradas aún)", ""].map(str::to_owned));
+        return;
+    }
+    l.push(format!(
+        "Personalizaciones activas ({} preferencias):",
+        c.entradas.len()
+    ));
+    l.push(String::new());
+    if !c.capas.is_empty() {
+        let mut capas = vec![None];
+        capas.extend(c.capas.iter().map(|x| Some(x.nombre.clone())));
+        for capa in capas {
+            let n = c.entradas.iter().filter(|e| e.capa == capa).count();
+            l.push(format!(
+                "- capa {}: {n} entradas, {} de {TOPE_DE_CAPA} caracteres",
+                nombre_visible(capa.as_ref()),
+                medida_de_capa(&c.entradas, capa.as_ref())
+            ));
+        }
+        l.push(String::new());
+    }
+    for (i, p) in c.entradas.iter().enumerate() {
+        let titulo = match &p.capa {
+            Some(capa) => format!(
+                "Preferencia {} [capa {}]: {}",
+                i + 1,
+                capa.como_texto(),
+                p.trigger
+            ),
+            None => format!("Preferencia {}: {}", i + 1, p.trigger),
+        };
+        bloque_spark(l, "###", titulo, &p.lesson);
+    }
 }
 
 /// Líneas del genoma. `nivel` es el encabezado de cada Spark (`##` suelto, `###` dentro del arranque).
@@ -188,14 +242,22 @@ fn con_preferencias(
     if !ruta.is_file() {
         return fallo(err, format!("no existe la base {}", ruta.display()));
     }
-    let filas = abrir(&ruta, ModoAlmacen::SoloLectura, entorno.config)
-        .and_then(|(mut almacen, _)| almacen.leer(|l| listar_por_tipo_todas(l, "preference")));
-    let preferencias = match filas {
+    let leidas =
+        abrir(&ruta, ModoAlmacen::SoloLectura, entorno.config).and_then(|(mut almacen, _)| {
+            almacen.leer(|l| {
+                if a.json {
+                    listar_por_tipo_todas(l, "preference").map(Leidas::Crudas)
+                } else {
+                    leer_conjunto(l).map(Leidas::Conjunto)
+                }
+            })
+        });
+    let leidas = match leidas {
         Ok(f) => f,
         Err(e) => return fallo(err, e.to_string()),
     };
     let ahora = iso_desde_ms((entorno.reloj)());
-    if a.json {
+    if let Leidas::Crudas(preferencias) = &leidas {
         let v = objeto([
             (
                 "adn",
@@ -232,22 +294,8 @@ fn con_preferencias(
     .collect();
     l.extend(lineas_adn(adn, "###"));
     l.extend(["---", "", "## 🎯 PREFERENCIAS DEL USUARIO", ""].map(str::to_owned));
-    if preferencias.is_empty() {
-        l.extend(["(Sin preferencias configuradas aún)", ""].map(str::to_owned));
-    } else {
-        l.push(format!(
-            "Personalizaciones activas ({} preferencias):",
-            preferencias.len()
-        ));
-        l.push(String::new());
-        for (i, p) in preferencias.iter().enumerate() {
-            bloque_spark(
-                &mut l,
-                "###",
-                format!("Preferencia {}: {}", i + 1, p.trigger),
-                &p.lesson,
-            );
-        }
+    if let Leidas::Conjunto(c) = &leidas {
+        lineas_de_preferencias(&mut l, c);
     }
     imprimir(out, &l);
     0

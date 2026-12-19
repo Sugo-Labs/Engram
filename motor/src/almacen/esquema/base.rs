@@ -50,7 +50,7 @@ const MEMORIES_BASE: &str = "
 /// ellos. Una columna por línea: `(nombre, sentencia)`. Causa raíz del formato de lista:
 /// SQLite no admite `ADD COLUMN IF NOT EXISTS`, así que cada una se añade solo si
 /// `pragma_table_info` no la ve (`db.js:383-624`).
-type Columna = (&'static str, &'static str);
+pub(super) type Columna = (&'static str, &'static str);
 
 /// Fase 5: ciclo de vida (supersesión).
 const GRUPO_SUPERSESION: &[Columna] = &[
@@ -422,13 +422,13 @@ pub(super) fn aplicar(c: &Conexion, version_inicial: u32) -> Result<InformeBase,
 
 /// Nombres de columna de una tabla (`pragma_table_info` admite parámetro, a diferencia de
 /// `PRAGMA table_info(x)`).
-fn columnas_de(c: &Conexion, tabla: &'static str) -> Result<Vec<String>, ErrorAlmacen> {
+pub(super) fn columnas_de(c: &Conexion, tabla: &'static str) -> Result<Vec<String>, ErrorAlmacen> {
     Ok(c.preparar(COLUMNAS_DE)?
         .filas(&[&tabla], |f| f.texto(0).map(str::to_owned))?)
 }
 
 /// `ALTER TABLE ... ADD COLUMN` de cada columna del grupo que `existentes` no tenga, en orden.
-fn anadir_columnas(
+pub(super) fn anadir_columnas(
     c: &Conexion,
     tabla: &'static str,
     existentes: &[String],
@@ -463,7 +463,7 @@ fn crear_si_falta(
 
 /// Ejecuta SIEMPRE un guion con `IF NOT EXISTS` (tabla e índices), como Node: así un índice
 /// borrado de una tabla que sí existe se recrea. Anota la tabla en el informe solo si no estaba.
-fn asegurar(
+pub(super) fn asegurar(
     c: &Conexion,
     tabla: &'static str,
     guion: &'static str,

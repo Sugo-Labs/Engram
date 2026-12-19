@@ -15,8 +15,9 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Vista Estado**: instalación, demonio (pid/uptime/embedder/http/sesiones), Colmena,
   servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
-- **Vista Preferencias**: lista tus preferencias con acciones inline editar/borrar y comando de nueva.
+- **Vista Preferencias**: lista tus preferencias con la capa de cada una (la base o una capa por tema), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
 - **Status bar**: `N sparks · demonio ✓/✗`; click enfoca la vista.
+- **Mapa del corpus**: una pestaña con tus Sparks en 3D y sus relaciones (con la tarjeta gráfica y respaldo en 2D); ver la sección «Mapa del corpus».
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,
   Abrir panel Engram (dentro del IDE), Recall, Detalle de Spark,
   nueva/editar/borrar preferencia, Estado del servicio, Ajustes del motor,
@@ -95,6 +96,22 @@ Los datos del panel solo se sirven con la **llave del demonio** (la de `daemon.t
 solo por tu usuario): la extensión pide la URL al motor (`engram panel --json`), que la lleva en
 el fragmento (`#llave=…`), así que otro proceso o usuario de la máquina no puede leer ni
 modificar tu corpus por ese puerto.
+
+## Mapa del corpus
+
+Un mapa de tu memoria entera, en una pestaña del editor: cada Spark es un punto (más grande cuanto más importante) y cada relación entre ellos, una línea, en un espacio en 3D que puedes girar. Lo que queda cerca se ve más grande y brillante; lo lejano, más pequeño y tenue. Los proyectos que tienes abiertos se iluminan con tres niveles de luz: lo de tus proyectos brilla, lo que se parece a ellos se ve con luz media y el resto queda como fondo tenue, siempre a la vista.
+
+Se abre solo la primera vez, en cada ventana, que pulsas el icono de Engram en la barra lateral. Cuando quieras verlo de nuevo, usa la orden **«Engram: Abrir mapa del corpus»** o el botón del grafo en la cabecera de la vista de estado; si ya está abierto, te lo trae al frente.
+
+- **Leyenda**: cada clase de relación tiene su color y su número de líneas; púlsala para mostrarla u ocultarla. Tu elección se recuerda al volver a abrir VS Code.
+- **Proyectos**: la lista enseña cuántos Sparks tiene cada uno; púlsalos para encenderlos o apagarlos y ver cómo cambia la luz del mapa.
+- **Moverte**: arrastra para girar el mapa y usa la rueda para acercar o alejar; para desplazarlo, arrastra con el botón derecho, con la rueda pulsada o con Mayús pulsada. Con doble clic el mapa vuelve a encajarse entero (también con el botón **Encajar**). Tras unos segundos con el ratón quieto el mapa gira despacio solo, y se para en cuanto lo tocas.
+- **Señalar**: al pasar el ratón por un punto verás su número, su disparador, su tema, su proyecto, su importancia y cuántas relaciones tiene de cada clase; sus vecinos y sus líneas se resaltan.
+- **Detalle**: pulsa un punto para abrir el detalle de ese Spark.
+
+Si prefieres que no se abra por su cuenta, desactiva el ajuste `sugoEngram.grafo.abrirAlEntrar`; la orden y el botón siguen funcionando.
+
+Con un tema oscuro y una tarjeta gráfica que lo permita, el mapa se pinta con ella (fibras que brillan y puntos con halo, con impulsos de luz que recorren los proyectos encendidos). Si el equipo no la ofrece, o el tema es claro, se pinta con un lienzo sencillo y, cuando es por falta de tarjeta gráfica, la barra de arriba lo dice. Si el pintor sencillo es el que pinta, el mapa se ve igual y se gira del mismo modo, pero sin impulsos de luz ni giro automático. Para tener el mapa quieto, desactiva `sugoEngram.grafo.animacion`.
 
 ## Ajustes del motor
 
@@ -214,10 +231,12 @@ trae en `./dist-core/index.js` (fallback automático). Instalación manual de un
 | `sugoEngram.projectRoot` | `""` | Raíz del proyecto. Vacío = autodetección desde el workspace. |
 | `sugoEngram.pollIntervalMs` | `15000` | Intervalo del polling de estado del demonio. |
 | `sugoEngram.dbPath` | `""` | Ruta explícita a la BD SQLite (opcional). |
+| `sugoEngram.grafo.abrirAlEntrar` | `true` | Abre el mapa del corpus la primera vez, en cada ventana, que se muestra el panel de Engram. |
+| `sugoEngram.grafo.animacion` | `true` | Anima el mapa (impulsos de luz, latido y giro automático) cuando se pinta con la tarjeta gráfica y la pestaña está a la vista. |
 
 ## Límites de la v1
 
-- Solo lectura sobre el corpus salvo: preferencias (crear/editar/borrar) y compartir/retirar
+- Solo lectura sobre el corpus salvo: preferencias (crear/editar/borrar, sin gestionar capas) y compartir/retirar
   un Spark de la Colmena desde su detalle. No hay `remember`/`supersede` desde la UI. El
   termómetro `mark_useful` NO se dispara desde la UI (0.8.0): debe nacer del uso real del
   agente; un click humano de navegación falsearía la señal que auto-regula el corpus.

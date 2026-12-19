@@ -23,6 +23,9 @@
 //! `session-start`, `vscode`, `antigravity-session`, `antigravity-pre`; `antigravity-stop` solo
 //! reutiliza su temporizador de seguridad).
 //!
+//! Los taps de herramienta (`pretooluse`, `posttooluse`) y `subagent-stop` consultan además al
+//! demonio por las guardas de las capas de preferencias ([`guardas`]), sin arrancarlo si no está.
+//!
 //! Puerta pública: [`Contexto`], [`Resultado`], [`Hook`], [`HOOKS`], [`buscar`],
 //! [`ejecutar_proceso`], [`ejecutar_con`].
 
@@ -41,6 +44,7 @@ pub mod demonio;
 pub mod entrada;
 pub mod esqueleto;
 pub mod genoma;
+pub mod guardas;
 pub mod higiene;
 pub mod linea_estado;
 pub mod oido;

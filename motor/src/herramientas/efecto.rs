@@ -135,19 +135,19 @@ impl Herramienta {
             | Herramienta::ProposeReflection
             | Herramienta::GetPreferences => Efecto::Lectura,
             Herramienta::Remember => efecto_de_remember(args),
-            // `correct` fija valores (la segunda vez dice «sin cambios»), `set_preference` toca la
-            // idéntica y `repair` es idempotente por diseño.
-            Herramienta::Correct | Herramienta::SetPreference | Herramienta::Repair => {
-                Efecto::EscrituraRepetible
-            }
+            // `correct` fija valores (la segunda vez dice «sin cambios») y `repair` es idempotente
+            // por diseño.
+            Herramienta::Correct | Herramienta::Repair => Efecto::EscrituraRepetible,
             // Borrados y cambios de estado: la segunda vez da error o se aplica dos veces
-            // (`mark_useful` suma).
+            // (`mark_useful` suma). `set_preference` va aquí desde las capas: su paso `confirmar`
+            // CONSUME la propuesta, así que tras un tiempo agotado no se sabe si se aplicó y repetir
+            // a ciegas daría «propuesta inexistente» o duplicaría la revisión; hay que mirar el
+            // historial de `get_preferences` antes.
             Herramienta::Forget
             | Herramienta::Supersede
             | Herramienta::Unsupersede
             | Herramienta::MarkUseful
-            | Herramienta::EditPreference
-            | Herramienta::DeletePreference => Efecto::EscrituraAComprobar,
+            | Herramienta::SetPreference => Efecto::EscrituraAComprobar,
             Herramienta::Pending => efecto_de_pending(args),
             Herramienta::Handoff => efecto_de_handoff(args),
         }
@@ -192,7 +192,7 @@ mod pruebas {
         ] {
             assert_eq!(efecto_de(n, sin), Efecto::Lectura, "{n}");
         }
-        for n in ["remember", "correct", "set_preference", "repair"] {
+        for n in ["remember", "correct", "repair"] {
             assert_eq!(efecto_de(n, sin), Efecto::EscrituraRepetible, "{n}");
         }
         for n in [
@@ -200,8 +200,7 @@ mod pruebas {
             "supersede",
             "unsupersede",
             "mark_useful",
-            "edit_preference",
-            "delete_preference",
+            "set_preference",
         ] {
             assert_eq!(efecto_de(n, sin), Efecto::EscrituraAComprobar, "{n}");
         }

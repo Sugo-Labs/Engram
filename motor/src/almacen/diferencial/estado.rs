@@ -19,16 +19,42 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{entero, ErrorArnes};
-use crate::almacen::esquema::huella::{huellas_de_tablas, secuencias};
+use crate::almacen::esquema::capas;
+use crate::almacen::esquema::huella::{codificar_fila, huellas_de_tablas, secuencias};
 use crate::almacen::esquema::Espacio;
 use crate::almacen::sqlite::Conexion;
-use crate::cifra::{hex_codificar, sha256};
+use crate::cifra::{hex_codificar, sha256, Sha256};
 use crate::error::ErrorAlmacen;
 use crate::json::Valor as Json;
 
 /// Hex que se guardan del SHA-256 de un vector (64 bits: de sobra para distinguir un bit).
 const HEX_DE_VECTOR: usize = 16;
 
+/// Huella de `memories` con la codificación de `esquema/huella.rs` pero SOLO sobre las columnas que
+/// Node conoce (MIG-3): las de la migración 3 se añaden al final con `ALTER`, así que el resto, en
+/// el mismo orden, es exactamente lo que hashea Node. Sin esto, dos columnas nuevas cambiarían la
+/// huella de cada paso y taparían cualquier divergencia real de la tabla.
+pub(super) fn huella_de_memories_como_node(c: &Conexion) -> Result<(u64, String), ErrorAlmacen> {
+    let columnas: Vec<String> = c
+        .preparar("SELECT name FROM pragma_table_info('memories')")?
+        .filas(&[], |f| f.texto(0).map(str::to_owned))?
+        .into_iter()
+        .filter(|n| !capas::NOMBRES_DE_COLUMNAS.contains(&n.as_str()))
+        .collect();
+    // Los nombres salen de la propia base (no de un tercero) y se entrecomillan.
+    let lista = columnas
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sql = format!("SELECT rowid, {lista} FROM memories ORDER BY rowid");
+    let mut h = Sha256::new();
+    let filas = c
+        .preparar_sin_cache(&sql)?
+        .filas(&[], |f| codificar_fila(f, &mut h))?
+        .len() as u64;
+    Ok((filas, hex_codificar(&h.finalizar())))
+}
 const VECTORES_TRIGGER: &str =
     "SELECT memory_id, embedding FROM memory_vectors_trigger ORDER BY memory_id";
 const VECTORES_LESSON: &str =
@@ -143,9 +169,18 @@ impl Estado {
     /// Captura el estado de una base ya migrada (con las tablas `memory_vectors_*`). Solo LEE.
     pub(crate) fn capturar(c: &Conexion) -> Result<Estado, ErrorAlmacen> {
         let mut e = Estado::default();
+        // MIG-3: Node no tiene las tablas de las capas ni las dos columnas nuevas de `memories`; se
+        // compara lo que Node conoce, exacto, y lo que añade la migración 3 lo cubren sus pruebas.
         for h in huellas_de_tablas(c)? {
-            e.tablas
-                .insert(h.tabla.to_owned(), (h.filas, hex_codificar(&h.huella)));
+            if capas::TABLAS.contains(&h.tabla) {
+                continue;
+            }
+            let (filas, huella) = if h.tabla == "memories" {
+                huella_de_memories_como_node(c)?
+            } else {
+                (h.filas, hex_codificar(&h.huella))
+            };
+            e.tablas.insert(h.tabla.to_owned(), (filas, huella));
         }
         e.secuencias = secuencias(c)?.into_iter().collect();
         for (esp, vectores, huerfanos) in [

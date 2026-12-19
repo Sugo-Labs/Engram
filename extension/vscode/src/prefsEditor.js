@@ -1,6 +1,7 @@
 'use strict';
 const vscode = require('vscode');
 const { escapeHtml, fmtDate } = require('./util');
+const { capaDe } = require('./prefsPlan');
 
 // Webview PANEL editor de preferencias. Responsabilidad única: mostrar CADA preferencia
 // con su trigger y su lesson COMPLETOS (textarea, nada truncado — ese es el punto: en el
@@ -83,7 +84,7 @@ class PrefsEditorPanel {
     const fecha = p.updated_at ? fmtDate(p.updated_at) : (p.created_at ? fmtDate(p.created_at) : '');
     return `
     <div class="card" id="pref-${escapeHtml(id)}" data-id="${escapeHtml(id)}">
-      <div class="head"><span class="hid">#${escapeHtml(id)}</span>${fecha ? `<span class="fecha">${escapeHtml(fecha)}</span>` : ''}</div>
+      <div class="head"><span class="hid">#${escapeHtml(id)}</span><span class="fecha">capa «${escapeHtml(capaDe(p))}»</span>${fecha ? `<span class="fecha">${escapeHtml(fecha)}</span>` : ''}</div>
       <label>Trigger</label>
       <textarea class="trigger" rows="2" data-orig="${escapeHtml(p.trigger || '')}">${escapeHtml(p.trigger || '')}</textarea>
       <label>Lesson</label>

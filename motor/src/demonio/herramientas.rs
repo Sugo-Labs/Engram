@@ -147,9 +147,12 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn son_las_diecinueve_incondicionales_con_su_esquema() {
+    // Desde la 5.1.0 son 17: `edit_preference` y `delete_preference` se retiraron (retocar y retirar
+    // son operaciones del plan de `set_preference`, spec de las capas, criterio 12).
+    fn son_las_diecisiete_incondicionales_con_su_esquema() {
         let l = lista().unwrap();
-        assert_eq!(l.len(), 19);
+        assert_eq!(l.len(), 17);
+        assert!(!existe("edit_preference").unwrap() && !existe("delete_preference").unwrap());
         for t in l {
             let nombre = t.campo("name").and_then(Valor::como_texto).unwrap();
             assert!(!nombre.is_empty());

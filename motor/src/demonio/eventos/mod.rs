@@ -18,6 +18,7 @@
 //! - [`modelo`] (`PostModelSwitch`).
 //! - [`limite`]: `toque-limite` (el despertar por límite de uso).
 //! - [`antigravity`]: cuándo sembrar el arranque de Antigravity y la evidencia de turnos de su `Stop`.
+//! - [`guardas`]: el freno de escritura y la guarda de turno de las capas de preferencias.
 //! - [`despacho`]: el `enum` cerrado de eventos ([`Evento`]) y su ejecución.
 //! - `vencidas`: el toque de pendientes vencidas del turno.
 //! - [`zona`]: la zona del usuario y la línea de hora.
@@ -37,6 +38,7 @@ pub mod avisos;
 pub mod canario_turno;
 pub mod despacho;
 mod entorno;
+pub mod guardas;
 pub mod limite;
 pub mod modelo;
 pub mod prompt;

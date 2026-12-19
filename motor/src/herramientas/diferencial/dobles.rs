@@ -2,7 +2,7 @@
 //! reranker sintético (gemelo de `reranker_device_sintetico.mjs`), el tope del supersede automático
 //! y el estado del render escalonado de un caso.
 
-use super::super::{FuenteDeDocumento, PresupuestoAuto, SesionDeRender};
+use super::super::{FuenteDeDocumento, PresupuestoAuto, RepasoEnMemoria, SesionDeRender};
 use crate::almacen::IdMemoria;
 use crate::error::{ErrorEmbeddings, ErrorModelo, ErrorReranker};
 use crate::recall::FuenteDeConsulta;
@@ -58,6 +58,10 @@ impl Puntuador for RerankerSintetico {
             .collect())
     }
 }
+
+/// Sesión de preferencias de las pruebas: ninguna de ellas pasa por el repaso (las de preferencias
+/// del arnés no tienen gemelo en Node y se prueban en `herramientas/agenda`).
+pub(super) static PREFERENCIAS_DE_PRUEBA: RepasoEnMemoria = RepasoEnMemoria::nueva("prueba");
 
 /// `kernel.session` de un caso: una celda (la prueba es de un hilo).
 #[derive(Default)]

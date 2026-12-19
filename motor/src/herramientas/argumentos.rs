@@ -12,7 +12,7 @@
 //! ``<herramienta>: el parámetro `<campo>` debe ser texto.`` antes de tocar nada (el prefijo lo pone
 //! cada herramienta, como el resto de sus errores).
 //!
-//! Ids «obligatorios» (`pending`, `edit_preference`, `delete_preference`): Node hacía `if (!id)` y
+//! Ids «obligatorios» (`pending`; Node lo hacía también en `edit_preference` y `delete_preference`, retiradas en la 5.1.0): Node hacía `if (!id)` y
 //! luego buscaba la fila con el valor tal cual; un número que no es id válido simplemente no tenía
 //! fila. Otro tipo (texto, booleano, objeto) es DH-1: se rechaza como «debe ser un número».
 //!

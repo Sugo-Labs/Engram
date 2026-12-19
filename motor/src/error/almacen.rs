@@ -9,6 +9,8 @@ use std::fmt;
 use crate::almacen::sqlite::ffi;
 use crate::almacen::IdMemoria;
 
+use super::MotivoPreferencias;
+
 /// Clase de un fallo de SQLite: lo único que el dominio necesita para decidir (reintentar,
 /// traducir a un mensaje de cliente, abortar). Sale de los códigos de resultado EXTENDIDOS
 /// (`ErrorSqlite::clase`), no del texto del mensaje, que es para humanos y puede cambiar.
@@ -233,6 +235,161 @@ impl fmt::Display for MotivoVector {
     }
 }
 
+/// Por qué falla una operación del registro de capas (`almacen::capas`). Los textos que vienen de
+/// fuera (nombres, patrones) se guardan ya recortados (`almacen::capas` es quien los acota) para
+/// que el error no arrastre una entrada hostil entera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MotivoCapas {
+    /// El nombre no cumple `[a-z0-9-]{1,32}` o es el reservado de la capa base.
+    NombreInvalido {
+        /// Nombre rechazado (recortado).
+        nombre: String,
+        /// Qué regla incumple.
+        detalle: &'static str,
+    },
+    /// El «cuándo cargarla» no es una línea no vacía de a lo sumo el máximo.
+    CuandoInvalido {
+        /// Qué regla incumple.
+        detalle: &'static str,
+    },
+    /// Un patrón de fichero no cumple las reglas de [`almacen::capas`](crate::almacen::capas).
+    PatronInvalido {
+        /// Patrón rechazado (recortado).
+        patron: String,
+        /// Qué regla incumple.
+        detalle: &'static str,
+    },
+    /// Una capa admite como mucho `maximo` patrones.
+    DemasiadosPatrones {
+        /// Tope.
+        maximo: usize,
+        /// Cuántos se pasaron.
+        recibidos: usize,
+    },
+    /// Ya existe una capa con ese nombre.
+    Existe {
+        /// Nombre de la capa.
+        nombre: String,
+    },
+    /// No existe ninguna capa con ese nombre.
+    NoExiste {
+        /// Nombre de la capa.
+        nombre: String,
+    },
+    /// No se puede retirar: aún hay preferencias que apuntan a ella.
+    EnUso {
+        /// Nombre de la capa.
+        nombre: String,
+        /// Preferencias que la usan.
+        preferencias: u64,
+    },
+    /// Retocar sin pedir ningún cambio.
+    SinCambios,
+    /// La fila guardada de una capa no se puede interpretar (la base es entrada no fiable).
+    FilaCorrupta {
+        /// Nombre de la capa (recortado).
+        nombre: String,
+        /// Qué no se pudo leer.
+        detalle: String,
+    },
+    /// Un patrón válido no se pudo traducir a expresión regular.
+    PatronNoCompila {
+        /// Patrón (recortado).
+        patron: String,
+        /// Texto del motor de expresiones regulares.
+        detalle: String,
+    },
+    /// Comparar un patrón con una ruta agotó el presupuesto de pasos: no se pudo decidir.
+    LimiteDePasos {
+        /// Patrón (recortado).
+        patron: String,
+        /// Pasos que se permitían.
+        limite: u64,
+    },
+}
+
+impl fmt::Display for MotivoCapas {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MotivoCapas::NombreInvalido { nombre, detalle } => {
+                write!(f, "nombre de capa «{nombre}» inválido: {detalle}")
+            }
+            MotivoCapas::CuandoInvalido { detalle } => {
+                write!(f, "el «cuándo» de la capa es inválido: {detalle}")
+            }
+            MotivoCapas::PatronInvalido { patron, detalle } => {
+                write!(f, "patrón de fichero «{patron}» inválido: {detalle}")
+            }
+            MotivoCapas::DemasiadosPatrones { maximo, recibidos } => write!(
+                f,
+                "una capa admite como mucho {maximo} patrones de fichero y se pasaron {recibidos}"
+            ),
+            MotivoCapas::Existe { nombre } => write!(f, "la capa «{nombre}» ya existe"),
+            MotivoCapas::NoExiste { nombre } => write!(f, "la capa «{nombre}» no existe"),
+            MotivoCapas::EnUso {
+                nombre,
+                preferencias,
+            } => write!(
+                f,
+                "la capa «{nombre}» no se puede retirar: {preferencias} preferencias siguen en ella"
+            ),
+            MotivoCapas::SinCambios => write!(f, "retocar una capa exige cambiar algo"),
+            MotivoCapas::FilaCorrupta { nombre, detalle } => {
+                write!(
+                    f,
+                    "la capa «{nombre}» guardada en la base es ilegible: {detalle}"
+                )
+            }
+            MotivoCapas::PatronNoCompila { patron, detalle } => {
+                write!(f, "el patrón «{patron}» no se pudo traducir: {detalle}")
+            }
+            MotivoCapas::LimiteDePasos { patron, limite } => write!(
+                f,
+                "comparar el patrón «{patron}» agotó el límite de {limite} pasos"
+            ),
+        }
+    }
+}
+
+/// Por qué falla una operación de las marcas de hook (`almacen::marcas`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MotivoMarcas {
+    /// Un campo viene vacío o pasa de su tope (lo envía un hook: no es de fiar).
+    CampoFueraDeRango {
+        /// Qué campo es (`sesion`, `agente`, `marca`, `valor`).
+        campo: &'static str,
+        /// Longitud mínima en caracteres.
+        minimo: usize,
+        /// Longitud máxima en caracteres.
+        maximo: usize,
+        /// Longitud recibida, en caracteres.
+        longitud: usize,
+    },
+    /// El identificador de un peón es la palabra reservada del agente principal.
+    AgenteReservado,
+}
+
+impl fmt::Display for MotivoMarcas {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            MotivoMarcas::CampoFueraDeRango {
+                campo,
+                minimo,
+                maximo,
+                longitud,
+            } => write!(
+                f,
+                "el campo «{campo}» de la marca debe tener entre {minimo} y {maximo} caracteres \
+                 y tiene {longitud}"
+            ),
+            MotivoMarcas::AgenteReservado => write!(
+                f,
+                "el identificador de un peón no puede ser la palabra reservada del agente principal"
+            ),
+        }
+    }
+}
+
 /// Fallo del almacén. Hoy cubre la apertura, el envoltorio de SQLite, el esquema con sus
 /// migraciones y la migración desde sqlite-vec; las variantes de las operaciones se añaden con
 /// su paso del plan.
@@ -308,6 +465,21 @@ pub enum ErrorAlmacen {
         /// Texto que llega tal cual al cliente.
         mensaje: String,
     },
+    /// Fallo del registro de capas de preferencias.
+    Capas {
+        /// Qué regla se incumple.
+        motivo: MotivoCapas,
+    },
+    /// Fallo de las marcas de hook.
+    Marcas {
+        /// Qué regla se incumple.
+        motivo: MotivoMarcas,
+    },
+    /// Fallo del conjunto de preferencias (plan, simulación, aplicación, historial).
+    Preferencias {
+        /// Qué regla se incumple.
+        motivo: MotivoPreferencias,
+    },
     /// El perfil del embebedor activo no es el sellado en el corpus y `ENGRAM_EMBEDDER_STRICT=1`
     /// pide negarse a abrir en vez de avisar (`ensureEmbedderProfile`). `diferencias` son las
     /// líneas `clave: corpus=… vs activo=…`.
@@ -362,6 +534,9 @@ impl fmt::Display for ErrorAlmacen {
                 detalle,
             } => write!(f, "{operacion} {ruta}: {detalle}"),
             ErrorAlmacen::Regla { mensaje } => write!(f, "{mensaje}"),
+            ErrorAlmacen::Capas { motivo } => write!(f, "{motivo}"),
+            ErrorAlmacen::Marcas { motivo } => write!(f, "{motivo}"),
+            ErrorAlmacen::Preferencias { motivo } => write!(f, "{motivo}"),
             ErrorAlmacen::PerfilIncompatible { diferencias } => write!(
                 f,
                 "{}",

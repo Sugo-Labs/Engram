@@ -75,7 +75,7 @@ const vscodeStub = {
     // createTreeView (B5): devuelve un TreeView con description escribible + reveal/focus.
     createTreeView: (id, opts) => {
       registered.views.push({ id, provider: opts && opts.treeDataProvider });
-      return { description: '', message: '', reveal() { return Promise.resolve(); }, dispose() {} };
+      return { description: '', message: '', reveal() { return Promise.resolve(); }, onDidChangeVisibility: () => ({ dispose() {} }), dispose() {} };
     },
     // registerWebviewViewProvider (B4): el buscador es una webview view.
     registerWebviewViewProvider: (id, provider) => { registered.webviews.push({ id, provider }); return { dispose() {} }; },
@@ -229,7 +229,7 @@ async function esperarSmoke(cond, que, ms = 3000) {
   const cmdIds = registered.commands.map((c) => c.id);
   const esperados = [
     'sugoEngram.refrescar', 'sugoEngram.doctor', 'sugoEngram.daemonStart', 'sugoEngram.daemonStop',
-    'sugoEngram.abrirPanel', 'sugoEngram.recall', 'sugoEngram.sparkDetalle',
+    'sugoEngram.abrirPanel', 'sugoEngram.abrirGrafo', 'sugoEngram.recall', 'sugoEngram.sparkDetalle',
     'sugoEngram.prefNueva', 'sugoEngram.prefEditar', 'sugoEngram.prefBorrar',
     'sugoEngram.serviceStatus',
     // v0.8.1: reinicio completo del daemon (remedio del aviso de deriva de versión).

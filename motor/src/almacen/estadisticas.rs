@@ -19,7 +19,7 @@
 //! Puerta pública: [`listar_memorias`], [`FiltrosListado`], [`FilaListado`], [`estadisticas`],
 //! [`Estadisticas`], [`utilidad_por_origen`], [`UtilidadPorOrigen`], [`contar_topics`],
 //! [`conteo_de_compartidas`], [`Compartidas`], [`memorias_sin_vector`], [`memorias_a_reembeber`],
-//! [`preferencias_con_vector`], [`contar_aristas`], [`contar_preferencias_activas`].
+//! [`preferencias_con_vector`], [`contar_aristas`], y lo demás de `health`.
 
 use super::modelo::{definir_fila, CampoFila};
 use super::sqlite::NumeroJs;
@@ -136,9 +136,6 @@ const PREFERENCIAS_CON_VECTOR: &str = "SELECT COUNT(*) FROM memories WHERE super
 /// `health.js:272-273`: aristas de los dos grafos.
 const ARISTAS_PMI: &str = "SELECT COUNT(*) FROM memory_edges";
 const ARISTAS_SEMANTICAS: &str = "SELECT COUNT(*) FROM memory_semantic_edges";
-/// `health.js:350`.
-const PREFERENCIAS_ACTIVAS: &str =
-    "SELECT COUNT(*) FROM memories WHERE type='preference' AND superseded_by IS NULL";
 
 definir_fila! {
     /// Una fila del listado de inspección (`listMemories`), sin vector.
@@ -736,13 +733,4 @@ pub fn preferencias_con_vector(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
 /// [`ErrorAlmacen`] si falla la lectura en SQLite.
 pub fn contar_aristas(l: &Lectura<'_>) -> Result<(i64, i64), ErrorAlmacen> {
     Ok((contar(l, ARISTAS_PMI)?, contar(l, ARISTAS_SEMANTICAS)?))
-}
-
-/// Preferencias activas (`health`).
-///
-/// # Errors
-///
-/// [`ErrorAlmacen`] si falla la lectura en SQLite.
-pub fn contar_preferencias_activas(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
-    contar(l, PREFERENCIAS_ACTIVAS)
 }

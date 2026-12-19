@@ -11,10 +11,10 @@ use crate::almacen::pendientes::handoff::{
     barrer_handoffs, guardar_handoff, leer_handoff, limpiar_handoff, listar_handoffs,
 };
 use crate::almacen::pendientes::{
-    despertares_vencidos, fijar_limite, guardar_preferencia, insertar_pendiente, limite_de_sesion,
-    limpiar_despertar, listar_pendientes, pendientes_vencidas, proximo_despertar, FijarLimite,
-    NuevaPendiente,
+    despertares_vencidos, fijar_limite, insertar_pendiente, limite_de_sesion, limpiar_despertar,
+    listar_pendientes, pendientes_vencidas, proximo_despertar, FijarLimite, NuevaPendiente,
 };
+use crate::almacen::preferencias::guardar_preferencia;
 use crate::almacen::{Almacen, IdMemoria};
 use crate::json::{objeto, Valor as Json};
 

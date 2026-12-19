@@ -1,0 +1,52 @@
+/* Estilos del mapa. Todo color sale de variables del tema de VS Code, con respaldo para el banco. */
+html, body { height: 100%; margin: 0; padding: 0; }
+body { background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode-foreground, #cccccc); font-family: var(--vscode-font-family, sans-serif); font-size: var(--vscode-font-size, 13px); overflow: hidden; }
+#grafo { height: 100%; }
+.gv-raiz { display: flex; flex-direction: column; height: 100%; }
+.gv-barra { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--vscode-panel-border, #80808059); }
+.gv-aviso { color: var(--vscode-editorWarning-foreground, #cca700); font-size: 0.9em; }
+/* Línea discreta de la barra: dice por qué el mapa se pinta con el lienzo sencillo (sin GPU). */
+.gv-nota { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 0.85em; opacity: 0.85; }
+.gv-boton { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #ffffff); border: 0; padding: 4px 10px; cursor: pointer; border-radius: 2px; }
+.gv-boton:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
+.gv-cuerpo { display: flex; flex: 1; min-height: 0; }
+.gv-caja { position: relative; flex: 1; min-width: 0; }
+.gv-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; transition: opacity 0.3s ease; }
+/* Cambio de pintor (el de GPU llega cuando el equipo lo tiene listo): el nuevo entra con un fundido. */
+.gv-lienzo.gv-entrando, .gv-lienzo.gv-saliendo { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .gv-lienzo { transition: none; } }
+.gv-info { position: absolute; max-width: 320px; padding: 6px 8px; pointer-events: none; background: var(--vscode-editorHoverWidget-background, #252526); color: var(--vscode-editorHoverWidget-foreground, #cccccc); border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; }
+.gv-info-id { font-weight: 600; margin-bottom: 2px; }
+.gv-info-trigger { margin-bottom: 4px; }
+.gv-info-dato { opacity: 0.8; font-size: 0.9em; }
+.gv-velo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--vscode-editor-background, #1e1e1e); }
+.gv-velo[hidden], .gv-info[hidden], .gv-aviso[hidden], .gv-nota[hidden], .gv-boton[hidden] { display: none; }
+.gv-lateral { width: 240px; overflow-y: auto; padding: 8px 10px; border-left: 1px solid var(--vscode-panel-border, #80808059); }
+.gv-titulo { margin: 10px 0 6px; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.8; }
+.gv-titulo:first-child { margin-top: 0; }
+.gv-lista { display: flex; flex-direction: column; gap: 2px; }
+.gv-fila { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 4px; background: transparent; color: inherit; border: 0; text-align: left; cursor: pointer; opacity: 0.55; border-radius: 2px; }
+.gv-fila.gv-activa { opacity: 1; }
+.gv-fila:hover { background: var(--vscode-list-hoverBackground, #2a2d2e); }
+.gv-muestra { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.gv-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-numero { flex: none; opacity: 0.7; font-variant-numeric: tabular-nums; }
+
+/*
+ * Gama de colores de las LÍNEAS (clases de relación), propia, eléctrica y fría (cian, azul, violeta),
+ * distinta de los colores cálidos que quedan para los proyectos: así ninguna línea se confunde con un proyecto. Dueño de
+ * los valores: este bloque; dueño de qué clase lleva cuál: estilo.js (tabla CLASES, que lo lee con
+ * su respaldo oscuro). VS Code pone en el `body` una de estas clases según el tema, y por eso las
+ * propiedades se definen aquí en el `body` y estilo.js las lee del `body`. Hoja propia, sin estilos
+ * en línea: compatible con la CSP de la vista. Por clase: parecido = cian, hermanas = azul,
+ * juntas = violeta, entidad = azul grisáceo tenue. `--engram-luz-sumada` (1 oscuros, 0 claros) activa
+ * el pintado aditivo y el halo de los puntos: solo tiene sentido sobre fondo oscuro, y es también lo que
+ * dice «tema oscuro» al elegir pintor (pintor.js). `--engram-fondo-gpu` y `--engram-tejido-gpu` son
+ * los dos colores que solo usa el pintor con GPU: el fondo liso casi negro del mapa y el neutro del
+ * tejido (azul grisáceo) de lo que no es de un proyecto encendido; solo los temas oscuros los usan,
+ * pero se definen en los cuatro para que el pintor no dependa del tipo de tema.
+ */
+body.vscode-dark { --engram-linea-parecido: #2fd3ff; --engram-linea-hermanas: #4d7cff; --engram-linea-juntas: #b06cff; --engram-linea-entidad: #5a6a8a; --engram-luz-sumada: 1; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
+body.vscode-light { --engram-linea-parecido: #0091c2; --engram-linea-hermanas: #2b4fd6; --engram-linea-juntas: #7a35c9; --engram-linea-entidad: #7a8499; --engram-luz-sumada: 0; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
+body.vscode-high-contrast { --engram-linea-parecido: #5fe0ff; --engram-linea-hermanas: #7d9dff; --engram-linea-juntas: #c794ff; --engram-linea-entidad: #8b9bbb; --engram-luz-sumada: 1; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
+body.vscode-high-contrast-light { --engram-linea-parecido: #006a8e; --engram-linea-hermanas: #1c36a0; --engram-linea-juntas: #5a1fa0; --engram-linea-entidad: #4a5468; --engram-luz-sumada: 0; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }

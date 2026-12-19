@@ -1,4 +1,5 @@
-//! Contadores internos del motor que `health` enseña SOLO cuando dejan de ser cero.
+//! Contadores internos del motor que `health` enseña SOLO cuando dejan de ser cero (y el estado del
+//! freno de las capas, con su propia comprobación).
 //!
 //! Por qué aquí y no en cada módulo: cada dueño cuenta lo suyo (rust.md B.4, nada falla en
 //! silencio) pero un contador que nadie lee no sirve; `health` es el sitio donde el usuario ya
@@ -10,6 +11,7 @@
 use super::informe::{Estado, Informe};
 use crate::demonio::rest::incidencias_del_panel;
 use crate::embeddings::tokenizador::fusiones_descartadas_en_proceso;
+use crate::hooks::guardas::{denegaciones, fallos_internos};
 use crate::inferencia::gpu::fallos_al_liberar;
 use crate::inferencia::hilos::ayudantes_no_creados;
 use crate::recall::anclajes::lecturas_fallidas;
@@ -47,13 +49,47 @@ pub(super) fn contadores(informe: &mut Informe) {
         incidencias_del_panel(),
         "incidencias del panel REST (detalle en el registro del demonio)",
     );
-    if partes.is_empty() {
+    if !partes.is_empty() {
+        informe.anadir(
+            "motor",
+            "Contadores internos del motor",
+            Estado::Aviso,
+            partes.join("; "),
+            None,
+        );
+    }
+    guardas(informe);
+}
+
+/// Añade el estado del freno de las capas SOLO si ha denegado algo o ha fallado. Va aparte de los
+/// contadores de arriba porque una denegación no es un fallo: el freno cumpliendo su trabajo no
+/// debe poner el informe en aviso, y un fallo interno (la escritura pasó sin que se pudiera
+/// comprobar) sí. Los dos viven en el demonio que sirve las guardas, de modo que los ve la
+/// herramienta `health`, que también corre en él.
+fn guardas(informe: &mut Informe) {
+    let (fallos, denegadas) = (fallos_internos(), denegaciones());
+    if fallos == 0 && denegadas == 0 {
         return;
     }
+    let mut partes = Vec::new();
+    if denegadas > 0 {
+        partes.push(format!(
+            "{denegadas} herramientas frenadas por falta de la capa de preferencias o por confirmar en el mismo turno"
+        ));
+    }
+    if fallos > 0 {
+        partes.push(format!(
+            "{fallos} fallos internos del freno (la herramienta pasó sin comprobarse; detalle en el registro del demonio)"
+        ));
+    }
     informe.anadir(
-        "motor",
-        "Contadores internos del motor",
-        Estado::Aviso,
+        "guardas",
+        "Freno de capas de preferencias",
+        if fallos > 0 {
+            Estado::Aviso
+        } else {
+            Estado::Ok
+        },
         partes.join("; "),
         None,
     );

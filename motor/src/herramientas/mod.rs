@@ -14,12 +14,12 @@
 //!
 //! El despacho es un `enum` con un `match` sin comodín ([`Herramienta`]): una herramienta nueva no
 //! compila hasta tener su rama. Un nombre que no está en el enum ([`Herramienta::desde_nombre`]
-//! devuelve `None`) recibe `not_implemented` del demonio; de las 19 anunciadas, 18 están dentro; `get_adn` no toca la base y la sirve el
+//! devuelve `None`) recibe `not_implemented` del demonio; de las 17 anunciadas, 16 están dentro (desde la 5.1.0 `edit_preference` y `delete_preference` ya no existen: retocar y retirar son operaciones del plan de `set_preference`); `get_adn` no toca la base y la sirve el
 //! demonio (`demonio/metodos/herramienta.rs`).
 //!
 //! Familias, una por fichero: [`recall`], [`captura`] (`remember`, `correct`), [`ciclo`] (`forget`,
 //! `supersede`, `unsupersede`, `mark_useful`, `propose_reflection`), [`consulta`]
-//! (`list_memories`, `stats`, `repair`, `health`) y [`agenda`] (`pending`, `handoff` y las cuatro de preferencias).
+//! (`list_memories`, `stats`, `repair`, `health`) y [`agenda`] (`pending`, `handoff` y las dos de preferencias).
 //!
 //! [`efecto`] es el dueño de «esta herramienta escribe» y de lo que se deriva (tope de espera del
 //! cliente y consejo al agotarse).
@@ -43,7 +43,8 @@ pub(crate) mod diferencial;
 
 pub use contexto::{
     Base, Colmena, Contexto, Efectos, EventoCanario, FuenteDeDocumento, PreguntaEnVuelo,
-    PresupuestoAuto, SesionDeRender, SinColmena, SinEmbebedor,
+    PresupuestoAuto, RepasoEnMemoria, SesionDePreferencias, SesionDeRender, SinColmena,
+    SinEmbebedor,
 };
 pub use efecto::{efecto_de, Efecto};
 pub use entorno::EntornoHerramientas;
@@ -82,10 +83,6 @@ pub enum Herramienta {
     GetPreferences,
     /// `set_preference`.
     SetPreference,
-    /// `edit_preference`.
-    EditPreference,
-    /// `delete_preference`.
-    DeletePreference,
     /// `pending`.
     Pending,
     /// `handoff`.
@@ -94,7 +91,7 @@ pub enum Herramienta {
 
 impl Herramienta {
     /// Todas, en el orden de la tabla de Node.
-    pub const TODAS: [Herramienta; 18] = [
+    pub const TODAS: [Herramienta; 16] = [
         Herramienta::Recall,
         Herramienta::Remember,
         Herramienta::Forget,
@@ -109,8 +106,6 @@ impl Herramienta {
         Herramienta::ProposeReflection,
         Herramienta::GetPreferences,
         Herramienta::SetPreference,
-        Herramienta::EditPreference,
-        Herramienta::DeletePreference,
         Herramienta::Pending,
         Herramienta::Handoff,
     ];
@@ -133,8 +128,6 @@ impl Herramienta {
             Herramienta::ProposeReflection => "propose_reflection",
             Herramienta::GetPreferences => "get_preferences",
             Herramienta::SetPreference => "set_preference",
-            Herramienta::EditPreference => "edit_preference",
-            Herramienta::DeletePreference => "delete_preference",
             Herramienta::Pending => "pending",
             Herramienta::Handoff => "handoff",
         }
@@ -177,8 +170,6 @@ pub fn ejecutar<B: Base>(
         Herramienta::ProposeReflection => ciclo::propose_reflection(cx, args),
         Herramienta::GetPreferences => agenda::get_preferences(cx, args),
         Herramienta::SetPreference => agenda::set_preference(cx, args),
-        Herramienta::EditPreference => agenda::edit_preference(cx, args),
-        Herramienta::DeletePreference => agenda::delete_preference(cx, args),
         Herramienta::Pending => agenda::pending(cx, args),
         Herramienta::Handoff => agenda::handoff(cx, args),
     }

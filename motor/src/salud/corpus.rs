@@ -8,22 +8,26 @@
 //! `try`: un fallo en una no tapa a las demás.
 //!
 //! Las cuentas son de sus dueños (`almacen::estadisticas`, `almacen::memorias`, `almacen::meta`,
-//! [`Preferencia::activas`]); aquí no hay SQL.
+//! [`leer_conjunto`]); aquí no hay SQL.
 //!
 //! Puerta pública (del módulo padre): [`HechosCorpus`].
 
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::Mundo;
 use crate::almacen::estadisticas::{
-    contar_aristas, contar_preferencias_activas, estadisticas, memorias_sin_vector,
-    preferencias_con_vector,
+    contar_aristas, estadisticas, memorias_sin_vector, preferencias_con_vector,
 };
 use crate::almacen::memorias::contar_filas;
+use crate::almacen::preferencias::{
+    leer_conjunto, medida_de_capa, nombre_visible, Conjunto, TOPE_DE_CAPA,
+};
 use crate::almacen::{meta, Lectura};
 use crate::error::ErrorAlmacen;
 use crate::espejo_preferencias::{leer_dueno, render, Espejo};
-use crate::formato::preferencias::Preferencia;
 use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
+
+/// Porcentaje del tope de una capa a partir del cual `salud` avisa.
+const AVISO_DE_TOPE_PORCENTAJE: usize = 90;
 
 /// Lo que `health` necesita de la base, leído de una vez. Un `Err` lleva el mensaje del almacén.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,10 +42,9 @@ pub struct HechosCorpus {
     aristas: Result<(i64, i64), String>,
     /// Filas de `memories` y sello del embebedor (`corpus_meta.embed_backend`).
     sello: Result<(i64, Option<String>), String>,
-    /// Preferencias activas (0 si no se pudo contar, como Node).
-    preferencias: i64,
-    /// Las preferencias activas, para rehacer el espejo y compararlo.
-    lista_preferencias: Result<Vec<Preferencia>, String>,
+    /// El conjunto de preferencias (capas y entradas), para contarlas, rehacer el espejo y
+    /// compararlo, y medir cada capa frente a su tope.
+    conjunto: Result<Conjunto, String>,
 }
 
 fn mensaje<T>(r: Result<T, ErrorAlmacen>) -> Result<T, String> {
@@ -57,8 +60,7 @@ impl HechosCorpus {
             preferencias_con_vector: mensaje(preferencias_con_vector(l)),
             aristas: mensaje(contar_aristas(l)),
             sello: mensaje(contar_filas(l).and_then(|n| Ok((n, meta::leer(l, "embed_backend")?)))),
-            preferencias: contar_preferencias_activas(l).unwrap_or(0),
-            lista_preferencias: mensaje(Preferencia::activas(l)),
+            conjunto: mensaje(leer_conjunto(l)),
         }
     }
 
@@ -90,8 +92,7 @@ impl HechosCorpus {
             preferencias_con_vector: Err(error.to_string()),
             aristas: Err(error.to_string()),
             sello: Err(error.to_string()),
-            preferencias: 0,
-            lista_preferencias: Err(error.to_string()),
+            conjunto: Err(error.to_string()),
         }
     }
 
@@ -237,7 +238,7 @@ impl HechosCorpus {
 
     /// Preferencias del usuario y, con el interruptor del espejo encendido, su espejo.
     pub(super) fn comprobar_preferencias(&self, mundo: &Mundo, informe: &mut Informe) {
-        let n = self.preferencias;
+        let n = self.conjunto.as_ref().map_or(0, |c| c.entradas.len());
         informe.anadir(
             "preferencias",
             "Preferencias del usuario",
@@ -255,7 +256,50 @@ impl HechosCorpus {
             },
             None,
         );
+        self.tope_de_capas(informe);
         self.espejo(mundo, informe);
+    }
+
+    /// Avisa de cada capa (la base incluida) que llega al [`AVISO_DE_TOPE_PORCENTAJE`] % del tope o
+    /// lo pasa: por encima, Claude Code desvía la respuesta de `get_preferences` a un fichero y el
+    /// modelo no la lee, y la base además viaja entera en cada arranque. Sin aviso por debajo.
+    fn tope_de_capas(&self, informe: &mut Informe) {
+        let Ok(c) = &self.conjunto else {
+            return;
+        };
+        let mut capas = vec![None];
+        capas.extend(c.capas.iter().map(|x| Some(x.nombre.clone())));
+        let avisos: Vec<String> = capas
+            .iter()
+            .filter_map(|capa| {
+                let medida = medida_de_capa(&c.entradas, capa.as_ref());
+                let nombre = nombre_visible(capa.as_ref());
+                if medida > TOPE_DE_CAPA {
+                    Some(format!(
+                        "la capa «{nombre}» PASA del tope: {medida} de {TOPE_DE_CAPA} caracteres"
+                    ))
+                } else if medida.saturating_mul(100) >= TOPE_DE_CAPA.saturating_mul(AVISO_DE_TOPE_PORCENTAJE) {
+                    Some(format!(
+                        "la capa «{nombre}» está al {} % del tope: {medida} de {TOPE_DE_CAPA} caracteres",
+                        medida.saturating_mul(100) / TOPE_DE_CAPA
+                    ))
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !avisos.is_empty() {
+            informe.anadir(
+                "preferencias_tope",
+                "Tamaño de las capas de preferencias",
+                Estado::Aviso,
+                format!(
+                    "{}; reparte reglas entre capas o recórtalas antes de llegar al tope (por encima, el modelo no puede leer la capa entera)",
+                    avisos.join("; ")
+                ),
+                None,
+            );
+        }
     }
 
     /// El espejo que importa el `CLAUDE.md` global debe EXISTIR y estar AL DÍA: uno desfasado
@@ -301,9 +345,9 @@ impl HechosCorpus {
                 None,
             );
         }
-        let (estado, detalle) = match &self.lista_preferencias {
+        let (estado, detalle) = match &self.conjunto {
             Err(e) => (Estado::Aviso, format!("no se pudo comprobar: {e}")),
-            Ok(p) if actual == render(p, corpus) => (
+            Ok(c) if actual == render(c, corpus) => (
                 Estado::Ok,
                 "espejo al día con el corpus (lo importa el CLAUDE.md global)".to_string(),
             ),
@@ -313,5 +357,56 @@ impl HechosCorpus {
             ),
         };
         informe.anadir(id, etiqueta, estado, detalle, None);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_tope {
+    use super::*;
+    use crate::formato::preferencias::pruebas::{conjunto_en_capas, FilaDePrueba};
+    use crate::salud::informe::Informe;
+
+    /// Aviso de tope para un conjunto cuya base mide `base` caracteres y cuya capa `rust` mide
+    /// `rust` (cada entrada pesa trigger + lesson + el sobrecoste fijo de la medida).
+    fn informe_de(base: usize, rust: usize) -> Informe {
+        let relleno = |medida: usize| {
+            "x".repeat(medida - crate::almacen::preferencias::SOBRECOSTE_POR_ENTRADA - 1)
+        };
+        let (b, r) = (relleno(base), relleno(rust));
+        let filas: Vec<FilaDePrueba<'_>> =
+            vec![(1, None, None, "t", &b), (2, Some("rust"), None, "t", &r)];
+        let capa = crate::formato::preferencias::pruebas::capa_de("rust", "c", &[]);
+        let mut hechos = HechosCorpus::ilegible("x");
+        hechos.conjunto = Ok(conjunto_en_capas(vec![capa], &filas));
+        let mut informe = Informe::default();
+        hechos.tope_de_capas(&mut informe);
+        informe
+    }
+
+    #[test]
+    fn sin_aviso_por_debajo_del_noventa_por_ciento() {
+        let i = informe_de(TOPE_DE_CAPA * 89 / 100, 1_000);
+        assert!(!i.avisa("preferencias_tope"));
+    }
+
+    #[test]
+    fn avisa_al_noventa_por_ciento_y_dice_cual_y_cuanto() {
+        let i = informe_de(1_000, TOPE_DE_CAPA * 90 / 100);
+        assert!(i.avisa("preferencias_tope"));
+        let d = &i.comprobaciones[0].detalle;
+        assert!(
+            d.contains("«rust»") && d.contains("90 %") && !d.contains("«base»"),
+            "{d}"
+        );
+    }
+
+    #[test]
+    fn avisa_por_encima_del_tope_incluida_la_base() {
+        let i = informe_de(TOPE_DE_CAPA + 500, 1_000);
+        let d = &i.comprobaciones[0].detalle;
+        assert!(
+            d.contains("«base» PASA del tope") && d.contains(&format!("{}", TOPE_DE_CAPA + 500)),
+            "{d}"
+        );
     }
 }

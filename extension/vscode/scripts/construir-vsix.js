@@ -1,7 +1,8 @@
 'use strict';
 // Construye UNA VSIX, la del objetivo de esta máquina (cada una de las cinco máquinas de
 // compilación ejecuta esto con su ejecutable). Versión: la del ejecutable. Destino y nombre: los de
-// Rust (ver lib/motor.js). Qué entra: lo decide preparar-vsix.js. Al final se verifica.
+// Rust (ver lib/motor.js). Qué entra: lo decide preparar-vsix.js, salvo el módulo del pintor con
+// GPU, que compila construir-pintor.js justo antes. Al final se verifica.
 // Uso: node scripts/construir-vsix.js --exe <ejecutable> [--salida <carpeta>]
 // Resultado: <salida>/sugo-engram-<destino>-<X.Y.Z>.vsix (salida por defecto: extension/vscode/).
 const fs = require('fs');
@@ -10,6 +11,7 @@ const { spawnSync } = require('child_process');
 const { prepararVsix, limpiarPreparacion } = require('./preparar-vsix');
 const { versionDelEjecutable, nombresDeRust } = require('./lib/motor');
 const { verificarVsix } = require('./verificar-vsix');
+const { construirPintor } = require('./construir-pintor');
 
 const VSCODE_DIR = path.join(__dirname, '..');
 
@@ -59,6 +61,10 @@ function construir({ exe, salida }) {
     throw new Error('no hay @vscode/vsce instalado (se negó a descargarlo). El pipeline lo instala con '
       + 'versión fija antes: npm install --no-save @vscode/vsce@<versión>');
   }
+  // El pintor con GPU se compila SIEMPRE antes de empaquetar: el módulo no se versiona y la VSIX sin
+  // él pintaría el mapa solo con el lienzo 2D. Va tras comprobar vsce para no compilar en balde.
+  const pintor = construirPintor();
+  console.log('[construir-vsix] pintor: ' + pintor.bytes + ' bytes (' + pintor.bytesGzip + ' con gzip)');
   fs.mkdirSync(salida, { recursive: true });
   const destino = path.join(path.resolve(salida), nombres.vsix);
   const rutaPackage = path.join(VSCODE_DIR, 'package.json');

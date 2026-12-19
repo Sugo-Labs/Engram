@@ -6,6 +6,7 @@
 //!   en vivo, 0 diferencias) y lo que cada servidor envía al demonio.
 //! - VECTORES REALES contra el demonio real (el de Rust desde D-369; se grabaron con el de Node)
 //!   con herramientas baratas.
+//!   Desde la 5.1.0 el bloque del ADN de `mcp-reales.json` se editó a propósito: «v1.27» pasó a «v1.28» y las lecciones adn-013 y adn-021 son las nuevas (cada edición de una lección sube la versión del genoma). Las tres diferencias que quedan en este vector son de entorno (`pending add` embebe y sin el modelo no puede); regrabarlo desde Node perdería el cambio.
 //! - VECTORES LENTOS (`#[ignore]`): `remember` + `recall`, que cargan el modelo de embeddings.
 //! - PROPIAS: sin demonio y con `ENGRAM_DAEMON=0`, donde Node tenía un modo directo que no se
 //!   porta (D-2 y D-3): valores esperados a mano.

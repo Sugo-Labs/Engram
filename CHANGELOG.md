@@ -2,6 +2,27 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
+## [5.1.0] — sin publicar
+
+### Añadido
+- La extensión de VS Code abre con un mapa del corpus: tus Sparks activos colocados en 3D según sus relaciones; se gira, se amplía, se desplaza y se encaja, y cada proyecto tiene su color, con los de las carpetas abiertas encendidos desde el principio.
+- En la leyenda del mapa eliges qué relaciones se pintan (parecido, hermanas, recordados juntos y entidad compartida). Al señalar un Spark ves su número, disparador, tema, proyecto, importancia y relaciones, y al pulsarlo se abre su ficha.
+- El mapa se pinta con la tarjeta gráfica, con impulsos de luz animados; sin ella, o con un tema claro, pasa solo a un pintor sencillo en 2D. El ajuste `sugoEngram.grafo.animacion` apaga la animación.
+- El motor calcula y guarda las posiciones de los Sparks, de modo que el mapa se ve igual cada vez que lo abres.
+- Preferencias por capas: una capa base que viaja siempre y capas por tema que se cargan con `get_preferences(capa)`; al arrancar se muestra la base y el índice de capas.
+- Freno de escritura: antes de editar un fichero cuya capa no se ha leído en la sesión, Engram pide cargarla. Se apaga con `ENGRAM_FRENO_CAPAS=0`.
+- Historial de preferencias con restauración de cualquier estado anterior.
+- `get_preferences` admite `capa`, `repaso` e `historial`; `engram salud` muestra el estado del freno y avisa si una capa se acerca al tope de 40.000 caracteres.
+
+### Cambiado
+- Guardar preferencias pasa a ser proponer y confirmar: `set_preference` recibe un plan, enseña el antes y el después y se confirma con un token válido 24 horas.
+- El panel y la extensión escriben preferencias por una puerta propia del demonio, dejan su origen en el historial y muestran la capa de cada preferencia.
+- Las preferencias mantienen un orden estable y el espejo solo se reescribe cuando cambia su contenido.
+- Al actualizar, la base sube sola al esquema 3 y deja una copia previa en `pre-5.1.0/`.
+
+### Retirado
+- `edit_preference` y `delete_preference`: sus funciones pasan al plan de `set_preference` (el catálogo queda en 17 herramientas).
+
 ## [5.0.0] — 2026-12-18
 Engram pasa a ser un único ejecutable nativo escrito en Rust. Es el mismo producto: mismo corpus SQLite, mismas 19 herramientas MCP, mismos hooks y mismo panel local.
 

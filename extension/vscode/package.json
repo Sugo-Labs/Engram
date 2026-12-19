@@ -207,12 +207,23 @@
         "title": "Ajustes del motor…",
         "category": "Engram",
         "icon": "$(gear)"
+      },
+      {
+        "command": "sugoEngram.abrirGrafo",
+        "title": "Abrir mapa del corpus",
+        "category": "Engram",
+        "icon": "$(graph)"
       }
     ],
     "menus": {
       "view/title": [
         {
           "command": "sugoEngram.refrescar",
+          "when": "view == engramStatus",
+          "group": "navigation"
+        },
+        {
+          "command": "sugoEngram.abrirGrafo",
           "when": "view == engramStatus",
           "group": "navigation"
         },
@@ -307,6 +318,16 @@
           "type": "string",
           "default": "",
           "description": "Ruta raíz del proyecto SUGO Engram. Vacío = autodetección desde el workspace."
+        },
+        "sugoEngram.grafo.abrirAlEntrar": {
+          "type": "boolean",
+          "default": true,
+          "description": "Abre el mapa del corpus de forma automática la primera vez, en cada ventana de VS Code, que se muestra el panel de Engram. Desactívalo si prefieres abrirlo tú con la orden «Engram: Abrir mapa del corpus»."
+        },
+        "sugoEngram.grafo.animacion": {
+          "type": "boolean",
+          "default": true,
+          "description": "Anima el mapa del corpus: impulsos de luz que recorren las líneas de los proyectos encendidos, un latido suave de sus puntos y un giro lento del mapa tras unos segundos con el ratón quieto. Solo se anima con la tarjeta gráfica, con la pestaña a la vista y a un máximo de 30 fotogramas por segundo; también se queda quieto si el sistema pide reducir el movimiento. Desactívalo si prefieres un mapa quieto."
         },
         "sugoEngram.pollIntervalMs": {
           "type": "number",

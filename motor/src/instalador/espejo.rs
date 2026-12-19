@@ -3,7 +3,7 @@
 //!
 //! Dueños: el contenido, el dueño del fichero y la escritura atómica son de
 //! [`crate::espejo_preferencias`]; la lectura de las preferencias, de
-//! [`Preferencia::activas`]; la ruta de la base, de [`Rutas`]. Aquí solo se ordena la secuencia de
+//! [`leer_conjunto`]; la ruta de la base, de [`Rutas`]. Aquí solo se ordena la secuencia de
 //! Node (`init-engram.js`, acción 9) con sus mensajes.
 //!
 //! Invariantes:
@@ -27,11 +27,11 @@ use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::respaldo::leer_texto_laxo;
+use crate::almacen::preferencias::{leer_conjunto, Conjunto};
 use crate::almacen::{Almacen, ModoAlmacen, Opciones};
 use crate::compat_js::ahora_ms;
 use crate::config::Config;
 use crate::espejo_preferencias::{corpus_del_proceso, es_de_alguno_de, Espejo, Sincronizacion};
-use crate::formato::preferencias::Preferencia;
 use crate::rutas::Rutas;
 use std::path::{Path, PathBuf};
 
@@ -67,8 +67,8 @@ fn configuracion(entorno: &Entorno) -> Config {
     Config::desde_pares(pares)
 }
 
-/// Preferencias activas del corpus en `ruta_bd`, abriéndolo (crea y migra) en mantenimiento.
-fn leer_preferencias(ruta_bd: &Path) -> Result<Vec<Preferencia>, String> {
+/// El conjunto de preferencias del corpus en `ruta_bd`, abriéndolo (crea y migra) en mantenimiento.
+fn leer_preferencias(ruta_bd: &Path) -> Result<Conjunto, String> {
     if let Some(dir) = ruta_bd.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
@@ -76,9 +76,7 @@ fn leer_preferencias(ruta_bd: &Path) -> Result<Vec<Preferencia>, String> {
     o.modo = ModoAlmacen::Mantenimiento;
     o.reloj = ahora_ms;
     let (mut almacen, _) = Almacen::abrir(o).map_err(|e| e.to_string())?;
-    almacen
-        .leer(Preferencia::activas)
-        .map_err(|e| e.mensaje_cliente())
+    almacen.leer(leer_conjunto).map_err(|e| e.mensaje_cliente())
 }
 
 /// Ruta de la base según el entorno (`resolveDbPath`).
@@ -164,7 +162,7 @@ pub fn aplicar(cx: &mut Contexto) -> Result<(), ErrorInstalador> {
                     "espejo: corpus no legible aún ({motivo}); se escribe vacío y el primer arranque lo reconcilia"
                 ),
             );
-            Vec::new()
+            Conjunto::vacio()
         }
     };
     match espejo.sincronizar(&preferencias, corpus.as_deref(), true) {

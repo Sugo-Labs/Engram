@@ -8,7 +8,10 @@ const { PrefsTreeProvider } = require('./prefsTree');
 const { SparkPanel } = require('./sparkPanel');
 const { PanelWebEngram } = require('./panelWeb');
 const { PrefsEditorPanel } = require('./prefsEditor');
+const prefsPlan = require('./prefsPlan');
 const { BuscarViewProvider } = require('./buscarView');
+const { GrafoPanel } = require('./grafo/grafoPanel');
+const { Apertura } = require('./grafo/apertura');
 const actualizacion = require('./actualizar');
 const { decidirCoherencia } = require('./actualizarPlan');
 const instalacion = require('./instalacion');
@@ -94,13 +97,29 @@ async function activate(context) {
   prefsView = vscode.window.createTreeView('engramPrefs', { treeDataProvider: prefsProvider });
   context.subscriptions.push(estadoView, prefsView);
 
+  // Una Apertura por ventana (su estado ES la ventana); se declara antes del buscador porque su
+  // aviso la usa.
+  const apertura = new Apertura();
+
   // --- Buscador unificado (webview view, primera del contenedor, B4) ---
   buscarProvider = new BuscarViewProvider(context.extensionUri, {
     buscar: buscarUnificado,
     onAbrir: onAbrirResultado,
+    // Visibilidad de la vista (la primera la anuncia resolveWebviewView): alimenta la
+    // apertura automática del mapa. Es un aviso inyectado: el buscador no conoce el mapa.
+    onVisibilidad: (visible) => avisarVisibilidadMapa(apertura, 'engramBuscar', visible),
   });
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider('engramBuscar', buscarProvider),
+  );
+
+  // --- Apertura automática del mapa del corpus (una vez por ventana) ---
+  // registrada() va DESPUÉS de registrar las tres vistas para que el «visible» que VS Code
+  // lanza al registrar una vista que ya estaba a la vista caiga dentro de la gracia y no abra.
+  apertura.registrada(Date.now());
+  context.subscriptions.push(
+    estadoView.onDidChangeVisibility((e) => avisarVisibilidadMapa(apertura, 'engramStatus', e.visible)),
+    prefsView.onDidChangeVisibility((e) => avisarVisibilidadMapa(apertura, 'engramPrefs', e.visible)),
   );
 
   // --- Status bar ---
@@ -363,6 +382,8 @@ function registrarComandos(context) {
 
   reg('sugoEngram.refrescar', () => refrescarTodo());
 
+  reg('sugoEngram.abrirGrafo', () => abrirGrafo(context));
+
   reg('sugoEngram.doctor', async () => {
     requireCore();
     out.show(true);
@@ -539,7 +560,7 @@ function registrarComandos(context) {
     if (!trigger) return;
     const lesson = await vscode.window.showInputBox({ prompt: 'Preferencia — regla/lesson' });
     if (!lesson) return;
-    await core.tool('set_preference', { trigger, lesson });
+    await aplicarPlanDePrefs(prefsPlan.planCrear(trigger, lesson));
     vscode.window.showInformationMessage('Preferencia creada.');
     prefsProvider.refresh();
   });
@@ -553,7 +574,9 @@ function registrarComandos(context) {
       value: pref.lesson || '',
     });
     if (lesson == null) return;
-    await core.tool('edit_preference', { id: pref.id, lesson });
+    const plan = prefsPlan.planRetocar(await cargarPrefs(), pref.id, undefined, lesson);
+    if (!plan) { vscode.window.showInformationMessage(`Preferencia #${pref.id} sin cambios.`); return; }
+    await aplicarPlanDePrefs(plan);
     vscode.window.showInformationMessage(`Preferencia #${pref.id} actualizada.`);
     prefsProvider.refresh();
   });
@@ -566,7 +589,7 @@ function registrarComandos(context) {
       `¿Borrar la preferencia #${pref.id}?`, { modal: true }, 'Borrar'
     );
     if (ok !== 'Borrar') return;
-    await core.tool('delete_preference', { id: pref.id });
+    await aplicarPlanDePrefs(prefsPlan.planBorrar(pref.id));
     vscode.window.showInformationMessage(`Preferencia #${pref.id} borrada.`);
     prefsProvider.refresh();
   });
@@ -768,7 +791,15 @@ async function gestionarServicio(accion) {
   if (sel === 'Re-chequear estado') await refrescarService();
 }
 
-// Carga la lista ESTRUCTURADA de preferencias (con id/fechas) vía admin.snapshot.
+// Escribe preferencias por la PUERTA HUMANA del demonio (admin.preferenciasAplicar, origen
+// «extension»): el usuario actúa en persona, así que no pasa por el repaso ni la propuesta de las
+// herramientas del modelo, y la revisión queda en el historial con su origen. Los planes los arma
+// prefsPlan.js; la validación es del motor y su mensaje llega tal cual si rechaza.
+async function aplicarPlanDePrefs(params) {
+  return core.admin('preferenciasAplicar', params);
+}
+
+// Carga la lista ESTRUCTURADA de preferencias (con id/capa/fechas) vía admin.snapshot.
 async function cargarPrefs() {
   const snap = await core.snapshot();
   return Array.isArray(snap.preferencias) ? snap.preferencias : [];
@@ -782,7 +813,8 @@ async function abrirEditorPrefs(focusId) {
   PrefsEditorPanel.show(prefs, {
     focusId,
     onSave: async ({ id, trigger, lesson }) => {
-      await core.tool('edit_preference', { id, trigger, lesson });
+      const plan = prefsPlan.planRetocar(await cargarPrefs(), id, trigger, lesson);
+      if (plan) await aplicarPlanDePrefs(plan);
       prefsProvider.refresh();
       return cargarPrefs();
     },
@@ -791,12 +823,12 @@ async function abrirEditorPrefs(focusId) {
         `¿Borrar la preferencia #${id}?`, { modal: true }, 'Borrar'
       );
       if (ok !== 'Borrar') return null; // cancelado: el panel solo desbloquea botones.
-      await core.tool('delete_preference', { id });
+      await aplicarPlanDePrefs(prefsPlan.planBorrar(id));
       prefsProvider.refresh();
       return cargarPrefs();
     },
     onCreate: async ({ trigger, lesson }) => {
-      await core.tool('set_preference', { trigger, lesson });
+      await aplicarPlanDePrefs(prefsPlan.planCrear(trigger, lesson));
       prefsProvider.refresh();
       return cargarPrefs();
     },
@@ -1057,25 +1089,45 @@ function onAbrirResultado(kind, item) {
   }
 }
 
-// Abre el detalle de un Spark: enriquece por recall si falta la lesson y adjunta el
+// Abre la pestaña del mapa del corpus (o la trae al frente si ya existe). El mapa no conoce
+// vscode.workspace ni el core: recibe sus puertas por inyección.
+// Sin requireCore aquí: si el core aún arranca, el error lo enseña la propia pestaña (con
+// «reintentar») en vez de un aviso suelto, y la apertura automática no estorba.
+function abrirGrafo(context) {
+  GrafoPanel.show({
+    context,
+    admin: (m, p) => { requireCore(); return core.admin(m, p); },
+    carpetas: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+    abrirDetalle: (id) => abrirDetalleSpark({ id }),
+    log,
+  });
+}
+
+// Decide si un cambio de visibilidad de una de las tres vistas abre el mapa. El ajuste se lee
+// en CADA aviso (no al activar) para que activarlo o desactivarlo surta efecto sin recargar.
+function avisarVisibilidadMapa(apertura, vista, visible) {
+  const ajuste = vscode.workspace.getConfiguration('sugoEngram').get('grafo.abrirAlEntrar', true);
+  if (apertura.visibilidad(vista, visible, Date.now(), ajuste)) {
+    vscode.commands.executeCommand('sugoEngram.abrirGrafo');
+  }
+}
+
+// Abre el detalle de un Spark POR NÚMERO: lee siempre la fila completa con admin.spark (una
+// sola puerta para el buscador, el recall y el mapa; antes se enriquecía con un recall por
+// disparador, que además traía el Spark equivocado si otro se le parecía más) y adjunta el
 // historial de entregas federadas (core.serves → _serves) para la sección «Consultas».
-// Fuente ÚNICA usada por el buscador y el recall (DRY).
 async function abrirDetalleSpark(spark) {
-  if (!spark) return;
-  let full = spark;
-  if (core && core.instalado && spark.trigger && !spark.lesson) {
-    try {
-      const r = await core.tool('recall', { query: spark.trigger, top_k: 1 });
-      const rows = Array.isArray(r.data) ? r.data
-        : (r.data && Array.isArray(r.data.results)) ? r.data.results : [];
-      if (rows[0]) full = { ...spark, ...rows[0] };
-    } catch (e) { log(`enriquecer spark falló: ${e.message || e}`); }
+  if (!spark || spark.id == null) return;
+  requireCore();
+  const { spark: fila } = await core.admin('admin.spark', { id: spark.id });
+  if (!fila) {
+    vscode.window.showWarningMessage(`Engram: el Spark #${spark.id} ya no existe.`);
+    return;
   }
+  let full = fila;
   // Trazabilidad federada: a quién y cuándo se sirvió este Spark (admin.serves).
-  if (core && core.instalado && full.id != null) {
-    try { full = { ...full, _serves: await core.serves(full.id) }; }
-    catch (e) { log(`serves del spark falló: ${e.message || e}`); }
-  }
+  try { full = { ...full, _serves: await core.serves(full.id) }; }
+  catch (e) { log(`serves del spark falló: ${e.message || e}`); }
   // Sin onMarkUseful (0.8.0): el termómetro mark_useful nace del USO REAL del agente (señal
   // N2), no de un click humano de navegación que contaminaría esa métrica. Solo onShare.
   SparkPanel.show(full, { onShare: sparkShareHandler });

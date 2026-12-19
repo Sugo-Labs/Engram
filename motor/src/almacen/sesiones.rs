@@ -471,13 +471,25 @@ pub fn podar(
     edad_maxima_dias: Option<f64>,
     ahora: i64,
 ) -> Result<u64, ErrorAlmacen> {
-    let corte = corte_de_poda(
-        ahora,
-        edad_maxima_dias.unwrap_or(EDAD_MAXIMA_POR_DEFECTO) * DIA_MS,
-    )?;
+    let corte = match edad_maxima_dias {
+        Some(dias) => corte_de_poda(ahora, dias * DIA_MS)?,
+        None => corte_de_inactividad(ahora)?,
+    };
     Ok(t.conexion()
         .preparar(PODAR)?
         .ejecutar(&[&NumeroJs(corte)])?)
+}
+
+/// Instante (ms) anterior al cual una sesión inactiva se purga: `ahora` menos la antigüedad por
+/// defecto de la poda. Único dueño de «qué es antiguo»: el cierre del demonio la aplica también a
+/// las marcas de los hooks (que dejan las sesiones que nunca se cerraron), para que ambas purgas
+/// coincidan en vez de tener cada una su plazo.
+///
+/// # Errors
+///
+/// Los de `corte_de_poda` (no ocurre con la constante actual).
+pub fn corte_de_inactividad(ahora: i64) -> Result<f64, ErrorAlmacen> {
+    corte_de_poda(ahora, EDAD_MAXIMA_POR_DEFECTO * DIA_MS)
 }
 
 /// Sesiones de un cliente, con el reparto por superficie.

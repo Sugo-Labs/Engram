@@ -2,7 +2,9 @@
 //! abrir una sesión con Engram medido desde la fuente, sin transcript y por canal.
 //!
 //! - Reflejos (PUSH): el bloque que inyecta el hook de arranque en CADA sesión; fijo.
-//! - Preferencias: las del usuario, se pagan cada sesión y varían por máquina.
+//! - Preferencias: la capa base más el índice de las demás, se pagan cada sesión y varían por
+//!   máquina. Las capas con nombre se cargan bajo demanda y se miden aparte ([`CapaMedida`]), solo
+//!   si hay alguna.
 //! - Referencia (PULL): el genoma de referencia; solo bajo demanda.
 //!
 //! El corpus de memorias NO se paga al arrancar. Tokens = bytes entre 4 (la heurística de
@@ -15,9 +17,10 @@
 use super::coste::tokens;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::{Adn, Clase};
+use crate::almacen::preferencias::{nombre_visible, Conjunto};
 use crate::colores::Paleta;
 use crate::compat_js::{longitud_utf16, rellenar_der_js, rellenar_izq_js};
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::{render_base_e_indice, render_capa};
 use crate::json::{objeto, Valor};
 
 /// Un canal medido.
@@ -32,6 +35,18 @@ pub struct Canal {
     pub tokens: u64,
 }
 
+/// Tamaño de una capa de preferencias (la base incluida) tal como la entrega `get_preferences`.
+pub struct CapaMedida {
+    /// Nombre (`base` para la implícita).
+    pub nombre: String,
+    /// Entradas que tiene.
+    pub entradas: usize,
+    /// Tamaño en unidades UTF-16.
+    pub bytes: u64,
+    /// Tokens estimados.
+    pub tokens: u64,
+}
+
 /// Lo medido: tres canales y los totales.
 pub struct Arranque {
     /// Versión del genoma.
@@ -40,8 +55,11 @@ pub struct Arranque {
     pub reflejos: usize,
     /// Sparks de referencia.
     pub referencia_n: usize,
-    /// Preferencias leídas.
+    /// Preferencias leídas (todas las capas).
     pub preferencias: usize,
+    /// Base y capas con su tamaño. Vacío si no hay ninguna capa en el registro: sin capas la
+    /// base es todo lo que hay y el canal de preferencias ya la mide.
+    pub capas: Vec<CapaMedida>,
     /// Reflejos, preferencias y referencia, en ese orden.
     pub canales: [Canal; 3],
     /// Fallo al leer las preferencias (se informa, no aborta).
@@ -63,14 +81,36 @@ impl Arranque {
     }
 }
 
-/// El bloque de preferencias que viaja en cada arranque: el render de `get_preferences`, o vacío si
-/// no hay ninguna (el render vacío del tool es un mensaje que NO se inyecta).
-fn bloque_preferencias(prefs: &[Preferencia]) -> String {
-    if prefs.is_empty() {
+/// El bloque de preferencias que viaja en cada arranque: el render de `get_preferences` (base más
+/// índice), o vacío si no hay ninguna preferencia ni capa (el render vacío del tool es un mensaje
+/// que NO se inyecta).
+fn bloque_preferencias(conjunto: &Conjunto) -> String {
+    if conjunto.entradas.is_empty() && conjunto.capas.is_empty() {
         String::new()
     } else {
-        render_preferencias_markdown(prefs)
+        render_base_e_indice(conjunto)
     }
+}
+
+/// Base y capas medidas, o nada si el registro no tiene capas.
+fn medir_capas(conjunto: &Conjunto) -> Vec<CapaMedida> {
+    if conjunto.capas.is_empty() {
+        return Vec::new();
+    }
+    let mut nombres = vec![None];
+    nombres.extend(conjunto.capas.iter().map(|c| Some(c.nombre.clone())));
+    nombres
+        .into_iter()
+        .map(|capa| {
+            let bytes = longitud_utf16(&render_capa(conjunto, capa.as_ref())) as u64;
+            CapaMedida {
+                nombre: nombre_visible(capa.as_ref()).to_owned(),
+                entradas: conjunto.entradas.iter().filter(|e| e.capa == capa).count(),
+                bytes,
+                tokens: tokens(bytes) as u64,
+            }
+        })
+        .collect()
 }
 
 fn canal(etiqueta: String, se_paga: &'static str, texto: &str) -> Canal {
@@ -84,15 +124,17 @@ fn canal(etiqueta: String, se_paga: &'static str, texto: &str) -> Canal {
     }
 }
 
-/// Mide el arranque del genoma `adn` con las preferencias `prefs` (leídas por quien llama).
-pub fn medir(adn: &Adn, prefs: &[Preferencia], error_preferencias: Option<String>) -> Arranque {
+/// Mide el arranque del genoma `adn` con el conjunto de preferencias `conjunto` (leído por quien
+/// llama).
+pub fn medir(adn: &Adn, conjunto: &Conjunto, error_preferencias: Option<String>) -> Arranque {
     let reflejos = adn.conjunto().filter(|s| s.clase == Clase::Reflejo).count();
     let total = adn.conjunto().count();
     Arranque {
         version: adn.version.clone(),
         reflejos,
         referencia_n: total - reflejos,
-        preferencias: prefs.len(),
+        preferencias: conjunto.entradas.len(),
+        capas: medir_capas(conjunto),
         canales: [
             canal(
                 "Reflejos (PUSH)".to_owned(),
@@ -100,9 +142,16 @@ pub fn medir(adn: &Adn, prefs: &[Preferencia], error_preferencias: Option<String
                 &render_bloque(adn, Seleccion::Reflejos),
             ),
             canal(
-                format!("Preferencias ({})", prefs.len()),
+                format!(
+                    "Preferencias ({})",
+                    conjunto
+                        .entradas
+                        .iter()
+                        .filter(|e| e.capa.is_none())
+                        .count()
+                ),
                 "cada sesión · variable",
-                &bloque_preferencias(prefs),
+                &bloque_preferencias(conjunto),
             ),
             canal(
                 "Referencia (PULL)".to_owned(),
@@ -192,6 +241,22 @@ pub fn texto(a: &Arranque, p: &Paleta) -> String {
         a.con_referencia(),
     ));
     o.push(String::new());
+    if !a.capas.is_empty() {
+        o.push(
+            "  Preferencias por capa (la base se paga cada sesión; las demás, al cargarlas):"
+                .to_owned(),
+        );
+        for c in &a.capas {
+            o.push(format!(
+                "    {} {} {} B  {} tok",
+                rellenar_der_js(&c.nombre, 16),
+                rellenar_izq_js(&format!("{} entradas", c.entradas), 12),
+                rellenar_izq_js(&miles(c.bytes), 8),
+                rellenar_izq_js(&miles(c.tokens), 7)
+            ));
+        }
+        o.push(String::new());
+    }
     for linea in [
         "  tokens ≈ bytes/4 (heurística es/en; el conteo exacto depende del tokenizador del cliente).",
         "  El CORPUS de memorias NO se paga al boot (PULL on-demand). La competencia PUSH",
@@ -225,7 +290,7 @@ fn canal_json(c: &Canal) -> Valor {
 
 /// El JSON de máquina (mismas claves y orden que `boot-cost --json`).
 pub fn json(a: &Arranque) -> Valor {
-    objeto([
+    let mut v = objeto([
         ("adnVersion", Valor::Texto(a.version.clone())),
         (
             "counts",
@@ -258,5 +323,56 @@ pub fn json(a: &Arranque) -> Valor {
                 .clone()
                 .map_or(Valor::Nulo, Valor::Texto),
         ),
-    ])
+    ]);
+    // Solo con capas: sin ellas la salida es la de siempre, clave por clave.
+    if let (false, Valor::Objeto(o)) = (a.capas.is_empty(), &mut v) {
+        let capas = a
+            .capas
+            .iter()
+            .map(|c| {
+                objeto([
+                    ("layer", Valor::Texto(c.nombre.clone())),
+                    ("entries", num(c.entradas as u64)),
+                    ("bytes", num(c.bytes)),
+                    ("tokens", num(c.tokens)),
+                ])
+            })
+            .collect();
+        o.insertar("layers", Valor::Lista(capas));
+    }
+    v
+}
+
+#[cfg(test)]
+mod pruebas_capas {
+    use super::*;
+    use crate::formato::preferencias::pruebas::{capa_de, conjunto_con, conjunto_en_capas};
+
+    #[test]
+    fn sin_capas_no_se_desglosa_nada() {
+        let c = conjunto_con(&[(1, "t", "l")]);
+        assert!(medir_capas(&c).is_empty());
+        assert!(!bloque_preferencias(&c).is_empty());
+        assert!(bloque_preferencias(&conjunto_con(&[])).is_empty());
+    }
+
+    #[test]
+    fn con_capas_cuenta_entradas_y_tamano_de_la_base_y_de_cada_una() {
+        let c = conjunto_en_capas(
+            vec![capa_de("rust", "vas a escribir Rust", &["*.rs"])],
+            &[
+                (1, None, None, "t", "l"),
+                (2, Some("rust"), None, "t2", "regla de rust"),
+                (3, Some("rust"), None, "t3", "otra regla"),
+            ],
+        );
+        let m = medir_capas(&c);
+        let vistas: Vec<(&str, usize)> =
+            m.iter().map(|x| (x.nombre.as_str(), x.entradas)).collect();
+        assert_eq!(vistas, vec![("base", 1), ("rust", 2)]);
+        assert!(m.iter().all(|x| x.bytes > 0 && x.tokens > 0));
+        // Lo que se paga al arrancar es la base más el índice, no la capa con nombre.
+        assert!(bloque_preferencias(&c).contains("Capas bajo demanda"));
+        assert!(!bloque_preferencias(&c).contains("regla de rust"));
+    }
 }

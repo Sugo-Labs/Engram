@@ -3,7 +3,7 @@
     reason = "código de pruebas: un pánico es el fallo de la prueba (clippy.toml solo exime a las `#[test]`, no a sus ayudantes)"
 )]
 
-//! La agenda despachada por el demonio (`tool.call`): `pending` y las preferencias con su espejo,
+//! La agenda despachada por el demonio (`tool.call`): `pending`, las preferencias con su repaso, su propuesta, su espejo y la puerta humana,
 //! y el reloj de toques enchufado a su temporizador. La paridad con Node de cada herramienta la
 //! prueba el diferencial del marco; aquí se prueba la fontanería: que lleguen al almacén del
 //! demonio, que el espejo se escriba en el hogar CONFIGURADO (una carpeta temporal: jamás el
@@ -101,8 +101,8 @@ fn pending_enseña_el_detalle_guardado() {
 }
 
 #[test]
-fn pending_y_preferencias_por_el_demonio() {
-    let (a, espejo) = montar("da-agenda");
+fn pending_por_el_demonio() {
+    let (a, _) = montar("da-agenda");
     let mut c = a.cruda_autenticada();
 
     let (t, error) = herramienta(
@@ -146,33 +146,172 @@ fn pending_y_preferencias_por_el_demonio() {
         r#"{"op":"list","project_scope":"p"}"#,
     );
     assert_eq!(t, "📋 No hay acciones pendientes.");
+}
 
-    // Preferencias: el espejo aparece en el hogar configurado, con el dueño en la cabecera.
+/// Token de una propuesta de `set_preference`.
+fn token_de(texto: &str) -> String {
+    texto
+        .lines()
+        .find_map(|l| l.strip_prefix("Token de confirmación: "))
+        .unwrap()
+        .to_owned()
+}
+
+/// Repasa en la sesión `sesion` las capas dadas (la base incluida), como haría el modelo.
+fn repasar(c: &mut Cruda, id0: f64, sesion: &str, capas: &[&str]) {
+    for (i, capa) in capas.iter().enumerate() {
+        let (t, error) = herramienta(
+            c,
+            id0 + i as f64,
+            sesion,
+            "get_preferences",
+            &format!(r#"{{"capa":"{capa}","repaso":true}}"#),
+        );
+        assert!(!error, "{t}");
+    }
+}
+
+/// Preferencias por el demonio (criterios 7, 8, 10 y 11): cada sesión MCP lleva su propio repaso y
+/// su propia propuesta, el espejo aparece en el hogar CONFIGURADO al confirmar y la puerta humana
+/// escribe con su origen, sin repaso ni propuesta.
+#[test]
+fn preferencias_por_el_demonio_con_repaso_propuesta_y_puerta_humana() {
+    let (a, espejo) = montar("da-prefs");
+    let mut c = a.cruda_autenticada();
     assert!(!espejo.exists());
+
+    // La llamada antigua no escribe nada ni crea el espejo.
     let (t, error) = herramienta(
         &mut c,
-        5.0,
+        1.0,
         "S1",
         "set_preference",
         r#"{"trigger":"Al escribir","lesson":"Usa español de España"}"#,
     );
-    assert!(!error && t.contains("creada."), "{t}");
-    let pref = id_de(&t);
+    assert!(error && t.contains("no se ha guardado nada"), "{t}");
+    assert!(!espejo.exists());
+
+    // Sin repaso, una propuesta se rechaza y nombra la capa que falta.
+    let plan = r#"{"revision":0,"plan":[{"op":"crear","capa":"base","trigger":"Al escribir","lesson":"Usa español de España"}]}"#;
+    let (t, error) = herramienta(&mut c, 2.0, "S1", "set_preference", plan);
+    assert!(error && t.contains("«base»"), "{t}");
+
+    // El repaso es POR SESIÓN: lo que repasa S1 no vale para S2.
+    repasar(&mut c, 3.0, "S1", &["base"]);
+    let (t, error) = herramienta(&mut c, 4.0, "S2", "set_preference", plan);
+    assert!(error && t.contains("«base»"), "{t}");
+
+    // Proponer no escribe; confirmar sí, y regenera el espejo.
+    let (t, error) = herramienta(&mut c, 5.0, "S1", "set_preference", plan);
+    assert!(!error, "{t}");
+    assert!(!espejo.exists(), "proponer no regenera el espejo");
+    let token = token_de(&t);
+    let (t, error) = herramienta(
+        &mut c,
+        6.0,
+        "S1",
+        "set_preference",
+        &format!(r#"{{"confirmar":"{token}"}}"#),
+    );
+    assert!(!error && t.contains("revisión 1"), "{t}");
     let contenido = std::fs::read_to_string(&espejo).unwrap();
     assert!(contenido.contains("Usa español de España"), "{contenido}");
     assert!(contenido.contains("Corpus: "), "{contenido}");
-    let (t, error) = herramienta(&mut c, 6.0, "S1", "get_preferences", "{}");
+    let (t, error) = herramienta(&mut c, 7.0, "S1", "get_preferences", "{}");
     assert!(!error && t.contains("Usa español de España"), "{t}");
+
+    // El token se consume: confirmarlo otra vez no aplica nada.
     let (t, error) = herramienta(
         &mut c,
-        7.0,
+        8.0,
         "S1",
-        "delete_preference",
-        &format!(r#"{{"id":{pref}}}"#),
+        "set_preference",
+        &format!(r#"{{"confirmar":"{token}"}}"#),
+    );
+    assert!(error && t.contains("no hay ninguna propuesta viva"), "{t}");
+
+    // Puerta humana: crear, retocar y borrar con origen `extension`, sin repaso ni propuesta, y el
+    // espejo sigue al conjunto.
+    let humana = |c: &mut Cruda, id: f64, params: &str| {
+        c.llamar(id, "admin.preferenciasAplicar", json(params))
+    };
+    let r = humana(
+        &mut c,
+        9.0,
+        r#"{"origen":"extension","plan":[{"op":"crear","capa":"base","trigger":"Al commitear","lesson":"Mensaje breve"}]}"#,
+    );
+    assert_eq!(
+        r.campo("result")
+            .and_then(|x| x.campo("revision"))
+            .and_then(Valor::como_numero),
+        Some(2.0),
+        "{r:?}"
+    );
+    assert!(std::fs::read_to_string(&espejo)
+        .unwrap()
+        .contains("Mensaje breve"));
+    let r = humana(
+        &mut c,
+        10.0,
+        r#"{"origen":"panel","revision":2,"plan":[{"op":"retocar","id":2,"lesson":"Mensaje muy breve","motivo":"retoque a mano"}]}"#,
+    );
+    assert!(r.campo("result").is_some(), "{r:?}");
+    // Una revisión antigua se rechaza con su mensaje y no escribe.
+    let r = humana(
+        &mut c,
+        11.0,
+        r#"{"origen":"extension","revision":1,"plan":[{"op":"retirar","id":2,"motivo":"m"}]}"#,
+    );
+    let e = r.campo("error").unwrap_or_else(|| panic!("{r:?}"));
+    assert_eq!(
+        e.campo("code").and_then(Valor::como_texto),
+        Some("bad_request"),
+        "{r:?}"
+    );
+    assert!(
+        e.campo("message")
+            .and_then(Valor::como_texto)
+            .unwrap()
+            .contains("vuelve a leer"),
+        "{r:?}"
+    );
+    // Origen que no es humano y plan ausente.
+    for params in [
+        r#"{"origen":"modelo","plan":[{"op":"retirar","id":2,"motivo":"m"}]}"#,
+        r#"{"plan":[{"op":"retirar","id":2,"motivo":"m"}]}"#,
+        r#"{"origen":"panel"}"#,
+    ] {
+        let r = humana(&mut c, 12.0, params);
+        assert!(r.campo("error").is_some(), "{params}: {r:?}");
+    }
+    let r = humana(
+        &mut c,
+        13.0,
+        r#"{"origen":"extension","plan":[{"op":"retirar","id":2,"motivo":"borrado a mano"}]}"#,
+    );
+    assert!(r.campo("result").is_some(), "{r:?}");
+    assert!(!std::fs::read_to_string(&espejo)
+        .unwrap()
+        .contains("Mensaje"));
+
+    // El historial deja el rastro de cada puerta con su origen (criterio 11).
+    let (t, error) = herramienta(
+        &mut c,
+        14.0,
+        "S1",
+        "get_preferences",
+        r#"{"historial":true}"#,
     );
     assert!(!error, "{t}");
-    let contenido = std::fs::read_to_string(&espejo).unwrap();
-    assert!(!contenido.contains("Usa español de España"), "{contenido}");
+    for esperado in [
+        "revisión 4 · ",
+        " · extension · 1 retirar",
+        " · panel · 1 retocar",
+        " · extension · 1 crear",
+        " · modelo · 1 crear",
+    ] {
+        assert!(t.contains(esperado), "falta «{esperado}» en:\n{t}");
+    }
     assert!(!a.log().contains("[PreferencesMirror]"), "{}", a.log());
 }
 

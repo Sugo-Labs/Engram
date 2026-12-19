@@ -717,6 +717,14 @@ function construirTarjetaPref(p) {
 
     var meta = document.createElement('div');
     meta.className = 'pref-meta';
+    // La capa a la que pertenece (`base` si no tiene otra): el modelo la carga bajo demanda y el
+    // usuario tiene que ver dónde vive cada regla.
+    if (p.capa) {
+        var capaSpan = document.createElement('span');
+        capaSpan.className = 'pref-capa';
+        capaSpan.textContent = 'capa ' + p.capa;
+        meta.appendChild(capaSpan);
+    }
     var fechaTxt = fecha(p.created_at_iso);
     if (fechaTxt) {
         var f = document.createElement('span');

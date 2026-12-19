@@ -1,7 +1,7 @@
 //! Mantenimiento del almacén al apagar el demonio (porte de `src/cierre-motor.js`).
 //!
 //! Dueño ÚNICO de la secuencia: poda del co-recall, refresco del PMI, retejido de las aristas
-//! semánticas, purga de sesiones y barrido de handoffs caducados. Aquí vive la POLÍTICA (cuántos
+//! semánticas, purga de sesiones (y de las marcas de los hooks) y barrido de handoffs caducados. Aquí vive la POLÍTICA (cuántos
 //! días, qué umbral, en qué orden); el SQL es del almacén. El orden importa: la poda va ANTES del
 //! refresco para que el PMI se recalcule ya sin los tags provisionales no capturados, y las aristas
 //! semánticas van tras el PMI para que la tabla llegue fresca a la siguiente sesión.
@@ -21,7 +21,8 @@ use super::opciones::Opciones;
 use super::registro::Registro;
 use crate::almacen::grafo::{podar_corecall, reconstruir_aristas_semanticas, refrescar_pmi};
 use crate::almacen::pendientes::handoff::barrer_handoffs;
-use crate::almacen::{meta, sesiones};
+use crate::almacen::transaccion::Transaccion;
+use crate::almacen::{marcas, meta, sesiones};
 use crate::error::ErrorAlmacen;
 use crate::panico;
 use crate::recall::anclajes::umbral_de_aristas_sellado;
@@ -52,6 +53,14 @@ fn paso(
         // del proceso del demonio.
         Err(causa) => registro.escribir(&format!("{prefijo_error}: pánico en el paso: {causa}")),
     }
+}
+
+/// Borra las marcas de hooks más antiguas que la inactividad de las sesiones
+/// ([`sesiones::corte_de_inactividad`], su único dueño). Aparte del paso para poder probarla sin
+/// montar el cierre entero.
+fn podar_marcas_rancias(t: &mut Transaccion<'_>) -> Result<u64, ErrorAlmacen> {
+    let corte = sesiones::corte_de_inactividad(t.lectura().ahora())?;
+    marcas::podar_anteriores_a(t, corte as i64)
 }
 
 /// Corre la secuencia de cierre sobre el almacén del demonio.
@@ -108,6 +117,15 @@ pub(super) fn ejecutar(base: &BaseDelDemonio, opciones: &Opciones, registro: &Re
             .then(|| format!("[engram sessions] purgadas {borradas} sesiones inactivas")))
     });
 
+    // Las marcas de los hooks (capas cargadas, turno de la última propuesta) las deja una sesión que
+    // nunca se cerró: se podan con la MISMA antigüedad que las sesiones y en su propio paso, para
+    // que un fallo de una purga no impida la otra.
+    paso(registro, "[engram guardas] error poda de marcas", || {
+        let borradas = base.con(|a| a.escribir(podar_marcas_rancias))?;
+        Ok((borradas > 0)
+            .then(|| format!("[engram guardas] podadas {borradas} marcas de hooks rancias")))
+    });
+
     paso(registro, "[engram handoff] error barrido", || {
         let ttl = ttl_handoff_ms(opciones);
         let borrados = base.con(|a| {
@@ -145,5 +163,38 @@ mod pruebas {
         for malo in ["2.5abc", "x", "", "0", "-3"] {
             assert_eq!(con_ttl(Some(malo)), 14 * 86_400_000, "{malo:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_marcas {
+    use super::*;
+    use crate::almacen::marcas::{Agente, ContextoDeMarcas};
+    use crate::almacen::pruebas_comunes::{almacen_vacio, Carpeta};
+
+    /// El cierre poda las marcas con la antigüedad de las sesiones (30 días): una de hace 31 días
+    /// se va, una de hace 29 se queda y la reciente también.
+    #[test]
+    fn el_cierre_poda_las_marcas_con_la_antiguedad_de_las_sesiones() {
+        let carpeta = Carpeta::nueva();
+        let mut a = almacen_vacio(&carpeta);
+        let contexto = ContextoDeMarcas::nuevo("s", Agente::Principal).unwrap();
+        let dia = 86_400_000_i64;
+        a.escribir(|t| {
+            let ahora = t.lectura().ahora();
+            marcas::poner(t, &contexto, "reciente", "1")?;
+            for (marca, edad) in [("de_31_dias", 31), ("de_29_dias", 29)] {
+                marcas::poner(t, &contexto, marca, "1")?;
+                t.conexion()
+                    .preparar("UPDATE marcas_de_hook SET creada_en = ?1 WHERE marca = ?2")?
+                    .ejecutar(&[&(ahora - edad * dia), &marca])?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(a.escribir(podar_marcas_rancias).unwrap(), 1);
+        let quedan = a.leer(|l| marcas::listar(l, &contexto)).unwrap();
+        let nombres: Vec<&str> = quedan.iter().map(|(m, _)| m.as_str()).collect();
+        assert_eq!(nombres, ["de_29_dias", "reciente"]);
     }
 }

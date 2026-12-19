@@ -21,14 +21,13 @@ use super::coste_arranque::{json as arranque_json, medir, texto as arranque_text
 use super::coste_informe::{informe, Origen};
 use crate::adn::{ruta_adn, Adn};
 use crate::almacen::consola::abrir;
-use crate::almacen::memorias::listar_por_tipo;
+use crate::almacen::preferencias::{leer_conjunto, Conjunto};
 use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
 use crate::consola::instalacion::{config_de_consola, Instalacion};
-use crate::formato::preferencias::Preferencia;
 use crate::json::escribir_sangrado;
 use crate::lectura_acotada::leer_texto_laxo;
 use crate::rutas::{directorio_personal, Rutas};
@@ -223,8 +222,8 @@ fn arranque(
             return 1;
         }
     };
-    let (prefs, error) = preferencias(a, entorno);
-    let medido = medir(&adn, &prefs, error);
+    let (conjunto, error) = preferencias(a, entorno);
+    let medido = medir(&adn, &conjunto, error);
     if a.json {
         return match escribir_sangrado(&arranque_json(&medido)) {
             Ok(t) => {
@@ -241,30 +240,22 @@ fn arranque(
     0
 }
 
-/// Preferencias activas de la base, o el fallo al leerlas (que no aborta: se informa). Una base
-/// que no existe es «sin preferencias» y NO se crea (`openDatabase` de Node la creaba vacía).
-fn preferencias(a: &Argumentos, entorno: &Entorno<'_>) -> (Vec<Preferencia>, Option<String>) {
+/// El conjunto de preferencias de la base (las pide a su dueño), o el fallo al leerlo (que no aborta:
+/// se informa). Una base que no existe es «sin preferencias» y NO se crea (`openDatabase` de Node la
+/// creaba vacía).
+fn preferencias(a: &Argumentos, entorno: &Entorno<'_>) -> (Conjunto, Option<String>) {
     let ruta = match a.db.clone().map_or_else(|| (entorno.ruta_bd)(), Ok) {
         Ok(r) => r,
-        Err(m) => return (Vec::new(), Some(m)),
+        Err(m) => return (Conjunto::vacio(), Some(m)),
     };
     if !ruta.is_file() {
-        return (Vec::new(), None);
+        return (Conjunto::vacio(), None);
     }
     let leidas = abrir(&ruta, ModoAlmacen::SoloLectura, entorno.config)
-        .and_then(|(mut almacen, _)| almacen.leer(|l| listar_por_tipo(l, "preference")));
+        .and_then(|(mut almacen, _)| almacen.leer(leer_conjunto));
     match leidas {
-        Ok(f) => (
-            f.into_iter()
-                .map(|m| Preferencia {
-                    id: m.id,
-                    trigger: m.trigger,
-                    leccion: m.lesson,
-                })
-                .collect(),
-            None,
-        ),
-        Err(e) => (Vec::new(), Some(e.to_string())),
+        Ok(c) => (c, None),
+        Err(e) => (Conjunto::vacio(), Some(e.to_string())),
     }
 }
 
