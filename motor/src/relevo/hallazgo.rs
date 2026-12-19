@@ -194,30 +194,27 @@ impl InstalacionNode {
     /// Como [`Self::es_su_guion`] pero sobre la LÍNEA de órdenes entera de un proceso, para el caso
     /// en que el sistema no da los argumentos exactos (macOS: `ps` los une con espacios).
     ///
-    /// Causa raíz: con la 4.x en una ruta con espacios (`/Users/x/Mis Proyectos/Engram`) el
-    /// argumento llegaba partido en trozos y ninguno era la ruta del guion, así que el relevo no
-    /// veía sus procesos y podía trasladar con un cliente vivo escribiendo en la base vieja.
+    /// Causa raíz: con una ruta con espacios (`/Users/x/Mis Proyectos/Engram`) el argumento llegaba
+    /// partido en trozos y ninguno era la ruta del guion, así que el relevo no veía sus procesos y
+    /// podía trasladar con un cliente vivo escribiendo en la base vieja. Y la primera solución
+    /// buscaba la raíz guardada (canónica) como TEXTO dentro de la línea: una 4.x lanzada por un
+    /// enlace (`/var` → `/private/var`) o con otra grafía no se reconocía.
     ///
-    /// Invariante: solo se aplica si la raíz contiene espacios en blanco (si no, los argumentos
-    /// exactos ya bastan y esta vía no se consulta) y es ESTRICTA para no confundir un proceso ajeno
-    /// (ver [`Self::tras_la_raiz`]): el programa debe ser `node` y la línea debe contener
-    /// `<raíz>/<relativo>` precedido de blanco y seguido de blanco o del final. Sin coincidencias
-    /// parciales de ruta. macOS no está probado en un Mac real.
+    /// Invariante: el tramo de la línea que podría ser la ruta ([`tramos_de_ruta`]) se compara con
+    /// el MISMO dueño de identidad que la vía por argumentos ([`Self::es_su_guion`]: ruta absoluta
+    /// y misma identidad real), no por igualdad de texto. Es estricta para no confundir un proceso
+    /// ajeno: el programa debe ser el de la 4.x ([`es_programa_de_la_4x`]), así que un editor que
+    /// solo abre el fichero (`vim <guion>`) no cuenta. Los tramos de una sola palabra los cubren los
+    /// argumentos exactos y no se miran aquí. macOS no está probado en un Mac real.
     pub fn es_su_guion_en_linea(&self, linea: &str, relativo: &Path) -> bool {
-        let relativo = relativo.to_string_lossy().replace('\\', "/");
-        self.tras_la_raiz(linea, &relativo)
-            .iter()
-            .any(|resto| resto.is_empty())
+        tramos_de_ruta(linea).any(|tramo| self.es_su_guion(tramo, relativo))
     }
 
-    /// El hook (`bin/hook-*.js`, salvo el oído, que está en el catálogo) de esta instalación que
-    /// lleva la línea de órdenes `linea`, relativo a la raíz: la versión por línea de los hooks que
-    /// reconoce `super::procesos` por argumentos (mismas reglas que [`Self::es_su_guion_en_linea`]).
+    /// El hook (`bin/hook-*.js`) de esta instalación que lleva la línea de órdenes `linea`,
+    /// relativo a la raíz: la versión por línea de [`Self::hook`] (mismas reglas que
+    /// [`Self::es_su_guion_en_linea`]).
     pub fn hook_en_linea(&self, linea: &str) -> Option<PathBuf> {
-        self.tras_la_raiz(linea, "bin/hook-")
-            .iter()
-            .filter(|resto| !resto.contains('/'))
-            .find_map(|resto| relativo_de_hook(&format!("hook-{resto}")))
+        tramos_de_ruta(linea).find_map(|tramo| self.hook(tramo))
     }
 
     /// Si `argumento` es un hook (`bin/hook-*.js`, el oído incluido) de ESTA instalación por
@@ -229,33 +226,58 @@ impl InstalacionNode {
         let relativo = relativo_de_hook(&nombre)?;
         self.es_su_guion(argumento, &relativo).then_some(relativo)
     }
+}
 
-    /// Lo que sigue a `<raíz>/<bajo>` hasta el siguiente blanco, en cada aparición de ese texto en
-    /// `linea` que va precedida de un blanco. Vacío si la raíz no tiene blancos o si el programa (el
-    /// primer campo de la línea, por su nombre base) no es el que lanza la 4.x: así un editor que
-    /// solo abre el fichero (`vim <guion>`) no cuenta.
-    fn tras_la_raiz<'a>(&self, linea: &'a str, bajo: &str) -> Vec<&'a str> {
-        let raiz = self.raiz.to_string_lossy();
-        let es_node = linea
-            .split_whitespace()
-            .next()
-            .and_then(|programa| programa.rsplit('/').next())
-            == Some(PROGRAMA_DE_LA_4X);
-        if !es_node || !raiz.contains(char::is_whitespace) {
-            return Vec::new();
-        }
-        let prefijo = format!("{}/{bajo}", raiz.trim_end_matches('/'));
+/// Tope de inicios plausibles de ruta y de finales plausibles (palabras que acaban en `.js`) que
+/// se prueban en una línea: acota las comparaciones con el disco a `TOPE_TRAMOS²` por proceso y
+/// guion aunque la línea sea enorme. Valen los PRIMEROS de cada tipo: tras el programa viene el
+/// guion, y una ruta de instalación no tiene decenas de palabras absolutas delante.
+const TOPE_TRAMOS: usize = 8;
+
+/// Los tramos de `linea` (la orden entera, sin argumentos separados) que pueden ser la ruta de un
+/// guion de la 4.x con espacios: desde una palabra que empieza una ruta absoluta hasta una palabra
+/// posterior que acaba en `.js`, de dos o más palabras. Vacío si el programa no es el de la 4.x.
+/// No se sabe dónde acaba la ruta, así que se generan los candidatos y los valida quien lo sabe
+/// (la identidad de ruta de [`InstalacionNode::es_su_guion`]); aquí no se decide nada.
+fn tramos_de_ruta(linea: &str) -> impl Iterator<Item = &str> {
+    let palabras: Vec<(usize, &str)> = if es_programa_de_la_4x(linea) {
         linea
-            .match_indices(&prefijo)
-            .filter(|(i, _)| linea[..*i].ends_with(char::is_whitespace))
-            .map(|(i, _)| {
-                linea[i + prefijo.len()..]
-                    .split(char::is_whitespace)
-                    .next()
-                    .unwrap_or_default()
-            })
+            .split_whitespace()
+            // El desplazamiento de cada palabra dentro de `linea` (es una subcadena suya).
+            .map(|p| (p.as_ptr() as usize - linea.as_ptr() as usize, p))
             .collect()
+    } else {
+        Vec::new()
+    };
+    let inicios: Vec<usize> = (0..palabras.len())
+        .filter(|&i| Path::new(&linea[palabras[i].0..]).is_absolute())
+        .take(TOPE_TRAMOS)
+        .collect();
+    let finales: Vec<usize> = (0..palabras.len())
+        .filter(|&j| palabras[j].1.to_lowercase().ends_with(".js"))
+        .take(TOPE_TRAMOS)
+        .collect();
+    let mut tramos = Vec::new();
+    for &i in &inicios {
+        for &j in finales.iter().filter(|&&j| j > i) {
+            tramos.push(&linea[palabras[i].0..palabras[j].0 + palabras[j].1.len()]);
+        }
     }
+    tramos.into_iter()
+}
+
+/// ¿Es el programa de una línea de órdenes (su primer campo, por el nombre base) el que lanza los
+/// guiones de la 4.x? Solo lo exige el reconocimiento por línea. La vía por argumentos NO filtra
+/// por programa a propósito: allí el argumento ES la ruta entera del guion, exacta, y compararla
+/// ya es la prueba; en una línea sin separar, en cambio, un editor que menciona la ruta sería
+/// indistinguible de la 4.x sin mirar el programa. Relajar la estricta a ciegas (`nodejs`, ruta
+/// con espacios al binario) abriría falsos positivos que cerrarían procesos ajenos.
+fn es_programa_de_la_4x(linea: &str) -> bool {
+    linea
+        .split_whitespace()
+        .next()
+        .and_then(|programa| programa.rsplit('/').next())
+        == Some(PROGRAMA_DE_LA_4X)
 }
 
 /// Dueño de la regla «es un hook de `bin/`»: un fichero llamado `hook-*.js` (sin distinguir
@@ -463,6 +485,89 @@ pub(crate) mod pruebas {
             &servidor
         ));
         assert!(!nodo.es_su_guion(&server, &oido));
+    }
+
+    /// Instalación 4.x en `raiz` (la guarda canonicalizada, como en producción).
+    fn nodo_en(raiz: &Path) -> InstalacionNode {
+        fabricar(raiz, "4.22.0");
+        buscar(&Pistas {
+            indicada: Some(raiz.to_path_buf()),
+            ..Pistas::default()
+        })
+        .encontradas
+        .remove(0)
+    }
+
+    /// La vía por línea (macOS: `ps` no separa argumentos) identifica el guion por IDENTIDAD de
+    /// ruta, como la vía por argumentos: una 4.x lanzada por un enlace (`/var` → `/private/var`) se
+    /// reconoce aunque el texto de la línea no sea el de la raíz canónica. Antes se comparaba texto
+    /// y el traslado seguía con un cliente vivo. El enlace lleva un espacio: con la raíz canónica
+    /// sin blancos, la línea sí hay que consultarla porque `ps` parte el argumento por el del enlace.
+    #[cfg(unix)]
+    #[test]
+    fn la_linea_de_ps_reconoce_el_guion_lanzado_por_un_enlace() {
+        let c = Carpeta::nueva();
+        let real = c.fichero("real");
+        let enlace = c.fichero("mi enlace");
+        std::fs::create_dir_all(&real).unwrap();
+        std::os::unix::fs::symlink(&real, &enlace).unwrap();
+        // Raíz con espacios y raíz sin ellos: la regla no depende de cómo se llame la canónica.
+        for nombre in ["Mi Engram", "Engram"] {
+            let nodo = nodo_en(&real.join(nombre));
+            let servidor = Path::new("src").join("server.js");
+            let por_enlace = |programa: &str, resto: &str| {
+                format!("{programa} {}/{nombre}/{resto}", enlace.display())
+            };
+            assert!(nodo.es_su_guion_en_linea(
+                &por_enlace("/usr/local/bin/node", "src/server.js --stdio"),
+                &servidor
+            ));
+            // Mismo guion por el enlace, pero lo abre un editor: no es la 4.x.
+            assert!(!nodo.es_su_guion_en_linea(&por_enlace("vim", "src/server.js"), &servidor));
+            // Otro fichero de esa carpeta, o el mismo nombre en otra subcarpeta: no es ese guion.
+            assert!(!nodo.es_su_guion_en_linea(&por_enlace("node", "bin/server.js"), &servidor));
+            assert!(!nodo.es_su_guion_en_linea(&por_enlace("node", "src/server.json"), &servidor));
+            // Los hooks de `bin/` por la misma vía; uno en una subcarpeta no.
+            assert_eq!(
+                nodo.hook_en_linea(&por_enlace("node", "bin/hook-stop.js")),
+                Some(Path::new("bin").join("hook-stop.js"))
+            );
+            assert_eq!(
+                nodo.hook_en_linea(&por_enlace("node", "bin/otra/hook-stop.js")),
+                None
+            );
+        }
+    }
+
+    /// En Windows (y macOS por defecto) el sistema de ficheros no distingue mayúsculas y la
+    /// identidad de ruta lo respeta; en Linux no. No se puede forzar un volumen insensible a
+    /// mayúsculas de forma portable: se comprueba que la vía por línea da la misma respuesta que la
+    /// vía por argumentos para la misma grafía distinta (la comparación es del mismo dueño).
+    #[test]
+    fn la_linea_de_ps_y_los_argumentos_coinciden_con_otra_grafia() {
+        let c = Carpeta::nueva();
+        let nodo = nodo_en(&c.fichero("Mi Engram"));
+        let servidor = Path::new("src").join("server.js");
+        let ruta = nodo.raiz().join(&servidor).to_string_lossy().to_uppercase();
+        assert_eq!(
+            nodo.es_su_guion_en_linea(&format!("node {ruta}"), &servidor),
+            nodo.es_su_guion(&ruta, &servidor)
+        );
+    }
+
+    /// Una línea con muchísimos tramos que parecen ruta no dispara una explosión de comparaciones
+    /// con el disco: los candidatos están acotados (y los del principio son los que cuentan, tras
+    /// el programa).
+    #[test]
+    fn la_linea_de_ps_acota_los_candidatos() {
+        let c = Carpeta::nueva();
+        let nodo = nodo_en(&c.fichero("Mi Engram"));
+        let servidor = Path::new("src").join("server.js");
+        let ruido = "/a/b.js ".repeat(5_000);
+        let linea = format!("node {ruido}{}/src/server.js", nodo.raiz().display());
+        assert!(!nodo.es_su_guion_en_linea(&linea, &servidor));
+        let normal = format!("node {}/src/server.js", nodo.raiz().display());
+        assert!(nodo.es_su_guion_en_linea(&normal, &servidor));
     }
 
     /// La base sale como en la 4.x: `MCP_MEMORY_DB` del entorno manda sobre la del `.env`, y una
