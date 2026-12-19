@@ -5,7 +5,7 @@
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_salud.mjs` y ya sin Node en la prueba. Tras borrar Node se
 //! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
 //!
-//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
 //! Cada caso del oráculo trae una base, un hogar y una carpeta de trabajo sintéticos y la respuesta
 //! de Node. Aquí se reconstruye esa misma base desde su volcado y se restaura el mundo de ficheros

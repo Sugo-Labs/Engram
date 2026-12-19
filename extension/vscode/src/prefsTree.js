@@ -4,7 +4,7 @@ const { truncate } = require('./util');
 const { capaDe } = require('./prefsPlan');
 
 // TreeDataProvider de la vista "Preferencias". Lista las preferencias del usuario
-// (tool get_preferences). Cada item lleva acciones inline editar/borrar (ver menus
+// (admin.snapshot). Cada item lleva acciones inline editar/borrar (ver menus
 // en package.json). Consume una función loader inyectada por la extensión para no
 // acoplarse al core directamente y poder testear en aislado.
 class PrefsTreeProvider {

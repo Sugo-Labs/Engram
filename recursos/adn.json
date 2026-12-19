@@ -1,5 +1,5 @@
 {
-  "version": "1.27",
+  "version": "1.28",
   "referencia": [
     {
       "id": "adn-001",
@@ -69,9 +69,9 @@
       "id": "adn-013",
       "trigger": "Inyección ADN y preferencias",
       "lesson": "Dos clases: REFLEJOS + PREFERENCIAS entran en CADA comienzo de sesión — los reflejos por hook (PUSH) o fichero-semilla (PULL); las preferencias (su capa base y el índice de las capas por tema) por espejo importado nativo del cliente (Claude Code: fichero vía CLAUDE.md, sin cap ni tool) o get_preferences() al arrancar (clientes PULL); cada capa por tema se pide por su nombre con get_preferences(capa) al ir a trabajar en ese tema. REFERENCIA (voluminosa) bajo demanda via get_adn()/recall(): NUNCA al arrancar. El usuario puede proponer nuevas preferences permanentes.",
-      "adn_version": "1.21",
+      "adn_version": "1.28",
       "topic": "miura-recall-adn",
-      "evidence": "v1.1 dos-clases + fix prefs-por-sesión 2026-06-08; v1.19: separadas en dos arrays; v1.21 (2026-07-02, #726): prefs por espejo CLAUDE.md en Claude Code (cap 10k/evento del hook)"
+      "evidence": "v1.1 dos-clases + fix prefs-por-sesión 2026-06-08; v1.19: separadas en dos arrays; v1.21 (2026-07-02, #726): prefs por espejo CLAUDE.md en Claude Code (cap 10k/evento del hook). v1.28 (19/12/2026): las preferencias entran por capas (base más índice de las demás, cada una se pide con get_preferences(capa))"
     },
     {
       "id": "adn-014",
@@ -143,9 +143,9 @@
       "id": "adn-021",
       "trigger": "Primer mensaje de la sesión",
       "lesson": "ARRANQUE (1er turno, aunque sea «hola»): verifica EN SILENCIO que tus PREFERENCIAS DEL USUARIO están en el contexto (bloque «🎯 Preferencias del usuario»; en Claude Code entran por fichero importado, sin tool). Si NO están → get_preferences() ANTES de escribir nada (clientes PULL; trae la base y el índice de capas); emitir el token con preferencias AUSENTES = arranque FALLIDO. La REFERENCIA nunca se carga al boot: get_adn(kind:'reference') es BAJO DEMANDA (adn-013). Tu PRIMERA línea visible = EXACTAMENTE «🧠 Arrancado y listo» (certificado, no saludo), y NO cierra el turno: si el mensaje ya trae petición, atiéndela en el MISMO turno bajo el token (solo un «hola» vacío se queda en el token). recall discrecional.",
-      "adn_version": "1.22",
+      "adn_version": "1.28",
       "topic": "miura-recall-adn",
-      "evidence": "2026-06-15: token ligado a la CARGA (HOOK 1, docs/universal-agent-rules.md) + autoverificación. v1.13 (2026-06-19): el «nada más» se comía el turno (reproducido en vivo); re-redactado a PREFIJO que NO cierra el turno. v1.20 (2026-06-26): kind:'reference' contra el doble-pago de reflejos. v1.21 (2026-07-02, #726): fuera el PULL obligatorio — las prefs entran por espejo CLAUDE.md (el cap de 10k/evento del hook ya no las dejaba pasar: 10,5 KB con 23 prefs) y la referencia queda SOLO on-demand (cierra la contradicción adn-021 vs adn-013): arranque con CERO tool calls en Claude Code. v1.22 (2026-07-02): destilado ~-28% sin pérdida de directivas (petición: boot escueto)"
+      "evidence": "2026-06-15: token ligado a la CARGA (HOOK 1, docs/universal-agent-rules.md) + autoverificación. v1.13 (2026-06-19): el «nada más» se comía el turno (reproducido en vivo); re-redactado a PREFIJO que NO cierra el turno. v1.20 (2026-06-26): kind:'reference' contra el doble-pago de reflejos. v1.21 (2026-07-02, #726): fuera el PULL obligatorio — las prefs entran por espejo CLAUDE.md (el cap de 10k/evento del hook ya no las dejaba pasar: 10,5 KB con 23 prefs) y la referencia queda SOLO on-demand (cierra la contradicción adn-021 vs adn-013): arranque con CERO tool calls en Claude Code. v1.22 (2026-07-02): destilado ~-28% sin pérdida de directivas (petición: boot escueto). v1.28 (19/12/2026): get_preferences() trae la capa base y el índice de capas, y guardar es proponer con set_preference en dos pasos (plan y confirmación)"
     },
     {
       "id": "adn-022",
