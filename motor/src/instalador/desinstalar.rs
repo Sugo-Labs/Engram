@@ -30,7 +30,7 @@
 
 use super::accion::{Efecto, Plan, Tipo};
 use super::aplicar::aplicar_plan_con;
-use super::arranque::{self, Tiempos};
+use super::arranque;
 use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::entorno::Entorno;
@@ -42,6 +42,7 @@ use super::{datos_producto, ejecutable, version_claude};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
+use crate::servicio::Espera;
 use crate::servicio::informe;
 use std::io::{BufRead, IsTerminal};
 use std::path::Path;
@@ -119,7 +120,7 @@ pub struct Mundo<'a> {
     /// admite).
     pub arranque: &'a dyn Fn(&Path) -> Option<Montaje>,
     /// Plazos de la parada del demonio.
-    pub tiempos: Tiempos,
+    pub espera: Espera,
     /// ¿La entrada es una terminal interactiva? Solo entonces se puede pedir escribir la palabra
     /// que confirma `--borrar-datos`; sin terminal se exige `--confirmo-borrar-datos`.
     pub terminal: bool,
@@ -312,7 +313,7 @@ pub fn ejecutar(
     let resumen = {
         let mut cx = Contexto { entorno, consola };
         let mut propias = |cx: &mut Contexto, efecto: &Efecto| match (efecto, montaje.as_ref()) {
-            (Efecto::PararDemonio, Some(m)) => Some(arranque::aplicar_parada(m, mundo.tiempos, cx)),
+            (Efecto::PararDemonio, Some(m)) => Some(arranque::aplicar_parada(m, mundo.espera, cx)),
             (Efecto::RetirarArranque, Some(m)) => Some(arranque::aplicar_retirada(m, cx)),
             (Efecto::PararDemonio | Efecto::RetirarArranque, None) => Some(Err(
                 ErrorInstalador::Entorno("este sistema no tiene servicio de arranque".to_string()),
@@ -429,7 +430,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
     let stdin = std::io::stdin();
     let mundo = Mundo {
         arranque: &crate::servicio::entorno::montaje_para,
-        tiempos: Tiempos::REALES,
+        espera: Espera::PARADA,
         terminal: stdin.is_terminal(),
     };
     let codigo = ejecutar(&opciones, &entorno, &mundo, &mut consola, &mut stdin.lock());
@@ -459,8 +460,8 @@ mod pruebas {
     use std::time::Duration;
 
     /// Plazos de prueba: la espera real no aporta nada.
-    const TIEMPOS: Tiempos = Tiempos {
-        parada: Duration::from_millis(40),
+    const ESPERA: Espera = Espera {
+        tope: Duration::from_millis(40),
         sondeo: Duration::from_millis(2),
     };
 
@@ -611,7 +612,7 @@ mod pruebas {
         let (mut consola, memoria) = Consola::en_memoria();
         let mundo = Mundo {
             arranque: &arranque,
-            tiempos: TIEMPOS,
+            espera: ESPERA,
             terminal,
         };
         let codigo = ejecutar(

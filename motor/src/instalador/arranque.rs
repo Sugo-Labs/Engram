@@ -17,7 +17,7 @@
 //!   lleva la raíz, así que la entrada puede ser de otra instalación (la de Node, por ejemplo) y
 //!   quitarla la dejaría sin arranque.
 //!
-//! Puerta pública: [`Tiempos`], [`planificar_parada`], [`planificar_retirada`], [`aplicar_parada`],
+//! Puerta pública: [`planificar_parada`], [`planificar_retirada`], [`aplicar_parada`],
 //! [`aplicar_retirada`], [`sanear_entrada_huerfana`].
 
 use super::accion::{Accion, Efecto, Tipo};
@@ -26,24 +26,6 @@ use super::error::ErrorInstalador;
 use crate::servicio::ciclo::parar_de_verdad;
 use crate::servicio::consola::Montaje;
 use crate::servicio::{Espera, Mensaje};
-use std::time::Duration;
-
-/// Plazos de la parada del demonio.
-#[derive(Debug, Clone, Copy)]
-pub struct Tiempos {
-    /// Cuánto se espera a que el demonio deje de responder tras pedirle el cierre.
-    pub parada: Duration,
-    /// Intervalo de sondeo.
-    pub sondeo: Duration,
-}
-
-impl Tiempos {
-    /// Los plazos del producto.
-    pub const REALES: Tiempos = Tiempos {
-        parada: Espera::PARADA.tope,
-        sondeo: Espera::PARADA.sondeo,
-    };
-}
 
 /// Planifica la parada del demonio propio: solo si responde ahora. Preguntar no lo arranca.
 pub fn planificar_parada(montaje: Option<&Montaje>) -> Option<Accion> {
@@ -91,7 +73,7 @@ pub fn planificar_retirada(montaje: Option<&Montaje>) -> Option<Accion> {
 /// [`ErrorInstalador::Externo`] si sigue respondiendo pasado el plazo.
 pub fn aplicar_parada(
     montaje: &Montaje,
-    tiempos: Tiempos,
+    espera: Espera,
     cx: &mut Contexto,
 ) -> Result<(), ErrorInstalador> {
     let (_, sistema) = montaje;
@@ -103,10 +85,6 @@ pub fn aplicar_parada(
         "Pido el cierre limpio al demonio por su tubería (admin.shutdown).",
     );
     // La espera a que el demonio haya salido (tubería muda y proceso muerto) es del dueño de la parada.
-    let espera = Espera {
-        tope: tiempos.parada,
-        sondeo: tiempos.sondeo,
-    };
     parar_de_verdad(sistema.as_ref(), espera, &mut || {
         sistema.apagar_demonio("desinstalar");
         Ok(Mensaje::detalle("cierre pedido por la tubería"))
@@ -115,7 +93,7 @@ pub fn aplicar_parada(
     .map_err(|_| {
         ErrorInstalador::Externo(format!(
             "El demonio sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite la desinstalación. No se ha tocado nada más.",
-            tiempos.parada.as_secs()
+            espera.tope.as_secs()
         ))
     })
 }

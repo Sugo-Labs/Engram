@@ -11,10 +11,10 @@
 
 use super::hallazgo::InstalacionNode;
 use crate::instalador::consola::{Consola, Nivel};
-use crate::plazos::{esperar_hasta, limite_tras};
+use crate::plazos::esperar_hasta;
 use crate::servicio::{linux, macos, Espera};
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Un demonio de Engram visto desde el relevo: el de la 4.x (Node) o el de la 5.0 de la instalación
 /// nueva. Los dos hablan el mismo protocolo por la tubería que sale de la ruta de su base, así que
@@ -101,16 +101,8 @@ pub fn vuelve_node(
         t.vigilancia
     };
     let base = nodo.base();
-    let fin = limite_tras(Instant::now(), vigilar);
-    loop {
-        if demonio.sigue_vivo(nodo.raiz(), &base) {
-            return true;
-        }
-        if Instant::now() >= fin {
-            return false;
-        }
-        std::thread::sleep(t.sondeo);
-    }
+    // Misma espera acotada que la parada (condición antes que plazo): un único dueño del sondeo.
+    esperar_hasta(vigilar, t.sondeo, || demonio.sigue_vivo(nodo.raiz(), &base))
 }
 
 /// Pide a Node el cierre limpio y comprueba que termina y que nadie lo relanza. `Err(3)` (ya
