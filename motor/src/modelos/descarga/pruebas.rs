@@ -388,3 +388,40 @@ fn con_una_ruta_elegida_por_el_usuario_el_fichero_presente_no_se_verifica() {
     let (r, _) = bajar_contra(&config, &c, &oficial_de_prueba(&cuerpo(500)));
     assert_eq!(r.unwrap().1, Resultado::YaPresente);
 }
+
+#[test]
+fn sin_conexion_y_con_proxy_en_el_entorno_se_explican_las_dos_salidas() {
+    let c = Carpeta::nueva();
+    let config = Config::desde_pares([
+        ("ENGRAM_RERANKER_GGUF_URI", "http://127.0.0.1:1/x.gguf"),
+        (
+            "HTTPS_PROXY",
+            "http://usuario:clave-secreta@proxy.test:3128",
+        ),
+    ]);
+    let (r, _) = bajar_contra(&config, &c, &oficial_de_prueba(b"x"));
+    let e = r.unwrap_err();
+    assert!(matches!(e, ErrorDescarga::Proxy { .. }), "{e}");
+    let texto = e.to_string();
+    assert!(texto.contains("proxy"), "{texto}");
+    assert!(texto.contains("MODEL_ENDPOINT"), "{texto}");
+    assert!(texto.contains("ENGRAM_RERANKER_GGUF_URI"), "{texto}");
+    assert!(texto.contains(NOMBRE_RERANKER), "{texto}");
+    assert!(texto.contains("engram preparar"), "{texto}");
+    assert!(
+        !texto.contains("clave-secreta"),
+        "la variable no se imprime"
+    );
+}
+
+#[test]
+fn sin_proxy_en_el_entorno_el_fallo_de_conexion_no_cambia() {
+    let c = Carpeta::nueva();
+    let (r, _) = bajar_contra(&con_uri(1, "/x.gguf"), &c, &oficial_de_prueba(b"x"));
+    let e = r.unwrap_err();
+    assert!(
+        matches!(e, ErrorDescarga::Fichero(ErrorFichero::Red(_))),
+        "{e}"
+    );
+    assert!(!e.to_string().to_lowercase().contains("proxy"));
+}

@@ -15,6 +15,7 @@
 //! - El modelo por defecto se verifica contra su huella y tamaño oficiales ([`crate::modelos::oficial`]),
 //!   al descargarlo y, una vez, si lo puso el usuario a mano; un origen propio no se verifica y se
 //!   dice. Node no verificaba nada (D-251, D-258).
+//! - Un fallo de conexión con un proxy en el entorno se explica (no se usa proxy): [`ErrorDescarga::Proxy`].
 //! - La URL sale de la URI `hf:<usuario>/<repo>/<fichero>[#rama]` con las reglas de
 //!   `node-llama-cpp` ([`url_de_uri`]); el servidor base lo cambian `MODEL_ENDPOINT` o
 //!   `HF_ENDPOINT` (en ese orden, solo si son URL válidas), como en Node.
@@ -29,7 +30,7 @@ use crate::config::Config;
 use crate::modelos::oficial::{oficial_de, Oficial};
 use crate::modelos::sello;
 use crate::red::descarga::{self, Resultado};
-use crate::red::http::{Opciones, Progreso};
+use crate::red::http::{ErrorHttp, Opciones, Progreso};
 use crate::red::url::Url;
 use crate::rutas::Rutas;
 use std::fmt;
@@ -64,6 +65,15 @@ pub enum ErrorDescarga {
         /// Qué se encontró (tamaño o huella).
         hallado: String,
     },
+    /// La descarga falló por conexión y hay un proxy en el entorno, que Engram no usa.
+    Proxy {
+        /// El fallo original.
+        fuente: descarga::ErrorDescarga,
+        /// Dónde debe quedar el fichero si se descarga a mano.
+        destino: PathBuf,
+        /// Variable donde dar la dirección completa de un espejo.
+        variable_uri: &'static str,
+    },
 }
 
 impl fmt::Display for ErrorDescarga {
@@ -84,6 +94,15 @@ impl fmt::Display for ErrorDescarga {
                 f,
                 "el fichero {} no es el modelo oficial esperado ({esperado}; hallado {hallado}). No lo he tocado por si es otro modelo tuyo. Para seguir: bórralo y Engram descargará el oficial, o declara su origen propio en {variable_uri}",
                 ruta.display()
+            ),
+            Self::Proxy {
+                fuente,
+                destino,
+                variable_uri,
+            } => write!(
+                f,
+                "{fuente}\n  Hay un proxy en el entorno y Engram no descarga a través de proxy. Dos salidas:\n  a) apunta a un espejo accesible con MODEL_ENDPOINT (o HF_ENDPOINT), o da la dirección completa en {variable_uri};\n  b) descarga el fichero con el navegador, déjalo como {} y vuelve a lanzar `engram preparar`: lo reconocerá y comprobará.",
+                destino.display()
             ),
         }
     }
@@ -237,6 +256,35 @@ fn progreso_por_lineas<'a>(linea: &'a mut dyn FnMut(&str)) -> impl FnMut(Progres
     }
 }
 
+/// Variables de entorno que indican un proxy. Engram no descarga a través de proxy: solo se
+/// consultan para explicar el fallo de conexión (su valor puede llevar credenciales y NUNCA se
+/// imprime).
+const VARIABLES_DE_PROXY: [&str; 6] = [
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+];
+
+/// ¿Hay alguna variable de proxy definida? Se lee por la [`Config`] inyectada y no por `std::env`,
+/// para que la regla sea comprobable y la misma en el demonio y en la consola.
+fn hay_proxy(config: &Config) -> bool {
+    VARIABLES_DE_PROXY
+        .iter()
+        .any(|v| config.definida(v).is_some())
+}
+
+/// ¿Es un fallo de CONEXIÓN (no de huella, disco ni de protocolo a mitad de cuerpo)? Solo ese caso
+/// se explica con el proxy: un corte a media descarga o un 404 no lo causa el proxy.
+fn es_fallo_de_conexion(e: &descarga::ErrorDescarga) -> bool {
+    matches!(
+        e,
+        descarga::ErrorDescarga::Red(ErrorHttp::Conexion(_) | ErrorHttp::PlazoVencido)
+    )
+}
+
 /// Comprueba por primera vez un fichero presente que no descargó Engram contra el oficial, o se
 /// fía del sello si ya se comprobó. Un fichero que no cuadra NO se borra: puede ser otro modelo
 /// que el usuario puso a propósito.
@@ -312,7 +360,8 @@ fn sellar(destino: &Path, huella: &Huella, linea: &mut dyn FnMut(&str)) {
 /// no se juzga.
 ///
 /// # Errors
-/// [`ErrorDescarga`]: URI inválida, red, disco, huella o fichero presente distinto del oficial.
+/// [`ErrorDescarga`]: URI inválida, red, disco, huella, fichero presente distinto del oficial, o
+/// fallo de conexión con un proxy en el entorno (que se explica).
 pub fn asegurar(
     modelo: Modelo,
     config: &Config,
@@ -362,6 +411,11 @@ pub(crate) fn asegurar_contra(
                 descarga::ErrorDescarga::HuellaDistinta { esperada, obtenida } => {
                     ErrorDescarga::DescargaDistinta { esperada, obtenida }
                 }
+                e if es_fallo_de_conexion(&e) && hay_proxy(config) => ErrorDescarga::Proxy {
+                    fuente: e,
+                    destino: destino.clone(),
+                    variable_uri,
+                },
                 e => ErrorDescarga::Fichero(e),
             },
         )?

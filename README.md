@@ -68,7 +68,7 @@ Antes de ejecutarlo:
 
 - **Linux y macOS:** dale permiso de ejecución con `chmod +x <fichero>`.
 - **macOS:** el sistema marca lo descargado en cuarentena; quítala con `xattr -d com.apple.quarantine <fichero>`.
-- **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas».
+- **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas». Con «Smart App Control» activado, Windows 11 puede bloquearlo sin ofrecer «Ejecutar de todas formas»: desactiva Smart App Control o espera a una versión firmada.
 
 En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.0.0-x86_64-unknown-linux-gnu`). Desde una terminal:
 
@@ -78,6 +78,8 @@ engram instalar --en <carpeta> --apply       # crea la instalación, cablea los 
 ```
 
 Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpeta>/bin/`, cablea los clientes y descarga los modelos (`--sin-modelo` los salta; se bajan luego con `engram preparar`). Repetirla no rompe nada.
+
+**Modelos y redes con proxy.** Los dos modelos por defecto se comprueban contra su huella SHA-256 y su tamaño oficiales: al descargarlos y, una sola vez, si los dejaste tú a mano en la carpeta de modelos (un fichero que no cuadra no se borra: Engram te dice cómo seguir). Con una URI propia (`ENGRAM_QWEN_GGUF_URI`, `ENGRAM_RERANKER_GGUF_URI`) o una ruta propia no se verifica. Engram no descarga a través de un proxy (`HTTPS_PROXY` y similares); si la descarga falla por conexión y hay uno en tu entorno, el mensaje te lo recuerda. Tienes dos salidas: apuntar a un espejo accesible con `MODEL_ENDPOINT` (o `HF_ENDPOINT`), o descargar el fichero con el navegador, dejarlo en la carpeta de modelos con su nombre exacto y lanzar `engram preparar`, que lo reconocerá y comprobará.
 
 **La orden `engram` no queda en el PATH.** El instalador no toca tu PATH: el ejecutable instalado es `<carpeta>/bin/engram` (`engram.exe` en Windows) y, para usarlo desde la terminal, o lo llamas con esa ruta completa o añades `<carpeta>/bin` a tu PATH tú mismo. Los clientes que cablea el instalador ya apuntan a esa ruta completa, así que no la necesitan en el PATH.
 
