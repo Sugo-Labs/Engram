@@ -1371,7 +1371,7 @@ export class EngramCore extends EventEmitter {
           const { q } = await lanzar(['Instalar aquí', boton], hallazgo(buena));
           await esperar(() => globalThis.__procesos.length === 1, 'con la 4.x decidida: lanza la instalación');
           assert(env.modales.length === 2 && env.modales[1].m.includes(buena.raiz) && env.modales[1].m.includes('4.23.0')
-            && /¿Traslado tus memorias, modelos y configuración/.test(env.modales[1].m) && /vuelta atrás/.test(env.modales[1].detalle),
+            && /¿Traslado tus memorias, modelos y configuración/.test(env.modales[1].m) && /no se borran ni se cambian: se copian/.test(env.modales[1].detalle),
             'el modal de la 4.x dice dónde está, su versión y qué se traslada');
           assert(JSON.stringify(globalThis.__procesos[0].args) === argsDe(...extra), 'el botón «' + boton + '» añade ' + extra.join(' '));
           await cerrar(0, 0);
