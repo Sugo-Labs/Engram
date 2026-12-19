@@ -38,10 +38,10 @@ use super::operaciones::grafo::max_por_nodo;
 use super::resultados::{comparar_valores, Comparacion};
 use super::ErrorArnes;
 use crate::almacen::esquema::Espacio;
-use crate::almacen::grafo::NODOS_DE_ARISTAS;
 use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::CampoFila;
 use crate::almacen::sqlite::Conexion;
+use crate::almacen::vivas::ACTIVAS_CON_VECTOR;
 use crate::almacen::Almacen;
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
@@ -120,7 +120,7 @@ fn leer_tabla_y_nodos(c: &Conexion) -> Result<(Vec<Arista>, Vec<IdMemoria>, usiz
         })
     })?;
     let nodos = c
-        .preparar(NODOS_DE_ARISTAS)?
+        .preparar(ACTIVAS_CON_VECTOR)?
         .filas(&[], |f| IdMemoria::leer(f, 0))?;
     let total = c
         .preparar(VECTORES_DE_TRIGGER)?

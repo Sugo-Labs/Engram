@@ -31,15 +31,12 @@ use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::{ids_json, CampoFila};
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::{Lectura, Transaccion};
-use crate::almacen::Espacio;
+use crate::almacen::vivas::Vivas;
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
 
 /// `Graph.buildSemanticEdges`, vaciado previo (`Graph.js:371`).
 const BORRAR_ARISTAS: &str = "DELETE FROM memory_semantic_edges";
-/// `Graph.buildSemanticEdges`, nodos: activas con vector de trigger (`Graph.js:373-378`). El
-/// `JOIN` ahora es con `memory_vectors_trigger`, que sustituye a la `vec0`.
-pub(crate) const NODOS: &str = "SELECT m.id FROM memories m JOIN memory_vectors_trigger v ON v.memory_id = m.id WHERE m.superseded_by IS NULL ORDER BY m.id";
 /// `Graph.buildSemanticEdges`, alta de una arista (`Graph.js:393`). `INSERT OR IGNORE`: la pareja
 /// aparece desde sus dos extremos y solo cuenta la primera.
 const INSERTAR_ARISTA: &str = "INSERT OR IGNORE INTO memory_semantic_edges (memory_id_a, memory_id_b, similarity, last_computed) VALUES (?1, ?2, ?3, ?4)";
@@ -105,7 +102,11 @@ pub fn reconstruir_aristas_semanticas(
     t.anidada(|t| {
         let c = t.conexion();
         c.preparar(BORRAR_ARISTAS)?.ejecutar(&[])?;
-        let nodos = c.preparar(NODOS)?.filas(&[], |f| IdMemoria::leer(f, 0))?;
+        // Nodos de `Graph.buildSemanticEdges` (`Graph.js:373-378`): las vivas (ver `vivas`), que
+        // son también las únicas vecinas admisibles, filtradas ANTES del corte (DA-8, cabecera).
+        let l = t.lectura();
+        let vivas = Vivas::de(&l)?;
+        let nodos = vivas.ids();
         if nodos.is_empty() {
             return Ok(ResumenAristas {
                 aristas: 0,
@@ -113,23 +114,13 @@ pub fn reconstruir_aristas_semanticas(
                 rango: None,
             });
         }
-        // Las vecinas válidas son exactamente los nodos: activas y con vector. Se pasan como
-        // `admitidos` para filtrar ANTES del corte (DA-8, ver la cabecera): con el corte primero,
-        // las gemelas supersedidas ocupaban los puestos y la memoria perdía aristas vivas.
-        let activos: HashSet<IdMemoria> = nodos.iter().copied().collect();
-        let l = t.lectura();
         let mut aristas = 0;
         let mut rango: Option<(f64, f64)> = None;
-        for id in &nodos {
-            // `k = max_per_node + 1`: la búsqueda incluye al propio nodo (también es activo) y se
+        for id in nodos {
+            // `k = max_per_node + 1`: la búsqueda incluye al propio nodo (también es viva) y se
             // descarta abajo; el `+ 1` es justo lo que le reserva su puesto.
             // `saturating_add` (M4-13): un `max_por_nodo` de `usize::MAX` es «todos», no un pánico.
-            let vecinos = l.vecinos_de(
-                Espacio::Trigger,
-                *id,
-                max_por_nodo.saturating_add(1),
-                Some(&activos),
-            )?;
+            let vecinos = vivas.vecinos_de(&l, *id, max_por_nodo.saturating_add(1))?;
             for n in vecinos {
                 if n.id == *id {
                     continue;

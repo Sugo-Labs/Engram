@@ -46,9 +46,6 @@ pub use posiciones::{
     calcular_huella, guardar_posiciones, leer_posiciones, redondear_milesimas, MotivoDescarte,
     NodoDeHuella, ParDeHuella, Posicion, PosicionesGuardadas, CLAVE as CLAVE_DE_POSICIONES,
 };
-/// El SQL de los nodos de las aristas semánticas (activas con vector): lo comparten la comprobación
-/// de DA-1 del arnés diferencial y los vectores del corpus que pide el blanqueo, sin copiarlo.
-pub(crate) use semantico::NODOS as NODOS_DE_ARISTAS;
 pub use semantico::{
     reconstruir_aristas_semanticas, vecinos_semanticos, ResumenAristas, VecinoSemantico,
 };

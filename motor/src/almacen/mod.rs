@@ -78,6 +78,8 @@ pub mod transaccion;
 pub mod uso;
 #[forbid(unsafe_code)]
 pub mod vectores;
+#[forbid(unsafe_code)]
+pub mod vivas;
 
 /// Reconstrucción de bases desde volcados congelados de Node (solo pruebas).
 #[cfg(any(test, feature = "volcados-de-pruebas"))]
