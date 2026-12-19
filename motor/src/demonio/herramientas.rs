@@ -52,6 +52,16 @@ const MAX_CLAVES_NOMBRADAS: usize = 8;
 /// distancia de edición, que es cuadrática, ante una clave arbitrariamente larga.
 const MAX_LARGO_PARA_SUGERIR: usize = 64;
 
+/// Claves que una herramienta YA NO declara pero cuya llamada antigua debe llegar a su manejador.
+/// Único dueño del dato: no figuran en `inputSchema.properties` (el anuncio `tools/list` no cambia
+/// ni sugiere parámetros muertos) y [`validar_claves`] las deja pasar.
+///
+/// Causa raíz que evita: `set_preference` pasó a plan/revisión/confirmar (capas, 5.1.0) y su
+/// manejador contesta a la forma antigua `{trigger, lesson, topic}` sin escribir nada y con el
+/// procedimiento nuevo; si esta puerta la rechazara como «parámetro desconocido», el cliente que
+/// aún usa la forma vieja no sabría cómo migrar.
+const CLAVES_RETIRADAS: &[(&str, &[&str])] = &[("set_preference", &["trigger", "lesson", "topic"])];
+
 /// Distancia de edición de Levenshtein entre dos textos (inserciones, borrados y sustituciones de
 /// caracteres), con dos filas en vez de la matriz entera.
 fn distancia(a: &str, b: &str) -> usize {
@@ -91,7 +101,8 @@ fn parecida<'a>(k: &str, validas: &[&'a str]) -> Option<&'a str> {
 /// una herramienta no declara en su `inputSchema.properties` no se ignora en silencio, se rechaza
 /// ANTES de ejecutar nada y con el nombre del parámetro parecido y la lista de los válidos. Vale
 /// para todas las del catálogo (también `get_adn`, que no pasa por el marco común); ninguna
-/// admite claves libres a propósito (el esquema no usa `additionalProperties`). Un `args` que no
+/// admite claves libres a propósito (el esquema no usa `additionalProperties`); la única excepción
+/// son las [`CLAVES_RETIRADAS`], que llegan al manejador para que explique la migración. Un `args` que no
 /// es un objeto no tiene claves que mirar: su tipo lo tratan las propias herramientas.
 ///
 /// Divergencia deliberada con Node, que ignoraba toda clave ajena; las pruebas diferenciales
@@ -115,10 +126,14 @@ pub fn validar_claves(nombre: &str, args: Option<&Valor>) -> Result<(), String> 
         .and_then(Valor::como_objeto)
         .map(|p| p.iter().map(|(k, _)| k).collect())
         .unwrap_or_default();
+    let retiradas: &[&str] = CLAVES_RETIRADAS
+        .iter()
+        .find(|(n, _)| *n == nombre)
+        .map_or(&[], |(_, claves)| claves);
     let ajenas: Vec<&str> = dadas
         .iter()
         .map(|(k, _)| k)
-        .filter(|k| !validas.contains(k))
+        .filter(|k| !validas.contains(k) && !retiradas.contains(k))
         .collect();
     if ajenas.is_empty() {
         return Ok(());
@@ -195,6 +210,32 @@ mod pruebas {
         // Sin argumentos o con un no-objeto no hay claves que mirar.
         assert_eq!(validar_claves("pending", None), Ok(()));
         assert_eq!(validar_claves("pending", Some(&Valor::Nulo)), Ok(()));
+    }
+
+    #[test]
+    fn la_llamada_antigua_de_set_preference_llega_al_manejador() {
+        let antigua = crate::json::leer(r#"{"trigger":"t","lesson":"l","topic":"x"}"#).unwrap();
+        assert_eq!(validar_claves("set_preference", Some(&antigua)), Ok(()));
+        // Solo se perdona lo retirado: una clave inventada sigue rechazándose, y lo retirado no
+        // se perdona en otra herramienta.
+        let inventada = crate::json::leer(r#"{"trigger":"t","zzz":1}"#).unwrap();
+        let m = validar_claves("set_preference", Some(&inventada)).unwrap_err();
+        assert!(m.contains("parámetro desconocido \"zzz\"."), "{m}");
+        assert!(!m.contains("\"trigger\""), "{m}");
+        let otra = crate::json::leer(r#"{"trigger":"t"}"#).unwrap();
+        assert!(validar_claves("pending", Some(&otra)).is_err());
+        // El anuncio no las declara: `tools/list` no cambia.
+        let anunciadas = lista()
+            .unwrap()
+            .iter()
+            .find(|t| t.campo("name").and_then(Valor::como_texto) == Some("set_preference"))
+            .and_then(|t| t.campo("inputSchema"))
+            .and_then(|e| e.campo("properties"))
+            .and_then(Valor::como_objeto)
+            .unwrap();
+        assert!(anunciadas
+            .iter()
+            .all(|(k, _)| !["trigger", "lesson", "topic"].contains(&k)));
     }
 
     #[test]
