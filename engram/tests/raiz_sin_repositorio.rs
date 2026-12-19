@@ -205,27 +205,36 @@ fn interactivo_con_si_equivale_a_apply() {
     let b = Cajon::nuevo("raiz-interactivo-apply");
     let (raiz_b, exe_b) = instalacion_5(&b);
     assert!(b.lanzar(&exe_b, &["instalar", "--apply"]).status.success());
-    // La marca «Generado:» del `.env` lleva la hora de cada ejecución: se neutraliza.
-    let sin_hora = |v: Vec<(String, Option<Vec<u8>>)>| -> Vec<(String, Option<String>)> {
-        v.into_iter()
-            .map(|(r, c)| {
-                let texto = c.map(|b| {
-                    String::from_utf8_lossy(&b)
-                        .lines()
-                        .filter(|l| !l.starts_with("# Generado:"))
-                        .collect::<Vec<_>>()
-                        .join(
-                            "
-",
-                        )
-                });
-                (r, texto)
-            })
-            .collect()
-    };
+    // Dos cosas legítimamente distintas entre ejecuciones se neutralizan: la marca «Generado:» del
+    // `.env` (lleva la hora) y la ruta ABSOLUTA de cada cajón, que el registro
+    // `data/carpetas-cableadas.json` guarda a propósito (en JSON las barras de Windows van
+    // escapadas, `\\`, de ahí las tres variantes). Lo que queda es lo que la instalación decide.
+    let neutra =
+        |cajon: &Path, v: Vec<(String, Option<Vec<u8>>)>| -> Vec<(String, Option<String>)> {
+            let plana = cajon.to_string_lossy().into_owned();
+            let escapada = plana.replace('\\', "\\\\");
+            let barras = plana.replace('\\', "/");
+            v.into_iter()
+                .map(|(r, c)| {
+                    let texto = c.map(|b| {
+                        String::from_utf8_lossy(&b)
+                            .lines()
+                            .filter(|l| !l.starts_with("# Generado:"))
+                            .map(|l| {
+                                l.replace(&escapada, "<CAJON>")
+                                    .replace(&plana, "<CAJON>")
+                                    .replace(&barras, "<CAJON>")
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    });
+                    (r, texto)
+                })
+                .collect()
+        };
     assert_eq!(
-        sin_hora(instantanea(&raiz_a)),
-        sin_hora(instantanea(&raiz_b))
+        neutra(&a.cajon, instantanea(&raiz_a)),
+        neutra(&b.cajon, instantanea(&raiz_b))
     );
 }
 
