@@ -93,6 +93,19 @@ pub fn config_de_consola(
     })
 }
 
+/// [`config_de_consola`] con el cableado de PRODUCCIÓN: el entorno del proceso, la instalación de
+/// este ejecutable ([`Instalacion::detectar`]) y los avisos por la salida de error. Dueño único de
+/// ese cableado: toda orden de consola que corre en el proceso real se lo pide (el porqué de cargar
+/// el `.env`, en [`config_de_consola`]); las pruebas, que necesitan otra instalación o otra salida,
+/// llaman a [`config_de_consola`] con las suyas.
+pub fn config_de_consola_del_proceso() -> Config {
+    config_de_consola(
+        Config::desde_proceso(),
+        Instalacion::detectar().as_ref(),
+        &mut std::io::stderr(),
+    )
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

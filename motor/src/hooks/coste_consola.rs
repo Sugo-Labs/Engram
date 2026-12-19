@@ -27,7 +27,7 @@ use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
-use crate::consola::instalacion::{config_de_consola, Instalacion};
+use crate::consola::instalacion::config_de_consola_del_proceso;
 use crate::json::escribir_sangrado;
 use crate::lectura_acotada::leer_texto_laxo;
 use crate::rutas::{directorio_personal, Rutas};
@@ -261,13 +261,7 @@ fn preferencias(a: &Argumentos, entorno: &Entorno<'_>) -> (Conjunto, Option<Stri
 
 /// Punto de entrada del ejecutable: cablea el entorno real y devuelve el código de salida.
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
-    // Causa raíz: sin el `.env` de la instalación, una base fijada solo ahí no se veía (ver
-    // `config_de_consola`).
-    let config = config_de_consola(
-        Config::desde_proceso(),
-        Instalacion::detectar().as_ref(),
-        &mut std::io::stderr(),
-    );
+    let config = config_de_consola_del_proceso();
     let raiz = || {
         Rutas::detectar()
             .map(|r| r.raiz().to_path_buf())

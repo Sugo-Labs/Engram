@@ -98,11 +98,7 @@ pub fn ejecutar_proceso(orden: Orden, args: &[String]) -> i32 {
 fn con_entorno_del_proceso<R>(f: impl FnOnce(&Entorno<'_>) -> R) -> R {
     // `ENGRAM_HOOK_LOG` puede vivir solo en el `.env`: los hooks que escriben el registro lo leen de
     // ahí, así que el canario debe leer el mismo registro.
-    let config = crate::consola::instalacion::config_de_consola(
-        Config::desde_proceso(),
-        crate::consola::instalacion::Instalacion::detectar().as_ref(),
-        &mut std::io::stderr(),
-    );
+    let config = crate::consola::instalacion::config_de_consola_del_proceso();
     let ruta_registro = || -> Result<Option<PathBuf>, String> {
         let rutas = Rutas::detectar().map_err(|e| e.to_string())?;
         Ok(rutas.log_hook(config.texto("ENGRAM_HOOK_LOG")))
