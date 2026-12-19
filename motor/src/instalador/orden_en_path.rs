@@ -481,11 +481,19 @@ pub fn aplicar(cx: &mut Contexto) -> Result<Cierre, ErrorInstalador> {
             if let Err(motivo) = ejecutar(cx.entorno, &cambio) {
                 return Ok(cerrar_con_aviso(cx, &motivo));
             }
-            // El valor ya está guardado: que no se pueda avisar a las ventanas abiertas solo
-            // retrasa el efecto hasta la siguiente sesión.
+            // Invariante: con el valor ya guardado, un fallo al avisar a las ventanas abiertas NO
+            // es «no se ha dejado en el PATH» (sería falso): solo retrasa el efecto en las
+            // terminales ya abiertas, y así se dice.
             if matches!(cambio, Cambio::Alta(_)) {
                 if let Err(motivo) = (cx.entorno.path_usuario.difundir)() {
-                    return Ok(cerrar_con_aviso(cx, &motivo));
+                    cx.consola.log(
+                        Nivel::Aviso,
+                        &format!(
+                            "engram se ha añadido al PATH del usuario, pero no se ha podido avisar a las ventanas abiertas ({motivo}): las terminales que ya estaban abiertas pueden no verlo hasta que las cierres y las abras de nuevo (o reinicies la sesión). Mientras, llámalo con su ruta completa: {}",
+                            ruta_completa(cx.entorno)
+                        ),
+                    );
+                    return Ok(Cierre::ConAviso);
                 }
             }
             Ok(Cierre::Completo)
@@ -500,14 +508,19 @@ enum Retirada {
     Path(ValorPath),
     /// Borrar el enlace.
     Enlace,
+    /// No se pudo mirar el PATH (el motivo): no se sabe si queda algo nuestro. Se dice, no se calla.
+    SinMirar(String),
 }
 
 /// Lo que hay de NUESTRO en el equipo, si algo.
 fn por_retirar(entorno: &Entorno) -> Option<Retirada> {
     match entorno.plataforma {
+        // Un PATH que no se puede leer no es «nada que quitar»: callar dejaba una entrada quizá
+        // viva sin que el usuario lo supiera. Sin valor (`Ok(None)`) sí es que no hay nada.
         Plataforma::Windows => match (entorno.path_usuario.leer)() {
             Ok(Some(actual)) => calcular_baja(&actual, &entorno.bin()).map(Retirada::Path),
-            _ => None,
+            Ok(None) => None,
+            Err(motivo) => Some(Retirada::SinMirar(motivo)),
         },
         Plataforma::Posix => {
             let enlace = ruta_del_enlace(entorno);
@@ -529,6 +542,17 @@ pub fn planificar_retirada(entorno: &Entorno) -> Option<Accion> {
             entorno.bin()
         ),
         Retirada::Enlace => format!("quitar el enlace {}", ruta_del_enlace(entorno)),
+        Retirada::SinMirar(motivo) => {
+            // Informativa: no detiene la desinstalación (una entrada huérfana no rompe nada).
+            return Some(Accion::manual(
+                titulo(entorno),
+                &ruta_de_la_accion(entorno),
+                &format!(
+                    "no se ha podido mirar el PATH del usuario ({motivo}): si queda {} en él, quítalo a mano",
+                    entorno.bin()
+                ),
+            ));
+        }
     };
     Some(Accion {
         titulo: titulo(entorno).to_string(),
@@ -557,6 +581,7 @@ pub fn aplicar_retirada(cx: &mut Contexto) -> Result<Cierre, ErrorInstalador> {
         Ok(Cierre::ConAviso)
     };
     match que {
+        Retirada::SinMirar(motivo) => aviso(cx, &format!("no se pudo mirar el PATH ({motivo})")),
         Retirada::Path(valor) => {
             if let Err(motivo) = (cx.entorno.path_usuario.escribir)(&valor) {
                 return aviso(cx, &motivo);
@@ -582,17 +607,21 @@ fn se_llama_por_su_nombre(entorno: &Entorno) -> bool {
     if entorno.plataforma == Plataforma::Windows {
         return false;
     }
-    let propio = std::fs::canonicalize(entorno.ejecutable_instalado());
-    let Some(path) = entorno.variable("PATH") else {
+    // El recorrido es el del dueño de la búsqueda en el PATH: gana la PRIMERA carpeta absoluta que
+    // tiene un `engram`, que es lo que resolvería la terminal. Un `engram` ajeno antes del nuestro
+    // lo tapa, y entonces el nombre a secas llevaría a otro programa. Solo la comparación (¿ese
+    // fichero es NUESTRO ejecutable, aunque sea a través de un enlace?) es de aquí.
+    let Ok(propio) = std::fs::canonicalize(entorno.ejecutable_instalado()) else {
         return false;
     };
-    let Ok(propio) = propio else {
-        return false;
-    };
-    path.split(':').filter(|d| !d.is_empty()).any(|d| {
-        std::fs::canonicalize(entorno.unir(&[d, entorno.nombre_ejecutable()]))
-            .is_ok_and(|candidato| candidato == propio)
-    })
+    super::ejecutables::en_path(
+        entorno.plataforma,
+        entorno.variable("PATH"),
+        None,
+        entorno.nombre_ejecutable(),
+    )
+    .and_then(|hallado| std::fs::canonicalize(hallado).ok())
+    .is_some_and(|hallado| hallado == propio)
 }
 
 /// La ruta completa de `engram`: el ejecutable instalado si existe y, si no, este mismo. Con

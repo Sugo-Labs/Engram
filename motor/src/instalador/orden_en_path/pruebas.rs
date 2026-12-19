@@ -336,6 +336,62 @@ fn windows_la_retirada_quita_solo_lo_de_esta_instalacion_y_difunde() {
     assert_eq!(aplicar_retirada(&mut cx).unwrap(), Cierre::ConAviso);
 }
 
+/// Causa raíz: si el valor ya estaba escrito y solo fallaba el aviso a las ventanas abiertas, el
+/// cierre decía «No se ha dejado engram en el PATH», que es falso. Ahora dice que SÍ quedó y que las
+/// terminales ya abiertas (o hasta reiniciar sesión) pueden no verlo.
+#[test]
+fn windows_si_solo_falla_la_difusion_el_aviso_dice_que_si_quedo_en_el_path() {
+    let reg = RegistroFalso::nuevo(Some(valor(r"C:\a", true)));
+    reg.0.difusion_falla.set(true);
+    let e = windows(r"C:\Engram", None, &reg);
+    let (mut consola, memoria) = Consola::en_memoria();
+    let mut cx = Contexto {
+        entorno: &e,
+        consola: &mut consola,
+    };
+    assert_eq!(aplicar(&mut cx).unwrap(), Cierre::ConAviso);
+    let texto = memoria.texto();
+    assert!(!texto.contains("No se ha dejado"), "{texto}");
+    assert!(
+        texto.contains("se ha añadido al PATH") && texto.contains("ventanas sin responder"),
+        "{texto}"
+    );
+    assert!(texto.contains("terminales"), "{texto}");
+    // Y el valor sí está escrito.
+    assert_eq!(reg.valor(), Some(valor(r"C:\a;C:\Engram\bin", true)));
+}
+
+/// Causa raíz: si no se podía LEER el PATH al desinstalar, la retirada daba «nada que quitar» y
+/// callaba, dejando una entrada que quizá sigue ahí. Ahora sale una línea de «revisar a mano» con
+/// la causa, sin detener la desinstalación (es informativa).
+#[test]
+fn windows_si_no_se_puede_leer_el_path_al_retirar_lo_dice_en_vez_de_callar() {
+    let reg = RegistroFalso::nuevo(Some(valor(r"C:\Engram\bin", true)));
+    *reg.0.lectura_falla.borrow_mut() = Some("sin acceso".into());
+    let e = windows(r"C:\Engram", None, &reg);
+    let a = planificar_retirada(&e).expect("un PATH ilegible se dice, no se calla");
+    assert_eq!(a.tipo, Tipo::Manual);
+    assert!(matches!(a.efecto, Efecto::Ninguno));
+    assert!(
+        a.descripcion.contains("sin acceso") && a.descripcion.contains(r"C:\Engram\bin"),
+        "{}",
+        a.descripcion
+    );
+    assert_eq!(reg.escrituras(), 0);
+    // Aplicar la retirada tampoco calla si el estado cambió entre planificar y aplicar.
+    let (mut consola, memoria) = Consola::en_memoria();
+    let mut cx = Contexto {
+        entorno: &e,
+        consola: &mut consola,
+    };
+    assert_eq!(aplicar_retirada(&mut cx).unwrap(), Cierre::ConAviso);
+    assert!(
+        memoria.texto().contains("sin acceso"),
+        "{}",
+        memoria.texto()
+    );
+}
+
 /// Causa raíz: la ruta completa con espacios se daba entre comillas y, pegada tal cual en
 /// PowerShell, no se ejecuta (haría falta `&` delante). En Windows se pide la ruta corta al dueño
 /// del nombre corto y la orden sale SIN comillas; sin corta útil queda la ruta entre comillas.
@@ -512,6 +568,25 @@ mod unix {
         // Con el enlace puesto y la carpeta en el PATH, el nombre a secas ya funciona.
         assert_eq!(orden(&e, "doctor"), "engram doctor");
         assert_eq!(nota_de_cierre(&e), None);
+    }
+
+    /// Un `engram` AJENO antes del nuestro en el PATH gana al teclear el nombre: decir «basta el
+    /// nombre» mandaría al usuario a otro programa. Gana la primera carpeta que lo tiene, como el
+    /// intérprete de órdenes, no «cualquiera de ellas».
+    #[test]
+    fn un_engram_ajeno_antes_en_el_path_no_cuenta_como_el_nuestro() {
+        let m = Maquina::nueva("sombra", true);
+        std::os::unix::fs::symlink(m.exe(), m.enlace()).unwrap();
+        let ajena = Path::new(&m.home).join("ajena");
+        std::fs::create_dir_all(&ajena).unwrap();
+        std::fs::write(ajena.join("engram"), b"otro").unwrap();
+        let ajena = ajena.to_string_lossy().into_owned();
+        let exe = m.exe().to_string_lossy().into_owned();
+        let e = m.entorno(Some(&format!("{ajena}:{}", m.local_bin)));
+        assert_eq!(orden(&e, "doctor"), format!("{exe} doctor"));
+        // Con el nuestro primero, sí basta el nombre.
+        let e = m.entorno(Some(&format!("{}:{ajena}", m.local_bin)));
+        assert_eq!(orden(&e, "doctor"), "engram doctor");
     }
 
     #[test]
