@@ -41,6 +41,7 @@ use super::{datos_producto, ejecutable, version_claude};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
+use crate::servicio::informe;
 use std::io::{BufRead, IsTerminal};
 use std::path::Path;
 
@@ -152,6 +153,19 @@ fn avisar_lo_de_a_mano(plan: &Plan, consola: &mut Consola) {
     }
 }
 
+/// El aviso de las sesiones de clientes que se quedan sin demonio, o `None` si no hay ninguna. Las
+/// cuenta quien ya sabe leerlas del `admin.status` ([`informe::sesiones_conectadas`], la misma
+/// lectura que `engram servicio status`) y solo si el demonio responde: preguntar no lo arranca.
+fn aviso_de_sesiones(montaje: Option<&Montaje>) -> Option<String> {
+    let (_, sistema) = montaje?;
+    let n = informe::sesiones_conectadas(&sistema.consultar_demonio()?);
+    match n {
+        0 => None,
+        1 => Some("Hay 1 sesión de cliente abierta: se quedará sin memoria hasta que reinstales o la cierres.".to_string()),
+        n => Some(format!("Hay {n} sesiones de clientes abiertas: se quedarán sin memoria hasta que reinstales o las cierres.")),
+    }
+}
+
 /// La palabra que el usuario escribe para confirmar `--borrar-datos` en una terminal.
 const PALABRA_DE_CONFIRMACION: &str = "borrar";
 
@@ -236,6 +250,9 @@ pub fn ejecutar(
     );
     consola.seccion("Plan");
     imprimir_plan(consola, &plan);
+    if let Some(aviso) = aviso_de_sesiones(montaje.as_ref()) {
+        consola.log(Nivel::Aviso, &aviso);
+    }
     if opciones.borrar_datos
         && plan
             .acciones
@@ -273,6 +290,23 @@ pub fn ejecutar(
         }
     }
 
+    // El cerrojo de la instalación (el MISMO del actualizador y el relevo, que los clientes respetan
+    // antes de lanzar el demonio) se toma ANTES de pedir la parada y se suelta al acabar por
+    // cualquier camino (`Drop`): sin él, un cliente abierto relanzaba el demonio a media
+    // desinstalación. Sin carpeta de datos no hay 5.0 que relanzar y tomarlo la crearía.
+    let datos = Rutas::desde_raiz(&entorno.raiz).datos();
+    let mut testigo = if datos.is_dir() {
+        match ejecutable::tomar_cerrojo_para_desinstalar(&datos) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                consola.log(Nivel::Error, &format!("{e} No se ha tocado nada."));
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
+
     consola.seccion("Aplicando");
     let resumen = {
         let mut cx = Contexto { entorno, consola };
@@ -282,6 +316,17 @@ pub fn ejecutar(
             (Efecto::PararDemonio | Efecto::RetirarArranque, None) => Some(Err(
                 ErrorInstalador::Entorno("este sistema no tiene servicio de arranque".to_string()),
             )),
+            // La retirada del motor reutiliza el cerrojo ya tomado (tomarlo otra vez chocaría).
+            (Efecto::RetirarMotor, _) if testigo.is_some() => {
+                ejecutable::aplicar_retirada_bajo_cerrojo(cx);
+                Some(Ok(()))
+            }
+            // El cerrojo vive en `data/`: se suelta antes de borrarla (en Windows un fichero abierto
+            // no se borra y la carpeta quedaría). Para entonces el motor ya no está: nada que relanzar.
+            (Efecto::BorrarDatos { .. }, _) => {
+                drop(testigo.take());
+                None
+            }
             _ => None,
         };
         aplicar_plan_con(&mut cx, &plan, &mut propias)
@@ -758,6 +803,109 @@ mod pruebas {
         assert_eq!(codigo, 0, "{texto}");
         assert!(texto.contains("no he podido contarlas"), "{texto}");
         assert!(!datos(&e).exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Lo que anotó el doble al apagar el demonio sobre el cerrojo de la instalación.
+    fn cerrojo_visto(notas: &Notas) -> Vec<String> {
+        notas
+            .borrow()
+            .iter()
+            .filter(|n| n.starts_with("cerrojo "))
+            .cloned()
+            .collect()
+    }
+
+    /// Causa raíz: un cliente abierto relanzaba el demonio a media desinstalación. Se toma el MISMO
+    /// cerrojo que el actualizador y el relevo (el que los clientes respetan) ANTES de pedir la
+    /// parada, y se suelta al acabar por cualquier camino.
+    #[test]
+    fn el_cerrojo_se_toma_antes_de_parar_y_se_suelta_al_acabar() {
+        use crate::actualizador::cerrojo;
+        let (e, base) = maquina("cerrojo-ok");
+        let escena = Escena {
+            demonio: Some(true),
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &["--apply", "--sin-arranque"], escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert_eq!(cerrojo_visto(&notas), ["cerrojo true"], "{texto}");
+        assert!(
+            cerrojo::tomar(&datos(&e)).is_ok(),
+            "el cerrojo debe soltarse"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn el_cerrojo_se_suelta_tambien_al_abortar_y_con_borrar_datos_no_recrea_la_carpeta() {
+        use crate::actualizador::cerrojo;
+        // Abortada: el demonio no se deja parar (código 3).
+        let (e, base) = maquina("cerrojo-aborta");
+        let escena = Escena {
+            demonio: Some(false),
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &["--apply", "--sin-arranque"], escena);
+        assert_eq!(codigo, 3, "{texto}");
+        assert_eq!(cerrojo_visto(&notas), ["cerrojo true"], "{texto}");
+        assert!(cerrojo::tomar(&datos(&e)).is_ok());
+        let _ = std::fs::remove_dir_all(&base);
+
+        // Con `--borrar-datos` el cerrojo vive en la carpeta que se borra: se suelta antes y la
+        // carpeta no reaparece.
+        let (e, base) = maquina("cerrojo-borrar");
+        let args = [BORRAR[0], BORRAR[1], BORRAR[2], "--confirmo-borrar-datos"];
+        let escena = Escena {
+            demonio: Some(true),
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &args, escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert_eq!(cerrojo_visto(&notas), ["cerrojo true"], "{texto}");
+        assert!(!datos(&e).exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Si otra pasada (una actualización) tiene el cerrojo, no se toca nada y se dice.
+    #[test]
+    fn con_el_cerrojo_ocupado_no_se_toca_nada() {
+        use crate::actualizador::cerrojo;
+        let (e, base) = maquina("cerrojo-ocupado");
+        let antes = ajustes(&e);
+        let _otro = cerrojo::tomar(&datos(&e)).unwrap();
+        let escena = Escena {
+            demonio: Some(true),
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &["--apply", "--sin-arranque"], escena);
+        assert_eq!(codigo, 1, "{texto}");
+        assert!(texto.contains("cerrojo"), "{texto}");
+        sin_tocar(&e, &antes, &notas, &texto);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Antes de parar se avisa, en llano, de las sesiones de clientes que se quedarán sin memoria;
+    /// sin sesiones o sin demonio no se dice nada.
+    #[test]
+    fn avisa_de_las_sesiones_abiertas_solo_si_las_hay() {
+        let (e, base) = maquina("avisos-ses");
+        let escena = |demonio, sesiones| Escena {
+            demonio,
+            sesiones,
+            ..Escena::default()
+        };
+        let (_, texto, _) = correr_escena(&e, &["--sin-arranque"], escena(Some(true), 2));
+        assert!(
+            texto.contains("Hay 2 sesiones de clientes abiertas: se quedarán sin memoria hasta que reinstales o las cierres"),
+            "{texto}"
+        );
+        let (_, texto, _) = correr_escena(&e, &["--sin-arranque"], escena(Some(true), 1));
+        assert!(texto.contains("Hay 1 sesión de cliente abierta"), "{texto}");
+        let (_, texto, _) = correr_escena(&e, &["--sin-arranque"], escena(Some(true), 0));
+        assert!(!texto.contains("sesion"), "{texto}");
+        let (_, texto, _) = correr_escena(&e, &["--sin-arranque"], escena(None, 5));
+        assert!(!texto.contains("sesion"), "{texto}");
         let _ = std::fs::remove_dir_all(&base);
     }
 

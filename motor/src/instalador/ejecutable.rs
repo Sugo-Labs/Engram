@@ -144,6 +144,21 @@ pub fn planificar_retirada(entorno: &Entorno) -> Option<Accion> {
     })
 }
 
+/// Toma el cerrojo de la instalación (el del actualizador y el relevo, el que los clientes respetan
+/// antes de lanzar el demonio) cuya carpeta de datos es `datos`. Único dueño del mensaje para quien
+/// desinstala.
+///
+/// # Errors
+///
+/// [`ErrorInstalador::Externo`] si otra pasada lo tiene o no se puede tomar.
+pub fn tomar_cerrojo_para_desinstalar(datos: &Path) -> Result<cerrojo::Testigo, ErrorInstalador> {
+    cerrojo::tomar(datos).map_err(|e| {
+        ErrorInstalador::Externo(format!(
+            "No se pudo tomar el cerrojo de la instalación ({e}): otra pasada (¿una actualización?) la está usando. Espera a que termine y repite la desinstalación."
+        ))
+    })
+}
+
 /// Aplica el borrado de la carpeta del motor. Toma el cerrojo de la instalación (el mismo del
 /// actualizador) para no borrar a media actualización; lo que no se pueda borrar queda y se avisa.
 ///
@@ -156,14 +171,18 @@ pub fn aplicar_retirada(cx: &mut Contexto) -> Result<(), ErrorInstalador> {
     // Se conserva hasta el final de la acción. Sin carpeta de datos no hay cerrojo que tomar (ni
     // actualizador que pueda estar corriendo).
     let _testigo = if datos.is_dir() {
-        Some(cerrojo::tomar(&datos).map_err(|e| {
-            ErrorInstalador::Externo(format!(
-                "No se pudo tomar el cerrojo de la instalación ({e}): otra pasada (¿una actualización?) la está usando. Espera a que termine y repite la desinstalación."
-            ))
-        })?)
+        Some(tomar_cerrojo_para_desinstalar(&datos)?)
     } else {
         None
     };
+    aplicar_retirada_bajo_cerrojo(cx);
+    Ok(())
+}
+
+/// El borrado de [`aplicar_retirada`] para quien YA tiene el cerrojo de la instalación (la
+/// desinstalación lo toma antes de parar el demonio y lo conserva hasta el final): tomarlo otra vez
+/// chocaría consigo mismo. Lo que no se pueda borrar no es error: se avisa.
+pub fn aplicar_retirada_bajo_cerrojo(cx: &mut Contexto) {
     for objetivo in restos_del_motor(cx.entorno) {
         for resto in borrar_arbol(&objetivo) {
             cx.consola.log(
@@ -172,7 +191,6 @@ pub fn aplicar_retirada(cx: &mut Contexto) -> Result<(), ErrorInstalador> {
             );
         }
     }
-    Ok(())
 }
 
 /// Aplica la acción: toma el cerrojo, copia si procede (preparar en `bin/` y colocar desechando el

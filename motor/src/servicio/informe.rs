@@ -6,7 +6,8 @@
 //! sistema ni demonio. El JSON y el texto son salidas ALTERNATIVAS (D-77, R-19): mezclarlas
 //! rompería el `JSON.parse` del consumidor, que es exactamente lo que le pasaba a Node en Linux.
 //!
-//! Puerta pública: [`pintar_estado`], [`estado_json`], [`formatear_uptime`]. El tamaño legible
+//! Puerta pública: [`pintar_estado`], [`estado_json`], [`formatear_uptime`], [`sesiones_conectadas`],
+//! [`aviso_sesiones_al_parar`]. El tamaño legible
 //! ([`crate::formato::formatear_bytes`]) vive en `formato`: lo usan también el relevo y el almacén.
 
 use super::contrato::Estado;
@@ -42,6 +43,29 @@ pub fn formatear_uptime(ms: Option<&Valor>) -> String {
         format!("{}m {}s", n(m), n(seg))
     } else {
         format!("{}s", n(seg))
+    }
+}
+
+/// Campo de `admin.status` con el número de sesiones de clientes conectadas al demonio.
+const CAMPO_SESIONES: &str = "sessions";
+
+/// Cuántas sesiones de clientes tiene conectadas el demonio, según su `admin.status` (0 si el
+/// campo falta o no es un número válido). Único dueño de esa lectura: la comparten `status`
+/// (que la pinta), `servicio stop` y `desinstalar` (que avisan de a quién deja sin demonio).
+pub fn sesiones_conectadas(estado: &Valor) -> u64 {
+    match estado.campo(CAMPO_SESIONES) {
+        Some(Valor::Numero(n)) if n.is_finite() && *n >= 1.0 => *n as u64,
+        _ => 0,
+    }
+}
+
+/// La línea con la que `servicio stop` avisa de que las sesiones abiertas lo relanzarán.
+pub fn aviso_sesiones_al_parar(n: u64) -> String {
+    if n == 1 {
+        "1 sesión abierta volverá a arrancarlo en cuanto lo use; para que siga parado, ciérrala."
+            .to_string()
+    } else {
+        format!("{n} sesiones abiertas volverán a arrancarlo en cuanto lo usen; para que siga parado, ciérralas.")
     }
 }
 
@@ -127,7 +151,7 @@ fn pintar_demonio(s: &mut String, p: &Paleta, ok: &str, st: &Valor) {
     s.push_str(&format!(
         "{}  {}\n",
         etiqueta("sesiones"),
-        campo_o(sv, "sessions", "0")
+        campo_o(sv, CAMPO_SESIONES, "0")
     ));
     let emb = st.campo("embedder");
     let embebedor = if verdadero(emb, "loaded") {

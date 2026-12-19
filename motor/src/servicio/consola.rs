@@ -14,7 +14,7 @@
 
 use super::contrato::Servicio;
 use super::entorno::construir;
-use super::informe::{estado_json, pintar_estado};
+use super::informe::{aviso_sesiones_al_parar, estado_json, pintar_estado, sesiones_conectadas};
 use super::mensaje::Mensaje;
 use super::sistema::Sistema;
 use crate::argumentos::{Gramatica, Opcion};
@@ -86,6 +86,14 @@ pub fn ejecutar_con(
             return 2;
         }
     };
+    // Antes de parar: tras el cierre ya no hay a quién preguntar cuántas sesiones tenía.
+    let sesiones = if orden == STOP.nombre_corto() {
+        sistema
+            .consultar_demonio()
+            .map_or(0, |estado| sesiones_conectadas(&estado))
+    } else {
+        0
+    };
     let resultado = if orden == STATUS.nombre_corto() {
         mostrar_estado(servicio.as_ref(), sistema.as_ref(), json, p, out)
     } else {
@@ -104,7 +112,14 @@ pub fn ejecutar_con(
         }
     };
     match resultado {
-        Ok(()) => 0,
+        Ok(()) => {
+            // Un cliente abierto relanza el demonio en cuanto lo usa (hooks, MCP): parar no basta si
+            // siguen abiertos, y el usuario debe saberlo. No cambia el código de salida.
+            if sesiones > 0 {
+                let _ = writeln!(out, "{}", aviso_sesiones_al_parar(sesiones));
+            }
+            0
+        }
         Err(e) => {
             let _ = writeln!(err, "{}✗ {orden} falló:{} {e}", p.red, p.reset);
             1
@@ -230,5 +245,56 @@ mod pruebas {
         assert!(String::from_utf8(err)
             .unwrap()
             .starts_with("✗ plataforma no soportada para el servicio: \"freebsd\"."));
+    }
+
+    /// Un `servicio stop` sobre un demonio de pruebas con `sesiones` sesiones conectadas: devuelve
+    /// el código, lo que salió por stdout y por stderr.
+    fn parar_con_sesiones(sesiones: u64) -> (i32, String, String) {
+        use crate::servicio::doble::SistemaFalso;
+        use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
+        let args = vec!["stop".to_string()];
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let fabrica = || -> Result<Montaje, ErrorServicio> {
+            let def = Definicion {
+                raiz: "/r".to_string(),
+                orden: OrdenLanzada::demonio_de_rust("/r/bin/engram"),
+                home: None,
+                xdg_config: None,
+                log_demonio: String::new(),
+            };
+            let sistema = SistemaFalso::nuevo(None, Default::default())
+                .con_demonio(true)
+                .con_sesiones(sesiones);
+            Ok((
+                crear(PlataformaServicio::Windows, def).unwrap(),
+                Box::new(sistema),
+            ))
+        };
+        let c = ejecutar_con(&args, &Paleta::SIN_COLOR, &fabrica, &mut out, &mut err);
+        (
+            c,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
+    }
+
+    /// Parar con sesiones abiertas avisa de que volverán a arrancarlo; sin ellas, no dice nada. El
+    /// código de salida no cambia.
+    #[test]
+    fn stop_avisa_de_las_sesiones_que_lo_relanzaran() {
+        let (c, out, err) = parar_con_sesiones(3);
+        assert_eq!(c, 0, "{err}");
+        assert!(
+            out.contains("3 sesiones abiertas volverán a arrancarlo en cuanto lo usen; para que siga parado, ciérralas"),
+            "{out}"
+        );
+        let (_, out, _) = parar_con_sesiones(1);
+        assert!(
+            out.contains("1 sesión abierta volverá a arrancarlo"),
+            "{out}"
+        );
+        let (c, out, _) = parar_con_sesiones(0);
+        assert_eq!(c, 0);
+        assert!(!out.contains("sesion"), "{out}");
     }
 }
