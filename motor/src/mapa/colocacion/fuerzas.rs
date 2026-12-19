@@ -6,6 +6,7 @@
 //! que uno suelto, y la atracción por nodo queda acotada por 1 (los pesos son <= 1 y suman como
 //! mucho el grado), lo que evita que el paso se pase de largo.
 
+use super::alineado::alinear;
 use super::arbol::Arbol;
 use super::arranque::{self, Partida};
 use super::{Ajustes, Colocacion, GrafoAcotado, Nodo, Punto, TOPE_COORDENADA};
@@ -17,10 +18,10 @@ pub(super) const RADIO_MINIMO: f64 = 1.0;
 /// Radio cuadrático medio respecto al origen (la gravedad centra el mapa ahí): la escala del mapa
 /// con la que se miden la temperatura y el desvío de un nodo nuevo. Robusto frente a un nodo
 /// suelto lejano, al contrario que la caja. Nunca menor que [`RADIO_MINIMO`].
-pub(super) fn radio(puntos: impl Iterator<Item = (f64, f64)>) -> f64 {
+pub(super) fn radio(puntos: impl Iterator<Item = Punto>) -> f64 {
     let (mut suma, mut n) = (0.0, 0usize);
-    for (x, y) in puntos {
-        suma += x * x + y * y;
+    for p in puntos {
+        suma += p.norma2();
         n += 1;
     }
     if n == 0 {
@@ -46,31 +47,31 @@ pub(super) fn grupos(nodos: &[Nodo]) -> (Vec<Option<usize>>, usize) {
 /// Centro de cada grupo como media ponderada por `peso(k)` (>= 0; un nodo de peso 0 no cuenta). Un
 /// grupo sin peso queda en `None`.
 pub(super) fn centros(
-    xs: &[f64],
-    ys: &[f64],
+    posiciones: &[Punto],
     grupo: &[Option<usize>],
     n_grupos: usize,
     peso: impl Fn(usize) -> f64,
-) -> Vec<Option<(f64, f64)>> {
-    let mut sumas = vec![(0.0, 0.0, 0.0); n_grupos];
-    for (k, ((&x, &y), g)) in xs.iter().zip(ys).zip(grupo).enumerate() {
+) -> Vec<Option<Punto>> {
+    let mut sumas = vec![(Punto::ORIGEN, 0.0); n_grupos];
+    for (k, (&p, g)) in posiciones.iter().zip(grupo).enumerate() {
         if let Some(s) = g.and_then(|g| sumas.get_mut(g)) {
             let w = peso(k);
-            s.0 += w * x;
-            s.1 += w * y;
-            s.2 += w;
+            s.0 += p * w;
+            s.1 += w;
         }
     }
     sumas
         .into_iter()
-        .map(|(sx, sy, w)| (w > 0.0).then(|| (sx / w, sy / w)))
+        .map(|(suma, w)| (w > 0.0).then(|| suma / w))
         .collect()
 }
 
 /// ¿Es una posición utilizable? Finita y dentro de [`TOPE_COORDENADA`], para que los cuadrados de
 /// las distancias no se desborden.
-pub(super) fn sana(x: f64, y: f64) -> bool {
-    x.is_finite() && y.is_finite() && x.abs() <= TOPE_COORDENADA && y.abs() <= TOPE_COORDENADA
+pub(super) fn sana(p: Punto) -> bool {
+    p.coordenadas()
+        .iter()
+        .all(|c| c.is_finite() && c.abs() <= TOPE_COORDENADA)
 }
 
 /// Relaja `partida` durante `pasos` pasos y compone el resultado.
@@ -84,8 +85,7 @@ pub(super) fn relajar(
     let pares = grafo.pares();
     let n = nodos.len();
     let Partida {
-        mut xs,
-        mut ys,
+        mut posiciones,
         temperaturas,
         anclas,
         mut contadores,
@@ -107,47 +107,33 @@ pub(super) fn relajar(
     let apertura2 = ajustes.apertura * ajustes.apertura;
 
     let mut arbol = Arbol::default();
-    let (mut ax, mut ay) = (vec![0.0; n], vec![0.0; n]);
-    let (mut vx, mut vy) = (vec![0.0; n], vec![0.0; n]);
-    contadores.reiniciados += sanear(nodos, &mut xs, &mut ys, ajustes);
+    let mut aceleracion = vec![Punto::ORIGEN; n];
+    let mut velocidad = vec![Punto::ORIGEN; n];
+    contadores.reiniciados += sanear(nodos, &mut posiciones, ajustes);
 
     for paso in 0..pasos {
         // Enfriamiento lineal: 1 en el primer paso, 1/pasos en el último.
         let enfriamiento = f64::from(pasos - paso) / f64::from(pasos);
-        let escala = radio(xs.iter().copied().zip(ys.iter().copied()));
+        let escala = radio(posiciones.iter().copied());
 
         // Repulsión (árbol) y gravedad lineal hacia el origen.
-        arbol.construir(&xs, &ys, &masa);
-        for (i, ((a_x, a_y), (&x, &y))) in ax
-            .iter_mut()
-            .zip(ay.iter_mut())
-            .zip(xs.iter().zip(&ys))
-            .enumerate()
-        {
-            let (rx, ry) = arbol.repulsion(i, &xs, &ys, &masa, apertura2);
-            *a_x = ajustes.repulsion * rx - ajustes.gravedad * x;
-            *a_y = ajustes.repulsion * ry - ajustes.gravedad * y;
+        arbol.construir(&posiciones, &masa);
+        for (i, (a, &p)) in aceleracion.iter_mut().zip(&posiciones).enumerate() {
+            let r = arbol.repulsion(i, &posiciones, &masa, apertura2);
+            *a = r * ajustes.repulsion - p * ajustes.gravedad;
         }
 
         // Atracción lineal por par, proporcional al peso.
         for par in pares {
-            let (Some(&xi), Some(&yi), Some(&xj), Some(&yj)) =
-                (xs.get(par.i), ys.get(par.i), xs.get(par.j), ys.get(par.j))
-            else {
+            let (Some(&pi), Some(&pj)) = (posiciones.get(par.i), posiciones.get(par.j)) else {
                 continue;
             };
-            let (fx, fy) = (par.peso * (xj - xi), par.peso * (yj - yi));
-            if let (Some(a_x), Some(a_y), Some(&inv)) =
-                (ax.get_mut(par.i), ay.get_mut(par.i), inversa.get(par.i))
-            {
-                *a_x += fx * inv;
-                *a_y += fy * inv;
+            let f = (pj - pi) * par.peso;
+            if let (Some(a), Some(&inv)) = (aceleracion.get_mut(par.i), inversa.get(par.i)) {
+                *a += f * inv;
             }
-            if let (Some(a_x), Some(a_y), Some(&inv)) =
-                (ax.get_mut(par.j), ay.get_mut(par.j), inversa.get(par.j))
-            {
-                *a_x -= fx * inv;
-                *a_y -= fy * inv;
+            if let (Some(a), Some(&inv)) = (aceleracion.get_mut(par.j), inversa.get(par.j)) {
+                *a -= f * inv;
             }
         }
 
@@ -158,48 +144,35 @@ pub(super) fn relajar(
         // SIN ningún cambio en el grafo). Ponderado, la cohesión es la de un potencial y no
         // empuja ni gira el conjunto.
         if cohesion {
-            let centro = centros(&xs, &ys, &grupo, n_grupos, |k| {
+            let centro = centros(&posiciones, &grupo, n_grupos, |k| {
                 masa.get(k).copied().unwrap_or(0.0)
             });
-            for (((a_x, a_y), (&x, &y)), g) in ax
-                .iter_mut()
-                .zip(ay.iter_mut())
-                .zip(xs.iter().zip(&ys))
-                .zip(&grupo)
-            {
-                if let Some((cx, cy)) = g.and_then(|g| centro.get(g).copied().flatten()) {
-                    *a_x += ajustes.cohesion * (cx - x);
-                    *a_y += ajustes.cohesion * (cy - y);
+            for ((a, &p), g) in aceleracion.iter_mut().zip(&posiciones).zip(&grupo) {
+                if let Some(c) = g.and_then(|g| centro.get(g).copied().flatten()) {
+                    *a += (c - p) * ajustes.cohesion;
                 }
             }
         }
 
         // Ancla (solo en tibio): cada nodo que ya estaba, hacia su posición previa.
         if anclado {
-            for (((a_x, a_y), (&x, &y)), ancla) in ax
-                .iter_mut()
-                .zip(ay.iter_mut())
-                .zip(xs.iter().zip(&ys))
-                .zip(&anclas)
-            {
-                if let Some(p) = ancla {
-                    *a_x += ajustes.anclaje * (p.x - x);
-                    *a_y += ajustes.anclaje * (p.y - y);
+            for ((a, &p), ancla) in aceleracion.iter_mut().zip(&posiciones).zip(&anclas) {
+                if let Some(q) = ancla {
+                    *a += (*q - p) * ajustes.anclaje;
                 }
             }
         }
 
         // Paso con inercia y tope de desplazamiento (la temperatura de cada nodo, enfriada).
-        for ((((x, y), (v_x, v_y)), (&dx, &dy)), &t) in xs
+        for (((p, v), &a), &t) in posiciones
             .iter_mut()
-            .zip(ys.iter_mut())
-            .zip(vx.iter_mut().zip(vy.iter_mut()))
-            .zip(ax.iter().zip(&ay))
+            .zip(velocidad.iter_mut())
+            .zip(&aceleracion)
             .zip(&temperaturas)
         {
-            let (px, py) = (ajustes.inercia * *v_x + dx, ajustes.inercia * *v_y + dy);
+            let delta = *v * ajustes.inercia + a;
             let tope = t * escala * enfriamiento;
-            let largo2 = px * px + py * py;
+            let largo2 = delta.norma2();
             let s = if largo2 > tope * tope {
                 tope / largo2.sqrt()
             } else {
@@ -207,17 +180,15 @@ pub(super) fn relajar(
             };
             // La velocidad que se guarda es la del paso ya recortado: el tope no deja que la
             // inercia acumule un empuje que no se ha dado.
-            (*v_x, *v_y) = (px * s, py * s);
-            *x += *v_x;
-            *y += *v_y;
+            *v = delta * s;
+            *p += *v;
         }
-        contadores.reiniciados += sanear(nodos, &mut xs, &mut ys, ajustes);
+        contadores.reiniciados += sanear(nodos, &mut posiciones, ajustes);
     }
-    if alinear(&mut xs, &mut ys, &anclas) {
-        contadores.reiniciados += sanear(nodos, &mut xs, &mut ys, ajustes);
+    if alinear(&mut posiciones, &anclas) {
+        contadores.reiniciados += sanear(nodos, &mut posiciones, ajustes);
     }
 
-    let posiciones: Vec<Punto> = xs.iter().zip(&ys).map(|(&x, &y)| Punto { x, y }).collect();
     Colocacion {
         caja: caja(&posiciones),
         posiciones,
@@ -225,81 +196,46 @@ pub(super) fn relajar(
     }
 }
 
-/// Devuelve el mapa al marco del mapa previo (solo en tibio): la traslación y el giro que mejor
-/// llevan los nodos anclados de vuelta a sus anclas (ajuste de Procrustes, sin escala) se aplican
-/// a todos los nodos. Devuelve si alineó.
-///
-/// Por qué: girar el mapa entero no cambia su energía (la gravedad apunta al origen desde todas
-/// partes), así que nada lo frena, y la aproximación del árbol deja una fuerza neta mínima que, en
-/// tibio tras tibio, lo hacía girar poco a poco. Quitar el movimiento rígido no altera la forma
-/// del mapa, solo lo devuelve a donde el usuario lo vio. El ángulo sale como coseno y seno
-/// directamente de los productos escalar y vectorial, sin funciones transcendentes.
-fn alinear(xs: &mut [f64], ys: &mut [f64], anclas: &[Option<Punto>]) -> bool {
-    let (mut n, mut sax, mut say, mut sbx, mut sby) = (0usize, 0.0, 0.0, 0.0, 0.0);
-    for ((&x, &y), ancla) in xs.iter().zip(ys.iter()).zip(anclas) {
-        if let Some(p) = ancla {
-            n += 1;
-            sax += p.x;
-            say += p.y;
-            sbx += x;
-            sby += y;
-        }
-    }
-    if n < 2 {
-        return false;
-    }
-    let nf = n as f64;
-    let (cax, cay, cbx, cby) = (sax / nf, say / nf, sbx / nf, sby / nf);
-    let (mut escalar, mut vectorial) = (0.0, 0.0);
-    for ((&x, &y), ancla) in xs.iter().zip(ys.iter()).zip(anclas) {
-        if let Some(p) = ancla {
-            let (px, py, qx, qy) = (p.x - cax, p.y - cay, x - cbx, y - cby);
-            escalar += px * qx + py * qy;
-            vectorial += qx * py - qy * px;
-        }
-    }
-    let h = (escalar * escalar + vectorial * vectorial).sqrt();
-    if !(h > 0.0 && h.is_finite()) {
-        return false;
-    }
-    let (c, s) = (escalar / h, vectorial / h);
-    for (x, y) in xs.iter_mut().zip(ys.iter_mut()) {
-        let (qx, qy) = (*x - cbx, *y - cby);
-        *x = cax + c * qx - s * qy;
-        *y = cay + s * qx + c * qy;
-    }
-    true
-}
-
 /// Devuelve a su posición de partida todo nodo cuya posición no esté [`sana`], y cuenta cuántos.
 /// Se aplica tras cada paso: un valor no finito que entrase en el árbol contaminaría el centro de
 /// masas de sus celdas y, con él, a todos los demás nodos.
-fn sanear(nodos: &[Nodo], xs: &mut [f64], ys: &mut [f64], ajustes: &Ajustes) -> usize {
+fn sanear(nodos: &[Nodo], posiciones: &mut [Punto], ajustes: &Ajustes) -> usize {
     let mut reiniciados = 0;
-    for ((nodo, x), y) in nodos.iter().zip(xs.iter_mut()).zip(ys.iter_mut()) {
-        if !sana(*x, *y) {
-            let p = arranque::partida(nodo.id, ajustes.radio_inicial);
-            (*x, *y) = (p.x, p.y);
+    for (nodo, p) in nodos.iter().zip(posiciones.iter_mut()) {
+        if !sana(*p) {
+            *p = arranque::partida(nodo.id, ajustes.radio_inicial);
             reiniciados += 1;
         }
     }
     reiniciados
 }
 
-/// `[minX, minY, maxX, maxY]` de los puntos; ceros si no hay ninguno. Única definición de la caja:
-/// la colocación la usa para su resultado y el mapa la pide (por la puerta de `colocacion`) cuando
-/// sirve posiciones guardadas, que no pasan por una [`Colocacion`](super::Colocacion).
-pub fn caja(puntos: &[Punto]) -> [f64; 4] {
+/// `[minX, minY, minZ, maxX, maxY, maxZ]` de los puntos; ceros si no hay ninguno. Única
+/// definición de la caja: la colocación la usa para su resultado y el mapa la pide (por la puerta
+/// de `colocacion`) cuando sirve posiciones guardadas, que no pasan por una
+/// [`Colocacion`](super::Colocacion).
+pub fn caja(puntos: &[Punto]) -> [f64; 6] {
     if puntos.is_empty() {
-        return [0.0; 4];
+        return [0.0; 6];
     }
     puntos.iter().fold(
         [
             f64::INFINITY,
             f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
             f64::NEG_INFINITY,
             f64::NEG_INFINITY,
         ],
-        |[a, b, c, d], p| [a.min(p.x), b.min(p.y), c.max(p.x), d.max(p.y)],
+        |[x0, y0, z0, x1, y1, z1], p| {
+            [
+                x0.min(p.x),
+                y0.min(p.y),
+                z0.min(p.z),
+                x1.max(p.x),
+                y1.max(p.y),
+                z1.max(p.z),
+            ]
+        },
     )
 }

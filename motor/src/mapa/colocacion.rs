@@ -1,15 +1,16 @@
-//! Colocación del mapa: una posición 2D por nodo, determinista, estable y acotada.
+//! Colocación del mapa: una posición en el espacio (tres coordenadas) por nodo, determinista,
+//! estable y acotada.
 //!
-//! Único dueño del algoritmo de colocación, de sus topes ([`TOPE_NODOS`], [`TOPE_PARES`]) y de la
-//! regla de recorte. Es PURO: no lee la base de datos, no mira el reloj, no crea hilos ni hace
-//! entrada o salida. Recibe nodos y pares ya pesados (las clases y los pesos de relación son de
-//! otro dueño) y devuelve posiciones.
+//! Único dueño del algoritmo de colocación, de sus topes ([`TOPE_NODOS`], [`TOPE_PARES`]), de la
+//! regla de recorte y del tipo de coordenadas ([`Punto`]). Es PURO: no lee la base de datos, no
+//! mira el reloj, no crea hilos ni hace entrada o salida. Recibe nodos y pares ya pesados (las
+//! clases y los pesos de relación son de otro dueño) y devuelve posiciones.
 //!
 //! Modelo: fuerzas al estilo ForceAtlas2. Atracción lineal por par, proporcional a su peso;
 //! repulsión entre todos los nodos inversa a la distancia y proporcional a los grados, aproximada
-//! con un árbol cuaternario (Barnes-Hut); gravedad lineal hacia el origen; cohesión débil de cada
-//! nodo hacia el centro de masas de su proyecto; enfriamiento lineal y número de pasos fijo. Cada
-//! paso lleva inercia (una fracción del anterior), que acelera los movimientos lentos de grupos
+//! con un árbol octal (Barnes-Hut); gravedad lineal hacia el origen; cohesión débil de cada nodo
+//! hacia el centro de masas de su proyecto; enfriamiento lineal y número de pasos fijo. Cada paso
+//! lleva inercia (una fracción del anterior), que acelera los movimientos lentos de grupos
 //! enteros: sin ella, el frío terminaba lejos del equilibrio y cada tibio seguía relajándolo.
 //!
 //! Estabilidad en tibio: los nodos que ya estaban se atan a su posición previa con un muelle
@@ -27,15 +28,18 @@
 //! - Finito: un nodo cuya posición deja de ser finita vuelve a su posición de partida y se cuenta.
 //!
 //! Puerta pública: [`GrafoAcotado`] (validación y recorte), [`colocar_en_frio`],
-//! [`colocar_en_tibio`], [`caja`] (caja de un conjunto de puntos), [`Ajustes`] y los tipos de datos
-//! que entran y salen.
+//! [`colocar_en_tibio`], [`caja`] (caja de un conjunto de puntos), [`Ajustes`], [`Punto`] y los
+//! tipos de datos que entran y salen.
 
+mod alineado;
 mod arbol;
 mod arranque;
 mod fuerzas;
+mod punto;
 mod recorte;
 
 pub use fuerzas::caja;
+pub use punto::Punto;
 
 #[cfg(test)]
 mod pruebas;
@@ -79,15 +83,6 @@ pub struct Par {
     pub j: usize,
     /// Peso de la relación al colocar, en `[0, 1]`.
     pub peso: f64,
-}
-
-/// Un punto del plano del mapa.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Punto {
-    /// Abscisa.
-    pub x: f64,
-    /// Ordenada.
-    pub y: f64,
 }
 
 /// La posición que un nodo tenía en el mapa guardado.
@@ -272,10 +267,20 @@ pub struct Ajustes {
     /// recolocan poco a poco: con el corpus real, sin inercia, 300 pasos dejaban el frío lejos del
     /// equilibrio y cada tibio sin cambios seguía moviendo el mapa.
     pub inercia: f64,
-    /// Semilado del cuadrado del que salen las posiciones de partida (> 0).
+    /// Semilado del cubo del que salen las posiciones de partida (> 0).
     pub radio_inicial: f64,
 }
 
+/// Valores medidos en 3D (grafo sintético de 2.300 nodos y 31.000 pares, compilado para publicar):
+/// - `apertura` 1,4: el árbol octal abre más celdas que el cuaternario y con 1,0 el frío rondaba
+///   1 s (el tope del criterio 10); con 1,4 baja a unos 650 ms sin peor estabilidad ni separación.
+/// - `cohesion` 0,08: en volumen los proyectos se separan mejor que con el 0,05 del plano (cociente
+///   «distancia al centro del proyecto / distancia entre centros» 0,20 frente a 0,23) y la deriva
+///   de veinte tibios seguidos se queda en menos de la mitad.
+/// - `inercia` 0,85: con la dimensión de más el frío de 500 pasos acaba algo más lejos del
+///   equilibrio y cada tibio lo seguía relajando casi en línea recta (deriva a las veinte, 1,9
+///   veces la de a las diez con el perfil del corpus); con 0,85 el frío llega más cerca y la deriva
+///   se frena (1,6 veces) sin coste de tiempo.
 impl Default for Ajustes {
     fn default() -> Self {
         Ajustes {
@@ -283,12 +288,12 @@ impl Default for Ajustes {
             pasos_tibio: 40,
             repulsion: 1.0,
             gravedad: 0.05,
-            cohesion: 0.05,
-            apertura: 1.0,
+            cohesion: 0.08,
+            apertura: 1.4,
             temperatura_frio: 0.1,
             temperatura_tibio: 0.005,
             anclaje: 0.2,
-            inercia: 0.8,
+            inercia: 0.85,
             radio_inicial: 100.0,
         }
     }
@@ -367,8 +372,9 @@ pub struct Contadores {
 pub struct Colocacion {
     /// Una posición por nodo, en el orden de [`GrafoAcotado::nodos`]. Todas finitas.
     pub posiciones: Vec<Punto>,
-    /// Caja que contiene todas las posiciones: `[minX, minY, maxX, maxY]` (ceros sin nodos).
-    pub caja: [f64; 4],
+    /// Caja que contiene todas las posiciones: `[minX, minY, minZ, maxX, maxY, maxZ]` (ceros sin
+    /// nodos).
+    pub caja: [f64; 6],
     /// Lo que se corrigió o descartó.
     pub contadores: Contadores,
 }

@@ -28,7 +28,7 @@ fn indice(i: usize) -> Valor {
 pub(super) fn mapa(
     p: &Preparado,
     puntos: &[Punto],
-    caja: [f64; 4],
+    caja: [f64; 6],
     encendidos: &BTreeSet<String>,
     incidencias: &Incidencias,
 ) -> Valor {
@@ -41,10 +41,12 @@ pub(super) fn mapa(
             *c += 1;
         }
         let proyecto = n.proyecto.map_or(-1.0, |k| k as f64);
+        // `[id, x, y, z, importancia, proyecto]` (apartado 21 de la especificación).
         filas.push(Valor::Lista(vec![
             n.id.a_json(),
             numero(pt.x),
             numero(pt.y),
+            numero(pt.z),
             numero(n.importancia),
             numero(proyecto),
         ]));
