@@ -19,9 +19,9 @@ use super::contexto::Contexto;
 use super::error::ErrorInstalador;
 use super::origen::Origen;
 use super::{
-    datos_producto, ejecutable, env_fichero, espejo, extension_editor, ficheros_md,
-    hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity, permisos, poda, skills,
-    vscode,
+    carpetas_cableadas, datos_producto, ejecutable, env_fichero, espejo, extension_editor,
+    ficheros_md, hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity, permisos,
+    poda, skills, vscode,
 };
 use std::path::Path;
 
@@ -115,6 +115,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorIns
         Efecto::RetirarMcpAntigravity { ruta } => mcp_antigravity::aplicar_retirada(cx, ruta),
         Efecto::RetirarSkills { origen, destino } => skills::aplicar_retirada(cx, origen, destino),
         Efecto::RetirarVscode { ruta } => vscode::aplicar_retirada(cx, ruta),
+        Efecto::OlvidarCarpetas { raiz } => carpetas_cableadas::aplicar_olvido(raiz),
         Efecto::RetirarMotor => ejecutable::aplicar_retirada(cx),
         Efecto::BorrarDatos { ruta } => datos_producto::aplicar_retirada(ruta),
         // Necesitan el servicio del sistema, que no es del entorno: los aplica quien lo monta

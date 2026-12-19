@@ -21,12 +21,13 @@ use super::arranque;
 use super::entorno::Entorno;
 use super::estilo_ruta::norm_path;
 use super::{
-    clientes_mcp, datos_producto, ejecutable, env_fichero, espejo, extension_editor, ficheros_md,
-    hooks_antigravity, hooks_claude, mcp, mcp_antigravity, proyectos_claude, skills, vscode,
+    carpetas_cableadas, clientes_mcp, datos_producto, ejecutable, env_fichero, espejo,
+    extension_editor, ficheros_md, hooks_antigravity, hooks_claude, mcp, mcp_antigravity,
+    proyectos_claude, skills, vscode,
 };
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Calcula el plan de desinstalación del workspace `entorno.cwd` y de la instalación
 /// `entorno.raiz`. `montaje` es el servicio del sistema (`None` si no lo hay); con `sin_arranque`
@@ -54,7 +55,21 @@ pub fn planificar(
     a.extend(hooks_antigravity::planificar_retirada(entorno));
     a.extend(mcp_antigravity::planificar_retirada(entorno));
     a.extend(clientes_mcp::planificar_retirada(entorno));
-    a.extend(otras_carpetas(entorno, workspace));
+    // Un registro ilegible NO bloquea la desinstalación: se enseña con su ruta para revisarlo a
+    // mano y se sigue con las demás fuentes de carpetas (y no se borra: puede guardar carpetas).
+    let registro = carpetas_cableadas::leer(raiz);
+    if let Err(motivo) = &registro {
+        a.push(Accion::manual(
+            "Registro de carpetas cableadas",
+            &carpetas_cableadas::ruta(raiz).to_string_lossy(),
+            &format!("{motivo}: no se retiran las carpetas que apuntó (solo las demás fuentes); revísalo o bórralo a mano"),
+        ));
+    }
+    a.extend(otras_carpetas(
+        entorno,
+        workspace,
+        registro.as_deref().unwrap_or_default(),
+    ));
     a.extend(vscode::planificar_retirada(entorno));
     a.extend(extension_editor::planificar_retirada(entorno));
     if !sin_arranque {
@@ -78,52 +93,92 @@ pub fn planificar(
         });
     }
     a.extend(env_fichero::planificar_retirada(entorno, borrar));
+    // El registro vive en `data/`: con `--borrar-datos` se va con ella (el plan ya lo leyó, antes de
+    // borrar nada); sin ella se borra aparte, ya retirado lo suyo. Ilegible, se conserva (arriba).
+    if !borrar && registro.is_ok() {
+        a.extend(carpetas_cableadas::planificar_olvido(raiz));
+    }
     a.extend(datos_producto::planificar_retirada(raiz, borrar));
     plan
 }
 
-/// Lo que esta instalación dejó en carpetas que no son la de trabajo: la propia raíz (la
-/// instalación que lanza el relevo corre con ella como workspace y deja ahí su `.mcp.json` y su
-/// `.claude/CLAUDE.md`) y los proyectos que conoce Claude Code (su `.mcp.json` y sus ajustes, donde
-/// un `instalar` lanzado desde esa carpeta dejó el registro o los hooks). Cada dueño reconoce lo
-/// suyo por la marca de ESTA instalación: lo de otra (la 4.x) queda a mano o no se toca. Un clon de
-/// desarrollo no cuenta como carpeta propia: sus ficheros son del repositorio.
-fn otras_carpetas(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
-    let mut vistas: Vec<String> = vec![norm_path(workspace)];
-    let mut carpetas: Vec<(String, bool)> = Vec::new();
-    if !Rutas::desde_raiz(Path::new(&entorno.raiz)).es_repositorio() {
-        carpetas.push((entorno.raiz.clone(), true));
+/// De dónde viene una carpeta de proyecto y, con ello, cuánto se retira de ella.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Procedencia {
+    /// Solo la nombra `~/.claude.json`: se sabe que Claude Code la conoce, no que la tocáramos
+    /// nosotros; se retira su `.mcp.json` y sus ajustes (donde un `instalar` lanzado desde ella
+    /// dejó el registro o los hooks) y nada más.
+    SoloClaudeCode,
+    /// Esta instalación escribió en ella (la propia raíz que hizo de workspace, o una apuntada en
+    /// el registro de carpetas cableadas): además, el bloque de su `AGENTS.md`, su
+    /// `.claude/CLAUDE.md` generado y los enlaces de sus skills.
+    Propia,
+}
+
+/// Lo que esta instalación dejó en una carpeta de proyecto que no es la de trabajo. Es el único
+/// sitio que compone esa retirada: cada dueño reconoce lo suyo por la marca de ESTA instalación y
+/// lo ajeno o dudoso sale como «revisar a mano».
+fn retirada_de_carpeta(entorno: &Entorno, carpeta: &str, procedencia: Procedencia) -> Vec<Accion> {
+    let mcp_json = mcp::ruta_mcp_json(entorno, carpeta);
+    let mut acciones = mcp::planificar_retirada_en(
+        entorno,
+        "Servidor MCP del .mcp.json del proyecto",
+        &mcp_json,
+        "mcpServers",
+        Efecto::RetirarMcp {
+            ruta: mcp_json.clone(),
+        },
+    );
+    // Los ajustes globales ya los retira el recorrido de la carpeta de trabajo.
+    for ruta in hooks_claude::rutas_de_ajustes(entorno, carpeta)
+        .into_iter()
+        .skip(1)
+    {
+        acciones.extend(hooks_claude::planificar_retirada(entorno, &ruta));
     }
+    if procedencia == Procedencia::Propia {
+        acciones.extend(ficheros_md::planificar_retirada_de_carpeta(
+            entorno, carpeta,
+        ));
+        acciones.extend(skills::planificar_retirada(entorno, carpeta));
+    }
+    acciones
+}
+
+/// Lo que esta instalación dejó en carpetas que no son la de trabajo, de tres fuentes: la propia
+/// raíz (la instalación que lanza el relevo la usa de workspace y deja ahí su `.mcp.json` y su
+/// `.claude/CLAUDE.md`), las carpetas que `registro` (el de [`carpetas_cableadas`]) dice que esta
+/// instalación cableó, y los proyectos que conoce Claude Code (`~/.claude.json`). Causa raíz de la
+/// segunda: una carpeta donde se instaló y que Claude Code no registró quedaba huérfana si la
+/// desinstalación se lanzaba desde otra. Una carpeta que ya no existe se ignora; si está en varias
+/// fuentes cuenta una vez, con la procedencia más amplia. Un clon de desarrollo no cuenta como
+/// carpeta propia: sus ficheros son del repositorio.
+fn otras_carpetas(entorno: &Entorno, workspace: &str, registro: &[PathBuf]) -> Vec<Accion> {
+    let mut vistas: Vec<String> = vec![norm_path(workspace)];
+    let mut carpetas: Vec<(String, Procedencia)> = Vec::new();
+    if !Rutas::desde_raiz(Path::new(&entorno.raiz)).es_repositorio() {
+        carpetas.push((entorno.raiz.clone(), Procedencia::Propia));
+    }
+    carpetas.extend(
+        registro
+            .iter()
+            .filter(|c| c.is_dir())
+            .map(|c| (c.to_string_lossy().into_owned(), Procedencia::Propia)),
+    );
     let proyectos = proyectos_claude::leer(entorno.plataforma, &entorno.home);
-    carpetas.extend(proyectos.carpetas.into_iter().map(|c| (c, false)));
+    carpetas.extend(
+        proyectos
+            .carpetas
+            .into_iter()
+            .map(|c| (c, Procedencia::SoloClaudeCode)),
+    );
     let mut acciones = Vec::new();
-    for (carpeta, es_la_raiz) in carpetas {
+    for (carpeta, procedencia) in carpetas {
         if vistas.contains(&norm_path(&carpeta)) {
             continue;
         }
         vistas.push(norm_path(&carpeta));
-        let mcp_json = mcp::ruta_mcp_json(entorno, &carpeta);
-        acciones.extend(mcp::planificar_retirada_en(
-            entorno,
-            "Servidor MCP del .mcp.json del proyecto",
-            &mcp_json,
-            "mcpServers",
-            Efecto::RetirarMcp {
-                ruta: mcp_json.clone(),
-            },
-        ));
-        // Los ajustes globales ya los retira el recorrido de la carpeta de trabajo.
-        for ruta in hooks_claude::rutas_de_ajustes(entorno, &carpeta)
-            .into_iter()
-            .skip(1)
-        {
-            acciones.extend(hooks_claude::planificar_retirada(entorno, &ruta));
-        }
-        if es_la_raiz {
-            acciones.extend(ficheros_md::planificar_retirada_de_carpeta(
-                entorno, &carpeta,
-            ));
-        }
+        acciones.extend(retirada_de_carpeta(entorno, &carpeta, procedencia));
     }
     acciones
 }

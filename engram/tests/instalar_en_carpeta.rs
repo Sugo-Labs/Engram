@@ -101,6 +101,15 @@ fn instala_desde_un_ejecutable_suelto_y_es_idempotente() {
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
     let raiz = c.destino();
     assert!(instalacion::es_raiz(&raiz), "raíz marcada");
+    // El `instalar` relanzado corre con la carpeta de datos como carpeta de trabajo: está dentro de
+    // la raíz y no se apunta (desinstalar «retiraría» de dentro de lo que borra).
+    assert!(
+        !raiz
+            .join("data")
+            .join(engram_motor::instalador::carpetas_cableadas::NOMBRE)
+            .exists(),
+        "la carpeta de trabajo de la primera instalación no debe apuntarse"
+    );
     let colocado = raiz.join("bin").join(nombre_exe());
     assert_eq!(
         Huella::de_fichero(&colocado).unwrap(),

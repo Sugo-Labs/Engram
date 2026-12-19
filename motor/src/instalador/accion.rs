@@ -248,6 +248,12 @@ pub enum Efecto {
         /// Qué pasa y qué hacer a mano.
         motivo: String,
     },
+    /// Desinstalación: borrar el registro de carpetas cableadas de la instalación `raiz` (lo que
+    /// apuntó cada `instalar`), una vez retirado lo de cada carpeta.
+    OlvidarCarpetas {
+        /// Raíz de la instalación dueña del registro.
+        raiz: String,
+    },
     /// Desinstalación: parar el demonio propio por su cauce limpio.
     PararDemonio,
     /// Desinstalación: quitar la entrada de arranque automático (solo si es de esta instalación).

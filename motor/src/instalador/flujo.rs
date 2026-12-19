@@ -16,6 +16,7 @@
 use super::accion::{Efecto, Plan};
 use super::aplicar::{aplicar_plan, ResumenAplicacion};
 use super::arranque;
+use super::carpetas_cableadas;
 use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::datos_producto;
@@ -288,6 +289,17 @@ fn recorrer(
         );
     }
     instalacion::marcar(raiz).map_err(|e| ErrorInstalador::io(&entorno.raiz, e))?;
+    // Cada carpeta de proyecto se apunta ANTES de escribir en ella: así un `apply` que se corta a
+    // medias también se puede deshacer desde otra carpeta (`engram desinstalar`). Un fallo al
+    // apuntar (disco, permisos) no impide instalar: se avisa de lo que se pierde y se sigue.
+    for carpeta in carpetas_cableadas::del_plan(&entradas.workspace, &plan) {
+        if let Err(motivo) = carpetas_cableadas::apuntar(raiz, Path::new(&carpeta)) {
+            consola.log(
+                Nivel::Aviso,
+                &format!("No se pudo apuntar {carpeta} en el registro de carpetas cableadas ({motivo}): `engram desinstalar` no la limpiará solo si se lanza desde otra carpeta."),
+            );
+        }
+    }
     consola.seccion("Paso 3 · Aplicando");
     let resumen = {
         let mut cx = Contexto { entorno, consola };

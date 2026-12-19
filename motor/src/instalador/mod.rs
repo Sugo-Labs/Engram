@@ -41,6 +41,7 @@ pub mod aplicar;
 pub mod arranque;
 pub mod bloques;
 pub mod borrado;
+pub mod carpetas_cableadas;
 pub mod clientes_mcp;
 pub mod consola;
 pub mod contexto;
@@ -88,6 +89,8 @@ mod pruebas_clientes;
 mod pruebas_diagnostico;
 #[cfg(test)]
 mod pruebas_node;
+#[cfg(test)]
+mod pruebas_retirada;
 pub mod rastro_node;
 pub mod respaldo;
 pub mod resultado;

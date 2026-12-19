@@ -585,3 +585,50 @@ Preferencias
         );
     }
 }
+
+/// Causa raíz: una carpeta donde se instaló y que Claude Code no registró quedaba con su
+/// `.mcp.json`, su `.claude/CLAUDE.md` y el bloque de su `AGENTS.md` si la desinstalación se
+/// lanzaba desde otra carpeta. Con el registro propio de la instalación queda como estaba, byte a
+/// byte, y el registro desaparece (los datos, no).
+#[test]
+fn una_carpeta_instalada_se_limpia_aunque_se_desinstale_desde_otra() {
+    let b = Banco::solo_rust("des-otra-carpeta", &NOMBRES_SIMPLES, exe());
+    let e = Estado::nuevo("otra-carpeta")
+        .con_args(&["--apply", "--agents-md"])
+        .con_dir("home/.claude")
+        .con_dir("home/otra")
+        .con_texto("ws/AGENTS.md", "# Proyecto\n\nNormas del repositorio.\n")
+        .con_texto(
+            "ws/.mcp.json",
+            &canon(r#"{"mcpServers":{"otro":{"command":"otro","args":["x"]}}}"#),
+        );
+    b.preparar(&e);
+    let inicial = b.arbol();
+    let r = b.ejecutar(Quien::Rust, &e);
+    assert_eq!(r.codigo, 0, "{}", salida(&r));
+    assert!(
+        matches!(b.arbol().get("ws/.claude/CLAUDE.md"), Some(Hoja::Texto(_))),
+        "la instalación no escribió en el workspace: la prueba no prueba"
+    );
+    let registro = b.fisica("raiz/data/carpetas-cableadas.json");
+    assert!(registro.is_file(), "la instalación no apuntó el workspace");
+
+    // La orden se lanza desde OTRA carpeta: `ws` no es su carpeta de trabajo y Claude Code no la
+    // conoce (el `claude` de mentira no registra proyectos).
+    let desde_otra = con_args(&e, &["--apply", "--sin-arranque"]).con_cwd("home/otra");
+    let r = b.ejecutar(Quien::Desinstalar, &desde_otra);
+    assert_eq!(r.codigo, 0, "{}", salida(&r));
+    let del_ws = |a: &Arbol| -> Arbol {
+        del_usuario(a)
+            .into_iter()
+            .filter(|(k, _)| k.starts_with("ws/"))
+            .collect()
+    };
+    let dif = diferencias(&del_ws(&inicial), &del_ws(&b.arbol()));
+    assert!(dif.is_empty(), "{}\n{}", dif.join("\n"), salida(&r));
+    assert!(!registro.exists(), "el registro debe borrarse al terminar");
+    assert!(
+        b.fisica("raiz/data").is_dir(),
+        "los datos no se borran sin --borrar-datos"
+    );
+}
