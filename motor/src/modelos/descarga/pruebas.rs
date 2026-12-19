@@ -480,3 +480,31 @@ fn sin_proxy_en_el_entorno_el_fallo_de_conexion_no_cambia() {
     );
     assert!(!e.to_string().to_lowercase().contains("proxy"));
 }
+
+/// Causa raíz: con la huella oficial mal escrita en el programa, la descarga seguía como si fuera un
+/// origen propio («sin verificar») y daba por bueno cualquier fichero. Ahora falla cerrado, antes de
+/// tocar la red o el disco.
+#[test]
+fn una_huella_oficial_mal_escrita_no_degrada_a_sin_verificar() {
+    let c = Carpeta::nueva();
+    let rota = Oficial {
+        uri: URI_OFICIAL,
+        huella: "no-es-una-huella",
+        bytes: 10,
+    };
+    let (r, lineas) = bajar_contra(&con_espejo(1), &c, &rota);
+    let e = r.unwrap_err();
+    assert!(
+        matches!(e, ErrorDescarga::HuellaOficialInvalida { .. }),
+        "{e}"
+    );
+    assert!(
+        e.to_string().contains("no se descarga sin verificar"),
+        "{e}"
+    );
+    assert!(
+        lineas.iter().all(|l| !l.contains("Descargando")),
+        "{lineas:?}"
+    );
+    assert!(!destino_por_defecto(&c).exists());
+}

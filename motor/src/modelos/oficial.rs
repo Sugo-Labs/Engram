@@ -16,7 +16,7 @@
 //! Puerta pública: [`Oficial`], [`oficial_de`].
 
 use super::descarga::Modelo;
-use crate::cifra::Huella;
+use crate::cifra::{ErrorHuella, Huella};
 
 /// Un GGUF oficial: lo que hace falta para reconocerlo byte a byte.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,10 +32,14 @@ pub struct Oficial {
 }
 
 impl Oficial {
-    /// La huella como tipo. `None` solo si el texto constante estuviera mal escrito, cosa que la
-    /// prueba `las_huellas_oficiales_son_validas` impide llegar a producción.
-    pub fn huella(&self) -> Option<Huella> {
-        Huella::leer(self.huella).ok()
+    /// La huella como tipo.
+    ///
+    /// # Errors
+    /// [`ErrorHuella`] si el texto constante estuviera mal escrito: la prueba
+    /// `las_huellas_oficiales_son_validas` lo impide llegar a producción, y quien descarga falla
+    /// cerrado en vez de seguir sin verificar.
+    pub fn huella(&self) -> Result<Huella, ErrorHuella> {
+        Huella::leer(self.huella)
     }
 }
 
@@ -73,7 +77,7 @@ mod pruebas {
     fn las_huellas_oficiales_son_validas() {
         for m in TODOS {
             let o = oficial_de(m);
-            assert!(o.huella().is_some(), "{m:?}: huella mal escrita");
+            assert!(o.huella().is_ok(), "{m:?}: huella mal escrita");
             assert!(o.bytes > 0);
         }
     }

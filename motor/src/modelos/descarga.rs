@@ -25,7 +25,7 @@
 //! (`engram preparar`, `engram cambiar-embebedor` y el demonio para el reranker).
 
 use crate::catalogo::buscar_entrada;
-use crate::cifra::Huella;
+use crate::cifra::{ErrorHuella, Huella};
 use crate::config::Config;
 use crate::modelos::oficial::{oficial_de, Oficial};
 use crate::modelos::sello;
@@ -53,6 +53,14 @@ pub enum ErrorDescarga {
         /// Huella de lo descargado.
         obtenida: Huella,
     },
+    /// La huella oficial guardada en el programa no es una huella válida: es un defecto del
+    /// programa y no se descarga sin verificar.
+    HuellaOficialInvalida {
+        /// URI del modelo oficial afectado.
+        uri: &'static str,
+        /// Por qué el texto no es una huella.
+        causa: ErrorHuella,
+    },
     /// La descarga falló por conexión y hay un proxy en el entorno, que Engram no usa.
     Proxy {
         /// El fallo original.
@@ -72,6 +80,10 @@ impl fmt::Display for ErrorDescarga {
             Self::DescargaDistinta { esperada, obtenida } => write!(
                 f,
                 "el fichero descargado no es el esperado (huella {obtenida} en lugar de {esperada}); se ha descartado. Vuelve a intentarlo y, si se repite, revisa la red o el espejo que usas"
+            ),
+            Self::HuellaOficialInvalida { uri, causa } => write!(
+                f,
+                "la huella oficial de {uri} está mal escrita en este programa ({causa:?}): no se descarga sin verificar. Es un defecto de esta versión de Engram; actualiza o avisa"
             ),
             Self::Proxy {
                 fuente,
@@ -397,9 +409,21 @@ pub(crate) fn asegurar_contra(
     let uri = modelo.uri(config);
     let url = url_de_uri(&uri, config)?;
     let variable_uri = modelo.variable_de_uri();
-    let huella = (uri.trim() == oficial.uri)
-        .then(|| oficial.huella())
-        .flatten();
+    // Invariante: con la URI oficial la huella es obligatoria. Si el texto constante estuviera mal
+    // escrito, seguir como «origen propio» degradaría en silencio a «sin verificar» y daría por
+    // bueno cualquier fichero: se corta aquí, antes de tocar red o disco.
+    let huella = if uri.trim() == oficial.uri {
+        Some(
+            oficial
+                .huella()
+                .map_err(|causa| ErrorDescarga::HuellaOficialInvalida {
+                    uri: oficial.uri,
+                    causa,
+                })?,
+        )
+    } else {
+        None
+    };
     let presente = descarga::esta_presente(&destino);
     if presente {
         // Causa raíz de verificar solo en la ruta por defecto: con la variable de ruta el usuario
