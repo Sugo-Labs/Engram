@@ -9,6 +9,8 @@
 //! 9. espejo de preferencias y 10. `CLAUDE.md` global (con `~/.claude`)
 //! 11. hooks, 12. servidor MCP y 13. permisos de Claude Code · 14. extensión de VS Code · 15. poda
 //!
+//! Al final, la orden `engram` por su nombre ([`super::orden_en_path`]).
+//!
 //! El ejecutable va PRIMERO porque los hooks cableados después apuntan a ese fichero; si no se
 //! puede asegurar, el plan falla antes de cablear nada.
 //!
@@ -34,7 +36,7 @@ use super::origen::Origen;
 use super::politica_node::{self, ContextoPlan};
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, extension_editor, hooks_antigravity,
-    hooks_claude, mcp, mcp_antigravity, permisos, poda, skills,
+    hooks_claude, mcp, mcp_antigravity, orden_en_path, permisos, poda, skills,
 };
 use std::path::Path;
 
@@ -161,6 +163,12 @@ pub fn planificar(
     if ejecutable_exigido {
         plan.acciones.insert(0, ejecutable::planificar(entorno)?);
     }
+    // 11) La orden `engram` por su nombre, solo si el ejecutable queda en `bin/` (lo copia este mismo
+    // plan o ya estaba): sin él la carpeta del PATH o el enlace apuntarían a nada. Va al final: no
+    // cablea ningún cliente y, si el ejecutable falla, el plan se detiene antes de llegar aquí.
+    if ejecutable_exigido || Path::new(&entorno.ejecutable_instalado()).is_file() {
+        plan.acciones.push(orden_en_path::planificar(entorno));
+    }
     Ok(plan)
 }
 
@@ -258,6 +266,7 @@ mod pruebas {
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
             nombre_corto: Box::new(|_| None),
             editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
+            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: exe,
             version: "9.9.9".into(),
         };
@@ -330,6 +339,11 @@ mod pruebas {
                 "Hooks Claude Code (global)",
                 "Servidor MCP de Claude Code",
                 "Allowlist de permisos (rebrand SLE)",
+                if cfg!(windows) {
+                    "Orden engram en el PATH del usuario"
+                } else {
+                    "Orden engram en ~/.local/bin"
+                },
             ]
         );
         let espejo = plan

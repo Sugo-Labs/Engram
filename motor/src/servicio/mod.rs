@@ -22,8 +22,9 @@
 //! - [`contrato`]: el trait [`Servicio`], el estado y el único despacho por sistema ([`crear`]).
 //! - [`windows`], [`linux`], [`macos`]: artefactos y operaciones de cada sistema.
 //! - [`sistema`] y [`sistema_real`]: la frontera y su implementación de producción.
-//! - `registro_windows` (solo Windows): lectura de un valor del registro con la API en UTF-16, la
-//!   que usa [`SistemaReal`].
+//! - `registro_windows` (solo Windows): lectura y escritura de valores de texto del registro con
+//!   la API en UTF-16 (la lectura la usa [`SistemaReal`]; el resto, el PATH del usuario que deja el
+//!   instalador).
 //! - [`proceso`]: adaptador de `crate::proceso` (lanzar con tope) a [`sistema::Ejecucion`].
 //! - [`mensaje`]: lo que cada operación cuenta al usuario, como datos.
 //! - [`informe`]: el informe de `status` (texto y JSON).
@@ -46,7 +47,7 @@ pub mod macos;
 pub mod mensaje;
 pub mod proceso;
 #[cfg(windows)]
-mod registro_windows;
+pub(crate) mod registro_windows;
 pub mod sistema;
 pub mod sistema_real;
 pub mod windows;

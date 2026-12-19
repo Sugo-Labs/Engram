@@ -23,7 +23,7 @@ use super::estilo_ruta::norm_path;
 use super::{
     carpetas_cableadas, clientes_mcp, datos_producto, ejecutable, env_fichero, espejo,
     extension_editor, ficheros_md, hooks_antigravity, hooks_claude, mcp, mcp_antigravity,
-    proyectos_claude, skills, vscode,
+    orden_en_path, proyectos_claude, skills, vscode,
 };
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
@@ -76,6 +76,9 @@ pub fn planificar(
     if !sin_arranque {
         a.extend(arranque::planificar_retirada(montaje));
     }
+    // La orden `engram` por su nombre: antes del punto de no retorno y sin bloquearlo (su fallo es un
+    // aviso, no un cliente roto).
+    a.extend(orden_en_path::planificar_retirada(entorno));
     // Desde aquí no hay vuelta atrás: con un cliente aún apuntando al motor, borrarlo lo dejaría
     // lanzando un programa que ya no existe (`Plan::irreversible_desde`).
     plan.irreversible_desde = Some(a.len());

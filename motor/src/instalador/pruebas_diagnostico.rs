@@ -57,6 +57,7 @@ fn detectar_da_lo_mismo_que_detect_ide() {
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
             nombre_corto: Box::new(|_| None),
             editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
+            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: String::new(),
             version: "0".into(),
         };
@@ -86,6 +87,7 @@ fn detectar_rechaza_argumentos_desconocidos() {
         sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
         nombre_corto: Box::new(|_| None),
         editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
+        path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
         exe_actual: String::new(),
         version: "0".into(),
     };

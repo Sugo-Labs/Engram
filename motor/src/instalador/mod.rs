@@ -77,6 +77,7 @@ pub mod nombre_corto;
 #[cfg(windows)]
 mod nombre_corto_windows;
 pub mod opciones;
+pub mod orden_en_path;
 pub mod orden_extension;
 pub mod ordenes_propias;
 pub mod origen;

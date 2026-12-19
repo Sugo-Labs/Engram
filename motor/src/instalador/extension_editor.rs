@@ -699,6 +699,7 @@ mod pruebas {
                 sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
                 nombre_corto: Box::new(|_| None),
                 editores: mundo,
+                path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
                 exe_actual: String::new(),
                 version: "5.0.0".into(),
             }
@@ -1544,6 +1545,7 @@ mod pruebas_reales {
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
             nombre_corto: Box::new(|_| None),
             editores: MundoEditores::real(),
+            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: String::new(),
             version: "5.0.0".into(),
         };

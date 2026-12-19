@@ -267,6 +267,12 @@ pub enum Efecto {
     PararDemonio,
     /// Desinstalación: quitar la entrada de arranque automático (solo si es de esta instalación).
     RetirarArranque,
+    /// Dejar `engram` llamable por su nombre: su carpeta en el PATH del usuario (Windows) o un enlace
+    /// en `~/.local/bin` (Linux y macOS). Sin datos: el dueño ([`super::orden_en_path`]) mira el
+    /// equipo al aplicar.
+    OrdenEnPath,
+    /// Desinstalación: retirar solo lo que dejó [`Efecto::OrdenEnPath`] de ESTA instalación.
+    RetirarOrdenEnPath,
     /// Desinstalación: borrar la carpeta del motor (ejecutable, datos de producto, modelos).
     RetirarMotor,
     /// Desinstalación (`--borrar-datos`): borrar la carpeta de datos.

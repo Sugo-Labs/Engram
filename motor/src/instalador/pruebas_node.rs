@@ -45,6 +45,7 @@ impl Maquina {
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
             nombre_corto: Box::new(|_| None),
             editores: super::extension_editor::MundoEditores::de_prueba(),
+            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: s("externo/engram"),
             version: "9.9.9".into(),
         };

@@ -20,8 +20,8 @@ use super::error::ErrorInstalador;
 use super::origen::Origen;
 use super::{
     carpetas_cableadas, datos_producto, ejecutable, env_fichero, espejo, extension_editor,
-    ficheros_md, hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity, permisos,
-    poda, skills, vscode,
+    ficheros_md, hooks_antigravity, hooks_claude, hooks_proyectos, mcp, mcp_antigravity,
+    orden_en_path, permisos, poda, skills, vscode,
 };
 use std::path::Path;
 
@@ -43,6 +43,8 @@ pub struct ResumenAplicacion {
 fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorInstalador> {
     let hecho = match &accion.efecto {
         Efecto::Mcp { ruta } => return mcp::aplicar(cx, ruta),
+        Efecto::OrdenEnPath => return orden_en_path::aplicar(cx),
+        Efecto::RetirarOrdenEnPath => return orden_en_path::aplicar_retirada(cx),
         Efecto::Ninguno => Ok(()),
         Efecto::Ejecutable { origen, destino } => {
             ejecutable::aplicar(cx, origen.as_deref(), destino)

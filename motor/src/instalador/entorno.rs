@@ -12,6 +12,7 @@
 use super::error::ErrorInstalador;
 use super::extension_editor::MundoEditores;
 use super::nombre_corto::{self, NombreCorto};
+use super::orden_en_path::MundoPath;
 use crate::actualizador::Version;
 use crate::compat_js::ahora_ms;
 use crate::config::Config;
@@ -101,6 +102,8 @@ pub struct Entorno {
     pub nombre_corto: NombreCorto,
     /// Descarga de la VSIX y órdenes de los editores (inyectable: ver [`MundoEditores`]).
     pub editores: MundoEditores,
+    /// El PATH del usuario de Windows (inyectable: ver [`MundoPath`]); en Unix no se usa.
+    pub path_usuario: MundoPath,
     /// Ruta de ESTE ejecutable (`current_exe`): el instalador es el ejecutable.
     pub exe_actual: String,
     /// Versión de este ejecutable (la que imprime `engram --version`).
@@ -187,6 +190,7 @@ impl Entorno {
             .map_err(|e| ErrorInstalador::io(".", e))?
             .to_string_lossy()
             .into_owned();
+        let path_usuario = MundoPath::real(&home);
         let exe_actual = std::env::current_exe()
             .map_err(|e| ErrorInstalador::io("<ejecutable>", e))?
             .to_string_lossy()
@@ -203,6 +207,7 @@ impl Entorno {
             sonda_gpu: Box::new(sondear),
             nombre_corto: nombre_corto::del_sistema(),
             editores: MundoEditores::real(),
+            path_usuario,
             exe_actual,
             version: Version::texto_del_ejecutable().to_string(),
         })
@@ -244,6 +249,7 @@ mod pruebas {
             sonda_gpu: Box::new(Sondeo::default),
             nombre_corto: Box::new(|_| None),
             editores: MundoEditores::de_prueba(),
+            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: "/r/bin/engram".into(),
             version: "1.0.0".into(),
         }
