@@ -11,6 +11,7 @@
 
 use super::error::ErrorInstalador;
 use super::extension_editor::MundoEditores;
+use super::nombre_corto::{self, NombreCorto};
 use crate::actualizador::Version;
 use crate::compat_js::ahora_ms;
 use crate::config::Config;
@@ -96,6 +97,8 @@ pub struct Entorno {
     pub ejecutor_claude: EjecutorClaude,
     /// Sondea la gráfica (inyectable: ver [`SondaGpu`]).
     pub sonda_gpu: SondaGpu,
+    /// Nombre corto 8.3 de una ruta (inyectable: ver [`NombreCorto`]).
+    pub nombre_corto: NombreCorto,
     /// Descarga de la VSIX y órdenes de los editores (inyectable: ver [`MundoEditores`]).
     pub editores: MundoEditores,
     /// Ruta de ESTE ejecutable (`current_exe`): el instalador es el ejecutable.
@@ -198,6 +201,7 @@ impl Entorno {
             reloj: Reloj::Sistema,
             ejecutor_claude,
             sonda_gpu: Box::new(sondear),
+            nombre_corto: nombre_corto::del_sistema(),
             editores: MundoEditores::real(),
             exe_actual,
             version: Version::texto_del_ejecutable().to_string(),
@@ -238,6 +242,7 @@ mod pruebas {
             reloj: Reloj::escalonado(1000, 5),
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(Sondeo::default),
+            nombre_corto: Box::new(|_| None),
             editores: MundoEditores::de_prueba(),
             exe_actual: "/r/bin/engram".into(),
             version: "1.0.0".into(),

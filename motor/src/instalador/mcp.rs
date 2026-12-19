@@ -839,6 +839,7 @@ mod pruebas {
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
             ejecutor_claude: ejecutor,
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            nombre_corto: Box::new(|_| None),
             editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "0.0.0".into(),

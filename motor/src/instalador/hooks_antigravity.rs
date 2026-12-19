@@ -19,7 +19,8 @@
 //! objeto nuevo; aquí detiene la acción con un error y queda intacto.
 //!
 //! Puerta pública: [`HOOKS_ANTIGRAVITY`], [`CLAVE_BLOQUE`], [`bloque_bootloader`],
-//! [`estado_de`], [`EstadoHook`], [`ruta_admite_cableado`], [`planificar`],
+//! [`estado_de`], [`EstadoHook`], [`ruta_admite_cableado`], [`bin_para_antigravity`],
+//! [`BinAntigravity`], [`planificar`],
 //! [`aplicar`], [`planificar_retirada`], [`aplicar_retirada`].
 
 use super::accion::{Accion, Efecto, Tipo};
@@ -36,6 +37,7 @@ use super::respaldo::{
 };
 use crate::compat_js::es_espacio_js;
 use crate::json::{Objeto, Valor};
+use crate::tuberia::Plataforma;
 use std::path::Path;
 
 /// Un evento cableado en Antigravity.
@@ -98,23 +100,82 @@ pub fn ruta_admite_cableado(ruta: &str) -> bool {
     !ruta.chars().any(es_espacio_js)
 }
 
+/// La carpeta `bin/` de la instalación TAL COMO se le da a Antigravity en la orden de un hook.
+///
+/// Dueño ÚNICO de esa decisión: quien escribe el bloque y quien lo reconoce al retirarlo se la
+/// piden aquí, nadie recalcula la ruta corta. Causa raíz que resuelve: el host parte la orden por
+/// espacios y no admite comillas, y la carpeta por defecto de un usuario de Windows con espacios en
+/// su nombre los lleva, así que se quedaba sin avisos en Antigravity. En Windows, con espacios, se
+/// pide al sistema el nombre corto 8.3: designa la misma carpeta sin espacios. Si el volumen no
+/// genera nombres cortos, la llamada falla o la corta aún lleva espacios, se queda la larga y el
+/// llamador avisa como siempre. Fuera de Windows no existe la ruta corta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BinAntigravity {
+    /// Carpeta `bin/` en el estilo de la plataforma (con `\` en Windows).
+    pub carpeta: String,
+    /// `true` si es el nombre corto 8.3 y no la ruta de la instalación.
+    pub es_corta: bool,
+}
+
+/// La carpeta `bin/` para los hooks de Antigravity; ver [`BinAntigravity`].
+pub fn bin_para_antigravity(entorno: &Entorno) -> BinAntigravity {
+    let larga = entorno.bin();
+    if entorno.plataforma == Plataforma::Windows && !ruta_admite_cableado(&larga) {
+        // La corta solo vale si de verdad es otra ruta y ya no lleva espacios: el sistema puede
+        // devolver la misma (volumen sin nombres 8.3) y entonces no se ha ganado nada.
+        if let Some(corta) =
+            (entorno.nombre_corto)(&larga).filter(|c| *c != larga && ruta_admite_cableado(c))
+        {
+            return BinAntigravity {
+                carpeta: corta,
+                es_corta: true,
+            };
+        }
+    }
+    BinAntigravity {
+        carpeta: larga,
+        es_corta: false,
+    }
+}
+
+/// Ejecutable de la instalación con las barras que escribe el host (`/`, también en Windows).
+fn ejecutable_en(entorno: &Entorno, bin: &BinAntigravity) -> String {
+    entorno
+        .unir(&[&bin.carpeta, entorno.nombre_ejecutable()])
+        .replace('\\', "/")
+}
+
+/// La frase llana que dice que se usa la ruta corta y por qué (para el plan y para el aviso al
+/// aplicar). Un solo dueño del texto: plan y ejecución no pueden contar cosas distintas.
+fn frase_ruta_corta(ejecutable_corto: &str) -> String {
+    format!(
+        "uso la ruta corta «{ejecutable_corto}» porque Antigravity no admite espacios en la ruta"
+    )
+}
+
 /// Construye el bloque `engram-bootloader`. Devuelve también los avisos al componerlo (una ruta con
 /// espacios no es cableable en Antigravity; sale UN aviso, no uno por hook).
 ///
 /// Las rutas llevan `/` incluso en Windows y SIN comillas (FIX 17-09-2026): el host tokeniza el
 /// comando por su cuenta y pasa las comillas literales al programa, así que `node "C:/x/hook.js"`
-/// acababa en «Cannot find module» y los hooks morían con código 1 en cada turno. Limitación
-/// asumida y avisada: una instalación en una ruta con espacios no es cableable hasta que el host
-/// acepte comillas. El bloque se escribe igualmente (el instalador de Node lo hace y se compara
-/// byte a byte con él); quien lo verifica ([`estado_de`]) lo da por NO cableado y dice por qué.
+/// acababa en «Cannot find module» y los hooks morían con código 1 en cada turno. Una instalación
+/// en una ruta con espacios se cablea con su nombre corto 8.3 si existe ([`bin_para_antigravity`]);
+/// si no, queda avisada y NO cableada. El bloque se escribe igualmente (el instalador de Node lo
+/// hace y se compara byte a byte con él); quien lo verifica ([`estado_de`]) lo da por NO cableado
+/// y dice por qué.
 pub fn bloque_bootloader(entorno: &Entorno) -> (Valor, Vec<String>) {
-    let bin_dir = entorno.bin();
+    bloque_con(entorno, &bin_para_antigravity(entorno))
+}
+
+/// [`bloque_bootloader`] con la carpeta ya resuelta: quien además tiene que contarla
+/// ([`aplicar`]) la pide una sola vez.
+fn bloque_con(entorno: &Entorno, bin: &BinAntigravity) -> (Valor, Vec<String>) {
     let mut bloque = Objeto::new();
     let mut avisos = Vec::new();
     // Los cuatro hooks lanzan el MISMO ejecutable, así que la ruta con espacios es UN problema y se
     // avisa una vez, citando ese ejecutable. Antes se avisaba por hook (cuatro veces) y con el
     // guion de Node de la 4.x, que en la 5.0 ya no existe.
-    let ejecutable = entorno.ejecutable_instalado().replace('\\', "/");
+    let ejecutable = ejecutable_en(entorno, bin);
     if !ruta_admite_cableado(&ejecutable) {
         avisos.push(format!(
             "Antigravity: el ejecutable «{ejecutable}» está en una ruta con espacios y el host no acepta comillas en el comando; mueve la instalación a una ruta sin espacios para cablear los hooks."
@@ -125,7 +186,12 @@ pub fn bloque_bootloader(entorno: &Entorno) -> (Valor, Vec<String>) {
         handler.insertar("type", Valor::Texto("command".into()));
         handler.insertar(
             "command",
-            Valor::Texto(orden_de_script(entorno.plataforma, &bin_dir, h.guion, true)),
+            Valor::Texto(orden_de_script(
+                entorno.plataforma,
+                &bin.carpeta,
+                h.guion,
+                true,
+            )),
         );
         handler.insertar("timeout", Valor::Numero(f64::from(h.timeout)));
         let handler = Valor::Objeto(handler);
@@ -223,10 +289,24 @@ pub(super) fn ruta_hooks_en(plataforma: crate::tuberia::Plataforma, home: &str) 
 /// Planifica la acción del `hooks.json` de Antigravity.
 pub fn planificar(entorno: &Entorno) -> Accion {
     let ruta = ruta_hooks(entorno);
+    let mut descripcion = "cablear SessionStart (arranque), PreInvocation (memoria por turno), PostToolUse (marca tras una tool) y Stop (cierre de turno) de Engram".to_string();
+    // Solo se sabe en el plan si la carpeta ya existe (reinstalación); en la primera instalación lo
+    // dice `aplicar` cuando el ejecutable ya está copiado.
+    let bin = bin_para_antigravity(entorno);
+    if bin.es_corta {
+        descripcion.push_str(&format!(
+            "; {}",
+            frase_ruta_corta(&ejecutable_en(entorno, &bin))
+        ));
+    }
     Accion {
         titulo: "Hooks de Antigravity (~/.gemini/config/hooks.json · carril PUSH)".to_string(),
-        tipo: if Path::new(&ruta).exists() { Tipo::Fusionar } else { Tipo::Crear },
-        descripcion: "cablear SessionStart (arranque), PreInvocation (memoria por turno), PostToolUse (marca tras una tool) y Stop (cierre de turno) de Engram".to_string(),
+        tipo: if Path::new(&ruta).exists() {
+            Tipo::Fusionar
+        } else {
+            Tipo::Crear
+        },
+        descripcion,
         efecto: Efecto::HooksAntigravity { ruta: ruta.clone() },
         ruta,
     }
@@ -241,7 +321,17 @@ pub fn planificar(entorno: &Entorno) -> Accion {
 /// objeto (no se escribe nada), o si falla la escritura.
 pub fn aplicar(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
     let (mut config, formato) = leer_objeto_json(cx, ruta)?;
-    let (bloque, avisos) = bloque_bootloader(cx.entorno);
+    let bin = bin_para_antigravity(cx.entorno);
+    if bin.es_corta {
+        cx.consola.log(
+            Nivel::Info,
+            &format!(
+                "Antigravity: {}",
+                frase_ruta_corta(&ejecutable_en(cx.entorno, &bin))
+            ),
+        );
+    }
+    let (bloque, avisos) = bloque_con(cx.entorno, &bin);
     for a in &avisos {
         cx.consola.log(Nivel::Aviso, a);
     }
@@ -278,8 +368,21 @@ enum Bloque {
     Otro,
 }
 
-/// Clasifica el bloque `engram-bootloader` de un `hooks.json` ya leído.
-fn clasificar_bloque(config: &Objeto, bin_dir: &str) -> Bloque {
+/// Las carpetas `bin/` con las que esta instalación pudo escribir su bloque: la suya y, si Antigravity
+/// recibió el nombre corto ([`bin_para_antigravity`]), esa. Sin la segunda, un bloque escrito con la
+/// ruta corta se tomaba por ajeno y ni se retiraba al desinstalar ni se reconocía como propio.
+fn carpetas_propias(entorno: &Entorno) -> Vec<String> {
+    let mut carpetas = vec![entorno.bin()];
+    let bin = bin_para_antigravity(entorno);
+    if bin.es_corta {
+        carpetas.push(bin.carpeta);
+    }
+    carpetas
+}
+
+/// Clasifica el bloque `engram-bootloader` de un `hooks.json` ya leído; `carpetas` son las `bin/`
+/// que valen como «de esta instalación» ([`carpetas_propias`]).
+fn clasificar_bloque(config: &Objeto, carpetas: &[String]) -> Bloque {
     let Some(bloque) = config.obtener(CLAVE_BLOQUE).filter(|b| !b.es_nulo()) else {
         return Bloque::Ausente;
     };
@@ -288,7 +391,7 @@ fn clasificar_bloque(config: &Objeto, bin_dir: &str) -> Bloque {
     if !ordenes.is_empty()
         && ordenes
             .iter()
-            .all(|o| es_orden_de_la_instalacion(o, bin_dir))
+            .all(|o| carpetas.iter().any(|c| es_orden_de_la_instalacion(o, c)))
     {
         Bloque::Nuestro
     } else {
@@ -297,8 +400,8 @@ fn clasificar_bloque(config: &Objeto, bin_dir: &str) -> Bloque {
 }
 
 /// Quita el bloque `engram-bootloader` si es de esta instalación. `true` si lo quitó.
-fn retirar_bloque_bootloader(config: &mut Objeto, bin_dir: &str) -> bool {
-    let es_nuestro = clasificar_bloque(config, bin_dir) == Bloque::Nuestro;
+fn retirar_bloque_bootloader(config: &mut Objeto, carpetas: &[String]) -> bool {
+    let es_nuestro = clasificar_bloque(config, carpetas) == Bloque::Nuestro;
     if es_nuestro {
         config.eliminar(CLAVE_BLOQUE);
     }
@@ -312,11 +415,12 @@ const TITULO_RETIRADA: &str = "Hooks de Antigravity (~/.gemini/config/hooks.json
 pub fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
     let ruta = ruta_hooks(entorno);
     let bin = entorno.bin();
-    let calculo = calcular_retirada(&ruta, &bin, |o| Ok(retirar_bloque_bootloader(o, &bin)));
+    let carpetas = carpetas_propias(entorno);
+    let calculo = calcular_retirada(&ruta, &bin, |o| Ok(retirar_bloque_bootloader(o, &carpetas)));
     let mut acciones = Vec::new();
     if calculo == Calculo::Nada {
         let otro = matches!(examinar_json(&ruta), Ok(Examen::Objeto(o, _))
-            if clasificar_bloque(&o, &bin) == Bloque::Otro);
+            if clasificar_bloque(&o, &carpetas) == Bloque::Otro);
         if otro {
             acciones.push(Accion::manual(
                 TITULO_RETIRADA,
@@ -342,8 +446,8 @@ pub fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
 /// [`ErrorInstalador`] si el fichero existe y no es UTF-8, no es JSON válido o su raíz no es un
 /// objeto (no se escribe nada), o si falla la escritura.
 pub fn aplicar_retirada(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
-    let bin = cx.entorno.bin();
-    aplicar_retirada_json(cx, ruta, |o| Ok(retirar_bloque_bootloader(o, &bin)))
+    let carpetas = carpetas_propias(cx.entorno);
+    aplicar_retirada_json(cx, ruta, |o| Ok(retirar_bloque_bootloader(o, &carpetas)))
 }
 
 #[cfg(test)]
@@ -363,6 +467,7 @@ mod pruebas {
             reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            nombre_corto: Box::new(|_| None),
             editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "1".into(),
@@ -395,6 +500,110 @@ mod pruebas {
             .all(|h| estado_de(Some(&bueno), h) == EstadoHook::Cableado));
     }
 
+    const BIN_CON_ESPACIOS: &str = r"C:\Engram con espacios\bin";
+
+    /// Entorno de Windows con la instalación bajo una carpeta con espacios y un sistema de nombres
+    /// cortos de mentira: `corta` es lo que devuelve para su carpeta `bin/` (`None` = el volumen no
+    /// genera nombres 8.3).
+    fn entorno_con_espacios(corta: Option<&'static str>) -> Entorno {
+        let mut e = entorno_de_prueba();
+        e.raiz = r"C:\Engram con espacios".into();
+        e.nombre_corto = Box::new(move |ruta| {
+            (ruta == BIN_CON_ESPACIOS)
+                .then_some(corta)
+                .flatten()
+                .map(str::to_string)
+        });
+        e
+    }
+
+    fn orden_del_evento(bloque: &Valor, hook: &HookAntigravity) -> String {
+        handlers_de(Some(bloque), hook)
+            .first()
+            .and_then(|h| h.campo("command"))
+            .and_then(Valor::como_texto)
+            .unwrap_or_default()
+            .to_string()
+    }
+
+    /// Causa raíz: el host de Antigravity parte la orden por espacios, así que con la carpeta por
+    /// defecto de un usuario de Windows con espacios en el nombre no se cableaba nada. Con el nombre
+    /// corto 8.3 la orden no lleva espacios y designa el mismo ejecutable: se cablea con él, sin
+    /// aviso de «no cableable», y la segunda pasada escribe exactamente lo mismo.
+    #[test]
+    fn la_ruta_con_espacios_se_cablea_con_su_nombre_corto_si_existe() {
+        let e = entorno_con_espacios(Some(r"C:\ENGRAM~1\bin"));
+        let (bloque, avisos) = bloque_bootloader(&e);
+        assert!(avisos.is_empty(), "{avisos:?}");
+        for h in &HOOKS_ANTIGRAVITY {
+            assert_eq!(
+                estado_de(Some(&bloque), h),
+                EstadoHook::Cableado,
+                "{}",
+                h.evento
+            );
+            let orden = orden_del_evento(&bloque, h);
+            assert!(
+                orden.starts_with("C:/ENGRAM~1/bin/engram.exe hook antigravity-"),
+                "{orden}"
+            );
+        }
+        let (segunda, _) = bloque_bootloader(&e);
+        assert_eq!(format!("{bloque:?}"), format!("{segunda:?}"));
+    }
+
+    /// Sin nombre corto (volumen sin 8.3, fallo de la llamada) o con una «corta» que aún lleva
+    /// espacios, se queda el comportamiento de siempre: UN aviso y la ruta larga sin cablear.
+    #[test]
+    fn sin_nombre_corto_utilizable_queda_el_aviso_de_siempre() {
+        for corta in [None, Some(r"C:\ENGRAM X\bin")] {
+            let (bloque, avisos) = bloque_bootloader(&entorno_con_espacios(corta));
+            assert_eq!(avisos.len(), 1, "{corta:?} {avisos:?}");
+            assert!(
+                avisos[0].contains("C:/Engram con espacios/bin/engram.exe"),
+                "{avisos:?}"
+            );
+            assert!(HOOKS_ANTIGRAVITY
+                .iter()
+                .all(|h| estado_de(Some(&bloque), h) == EstadoHook::RutaConEspacios));
+        }
+    }
+
+    /// El bloque escrito con la ruta corta es nuestro para quien retira (desinstalar, relevo): la
+    /// orden no nombra la carpeta larga de la instalación, y sin reconocer la corta se tomaba por
+    /// ajeno y quedaba cableado a un ejecutable ya retirado.
+    #[test]
+    fn el_bloque_con_ruta_corta_se_reconoce_y_se_retira() {
+        let e = entorno_con_espacios(Some(r"C:\ENGRAM~1\bin"));
+        let (Valor::Objeto(bloque), _) = bloque_bootloader(&e) else {
+            panic!("el bloque siempre es un objeto");
+        };
+        let mut config = Objeto::new();
+        config.insertar(CLAVE_BLOQUE, Valor::Objeto(bloque));
+        let carpetas = carpetas_propias(&e);
+        assert_eq!(clasificar_bloque(&config, &carpetas), Bloque::Nuestro);
+        // Con solo la carpeta larga (sin la corta) no se reconocería: es lo que arregla la lista.
+        assert_eq!(clasificar_bloque(&config, &[e.bin()]), Bloque::Otro);
+        assert!(retirar_bloque_bootloader(&mut config, &carpetas));
+        assert!(config.obtener(CLAVE_BLOQUE).is_none());
+    }
+
+    /// Una ruta sin espacios no consulta ni usa el nombre corto, aunque el sistema tuviera uno.
+    #[test]
+    fn una_ruta_sin_espacios_no_cambia() {
+        let mut e = entorno_de_prueba();
+        e.nombre_corto = Box::new(|_| Some(r"C:\OTRA\bin".to_string()));
+        let (bloque, avisos) = bloque_bootloader(&e);
+        assert!(avisos.is_empty());
+        for h in &HOOKS_ANTIGRAVITY {
+            assert!(
+                orden_del_evento(&bloque, h).starts_with("C:/Engram/bin/engram.exe hook "),
+                "{}",
+                h.evento
+            );
+        }
+    }
+
     /// Los cuatro adaptadores se cablean con la orden del ejecutable (barras y sin comillas) y el
     /// lector los reconoce; la forma Node de cada uno cuenta como pendiente de migrar. El bloque se
     /// sustituye entero al reinstalar, así que no puede quedar una orden vieja al lado de la nueva.
@@ -425,6 +634,10 @@ mod pruebas_retirada {
     use super::*;
     use crate::json::leer;
 
+    fn carpetas(bin: &str) -> Vec<String> {
+        vec![bin.to_string()]
+    }
+
     fn config(bloque: &str) -> Objeto {
         match leer(&format!(
             r#"{{"otro":{{"Stop":[]}},"engram-bootloader":{bloque}}}"#
@@ -443,8 +656,8 @@ mod pruebas_retirada {
         let nuestro = r#"{"Stop":[{"type":"command","command":"/r/bin/engram.exe hook antigravity-stop"}],
             "PostToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"/r/bin/engram.exe hook antigravity-tool"}]}]}"#;
         let mut c = config(nuestro);
-        assert_eq!(clasificar_bloque(&c, "/r/bin"), Bloque::Nuestro);
-        assert!(retirar_bloque_bootloader(&mut c, "/r/bin"));
+        assert_eq!(clasificar_bloque(&c, &carpetas("/r/bin")), Bloque::Nuestro);
+        assert!(retirar_bloque_bootloader(&mut c, &carpetas("/r/bin")));
         assert!(c.obtener(CLAVE_BLOQUE).is_none() && c.obtener("otro").is_some());
         for otro in [
             r#"{"Stop":[{"type":"command","command":"/otra/bin/engram.exe hook antigravity-stop"}]}"#,
@@ -452,8 +665,12 @@ mod pruebas_retirada {
             r#"{}"#,
         ] {
             let mut c = config(otro);
-            assert_eq!(clasificar_bloque(&c, "/r/bin"), Bloque::Otro, "{otro}");
-            assert!(!retirar_bloque_bootloader(&mut c, "/r/bin"));
+            assert_eq!(
+                clasificar_bloque(&c, &carpetas("/r/bin")),
+                Bloque::Otro,
+                "{otro}"
+            );
+            assert!(!retirar_bloque_bootloader(&mut c, &carpetas("/r/bin")));
         }
         assert_eq!(
             clasificar_bloque(
@@ -461,7 +678,7 @@ mod pruebas_retirada {
                     Valor::Objeto(o) => o,
                     _ => Objeto::new(),
                 },
-                "/r/bin"
+                &carpetas("/r/bin")
             ),
             Bloque::Ausente
         );

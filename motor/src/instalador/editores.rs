@@ -383,6 +383,7 @@ mod pruebas {
             reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            nombre_corto: Box::new(|_| None),
             editores: super::super::extension_editor::MundoEditores::de_prueba(),
             exe_actual: String::new(),
             version: "5.0.0".into(),

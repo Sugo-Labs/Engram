@@ -73,6 +73,9 @@ pub mod inventario_node;
 pub mod lector_vsix;
 pub mod mcp;
 pub mod mcp_antigravity;
+pub mod nombre_corto;
+#[cfg(windows)]
+mod nombre_corto_windows;
 pub mod opciones;
 pub mod orden_extension;
 pub mod ordenes_propias;

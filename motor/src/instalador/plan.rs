@@ -256,6 +256,7 @@ mod pruebas {
             reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| Some("2.1.400 (Claude Code)".to_string())),
             sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
+            nombre_corto: Box::new(|_| None),
             editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
             exe_actual: exe,
             version: "9.9.9".into(),
