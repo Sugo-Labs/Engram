@@ -58,6 +58,9 @@ mod pruebas {
         let mut n = Numeracion::completa();
         assert_eq!(n.rotulo("3"), "[3/7]");
         assert_eq!(n.rotulo("5.5"), "[5.5/7]");
+        // Los pasos 6 y 7 también los rotula el dueño: antes los escribían a mano.
+        assert_eq!(n.rotulo("6"), "[6/7]");
+        assert_eq!(n.rotulo("7"), "[7/7]");
     }
 
     #[test]

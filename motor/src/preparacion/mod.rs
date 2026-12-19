@@ -133,13 +133,16 @@ fn recorrer(p: &Preparacion, desde_instalador: bool, consola: &mut Consola) -> R
     if desde_instalador {
         return Ok(());
     }
-    consola.linea("\n[6/7] Config del cliente — pega estos bloques (rutas ya resueltas)");
+    consola.linea(&format!(
+        "\n{} Config del cliente — pega estos bloques (rutas ya resueltas)",
+        pasos_numerados.rotulo("6")
+    ));
     consola.linea(&regla());
     for l in bloques::texto(p.entorno)? {
         consola.linea(&l);
     }
     consola.linea(&regla());
-    pasos::validar(p, consola);
+    pasos::validar(p, &mut pasos_numerados, consola);
     Ok(())
 }
 

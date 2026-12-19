@@ -163,8 +163,9 @@ fn escribir_y_renombrar(
     contenido: &[u8],
     permisos: Permisos,
 ) -> io::Result<()> {
-    // Creación exclusiva en los dos casos: jamás se pisa un fichero ajeno que casualmente tuviera
-    // ese nombre.
+    // Creación exclusiva en las TRES variantes de `Permisos` (dos con `create_new` directo y
+    // `Privados` con `crear_privado`, que también es exclusiva): jamás se pisa un fichero ajeno
+    // que casualmente tuviera ese nombre.
     let mut f = match permisos {
         Permisos::DelDestino | Permisos::Modo(_) => fs::OpenOptions::new()
             .write(true)

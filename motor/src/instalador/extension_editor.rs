@@ -96,9 +96,6 @@ pub struct Resumen {
     /// Editores CON orden de consola que se quedaron sin la extensión al día tras intentarlo (la
     /// orden falla, no hay VSIX, la VSIX se rechaza): un fallo.
     pub fallidos: usize,
-    /// Editores en uso que la necesitaban pero no tienen orden de consola utilizable: desde aquí no
-    /// se puede hacer nada por ellos y ya se ha avisado del camino manual. Un aviso, no un fallo.
-    pub sin_orden: usize,
     /// Mensajes de las extensiones obsoletas (4.x) que SOBREVIVEN: son un paso fallido.
     pub obsoletas_vivas: Vec<String>,
     /// ¿Se instaló o desinstaló algo? Entonces el editor debe recargarse.
@@ -312,7 +309,6 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
                 let remedio =
                     remedio_sin_orden(vsix.map(|d| d.ruta), &carpeta_de_descargas(&entorno.raiz));
                 avisar_con(cx, &r.editor, causa, &remedio);
-                resumen.sin_orden += 1;
                 anotar_si_sigue_obsoleta(&mut resumen, &r);
             }
         }
@@ -1129,10 +1125,7 @@ mod pruebas {
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let (r, texto) = correr(&e, None);
-        assert_eq!(
-            (r.fallidos, r.sin_orden, r.obsoletas_vivas.len()),
-            (0, 1, 0)
-        );
+        assert_eq!((r.fallidos, r.obsoletas_vivas.len()), (0, 0));
         assert!(
             texto.contains("no se encuentra su orden de consola"),
             "{texto}"
@@ -1155,14 +1148,16 @@ mod pruebas {
         let notas = Notas::default();
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.fallidos, r.sin_orden), (0, 1), "{texto}");
+        assert_eq!(r.fallidos, 0, "{texto}");
+        assert!(texto.contains("no tiene orden de consola"), "{texto}");
         assert!(!r.ha_fallado(), "{texto}");
 
         // Ninguno donde instalar de verdad: aviso.
         let b = Banco::nuevo("aviso-todos", &[".vscode-server/extensions"], &[]);
         let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.fallidos, r.sin_orden), (0, 1), "{texto}");
+        assert_eq!(r.fallidos, 0, "{texto}");
+        assert!(texto.contains("no tiene orden de consola"), "{texto}");
         assert!(!r.ha_fallado(), "{texto}");
 
         // Uno con orden que falla, junto a uno sin orden: fallo.
@@ -1173,7 +1168,8 @@ mod pruebas {
         );
         let e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
         let (r, texto) = correr(&e, None);
-        assert_eq!((r.fallidos, r.sin_orden), (1, 1), "{texto}");
+        assert_eq!(r.fallidos, 1, "{texto}");
+        assert!(texto.contains("no tiene orden de consola"), "{texto}");
         assert!(r.ha_fallado(), "{texto}");
 
         // Una de la 4.x que sobrevive en el editor sin orden: fallo (puede deshacer el traslado).

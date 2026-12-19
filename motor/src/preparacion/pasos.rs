@@ -139,8 +139,11 @@ pub fn rellenar_corpus(p: &Preparacion, numeracion: &mut Numeracion, consola: &m
 
 /// Paso 7: validación de la instalación de principio a fin (la misma salud que `verificar`).
 /// Un fallo de validación se informa y NO aborta.
-pub fn validar(p: &Preparacion, consola: &mut Consola) {
-    consola.linea("\n[7/7] Validación de la instalación (de principio a fin)");
+pub fn validar(p: &Preparacion, numeracion: &mut Numeracion, consola: &mut Consola) {
+    consola.linea(&format!(
+        "\n{} Validación de la instalación (de principio a fin)",
+        numeracion.rotulo("7")
+    ));
     let ruta = ruta_bd(p);
     match HechosCorpus::abrir(&ruta, ModoAlmacen::Mantenimiento, p.reloj, p.config) {
         Ok(hechos) => {
