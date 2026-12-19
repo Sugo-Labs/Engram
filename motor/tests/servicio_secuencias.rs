@@ -191,7 +191,9 @@ fn windows_desinstalar_registrado_para_consulta_borra_clave_y_lanzador() {
     assert_eq!(r[1], "consultar_demonio");
     assert!(r[2].starts_with("ejecutar reg query "));
     assert!(r[3].starts_with("ejecutar reg delete ") && r[3].ends_with(" /f"));
-    assert!(r[4].starts_with("borrar ") && r[4].ends_with("daemon-launcher.vbs"));
+    // La baja se RELEE antes de tocar el lanzador (relectura = r[4]).
+    assert!(r[4].starts_with("ejecutar reg query "));
+    assert!(r[5].starts_with("borrar ") && r[5].ends_with("daemon-launcher.vbs"));
     assert!(salida.ends_with(
         "✓ entrada de arranque «SUGO Engram Daemon» eliminada (registro + lanzador).\n"
     ));
@@ -803,4 +805,185 @@ fn mac_desinstalar_descarga_y_borra_el_plist() {
         salida,
         "✓ LaunchAgent «es.sugo.engram» descargado y plist eliminado.\n"
     );
+}
+
+// ── Baja confirmada y autorreparación de la entrada de arranque (Windows) ────────────────────────
+
+/// Respuesta de `reg query` que nunca llega a hacerse (sin código de salida), como un `reg` ausente.
+fn reg_sin_lanzar() -> Ejecucion {
+    Ejecucion {
+        status: None,
+        stderr: "spawn reg ENOENT".to_string(),
+        no_encontrado: true,
+        ..Default::default()
+    }
+}
+
+/// Causa raíz: el lanzador se borraba tras `reg delete` sin comprobar que el valor había
+/// desaparecido; con el valor vivo, Windows Script Host avisaba de un fichero inexistente en cada
+/// inicio de sesión. Si la relectura dice que SIGUE, el error es veraz y el lanzador se conserva.
+#[test]
+fn windows_desinstalar_con_el_valor_persistente_no_borra_el_lanzador() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.tras_borrar = Some(Ejecucion {
+        status: Some(0),
+        ..Default::default()
+    });
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "uninstall", &d);
+    let error = error.expect("debe fallar");
+    assert!(
+        error.contains("No se pudo confirmar") && error.contains("sigue presente"),
+        "{error}"
+    );
+    assert!(
+        !resumen(&d).iter().any(|l| l.starts_with("borrar ")),
+        "{:?}",
+        resumen(&d)
+    );
+    assert!(!salida.contains("eliminada"), "{salida}");
+}
+
+/// Igual con la relectura imposible: sin saber si el valor sigue, no se borra el lanzador.
+#[test]
+fn windows_desinstalar_con_la_relectura_ilegible_no_borra_el_lanzador() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.tras_borrar = Some(reg_sin_lanzar());
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "uninstall", &d);
+    let error = error.expect("debe fallar");
+    assert!(
+        error.contains("No se pudo confirmar") && error.contains("spawn reg ENOENT"),
+        "{error}"
+    );
+    assert!(!resumen(&d).iter().any(|l| l.starts_with("borrar ")));
+    assert!(!salida.contains("eliminada"), "{salida}");
+}
+
+/// Un segundo desinstalar (valor ya inexistente) sigue siendo idempotente: no hay `reg delete` ni
+/// relectura, y el lanzador se borra.
+#[test]
+fn windows_doble_desinstalar_sigue_siendo_idempotente() {
+    let s = servicio(PlataformaServicio::Windows);
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas.push(falla("reg query", 1, "no se encontró"));
+    let d = SistemaDoble::nuevo(e);
+    let (salida, error) = correr(s.as_ref(), "uninstall", &d);
+    assert_eq!(error, None);
+    let r = resumen(&d);
+    assert_eq!(
+        r.iter()
+            .filter(|l| l.starts_with("ejecutar reg query"))
+            .count(),
+        1
+    );
+    assert!(r.last().unwrap().starts_with("borrar "));
+    assert!(salida.contains("eliminada"), "{salida}");
+}
+
+/// Ejecuta la autorreparación sobre `d` y devuelve los avisos y el error.
+fn sanear(s: &dyn Servicio, d: &SistemaDoble) -> (Vec<String>, Option<String>) {
+    let mut avisos = Vec::new();
+    let r = s.sanear_entrada_huerfana(d, &mut |m| avisos.push(m.texto));
+    (avisos, r.err().map(|e| e.to_string()))
+}
+
+/// Los cinco casos de la autorreparación: solo una entrada PROPIA cuyo lanzador ya no existe se
+/// retira (y se avisa de cómo volver a registrarla); en cualquier otro caso no se toca nada.
+#[test]
+fn windows_sanear_solo_retira_la_entrada_propia_sin_lanzador() {
+    let s = servicio(PlataformaServicio::Windows);
+    let def = definicion(
+        "/opt/engram",
+        "/home/sugo",
+        None,
+        orden(),
+        "/nada/daemon.log",
+    );
+    let propio = windows::artefactos(&def).valor_run;
+    let ajeno = r#"wscript.exe "D:\Otra Instalación\Engram\data\daemon-launcher.vbs""#;
+    let hay_delete = |d: &SistemaDoble| resumen(d).iter().any(|l| l.contains("reg delete"));
+
+    // 1) Propia y sin lanzador: se retira, con el aviso y sin tocar nada más.
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas.push(salida_de_reg_query(&propio));
+    let d = SistemaDoble::nuevo(e);
+    let (avisos, error) = sanear(s.as_ref(), &d);
+    assert_eq!(error, None);
+    assert!(hay_delete(&d));
+    assert_eq!(avisos.len(), 1);
+    assert!(
+        avisos[0].contains("entrada de arranque") && avisos[0].contains("engram servicio install"),
+        "{avisos:?}"
+    );
+
+    // 2) Propia pero con el lanzador presente: sana, no se toca.
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.existe_artefacto = true;
+    e.programas.push(salida_de_reg_query(&propio));
+    let d = SistemaDoble::nuevo(e);
+    assert_eq!(sanear(s.as_ref(), &d), (vec![], None));
+    assert!(!hay_delete(&d));
+
+    // 3) De otra instalación: jamás se retira, aunque su lanzador no exista aquí.
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas.push(salida_de_reg_query(ajeno));
+    let d = SistemaDoble::nuevo(e);
+    assert_eq!(sanear(s.as_ref(), &d), (vec![], None));
+    assert!(!hay_delete(&d));
+
+    // 4) Sin entrada.
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas.push(falla("reg query", 1, "no se encontró"));
+    let d = SistemaDoble::nuevo(e);
+    assert_eq!(sanear(s.as_ref(), &d), (vec![], None));
+    assert!(!hay_delete(&d));
+
+    // 5) Registro ilegible: sin lectura no se sabe de quién es.
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas.push(RespuestaPrograma {
+        prefijo: "reg query".into(),
+        ejecucion: reg_sin_lanzar(),
+    });
+    let d = SistemaDoble::nuevo(e);
+    assert_eq!(sanear(s.as_ref(), &d), (vec![], None));
+    assert!(!hay_delete(&d));
+}
+
+/// Si la baja de la entrada rota no se puede confirmar, la autorreparación falla sin avisar de una
+/// retirada que no consta.
+#[test]
+fn windows_sanear_sin_confirmar_la_baja_devuelve_error_y_no_avisa() {
+    let s = servicio(PlataformaServicio::Windows);
+    let def = definicion(
+        "/opt/engram",
+        "/home/sugo",
+        None,
+        orden(),
+        "/nada/daemon.log",
+    );
+    let mut e = escenario(PlataformaServicio::Windows);
+    e.programas
+        .push(salida_de_reg_query(&windows::artefactos(&def).valor_run));
+    e.tras_borrar = Some(Ejecucion {
+        status: Some(0),
+        ..Default::default()
+    });
+    let d = SistemaDoble::nuevo(e);
+    let (avisos, error) = sanear(s.as_ref(), &d);
+    assert!(avisos.is_empty(), "{avisos:?}");
+    assert!(error.is_some());
+}
+
+/// En Linux y macOS no hay un estado equivalente evidente: la autorreparación no toca nada.
+#[test]
+fn linux_y_mac_no_tienen_autorreparacion_de_entrada() {
+    for p in [PlataformaServicio::Linux, PlataformaServicio::Mac] {
+        let s = servicio(p);
+        let d = SistemaDoble::nuevo(escenario(p));
+        assert_eq!(sanear(s.as_ref(), &d), (vec![], None));
+        assert!(d.anotaciones().is_empty(), "{:?}", d.anotaciones());
+    }
 }

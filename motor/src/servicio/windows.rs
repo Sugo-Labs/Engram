@@ -222,28 +222,44 @@ impl Servicio for ServicioWindows {
             });
         }
         if self.registro_de(lectura).registrado {
-            let r = sistema.ejecutar(
-                "reg",
-                &[
-                    "delete".to_string(),
-                    CLAVE_RUN.to_string(),
-                    "/v".to_string(),
-                    NOMBRE_VALOR.to_string(),
-                    "/f".to_string(),
-                ],
-            );
-            if !r.ok() {
-                return Err(ErrorServicio::Comando {
-                    orden: "reg delete".to_string(),
-                    codigo: r.status,
-                    detalle: r.detalle(),
-                });
-            }
+            Self::borrar_valor_confirmado(sistema)?;
         }
-        // Borrar el lanzador es de cortesía: si no se puede, la entrada de arranque ya no existe.
+        // Invariante: el lanzador solo se borra con la entrada ya confirmada como ausente (arriba
+        // por `NoExiste` o por la relectura). Borrarlo con el valor aún vivo dejaba a Windows Script
+        // Host quejándose de un fichero inexistente en cada inicio de sesión. Que el borrado del
+        // fichero falle es de cortesía: sin entrada, un `.vbs` suelto no se ejecuta.
         let _ = sistema.borrar_fichero(Path::new(&artefactos(&self.def).ruta_vbs));
         emitir(Mensaje::exito(format!(
             "entrada de arranque «{NOMBRE_VALOR}» eliminada (registro + lanzador)."
+        )));
+        Ok(())
+    }
+
+    /// Autorreparación de la entrada de arranque rota (ver [`Servicio::sanear_entrada_huerfana`]).
+    /// Solo actúa si el dato del valor es legible y es el lanzador de ESTA instalación (la regla
+    /// de «propia» es [`instalacion_ajena`], la misma de `status` y de las guardas: una entrada
+    /// ajena jamás se retira) y ese fichero no existe.
+    fn sanear_entrada_huerfana(
+        &self,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        let a = artefactos(&self.def);
+        // Sin dato legible no se sabe a qué lanzador apunta: ante la duda no se toca.
+        let LecturaRegistro::Existe(Some(dato)) =
+            sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR)
+        else {
+            return Ok(());
+        };
+        if instalacion_ajena(&dato, &a.valor_run).is_some()
+            || sistema.existe(Path::new(&a.ruta_vbs))
+        {
+            return Ok(());
+        }
+        Self::borrar_valor_confirmado(sistema)?;
+        emitir(Mensaje::aviso(format!(
+            "se ha retirado la entrada de arranque «{NOMBRE_VALOR}», que estaba rota (apuntaba a {} y ese lanzador ya no existe). Para volver a registrarla: engram servicio install",
+            a.ruta_vbs
         )));
         Ok(())
     }
@@ -299,6 +315,45 @@ impl Servicio for ServicioWindows {
 }
 
 impl ServicioWindows {
+    /// Borra el valor de `Run` y lo RELEE: `Ok` solo si la lectura confirma que ya no existe.
+    /// Único dueño de «dar de baja la entrada» (lo usan `quitar_entrada` y la autorreparación).
+    ///
+    /// Causa raíz: el éxito de `reg delete` se daba por bueno y el lanzador se borraba después; si
+    /// el valor seguía vivo (otro proceso lo reescribió, antivirus, permiso), quedaba una entrada
+    /// que apunta a un `.vbs` inexistente y Windows Script Host avisa en cada inicio de sesión. Un
+    /// valor que persiste o una relectura imposible son error veraz y el lanzador se conserva.
+    fn borrar_valor_confirmado(sistema: &dyn Sistema) -> Result<(), ErrorServicio> {
+        let r = sistema.ejecutar(
+            "reg",
+            &[
+                "delete".to_string(),
+                CLAVE_RUN.to_string(),
+                "/v".to_string(),
+                NOMBRE_VALOR.to_string(),
+                "/f".to_string(),
+            ],
+        );
+        if !r.ok() {
+            return Err(ErrorServicio::Comando {
+                orden: "reg delete".to_string(),
+                codigo: r.status,
+                detalle: r.detalle(),
+            });
+        }
+        let motivo = match sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR) {
+            LecturaRegistro::NoExiste => return Ok(()),
+            LecturaRegistro::Existe(_) => "el valor sigue presente tras borrarlo".to_string(),
+            LecturaRegistro::SinLeer(causa) => {
+                format!("no se pudo volver a leer el registro: {causa}")
+            }
+        };
+        Err(ErrorServicio::BajaSinConfirmar {
+            motivo,
+            clave: CLAVE_RUN.to_string(),
+            valor: NOMBRE_VALOR.to_string(),
+        })
+    }
+
     /// Interpreta una lectura ya hecha del valor `Run`. Aparte de `esta_registrado` para
     /// que `quitar_entrada` lea el registro UNA sola vez y conserve la causa si no pudo leerlo
     /// (el `Registro` solo guarda la frase para el usuario).

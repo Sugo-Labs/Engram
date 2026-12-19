@@ -18,7 +18,7 @@
 //!   quitarla la dejaría sin arranque.
 //!
 //! Puerta pública: [`Tiempos`], [`planificar_parada`], [`planificar_retirada`], [`aplicar_parada`],
-//! [`aplicar_retirada`].
+//! [`aplicar_retirada`], [`sanear_entrada_huerfana`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::contexto::Contexto;
@@ -145,4 +145,21 @@ pub fn aplicar_retirada(montaje: &Montaje, cx: &mut Contexto) -> Result<(), Erro
         ));
     }
     Ok(())
+}
+
+/// Pide al servicio que retire una entrada de arranque propia que quedó rota (ver
+/// [`crate::servicio::entorno::sanear_entrada_huerfana`]); aquí solo se cuenta lo que diga.
+///
+/// De MEJOR ESFUERZO, a propósito: un fallo se muestra como aviso y la instalación sigue y acaba
+/// igual. Corre también sobre una raíz ya instalada (`instalar` es idempotente y es lo que relanza
+/// el actualizador), que es justo donde puede haber quedado una entrada colgando de una versión
+/// anterior.
+pub fn sanear_entrada_huerfana(raiz: &std::path::Path, consola: &mut super::consola::Consola) {
+    let mut emitir = |m: Mensaje| consola.log(super::consola::Nivel::Aviso, &m.texto);
+    if let Err(e) = crate::servicio::entorno::sanear_entrada_huerfana(raiz, &mut emitir) {
+        consola.log(
+            super::consola::Nivel::Aviso,
+            &format!("No se pudo revisar la entrada de arranque del servicio: {e}"),
+        );
+    }
 }

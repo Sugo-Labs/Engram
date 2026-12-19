@@ -15,6 +15,7 @@
 
 use super::accion::{Efecto, Plan};
 use super::aplicar::{aplicar_plan, ResumenAplicacion};
+use super::arranque;
 use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::datos_producto;
@@ -292,6 +293,8 @@ fn recorrer(
         let mut cx = Contexto { entorno, consola };
         aplicar_plan(&mut cx, &plan)
     };
+    // Mejor esfuerzo: el servicio es quien sabe si hay una entrada de arranque rota.
+    arranque::sanear_entrada_huerfana(raiz, consola);
 
     // 5) Verificar y cerrar. Lo que sigue en la 4.x se mira DESPUÉS de aplicar y con las mismas
     // reglas que el plan: es lo que de verdad queda.

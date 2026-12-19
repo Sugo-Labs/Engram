@@ -236,6 +236,32 @@ pub trait Servicio {
         }
     }
 
+    /// Autorreparación: retira una entrada de arranque PROPIA que quedó rota, es decir, que apunta
+    /// al lanzador de esta instalación cuando ese fichero ya no existe.
+    ///
+    /// Causa raíz: con el valor de `Run` vivo y el lanzador borrado, Windows Script Host muestra un
+    /// aviso («no se encuentra el archivo de comandos») en cada inicio de sesión. Quitar la entrada
+    /// rota es lo único que lo calla y no pierde nada: sin lanzador no arrancaba nada. Se avisa de
+    /// cómo volver a registrarla (`engram servicio install`).
+    ///
+    /// No toca nada en los demás casos: sin entrada, entrada de OTRA instalación (jamás se retira),
+    /// lanzador presente o registro ilegible (sin lectura no se sabe de quién es). Por defecto no
+    /// hace nada: solo Windows tiene un estado equivalente evidente (en systemd y launchd una unidad
+    /// o un agente con binario ausente falla en silencio, sin diálogo, y decidir si es «rota» o un
+    /// binario aún por instalar no es evidente). Es de MEJOR ESFUERZO para quien la llama: un fallo
+    /// no debe abortar el arranque, la instalación ni la actualización.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio`] si no se puede borrar la entrada rota o no se puede confirmar su baja.
+    fn sanear_entrada_huerfana(
+        &self,
+        _sistema: &dyn Sistema,
+        _emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        Ok(())
+    }
+
     /// `restart` = `stop` y luego `start`, cada uno con su comprobación: no se lanza el nuevo hasta
     /// que el viejo ha salido de verdad, ni se dice «lanzado» hasta que responde. Común a los tres
     /// sistemas.

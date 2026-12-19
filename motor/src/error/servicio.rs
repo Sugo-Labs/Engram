@@ -91,6 +91,17 @@ pub enum ErrorServicio {
         /// Nombre del valor.
         valor: String,
     },
+    /// Se ordenó borrar la entrada de arranque pero la relectura no confirma que haya desaparecido
+    /// (sigue ahí o no se pudo volver a leer): el lanzador se conserva para no dejar un valor de
+    /// `Run` apuntando a un fichero inexistente.
+    BajaSinConfirmar {
+        /// Qué dijo la relectura, en una frase legible.
+        motivo: String,
+        /// Clave `Run` donde está (o estaba) el valor.
+        clave: String,
+        /// Nombre del valor.
+        valor: String,
+    },
     /// La entrada de arranque registrada es de OTRA instalación (p. ej. la de Node): ni instalar ni
     /// desinstalar la tocan sin que el usuario lo decida expresamente.
     EntradaAjena {
@@ -173,6 +184,14 @@ impl fmt::Display for ErrorServicio {
             } => write!(
                 f,
                 "No se pudo leer el registro de Windows ({causa}): no se ha tocado la entrada de arranque. Compruébala a mano: {clave}, valor «{valor}»."
+            ),
+            ErrorServicio::BajaSinConfirmar {
+                motivo,
+                clave,
+                valor,
+            } => write!(
+                f,
+                "No se pudo confirmar que la entrada de arranque se haya borrado ({motivo}): se conserva el lanzador para no dejarla apuntando a un fichero inexistente. Compruébala a mano: {clave}, valor «{valor}»."
             ),
             ErrorServicio::EntradaAjena { ruta } => write!(
                 f,
