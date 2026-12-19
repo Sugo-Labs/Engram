@@ -331,6 +331,7 @@ fn vigilar(rele: &Weak<Rele>, avisos: &Receiver<Aviso>) {
 /// «puede estar reiniciándose» queda solo para cuando no hay conexión con el demonio. Igual la
 /// conexión caída con la llamada en vuelo (entrega ambigua: también pudo completarse), y los
 /// rechazos de identidad o de versión no son reinicios: reintentar tal cual no los arregla.
+#[warn(clippy::wildcard_enum_match_arm)]
 fn texto_de_error(e: &ErrorTuberia, efecto: Efecto) -> String {
     let consejo = match e {
         ErrorTuberia::Timeout(_) => efecto.al_agotarse(),
@@ -345,7 +346,22 @@ fn texto_de_error(e: &ErrorTuberia, efecto: Efecto) -> String {
              reintentar no lo arregla. Actualiza Engram en este cliente."
                 .to_string()
         }
-        _ => "Reintenta la operación; el daemon puede estar reiniciándose.".to_string(),
+        // Enumeradas a propósito, sin comodín: una variante nueva no compila hasta que se decide
+        // qué consejo le toca, en vez de heredar en silencio el de «reiniciándose».
+        ErrorTuberia::BadRequest(_)
+        | ErrorTuberia::Forbidden(_)
+        | ErrorTuberia::UnknownTool(_)
+        | ErrorTuberia::UnknownHook(_)
+        | ErrorTuberia::ToolError(_)
+        | ErrorTuberia::Overloaded(_)
+        | ErrorTuberia::NotImplemented(_)
+        | ErrorTuberia::ShuttingDown(_)
+        | ErrorTuberia::Internal(_)
+        | ErrorTuberia::SinDaemon(_)
+        | ErrorTuberia::SinConexion(_)
+        | ErrorTuberia::Desconocido { .. } => {
+            "Reintenta la operación; el daemon puede estar reiniciándose.".to_string()
+        }
     };
     format!(
         "[engram] no se pudo contactar con el daemon ({}): {}. {consejo}",
