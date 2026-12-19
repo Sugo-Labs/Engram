@@ -384,6 +384,7 @@ impl Mundo {
                 .collect(),
             demonio: self.demonio.map(|d| leer(d).unwrap()),
             apagado_ok: self.apagado,
+            tras_borrar: None,
         }
     }
 }
@@ -690,6 +691,27 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
             // Divergencia D-742 (ver abajo): sin poder leer el registro Rust no borra el lanzador.
             .filter(|l| !(desinstala_sin_leer && l.first().map(String::as_str) == Some("borrar")))
             .collect();
+        // Divergencia D-5.1.0: tras un `reg delete` con éxito Rust RELEE el valor y solo entonces
+        // borra el lanzador (Node daba por bueno el código de salida): una llamada más al sistema.
+        let mut esperado = esperado;
+        let baja = esperado.iter().position(|l| {
+            l.get(1).map(String::as_str) == Some("reg")
+                && l.get(2).map(String::as_str) == Some("delete")
+        });
+        if let (true, Some(i), false) = (*p == WIN, baja, m.nombre.starts_with("reg delete falla"))
+        {
+            esperado.insert(
+                i + 1,
+                vec![
+                    "ejecutar".to_string(),
+                    "reg".to_string(),
+                    "query".to_string(),
+                    windows::CLAVE_RUN.to_string(),
+                    "/v".to_string(),
+                    windows::NOMBRE_VALOR.to_string(),
+                ],
+            );
+        }
         assert_eq!(
             doble.anotaciones(),
             esperado,

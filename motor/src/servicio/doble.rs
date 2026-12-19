@@ -28,6 +28,9 @@ pub(crate) struct SistemaFalso {
     /// `reg` no llega a ejecutarse (sin código de salida), como con una carpeta de trabajo inexistente.
     reg_sin_lanzar: bool,
     apagado: Cell<bool>,
+    /// Hubo un `reg delete`: desde entonces el valor ya no existe, como en el registro de verdad
+    /// (el servicio relee tras borrar y solo da la baja por buena si ya no está).
+    borrado: Cell<bool>,
     /// Cuántas escrituras se pidieron en UTF-16 con marca (el lanzador `.vbs`).
     pub(crate) escrituras_utf16: Cell<u32>,
 }
@@ -44,6 +47,7 @@ impl SistemaFalso {
             relanza: false,
             reg_sin_lanzar: false,
             apagado: Cell::new(false),
+            borrado: Cell::new(false),
             escrituras_utf16: Cell::new(0),
         }
     }
@@ -79,6 +83,12 @@ impl Sistema for SistemaFalso {
                 self.demonio_vivo.set(true);
                 self.terco.set(true);
             }
+            if self.borrado.get() {
+                return Ejecucion {
+                    status: Some(1),
+                    ..Ejecucion::default()
+                };
+            }
             if self.reg_sin_lanzar {
                 return Ejecucion::default();
             }
@@ -95,6 +105,9 @@ impl Sistema for SistemaFalso {
                     ..Ejecucion::default()
                 },
             };
+        }
+        if programa == "reg" && args.first().map(String::as_str) == Some("delete") {
+            self.borrado.set(true);
         }
         Ejecucion {
             status: Some(0),

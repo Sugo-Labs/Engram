@@ -19,6 +19,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - El panel y la extensión escriben preferencias por una puerta propia del demonio, dejan su origen en el historial y muestran la capa de cada preferencia.
 - Las preferencias mantienen un orden estable y el espejo solo se reescribe cuando cambia su contenido.
 - Al actualizar, la base sube sola al esquema 3 y deja una copia previa en `pre-5.1.0/`.
+- En Windows, desinstalar el servicio es más fiable: el lanzador solo se borra cuando se ha comprobado que la entrada de arranque ya no existe.
+- Si alguna vez queda una entrada de arranque rota, Engram la retira por sí solo al iniciarse, instalarse o actualizarse y te dice cómo volver a registrarla.
 
 ### Retirado
 - `edit_preference` y `delete_preference`: sus funciones pasan al plan de `set_preference` (el catálogo queda en 17 herramientas).

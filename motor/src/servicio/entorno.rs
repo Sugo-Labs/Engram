@@ -6,11 +6,13 @@
 //! del proceso (`MCP_MEMORY_DB`), así que `status` mira el demonio de la base por defecto aunque el
 //! `.env` fije otra (rareza R-29 de la especificación, replicada).
 //!
-//! Puerta pública: [`construir`], [`construir_para`], [`montaje_para`], [`orden_del_producto`].
+//! Puerta pública: [`construir`], [`construir_para`], [`montaje_para`], [`orden_del_producto`],
+//! [`sanear_entrada_huerfana`].
 
 use super::consola::Montaje;
 use super::contrato::{crear, PlataformaServicio, Servicio};
 use super::definicion::{Definicion, OrdenLanzada};
+use super::mensaje::Emisor;
 use super::sistema_real::SistemaReal;
 use crate::config::Config;
 use crate::error::ErrorServicio;
@@ -93,6 +95,19 @@ pub fn construir_para(
 pub fn montaje_para(raiz: &Path) -> Option<Montaje> {
     let (servicio, sistema) = construir_para(raiz, Config::desde_proceso()).ok()?;
     Some((servicio, Box::new(sistema)))
+}
+
+/// Autorreparación de la entrada de arranque de la instalación `raiz` (ver
+/// [`Servicio::sanear_entrada_huerfana`]). ÚNICA puerta para quien la pide (demonio, instalador y
+/// actualizador): ninguno lee el registro ni decide qué es una entrada rota, solo llaman aquí y
+/// cuentan lo que `emitir` diga. Es de mejor esfuerzo: el llamador registra el error y sigue.
+///
+/// # Errors
+///
+/// Los de [`construir_para`] y los de [`Servicio::sanear_entrada_huerfana`].
+pub fn sanear_entrada_huerfana(raiz: &Path, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    let (servicio, sistema) = construir_para(raiz, Config::desde_proceso())?;
+    servicio.sanear_entrada_huerfana(&sistema, emitir)
 }
 
 #[cfg(test)]

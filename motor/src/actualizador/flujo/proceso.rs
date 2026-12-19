@@ -281,6 +281,13 @@ impl Puertos for PuertosDelProceso<'_> {
             Some(&self.raiz),
             TOPE_INSTALAR,
         );
+        // Mejor esfuerzo y SIEMPRE tras lanzar el instalador: la actualización ya está probada y
+        // confirmada, y una entrada de arranque rota (de una versión anterior) no debe afectarle.
+        // No va por `Camino`: eso elige cómo mover el demonio, no cómo curar la entrada.
+        let mut emitir = |m: crate::servicio::Mensaje| eprintln!("{}", m.texto);
+        if let Err(e) = crate::servicio::entorno::sanear_entrada_huerfana(&self.raiz, &mut emitir) {
+            eprintln!("No se pudo revisar la entrada de arranque del servicio: {e}");
+        }
         if r.exito() {
             Ok(())
         } else {

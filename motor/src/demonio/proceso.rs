@@ -55,6 +55,7 @@
 use super::ciclo::Demonio;
 use super::modelos::Modelos;
 use super::opciones::Opciones;
+use super::registro::Registro;
 use super::senales;
 use crate::config::Config;
 use crate::error::ErrorDemonio;
@@ -95,6 +96,7 @@ pub fn servir_proceso() -> i32 {
 /// El cuerpo de [`servir_proceso`] sobre unas opciones ya resueltas.
 fn servir(opciones: Opciones) -> i32 {
     senales::instalar();
+    let raiz = opciones.raiz.clone();
     let demonio = match Demonio::arrancar(opciones) {
         Ok(d) => d,
         Err(ErrorDemonio::YaCorriendo(_)) => return 0,
@@ -109,6 +111,7 @@ fn servir(opciones: Opciones) -> i32 {
         }
     };
     let estado = std::sync::Arc::clone(demonio.estado());
+    sanear_arranque_en_segundo_plano(&raiz, &estado.registro);
     // Vía SIN bloqueo: el pánico puede estar desenrollando desde dentro del propio registro con su
     // cerrojo tomado, y `Mutex` no es reentrante (ver `Registro::escribir_sin_bloqueo`).
     std::panic::set_hook(Box::new(move |info| {
@@ -126,4 +129,33 @@ fn servir(opciones: Opciones) -> i32 {
     };
     demonio.apagar(&motivo);
     0
+}
+
+/// Autorreparación de la entrada de arranque rota (ver
+/// [`crate::servicio::entorno::sanear_entrada_huerfana`]), fuera del camino de la puesta en
+/// servicio: consultar el registro lanza procesos del sistema con tope de tiempo y el demonio ya
+/// está aceptando conexiones, así que no debe esperar a esto. Hilo de un solo uso (acaba al
+/// terminar la consulta; si el demonio cierra antes, el proceso lo arrastra sin daño: la baja es
+/// idempotente y la repetirá el siguiente arranque). Mejor esfuerzo: todo desenlace va al registro
+/// y nunca cambia el código de salida ni retrasa el cierre.
+fn sanear_arranque_en_segundo_plano(raiz: &std::path::Path, registro: &std::sync::Arc<Registro>) {
+    let raiz = raiz.to_path_buf();
+    let registro_hilo = std::sync::Arc::clone(registro);
+    let lanzado = std::thread::Builder::new()
+        .name("engram-saneo-arranque".to_string())
+        .spawn(move || {
+            let mut emitir = |m: crate::servicio::Mensaje| {
+                registro_hilo.escribir(&format!("[engramd] {}", m.texto))
+            };
+            if let Err(e) = crate::servicio::entorno::sanear_entrada_huerfana(&raiz, &mut emitir) {
+                registro_hilo.escribir(&format!(
+                    "[engramd] no se pudo sanear la entrada de arranque: {e}"
+                ));
+            }
+        });
+    if let Err(e) = lanzado {
+        registro.escribir(&format!(
+            "[engramd] no se pudo lanzar el saneo de la entrada de arranque: {e}"
+        ));
+    }
 }

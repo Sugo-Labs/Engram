@@ -15,7 +15,7 @@
 use engram_motor::error::ErrorServicio;
 use engram_motor::json::Valor;
 use engram_motor::servicio::{Ejecucion, Sistema};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 
 /// Respuesta fijada para los programas cuya línea (`programa arg arg ...`) empieza por `prefijo`.
@@ -40,6 +40,10 @@ pub struct Escenario {
     pub demonio: Option<Valor>,
     /// ¿Acepta el apagado limpio?
     pub apagado_ok: bool,
+    /// Qué contesta `reg query` DESPUÉS de un `reg delete` que salió bien. `None` = el valor ya no
+    /// existe (código 1), que es lo que hace el registro de verdad; `Some` simula un valor que
+    /// persiste o una relectura imposible.
+    pub tras_borrar: Option<Ejecucion>,
 }
 
 /// Doble que anota cada petición como una lista de textos (`["ejecutar", "reg", "add", ...]`), el
@@ -47,6 +51,8 @@ pub struct Escenario {
 pub struct SistemaDoble {
     escenario: Escenario,
     anotaciones: RefCell<Vec<Vec<String>>>,
+    /// ¿Hubo ya un `reg delete` con éxito? Desde entonces `reg query` contesta `tras_borrar`.
+    borrado: Cell<bool>,
 }
 
 impl SistemaDoble {
@@ -54,6 +60,7 @@ impl SistemaDoble {
         Self {
             escenario,
             anotaciones: RefCell::new(Vec::new()),
+            borrado: Cell::new(false),
         }
     }
 
@@ -77,7 +84,16 @@ impl Sistema for SistemaDoble {
         nota.extend(args.iter().cloned());
         let linea = nota[1..].join(" ");
         self.anotar(nota);
-        self.escenario
+        // La relectura que hace el servicio tras borrar el valor: el registro de verdad ya no lo
+        // tiene, así que no puede seguir contestando lo mismo que antes del borrado.
+        if self.borrado.get() && linea.starts_with("reg query") {
+            return self.escenario.tras_borrar.clone().unwrap_or(Ejecucion {
+                status: Some(1),
+                ..Default::default()
+            });
+        }
+        let respuesta = self
+            .escenario
             .programas
             .iter()
             .find(|r| linea.starts_with(&r.prefijo))
@@ -85,7 +101,11 @@ impl Sistema for SistemaDoble {
             .unwrap_or(Ejecucion {
                 status: Some(0),
                 ..Default::default()
-            })
+            });
+        if linea.starts_with("reg delete") && respuesta.ok() {
+            self.borrado.set(true);
+        }
+        respuesta
     }
 
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
