@@ -685,6 +685,51 @@ fn reconstruir_aristas_semanticas_conserva_las_viejas_si_la_nueva_falla() {
     );
 }
 
+/// DA-8 (decisión del dueño, 5.1.0): las supersedidas se descartan ANTES del corte de los `k`
+/// vecinos. Node (y el motor hasta la 5.0) cortaba primero y filtraba después: una memoria muy
+/// corregida tiene gemelas supersedidas casi idénticas que ocupan los puestos del corte y, ya
+/// descartadas, la memoria y sus vecinas vivas se quedaban sin las aristas que les tocaban.
+#[test]
+fn las_aristas_semanticas_no_pierden_vecinas_vivas_por_gemelas_supersedidas() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let cercana = |a: &mut Almacen, trigger: &str, desvio: f32| {
+        let mut m = memoria(trigger, 5);
+        m.vector[0] += desvio;
+        a.escribir(|t| alta(t, &m)).unwrap().id
+    };
+    // Tres vivas (madre y dos hermanas) y tres gemelas más cercanas que cualquiera de ellas, que
+    // acabarán supersedidas por una memoria lejana.
+    cercana(&mut a, "madre", 0.0);
+    cercana(&mut a, "viva uno", 0.01);
+    cercana(&mut a, "viva dos", 0.02);
+    let gemelas: Vec<IdMemoria> = (1..=3)
+        .map(|i| cercana(&mut a, &format!("gemela {i}"), 0.001 * i as f32))
+        .collect();
+    let lejana = a.escribir(|t| alta(t, &memoria("lejana", 99))).unwrap().id;
+    for g in &gemelas {
+        a.escribir(|t| superseder(t, g.valor() as f64, lejana.valor() as f64, None, "manual"))
+            .unwrap();
+    }
+    // k = 2 vecinas por nodo: las tres vivas se emparejan entre sí (3 aristas) y ninguna arista
+    // toca una supersedida.
+    let r = a
+        .escribir(|t| reconstruir_aristas_semanticas(t, 0.9, 2, T0))
+        .unwrap();
+    assert_eq!((r.nodos, r.aristas), (4, 3));
+    assert_eq!(
+        filas(&mut a, "SELECT COUNT(*) FROM memory_semantic_edges"),
+        3
+    );
+    assert_eq!(
+        filas(
+            &mut a,
+            "SELECT COUNT(*) FROM memory_semantic_edges e JOIN memories m ON m.id IN (e.memory_id_a, e.memory_id_b) WHERE m.superseded_by IS NOT NULL"
+        ),
+        0
+    );
+}
+
 /// M4-13: entradas no finitas se rechazan con error de dominio antes de escribir: un umbral NaN
 /// (que no filtraba nada y tejía una arista por vecino) y una importancia o volatilidad NaN (que
 /// SQLite guardaba como NULL y la columna rechazaba con un error de restricción).

@@ -33,8 +33,8 @@ fn el_catalogo_tiene_las_once_da_del_9_2_y_lo_previsto_por_la_migracion() {
     assert_eq!(
         ids,
         [
-            "DA-1", "DA-2", "DA-3", "DA-4", "DA-5", "DA-6", "DA-7", "DA-8", "DA-9", "DA-10",
-            "DA-11", "DA-12", "DA-13", "MIG-2", "MIG-3"
+            "DA-1", "DA-2", "DA-3", "DA-4", "DA-5", "DA-6", "DA-7", "DA-8", "DA-8a", "DA-9",
+            "DA-10", "DA-11", "DA-12", "DA-13", "MIG-2", "MIG-3"
         ]
     );
     for d in Divergencia::TODAS {
@@ -1350,13 +1350,16 @@ fn da1_los_empates_de_distancia_salen_por_id_ascendente() {
     assert!(amparos.contains(&Divergencia::Da1), "{amparos:?}");
 }
 
-// DA-1 aguas abajo (29/11/2026). Con `max_per_node = 1` (`k = 2`) el nodo 19 ve a sí mismo y UNO de los
-// dos vectores idénticos 10 y 11 (10 supersedida por 11): Node se queda con el último hueco (11, activa:
-// hay arista) y Rust con el menor id (10, que el filtrado posterior descarta): 24 aristas frente a 23.
-// Es el mismo empate de DA-1 visto en lo que se escribe; la regla estricta de `da1.rs` lo ampara solo
-// porque la única fila que falta es un vecino del grupo de empate del corte.
+// DA-1 aguas abajo (29/11/2026), hoy visto a través de DA-8a (5.1.0). Con `max_per_node = 1`
+// (`k = 2`) el nodo 19 ve a sí mismo y UNO de los dos vectores idénticos 10 y 11 (10 supersedida por
+// 11). Antes Rust se quedaba con el menor id (10, que el filtrado posterior descartaba) y escribía 23
+// aristas frente a las 24 de Node (el empate de DA-1). Ahora las supersedidas se descartan ANTES del
+// corte (DA-8a): el nodo 19 ve a 11 y las dos tablas tienen las mismas 24 parejas, pero la pareja
+// (11, 19) se escribe al recorrer el nodo 11 y no el 19, así que cambia el orden de inserción. La
+// regla de `da1.rs` lo ampara solo si algún nodo escribe de verdad una lista distinta a la del corte
+// de Node y las filas son las mismas.
 #[test]
-fn da1_el_corte_de_k_dentro_de_un_empate_solo_lo_ampara_da1() {
+fn da8a_en_el_guion_da1_corte_de_k_solo_cambia_el_orden_de_insercion() {
     let informe = reproducir_real("da1_corte_de_k");
     assert!(informe.cuadra(), "{:#?}", informe.fallos());
     let propios: BTreeSet<Divergencia> = informe
@@ -1364,16 +1367,16 @@ fn da1_el_corte_de_k_dentro_de_un_empate_solo_lo_ampara_da1() {
         .difference(&amparos_de_base())
         .copied()
         .collect();
-    assert_eq!(propios, BTreeSet::from([Divergencia::Da1]));
-    // Las dos manifestaciones (resultado: 24 frente a 23; estado: la tabla) están amparadas.
+    assert_eq!(propios, BTreeSet::from([Divergencia::Da8a]));
+    // El resultado ya coincide (24 y 24); solo el estado (la tabla) está amparado.
     let paso = &informe.pasos[0];
     assert_eq!(
         paso.amparos
             .iter()
-            .filter(|a| a.divergencia == Divergencia::Da1)
+            .filter(|a| a.divergencia == Divergencia::Da8a)
             .map(|a| a.donde)
             .collect::<Vec<_>>(),
-        ["resultado", "estado"]
+        ["estado"]
     );
 }
 
@@ -1840,7 +1843,56 @@ fn evidencia(node: Vec<Arista>, rust: Vec<Arista>) -> EvidenciaDa1 {
             ((idm(10), idm(19)), 0.5_f64.to_bits()),
         ]
         .into(),
+        vivas: [((idm(5), idm(6)), 0.7_f64.to_bits())].into(),
+        reordena: false,
     }
+}
+
+/// DA-8a: una fila que SOBRA en Rust y es una vecina viva del corte filtrado se ampara y se
+/// atribuye a DA-8a; la misma fila en Node no (filtrar antes nunca quita una vecina viva), ni con
+/// otra similitud, ni una fila cualquiera.
+#[test]
+fn da8a_ampara_solo_la_fila_de_mas_de_rust_que_es_vecina_viva() {
+    let comunes = vec![arista(1, 1, 2, 0.9)];
+    let mut rust = comunes.clone();
+    rust.push(arista(2, 5, 6, 0.7));
+    let e = evidencia(comunes.clone(), rust.clone());
+    assert_eq!(e.filas_equivalentes(), Ok(()));
+    assert_eq!(e.divergencia_de_las_filas(), Some(Divergencia::Da8a));
+    // Un empate (DA-1) sigue atribuyéndose a DA-1.
+    let e = evidencia(
+        vec![arista(1, 1, 2, 0.9), arista(2, 11, 19, 0.5)],
+        comunes.clone(),
+    );
+    assert_eq!(e.divergencia_de_las_filas(), Some(Divergencia::Da1));
+    // La fila de más en NODE no la explica DA-8a.
+    assert!(evidencia(rust.clone(), comunes.clone())
+        .filas_equivalentes()
+        .is_err());
+    // Otra similitud, o una pareja que no es vecina viva de nadie: fallo.
+    let mut mala = rust.clone();
+    mala[1].similitud = f64::from_bits(0.7_f64.to_bits() + 1);
+    assert!(evidencia(comunes.clone(), mala)
+        .filas_equivalentes()
+        .is_err());
+    let mut mala = rust;
+    mala[1] = arista(2, 7, 8, 0.7);
+    assert!(evidencia(comunes, mala).filas_equivalentes().is_err());
+}
+
+/// DA-8a: el orden de inserción de las filas comunes solo puede cambiar si algún nodo escribe una
+/// lista distinta a la del corte de Node (`reordena`); sin esa evidencia sigue siendo un fallo.
+#[test]
+fn da8a_solo_admite_otro_orden_de_las_comunes_con_evidencia_de_reordenado() {
+    let dos = vec![arista(1, 1, 2, 0.9), arista(2, 3, 4, 0.8)];
+    let invertidas = vec![arista(1, 3, 4, 0.8), arista(2, 1, 2, 0.9)];
+    assert!(evidencia(dos.clone(), invertidas.clone())
+        .filas_equivalentes()
+        .is_err());
+    let mut e = evidencia(dos, invertidas);
+    e.reordena = true;
+    assert_eq!(e.filas_equivalentes(), Ok(()));
+    assert_eq!(e.divergencia_de_las_filas(), Some(Divergencia::Da8a));
 }
 
 #[test]

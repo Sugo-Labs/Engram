@@ -32,6 +32,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use super::catalogo::Divergencia;
 use super::comparador::Contexto;
 use super::operaciones::grafo::max_por_nodo;
 use super::resultados::{comparar_valores, Comparacion};
@@ -138,6 +139,15 @@ pub(super) struct EvidenciaDa1 {
     pub rust: Vec<Arista>,
     /// Parejas `(a, b)` que pueden diferir por un empate en el corte -> bits de su similitud.
     pub permitidas: BTreeMap<(IdMemoria, IdMemoria), u64>,
+    /// DA-8a: parejas que Rust escribe y Node no PORQUE las supersedidas se descartan antes del
+    /// corte de los `k`: vecinas vivas de un nodo que el corte de Node dejaba fuera -> bits de su
+    /// similitud. Solo sirve para las filas que sobran en Rust: lo que Node escribe y Rust no sigue
+    /// exigiendo un empate (DA-1), porque filtrar antes nunca quita una vecina viva.
+    pub vivas: BTreeMap<(IdMemoria, IdMemoria), u64>,
+    /// DA-8a: algún nodo escribe una lista de vecinas distinta de la del corte de Node. Solo entonces
+    /// las filas comunes pueden llegar en otro orden de inserción (una pareja que Node escribía al
+    /// recorrer un nodo ahora sale al recorrer otro); sin esto, el orden sigue siendo exigible.
+    pub reordena: bool,
 }
 
 impl EvidenciaDa1 {
@@ -152,10 +162,35 @@ impl EvidenciaDa1 {
         // El mismo `k` que la operación (`max_per_node + 1`: la búsqueda incluye al propio nodo).
         let k = max_por_nodo(args.campo("opciones").unwrap_or(&Json::Nulo)) + 1;
         let activos: HashSet<IdMemoria> = nodos.iter().copied().collect();
-        let permitidas = almacen.leer(|l| {
+        let (permitidas, vivas, reordena) = almacen.leer(|l| {
             let mut permitidas = BTreeMap::new();
+            // DA-8a: lo que escribiría el corte de Node (los `k` primeros de TODOS, filtrados
+            // después) y lo que escribe Rust (los `k` primeros de los activos), por pareja.
+            let mut de_node: HashSet<(IdMemoria, IdMemoria)> = HashSet::new();
+            let mut de_rust: BTreeMap<(IdMemoria, IdMemoria), u64> = BTreeMap::new();
+            let mut reordena = false;
             for id in &nodos {
                 let vecinos = l.vecinos_de(Espacio::Trigger, *id, total.max(k) + 1, None)?;
+                let pareja = |otro: IdMemoria| ((*id).min(otro), (*id).max(otro));
+                let mut lista_node: HashSet<(IdMemoria, IdMemoria)> = HashSet::new();
+                let mut lista_rust: HashSet<(IdMemoria, IdMemoria)> = HashSet::new();
+                for n in vecinos.iter().take(k) {
+                    if n.id != *id && activos.contains(&n.id) {
+                        lista_node.insert(pareja(n.id));
+                    }
+                }
+                for n in l.vecinos_de(Espacio::Trigger, *id, k, Some(&activos))? {
+                    if n.id != *id {
+                        let sim = 1.0 - f64::from(n.distancia);
+                        de_rust.insert(pareja(n.id), sim.to_bits());
+                        lista_rust.insert(pareja(n.id));
+                    }
+                }
+                // Una lista distinta cambia en qué pasada se escribe cada pareja (`INSERT OR
+                // IGNORE`) y, con ella, el orden de inserción de las filas aunque el conjunto sea
+                // el mismo.
+                reordena |= lista_node != lista_rust;
+                de_node.extend(lista_node);
                 // El corte cae DENTRO de un empate solo si el último admitido y el siguiente están a
                 // la misma distancia exacta; si no, los dos lados admiten el mismo conjunto.
                 let (Some(ultimo), Some(siguiente)) = (vecinos.get(k - 1), vecinos.get(k)) else {
@@ -174,12 +209,18 @@ impl EvidenciaDa1 {
                     permitidas.insert(((*id).min(n.id), (*id).max(n.id)), sim.to_bits());
                 }
             }
-            Ok::<_, ErrorAlmacen>(permitidas)
+            let vivas = de_rust
+                .into_iter()
+                .filter(|(pareja, _)| !de_node.contains(pareja))
+                .collect();
+            Ok::<_, ErrorAlmacen>((permitidas, vivas, reordena))
         })?;
         Ok(EvidenciaDa1 {
             node,
             rust,
             permitidas,
+            vivas,
+            reordena,
         })
     }
 
@@ -213,38 +254,76 @@ impl EvidenciaDa1 {
                 self.comprobar_del_empate(clave, fila, "Rust")?;
             }
         }
-        // Orden de las filas comunes: el mismo en los dos lados (si no, no es solo «faltan filas»).
-        let comunes = |filas: &[Arista],
-                       otro: &BTreeMap<(IdMemoria, IdMemoria), &Arista>|
-         -> Vec<(IdMemoria, IdMemoria)> {
-            filas
-                .iter()
-                .filter(|f| otro.contains_key(&f.clave()))
-                .map(Arista::clave)
-                .collect()
-        };
-        if comunes(&self.node, &en_rust) != comunes(&self.rust, &en_node) {
+        // Orden de las filas comunes: el mismo en los dos lados (si no, no es solo «faltan filas»),
+        // salvo que DA-8a lo explique (ver `reordena`).
+        if !self.orden_comun_igual() && !self.reordena {
             return Err("las filas comunes están en otro orden de inserción".to_owned());
         }
         Ok(())
     }
 
-    /// Una fila que solo está en un lado debe ser un vecino del grupo de empate del corte.
+    /// ¿Aparecen las filas comunes en el mismo orden de inserción en los dos lados?
+    fn orden_comun_igual(&self) -> bool {
+        let claves = |filas: &[Arista]| -> HashSet<(IdMemoria, IdMemoria)> {
+            filas.iter().map(Arista::clave).collect()
+        };
+        let (en_node, en_rust) = (claves(&self.node), claves(&self.rust));
+        let comunes = |filas: &[Arista], otro: &HashSet<(IdMemoria, IdMemoria)>| {
+            filas
+                .iter()
+                .filter(|f| otro.contains(&f.clave()))
+                .map(Arista::clave)
+                .collect::<Vec<_>>()
+        };
+        comunes(&self.node, &en_rust) == comunes(&self.rust, &en_node)
+    }
+
+    /// Una fila que solo está en un lado debe ser un vecino del grupo de empate del corte (DA-1) o,
+    /// si sobra en Rust, una vecina viva que el corte de Node dejaba fuera (DA-8a).
     fn comprobar_del_empate(
         &self,
         clave: &(IdMemoria, IdMemoria),
         fila: &Arista,
         lado: &str,
     ) -> Result<(), String> {
-        match self.permitidas.get(clave) {
-            Some(bits) if *bits == fila.similitud.to_bits() => Ok(()),
-            Some(_) => Err(format!(
-                "la fila {clave:?} solo de {lado} está en un empate pero su similitud no es 1 - distancia"
-            )),
-            None => Err(format!(
-                "la fila {clave:?} solo de {lado} no pertenece a ningún empate del corte de k"
-            )),
+        let viva = (lado == "Rust").then(|| self.vivas.get(clave)).flatten();
+        let candidatas = [self.permitidas.get(clave), viva];
+        if candidatas
+            .iter()
+            .flatten()
+            .any(|bits| **bits == fila.similitud.to_bits())
+        {
+            return Ok(());
         }
+        if candidatas.iter().any(Option::is_some) {
+            return Err(format!(
+                "la fila {clave:?} solo de {lado} está en un empate pero su similitud no es 1 - distancia"
+            ));
+        }
+        Err(format!(
+            "la fila {clave:?} solo de {lado} no pertenece a ningún empate del corte de k"
+        ))
+    }
+
+    /// ¿Necesita la diferencia a DA-8a? Sí si alguna fila sobra en Rust sin ser de un empate
+    /// (DA-1), o si las filas comunes llegan en otro orden. Con las filas ya dadas por
+    /// equivalentes, decide a cuál de las dos divergencias se atribuye.
+    fn necesita_da8a(&self) -> bool {
+        let en_node: HashSet<_> = self.node.iter().map(Arista::clave).collect();
+        self.rust
+            .iter()
+            .any(|f| !en_node.contains(&f.clave()) && !self.permitidas.contains_key(&f.clave()))
+            || !self.orden_comun_igual()
+    }
+
+    /// La divergencia que explica la diferencia de filas, si las filas son equivalentes.
+    pub(super) fn divergencia_de_las_filas(&self) -> Option<Divergencia> {
+        self.filas_equivalentes().ok()?;
+        Some(if self.necesita_da8a() {
+            Divergencia::Da8a
+        } else {
+            Divergencia::Da1
+        })
     }
 
     /// ¿Es cada resultado la consecuencia exacta de sus filas, y coinciden en `nodes`? Es lo que
@@ -276,17 +355,25 @@ fn resultado_de_filas(filas: &[Arista], nodos: f64) -> Json {
     ])
 }
 
-/// ¿Tiene este paso evidencia de DA-1 y las filas la cumplen?
-pub(super) fn filas_amparadas(ctx: &Contexto<'_>) -> bool {
-    ctx.da1.is_some_and(|e| e.filas_equivalentes().is_ok())
+/// La divergencia (DA-1 o DA-8a) que explica la diferencia de filas de este paso, si hay evidencia
+/// y las filas la cumplen.
+pub(super) fn filas_amparadas(ctx: &Contexto<'_>) -> Option<Divergencia> {
+    ctx.da1?.divergencia_de_las_filas()
 }
 
-/// ¿Difieren los dos valores solo en lo que DA-1 explica (`edges` y `sim_range`, derivados de las
-/// filas)? Se apoya en [`EvidenciaDa1::resultado_coincide`]; con un resultado idéntico no hay nada
-/// que amparar y devuelve `false`.
-pub(super) fn resultado_amparado(ctx: &Contexto<'_>, node: &Json, rust: &Json) -> bool {
-    comparar_valores(node, rust) != Comparacion::Igual
-        && ctx
-            .da1
-            .is_some_and(|e| e.filas_equivalentes().is_ok() && e.resultado_coincide(node, rust))
+/// La divergencia (DA-1 o DA-8a) que explica que los dos valores difieran solo en `edges` y
+/// `sim_range`, derivados de las filas. Se apoya en [`EvidenciaDa1::resultado_coincide`]; con un
+/// resultado idéntico no hay nada que amparar y devuelve `None`.
+pub(super) fn resultado_amparado(
+    ctx: &Contexto<'_>,
+    node: &Json,
+    rust: &Json,
+) -> Option<Divergencia> {
+    if comparar_valores(node, rust) == Comparacion::Igual {
+        return None;
+    }
+    let e = ctx.da1?;
+    e.resultado_coincide(node, rust)
+        .then(|| e.divergencia_de_las_filas())
+        .flatten()
 }

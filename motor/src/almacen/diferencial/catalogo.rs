@@ -24,6 +24,10 @@ pub(super) enum Divergencia {
     Da6,
     Da7,
     Da8,
+    /// La parte de DA-8 que sí se aplica (5.1.0, aprobada por el dueño): las aristas semánticas
+    /// descartan las memorias supersedidas ANTES del corte de los `k` vecinos, no después. El resto
+    /// de DA-8 (recall, contradicciones, reflexión) sigue pendiente de la paridad.
+    Da8a,
     Da9,
     Da10,
     Da11,
@@ -58,7 +62,7 @@ pub(super) enum Observable {
 
 impl Divergencia {
     /// Todas, en orden del catálogo.
-    pub(super) const TODAS: [Divergencia; 15] = [
+    pub(super) const TODAS: [Divergencia; 16] = [
         Divergencia::Da1,
         Divergencia::Da2,
         Divergencia::Da3,
@@ -67,6 +71,7 @@ impl Divergencia {
         Divergencia::Da6,
         Divergencia::Da7,
         Divergencia::Da8,
+        Divergencia::Da8a,
         Divergencia::Da9,
         Divergencia::Da10,
         Divergencia::Da11,
@@ -87,6 +92,7 @@ impl Divergencia {
             Divergencia::Da6 => "DA-6",
             Divergencia::Da7 => "DA-7",
             Divergencia::Da8 => "DA-8",
+            Divergencia::Da8a => "DA-8a",
             Divergencia::Da9 => "DA-9",
             Divergencia::Da10 => "DA-10",
             Divergencia::Da11 => "DA-11",
@@ -108,6 +114,7 @@ impl Divergencia {
             Divergencia::Da6 => "cambiar el vector de una memoria embebible sin vector lo crea (F-6)",
             Divergencia::Da7 => "las transacciones de escritura empiezan con IMMEDIATE",
             Divergencia::Da8 => "filtrar antes de buscar vecinos y sin topes (tras la paridad)",
+            Divergencia::Da8a => "aristas semánticas: las memorias supersedidas se descartan antes del corte de los k vecinos y cada memoria recibe sus vecinas vivas completas (5.1.0; el resto de DA-8 sigue pendiente)",
             Divergencia::Da9 => "arreglos de datos una vez (migración) y no en cada apertura (F-8)",
             Divergencia::Da10 => "se niega a abrir un fichero ajeno o de esquema futuro",
             Divergencia::Da11 => "disparador de FTS5 limitado a trigger y lesson (opcional, decisión 11)",
@@ -127,6 +134,7 @@ impl Divergencia {
             | Divergencia::Da4
             | Divergencia::Da5
             | Divergencia::Da6
+            | Divergencia::Da8a
             | Divergencia::Da12
             | Divergencia::Mig2
             | Divergencia::Mig3 => Observable::Reconocible,

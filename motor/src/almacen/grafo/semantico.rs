@@ -11,11 +11,16 @@
 //! - DA-1: los vecinos de un nodo salen por `(distancia, id)`; los empates exactos que en Node
 //!   dependían del hueco del vector en `vec0` ya no. Solo se nota con vectores idénticos.
 //!
-//! Paridad de vecinos (decisión 7 a del dueño): se pide el MISMO `k` que Node (`max_per_node + 1`,
-//! porque la búsqueda devuelve también al propio nodo) y el filtrado va DESPUÉS, sobre esos `k`:
-//! se descarta el propio nodo y lo que no es activo. Así un nodo con muchos vecinos supersedidos
-//! puede quedarse con menos de `max_per_node` aristas, igual que en Node. Con el diferencial en
-//! verde, filtrar antes y retirar este tope es DA-8.
+//! - DA-8 (aplicada aquí, solo a las aristas semánticas; 5.1.0): las supersedidas se descartan ANTES
+//!   del corte de los `k` vecinos, no después. Node cortaba primero (`k = max_per_node + 1`, que
+//!   incluye al propio nodo) y filtraba lo no activo sobre esos `k`; el motor lo copiaba por paridad
+//!   (decisión 7 a del dueño). Causa raíz del defecto: una memoria muy corregida tiene gemelas
+//!   supersedidas casi idénticas que ocupan los primeros puestos del corte y, ya descartadas, la
+//!   memoria (y las vivas que la rodean) se quedaba con menos de `max_per_node` aristas de las que
+//!   le tocaban. Ahora el índice solo ofrece los nodos de esta pasada (activas con vector): cada
+//!   memoria recibe hasta `max_per_node` vecinas VIVAS por encima del umbral. Ni `k` ni el umbral
+//!   cambian. El resto de búsquedas de vecinos (recall, contradicciones, reflexión) conserva el
+//!   corte de Node: DA-8 sigue pendiente para ellas.
 //!
 //! Puerta pública: [`reconstruir_aristas_semanticas`], [`ResumenAristas`],
 //! [`vecinos_semanticos`] y [`VecinoSemantico`].
@@ -108,19 +113,25 @@ pub fn reconstruir_aristas_semanticas(
                 rango: None,
             });
         }
-        // Las vecinas válidas son exactamente los nodos: activas y con vector.
+        // Las vecinas válidas son exactamente los nodos: activas y con vector. Se pasan como
+        // `admitidos` para filtrar ANTES del corte (DA-8, ver la cabecera): con el corte primero,
+        // las gemelas supersedidas ocupaban los puestos y la memoria perdía aristas vivas.
         let activos: HashSet<IdMemoria> = nodos.iter().copied().collect();
         let l = t.lectura();
         let mut aristas = 0;
         let mut rango: Option<(f64, f64)> = None;
         for id in &nodos {
-            // `k = max_per_node + 1`: la búsqueda incluye al propio nodo y Node lo descarta
-            // después (`m.id != ?`), con el `k` ya gastado.
+            // `k = max_per_node + 1`: la búsqueda incluye al propio nodo (también es activo) y se
+            // descarta abajo; el `+ 1` es justo lo que le reserva su puesto.
             // `saturating_add` (M4-13): un `max_por_nodo` de `usize::MAX` es «todos», no un pánico.
-            let vecinos =
-                l.vecinos_de(Espacio::Trigger, *id, max_por_nodo.saturating_add(1), None)?;
+            let vecinos = l.vecinos_de(
+                Espacio::Trigger,
+                *id,
+                max_por_nodo.saturating_add(1),
+                Some(&activos),
+            )?;
             for n in vecinos {
-                if n.id == *id || !activos.contains(&n.id) {
+                if n.id == *id {
                     continue;
                 }
                 // DA-2: `distance` de sqlite-vec es el f32 convertido a double; aquí el mismo f32.

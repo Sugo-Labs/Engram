@@ -19,6 +19,10 @@
 //!   filas de `memory_semantic_edges` se ampara solo si CADA fila que sobra o falta es un vecino del
 //!   grupo de empate del corte de `k` de su nodo y todo lo demás coincide (ver `da1.rs`); el
 //!   resultado, solo si es consecuencia exacta de las filas de cada lado.
+//! - DA-8a (resultado y estado, 5.1.0): lo mismo en `aristas_semanticas`, pero para las filas que
+//!   SOBRAN en Rust porque las supersedidas se descartan antes del corte de `k`: cada una debe ser
+//!   una vecina viva del corte filtrado y con la similitud exacta (ver `da1.rs`). Lo que Node
+//!   escribe y Rust no sigue siendo solo DA-1.
 //! - DA-3 (resultado): `cobertura_leccion` cuenta en Node los vectores de lesson huérfanos;
 //!   se ampara solo si la diferencia es EXACTAMENTE el número de huérfanos que Node tiene
 //!   registrados en ese momento, en `has_lesson_vectors` (y su `coverage_percent` derivado).
@@ -361,13 +365,14 @@ fn comparar_resultado(
             "resultado",
             "los vecinos de lesson de Node incluyen sus vectores huérfanos".to_owned(),
         );
-    } else if resultado_amparado(ctx, node, rust) {
-        inf.amparo(
-            Divergencia::Da1,
-            "resultado",
-            "el corte de k cae dentro de un empate de distancia: otro vecino del grupo, otras aristas"
-                .to_owned(),
-        );
+    } else if let Some(da) = resultado_amparado(ctx, node, rust) {
+        let motivo = match da {
+            Divergencia::Da8a => {
+                "las supersedidas se descartan antes del corte de k: la memoria conserva sus vecinas vivas, más aristas"
+            }
+            _ => "el corte de k cae dentro de un empate de distancia: otro vecino del grupo, otras aristas",
+        };
+        inf.amparo(da, "resultado", motivo.to_owned());
     } else if OPS_VECINOS.contains(&ctx.op) && vecinos_equivalentes(node, rust) {
         inf.amparo(
             Divergencia::Da1,
@@ -428,8 +433,11 @@ fn reconocer(
         } if ctx.op == "cambio" && id_de_args(ctx.args) == Some(*id) => {
             return Some(Divergencia::Da6)
         }
-        Diferencia::Tabla { tabla, .. } if tabla == TABLA_ARISTAS && filas_amparadas(ctx) => {
-            return Some(Divergencia::Da1)
+        Diferencia::Tabla { tabla, .. } if tabla == TABLA_ARISTAS => {
+            // DA-1 o DA-8a, según lo que explique las filas (ver `da1.rs`); sin evidencia, nada.
+            if let Some(da) = filas_amparadas(ctx) {
+                return Some(da);
+            }
         }
         _ => {}
     }
