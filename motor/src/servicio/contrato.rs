@@ -154,7 +154,7 @@ pub trait Servicio {
 
     /// Detiene el demonio y ESPERA, con tope, a que haya salido de verdad (tubería muda y proceso
     /// terminado) antes de decir que está apagado. Común a los tres sistemas
-    /// ([`ciclo::parar_de_verdad`]); jamás mata al que no sale.
+    /// ([`ciclo::parar_de_verdad`]); la espera no mata al que aceptó el cierre y tarda.
     ///
     /// # Errors
     ///

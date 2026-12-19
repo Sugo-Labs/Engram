@@ -8,7 +8,10 @@
 //! Invariantes, que no se simplifican:
 //! - Un demonio está parado cuando su tubería ya no contesta Y su proceso no vive; solo entonces se
 //!   dice «apagado» y solo entonces se lanza otro.
-//! - Jamás se mata al que no sale: tiene la base abierta. Se devuelve error y no se toca nada.
+//! - La ESPERA jamás mata al que aceptó el cierre y tarda en salir: tiene la base abierta. Se
+//!   devuelve error y no se toca nada. (La única terminación por PID es la del cauce de petición
+//!   de Windows, `pedir_parada`, cuando el demonio contesta al estado pero NO acepta el cierre;
+//!   eso ocurre antes de esta espera.)
 //! - Un demonio está arrancado cuando responde por su tubería; si no, la orden falla en vez de
 //!   decir «lanzado».
 //!
@@ -31,8 +34,8 @@ use crate::error::ErrorServicio;
 ///
 /// # Errors
 ///
-/// Los de `pedir`; [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer `espera` (no se le
-/// mata).
+/// Los de `pedir`; [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer `espera` (esta
+/// espera no le mata).
 pub fn parar_de_verdad(
     sistema: &dyn Sistema,
     espera: Espera,

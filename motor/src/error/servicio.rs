@@ -109,7 +109,8 @@ pub enum ErrorServicio {
         ruta: String,
     },
     /// El demonio aceptó el cierre pero su proceso no terminó en el plazo (aún cierra la base).
-    /// Jamás se le mata: con él vivo no se lanza otro ni se da la parada por hecha.
+    /// La espera no le mata (solo se termina por PID al que ni acepta el cierre, y antes de esperar):
+    /// con él vivo no se lanza otro ni se da la parada por hecha.
     DemonioNoSalio {
         /// Plazo esperado, en segundos.
         segundos: u64,
