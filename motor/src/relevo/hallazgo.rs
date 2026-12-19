@@ -216,12 +216,18 @@ impl InstalacionNode {
     pub fn hook_en_linea(&self, linea: &str) -> Option<PathBuf> {
         self.tras_la_raiz(linea, "bin/hook-")
             .iter()
-            .find_map(|resto| {
-                let minusculas = resto.to_lowercase();
-                // Un hook de `bin/` directamente: sin barras y con la extensión del guion.
-                (minusculas.ends_with(".js") && !resto.contains('/'))
-                    .then(|| Path::new("bin").join(format!("hook-{resto}")))
-            })
+            .filter(|resto| !resto.contains('/'))
+            .find_map(|resto| relativo_de_hook(&format!("hook-{resto}")))
+    }
+
+    /// Si `argumento` es un hook (`bin/hook-*.js`, el oído incluido) de ESTA instalación por
+    /// argumento exacto: su ruta relativa a la raíz. La regla «es un hook de `bin/`» (nombre y
+    /// carpeta) es de [`relativo_de_hook`] y la de la ruta de [`Self::es_su_guion`]: aquí solo se
+    /// juntan, para que `super::procesos` no tenga una copia de la primera.
+    pub fn hook(&self, argumento: &str) -> Option<PathBuf> {
+        let nombre = Path::new(argumento.trim()).file_name()?.to_string_lossy();
+        let relativo = relativo_de_hook(&nombre)?;
+        self.es_su_guion(argumento, &relativo).then_some(relativo)
     }
 
     /// Lo que sigue a `<raíz>/<bajo>` hasta el siguiente blanco, en cada aparición de ese texto en
@@ -250,6 +256,16 @@ impl InstalacionNode {
             })
             .collect()
     }
+}
+
+/// Dueño de la regla «es un hook de `bin/`»: un fichero llamado `hook-*.js` (sin distinguir
+/// mayúsculas en la extensión ni el prefijo) directamente bajo `bin/`. Devuelve su ruta relativa
+/// con el nombre tal cual. Que de verdad cuelgue de `bin/` de una raíz lo comprueba quien compara
+/// la ruta con la raíz (`es_su_guion`): una subcarpeta (`bin/otra/hook-x.js`) no es la misma ruta.
+fn relativo_de_hook(nombre: &str) -> Option<PathBuf> {
+    let minusculas = nombre.to_lowercase();
+    (minusculas.starts_with("hook-") && minusculas.ends_with(".js"))
+        .then(|| Path::new("bin").join(nombre))
 }
 
 /// Programa que lanza los guiones de la 4.x (`node <guion>`): el de las entradas que Node escribió

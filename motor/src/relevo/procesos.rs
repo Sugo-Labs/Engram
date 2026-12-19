@@ -215,18 +215,7 @@ fn es_su_guion(nodo: &InstalacionNode, p: &ProcesoConOrden, relativo: &Path) -> 
 fn gancho(nodo: &InstalacionNode, p: &ProcesoConOrden) -> Option<PathBuf> {
     p.argumentos
         .iter()
-        .find_map(|a| {
-            let nombre = Path::new(a.trim())
-                .file_name()?
-                .to_string_lossy()
-                .into_owned();
-            let minusculas = nombre.to_lowercase();
-            if !(minusculas.starts_with("hook-") && minusculas.ends_with(".js")) {
-                return None;
-            }
-            let relativo = Path::new("bin").join(&nombre);
-            nodo.es_su_guion(a, &relativo).then_some(relativo)
-        })
+        .find_map(|a| nodo.hook(a))
         .or_else(|| p.linea.as_deref().and_then(|l| nodo.hook_en_linea(l)))
 }
 
