@@ -2423,6 +2423,38 @@ fn el_traslado_de_un_modelo_distinto_en_el_destino_no_promete_descargarlo() {
     assert!(!linea.contains("se descargará"), "{linea}");
 }
 
+/// Causa raíz: el plan decía «ya están en la instalación nueva: no se copian» también de un fichero
+/// del usuario que existe DISTINTO en el destino, que el traslado deja sin pisar y así lo cuenta.
+#[test]
+fn el_plan_distingue_un_fichero_del_usuario_igual_de_uno_distinto_en_el_destino() {
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    // Todos iguales: se dice como siempre.
+    let (_, igual) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(
+        igual.contains("ya están en la instalación nueva: no se copian"),
+        "{igual}"
+    );
+    std::fs::write(
+        crate::rutas::Rutas::desde_raiz(&b.destino)
+            .datos()
+            .join("hive-identity.json"),
+        "{\"id\":\"otro\"}",
+    )
+    .unwrap();
+    let (_, plan) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(
+        !plan.contains("ya están en la instalación nueva: no se copian"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains(
+            "Fichero del usuario hive-identity.json: no se copiará (ya hay uno distinto en el destino y no se pisa)"
+        ),
+        "{plan}"
+    );
+}
+
 /// Causa raíz: `unwrap_or(Previsto::Copiar)` tragaba el error de la comparación y el plan afirmaba
 /// una copia que no se sabía si ocurriría. Con el `.env` de la instalación nueva ilegible (aquí, una
 /// carpeta en su sitio) no se sabe a dónde irían los modelos: el plan avisa con la causa.

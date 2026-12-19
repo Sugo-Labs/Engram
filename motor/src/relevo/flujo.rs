@@ -1346,19 +1346,28 @@ fn linea_del_modelo(
 
 /// La línea del plan sobre los ficheros del usuario (identidad de la Colmena, anclajes medidos):
 /// solo los que de verdad se copiarán; si ya están todos, se dice; si la 4.x no tiene ninguno, nada.
-/// Un fichero que no se pudo comparar se avisa con su causa y no cuenta ni como copia ni como presente.
+/// Un fichero que no se pudo comparar, o que el traslado descartará, se dice aparte con su causa o su
+/// motivo y no cuenta como «ya está»: esa línea solo sale si TODOS están ya iguales.
 fn imprimir_ficheros_del_usuario(consola: &mut Consola, nodo: &InstalacionNode, destino: &Path) {
     let vieja = carpeta_vieja(nodo);
     let nuevos = Rutas::desde_raiz(destino).datos();
     let nombres = ficheros_del_usuario(&vieja);
     let mut por_copiar: Vec<&str> = Vec::new();
-    let mut sin_comparar = 0usize;
+    let mut iguales = 0usize;
     for n in &nombres {
         match prever(&vieja.join(n), &nuevos.join(n), ClaseTraslado::Reservado) {
             Ok(Previsto::Copiar) => por_copiar.push(n.as_str()),
-            Ok(Previsto::YaEsta | Previsto::Descartar(_)) => {}
+            Ok(Previsto::YaEsta) => iguales += 1,
+            // Lo que el traslado contará al aplicar (mismo texto del motivo): por ejemplo, un fichero
+            // que ya existe distinto en el destino no se pisa, y no está «igual».
+            Ok(Previsto::Descartar(motivo)) => consola.log(
+                Nivel::Plan,
+                &format!(
+                    "Fichero del usuario {n}: no se copiará ({})",
+                    motivo.texto()
+                ),
+            ),
             Err(e) => {
-                sin_comparar += 1;
                 consola.log(
                     Nivel::Aviso,
                     &format!(
@@ -1376,7 +1385,7 @@ fn imprimir_ficheros_del_usuario(consola: &mut Consola, nodo: &InstalacionNode, 
                 por_copiar.join(", ")
             ),
         );
-    } else if !nombres.is_empty() && sin_comparar == 0 {
+    } else if !nombres.is_empty() && iguales == nombres.len() {
         consola.log(
             Nivel::Plan,
             "Los ficheros del usuario (identidad de la Colmena, anclajes medidos) ya están en la instalación nueva: no se copian",
