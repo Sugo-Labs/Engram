@@ -14,13 +14,14 @@
 //! `--apply` lo hace. Es idempotente: una segunda pasada no encuentra nada y lo dice.
 //!
 //! Los datos (`data/`: corpus, identidad de la Colmena, anclajes) y el `.env` NO se borran jamás
-//! por defecto; solo con `--borrar-datos`, que el plan rotula aparte. La carpeta del motor se borra
+//! por defecto; solo con `--borrar-datos`, que el plan rotula aparte. Esa orden enseña qué se pierde y pide
+//! confirmación ANTES de la primera acción (ver `confirmar_borrado`). La carpeta del motor se borra
 //! en lo posible: en Windows un ejecutable en marcha no puede borrarse a sí mismo y no se inventa
 //! ningún truco (ni guiones temporales ni procesos diferidos): lo que quede se dice al final.
 //!
 //! Códigos de salida (coherentes con `instalar`: 0 normal, 1 fallo de acción): 0 hecho, simulación
 //! o nada que deshacer; 1 alguna acción falló (lo demás sí se hizo y repetir la orden lo completa);
-//! 2 uso erróneo (opción desconocida: no se toca nada); 3 el demonio no se deja parar en plazo (no
+//! 2 uso erróneo (opción desconocida, o `--borrar-datos` sin terminal ni `--confirmo-borrar-datos`: no se toca nada); 3 el demonio no se deja parar en plazo (no
 //! se toca nada más) o reaparece antes de retirar el arranque (no se borra el motor). También sale 1
 //! cuando una retirada de cliente falló y por eso NO se borró el motor ni los datos.
 //!
@@ -36,10 +37,11 @@ use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::plan_retirada::planificar;
 use super::presentacion::imprimir_plan;
-use super::{ejecutable, version_claude};
+use super::{datos_producto, ejecutable, version_claude};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
+use std::io::{BufRead, IsTerminal};
 use std::path::Path;
 
 /// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. Sin `--apply` solo
@@ -52,7 +54,8 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "Deshace lo que instaló `engram instalar` (hooks y línea de estado de Claude Code, registro MCP,
 bloques de reglas, enlaces de skills, espejo de preferencias, arranque automático y carpeta del
 motor), tocando SOLO lo nuestro. Tus datos (corpus, identidad de la Colmena, anclajes) y el .env
-no se borran nunca salvo con --borrar-datos. Sin --apply solo SIMULA.",
+no se borran nunca salvo con --borrar-datos, que antes de borrar enseña qué se pierde (ruta, memorias activas, .env)
+y pide escribir «borrar»; sin terminal interactiva exige --confirmo-borrar-datos. Sin --apply solo SIMULA.",
 )
 .con_opciones(&[
     Opcion::APPLY,
@@ -60,6 +63,10 @@ no se borran nunca salvo con --borrar-datos. Sin --apply solo SIMULA.",
     Opcion::bandera(
         "borrar-datos",
         "Borra también data/ y el .env. NO SE PUEDE DESHACER.",
+    ),
+    Opcion::bandera(
+        "confirmo-borrar-datos",
+        "Confirma --borrar-datos sin preguntar (obligatoria si no hay terminal interactiva).",
     ),
     Opcion::bandera(
         "sin-arranque",
@@ -81,6 +88,8 @@ pub struct Opciones {
     pub borrar_datos: bool,
     /// `--sin-arranque`: no mirar ni tocar el arranque automático.
     pub sin_arranque: bool,
+    /// `--confirmo-borrar-datos`: la confirmación expresa del borrado de datos, sin preguntar.
+    pub confirmo_borrar_datos: bool,
 }
 
 impl Opciones {
@@ -91,6 +100,7 @@ impl Opciones {
             apply: l.hay("apply"),
             borrar_datos: l.hay("borrar-datos"),
             sin_arranque: l.hay("sin-arranque"),
+            confirmo_borrar_datos: l.hay("confirmo-borrar-datos"),
         }
     }
 
@@ -108,6 +118,9 @@ pub struct Mundo<'a> {
     pub arranque: &'a dyn Fn(&Path) -> Option<Montaje>,
     /// Plazos de la parada del demonio.
     pub tiempos: Tiempos,
+    /// ¿La entrada es una terminal interactiva? Solo entonces se puede pedir escribir la palabra
+    /// que confirma `--borrar-datos`; sin terminal se exige `--confirmo-borrar-datos`.
+    pub terminal: bool,
 }
 
 /// ¿El plan tiene algo que ejecutar (y no solo avisos y líneas de «se conserva»)?
@@ -139,12 +152,71 @@ fn avisar_lo_de_a_mano(plan: &Plan, consola: &mut Consola) {
     }
 }
 
+/// La palabra que el usuario escribe para confirmar `--borrar-datos` en una terminal.
+const PALABRA_DE_CONFIRMACION: &str = "borrar";
+
+/// La confirmación expresa de `--borrar-datos`, ANTES de la primera acción del plan: enseña qué se
+/// pierde y la pide. `None` si se puede seguir; `Some(código)` si hay que terminar sin tocar nada.
+///
+/// Causa raíz: la orden borraba `data/` (corpus, identidad de la Colmena, anclajes) y el `.env` en
+/// el acto, sin copia y solo con un aviso, y el propio relevo sugiere esa orden para copiar y
+/// pegar. Con terminal se pide escribir una palabra (cualquier otra cosa o el fin de la entrada
+/// cancela, código 0 como la cancelación del instalador); sin terminal no hay a quién preguntar y
+/// se exige `--confirmo-borrar-datos` (uso erróneo, 2).
+fn confirmar_borrado(
+    opciones: &Opciones,
+    entorno: &Entorno,
+    mundo: &Mundo<'_>,
+    consola: &mut Consola,
+    entrada: &mut dyn BufRead,
+) -> Option<i32> {
+    let recuento = match datos_producto::memorias_activas(Path::new(&entorno.raiz)) {
+        Some(1) => "1 memoria activa".to_string(),
+        Some(n) => format!("{n} memorias activas"),
+        None => "no he podido contarlas".to_string(),
+    };
+    let rutas = Rutas::desde_raiz(&entorno.raiz);
+    consola.log(
+        Nivel::Aviso,
+        &format!(
+            "Se perderá la carpeta de datos {} (el corpus de memorias: {recuento}) y el .env con tus claves de API ({}). Y no hay vuelta atrás.",
+            rutas.datos().display(),
+            rutas.archivo_env().display()
+        ),
+    );
+    if opciones.confirmo_borrar_datos {
+        return None;
+    }
+    if !mundo.terminal {
+        consola.log(
+            Nivel::Error,
+            "--borrar-datos pide confirmación y aquí no hay una terminal para preguntarla: si de verdad quieres borrarlo todo, añade --confirmo-borrar-datos. No se ha tocado nada.",
+        );
+        return Some(2);
+    }
+    consola.pregunta(&format!(
+        "Para confirmar, escribe «{PALABRA_DE_CONFIRMACION}» y pulsa Enter: "
+    ));
+    let mut linea = String::new();
+    let confirmado = matches!(entrada.read_line(&mut linea), Ok(n) if n > 0)
+        && linea.trim() == PALABRA_DE_CONFIRMACION;
+    if confirmado {
+        return None;
+    }
+    consola.log(
+        Nivel::Aviso,
+        "Desinstalación cancelada: no se ha tocado nada.",
+    );
+    Some(0)
+}
+
 /// Ejecuta la desinstalación y devuelve el código de salida (ver la cabecera del módulo).
 pub fn ejecutar(
     opciones: &Opciones,
     entorno: &Entorno,
     mundo: &Mundo<'_>,
     consola: &mut Consola,
+    entrada: &mut dyn BufRead,
 ) -> i32 {
     let aplica = opciones.aplica();
     consola.linea(&format!(
@@ -190,6 +262,15 @@ pub fn ejecutar(
     if !aplica {
         consola.log(Nivel::Info, "Añade --apply para hacerlo.");
         return 0;
+    }
+    if plan
+        .acciones
+        .iter()
+        .any(|a| matches!(a.efecto, Efecto::BorrarDatos { .. }))
+    {
+        if let Some(codigo) = confirmar_borrado(opciones, entorno, mundo, consola, entrada) {
+            return codigo;
+        }
     }
 
     consola.seccion("Aplicando");
@@ -297,11 +378,13 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             return 1;
         }
     };
+    let stdin = std::io::stdin();
     let mundo = Mundo {
         arranque: &crate::servicio::entorno::montaje_para,
         tiempos: Tiempos::REALES,
+        terminal: stdin.is_terminal(),
     };
-    let codigo = ejecutar(&opciones, &entorno, &mundo, &mut consola);
+    let codigo = ejecutar(&opciones, &entorno, &mundo, &mut consola, &mut stdin.lock());
     let _ = std::io::Write::flush(&mut std::io::stdout());
     codigo
 }
@@ -398,6 +481,24 @@ mod pruebas {
         correr_con(entorno, args, entrada, demonio, false)
     }
 
+    /// Lo que la escena de una prueba pone en el mundo: el arranque registrado, el demonio, quién
+    /// escribe, y si hay terminal.
+    #[derive(Default)]
+    struct Escena {
+        /// Lanzador que dice el «registro» de arranque.
+        entrada: Option<String>,
+        /// `None` sin demonio; `Some(obedece)` con él.
+        demonio: Option<bool>,
+        /// Un cliente relanza el demonio tras el apagado limpio.
+        relanzado: bool,
+        /// Sesiones que dice tener el demonio vivo.
+        sesiones: u64,
+        /// ¿La entrada es una terminal interactiva?
+        terminal: bool,
+        /// Lo que «teclea» el usuario.
+        teclado: &'static str,
+    }
+
     /// Como [`correr`]; con `relanzado`, un cliente relanza el demonio tras el apagado limpio.
     fn correr_con(
         entorno: &Entorno,
@@ -406,8 +507,32 @@ mod pruebas {
         demonio: Option<bool>,
         relanzado: bool,
     ) -> (i32, String, Notas) {
+        correr_escena(
+            entorno,
+            args,
+            Escena {
+                entrada,
+                demonio,
+                relanzado,
+                ..Escena::default()
+            },
+        )
+    }
+
+    /// Corre la desinstalación en la [`Escena`] dada. El doble anota, al apagar el demonio, si el
+    /// cerrojo de la instalación estaba tomado (`cerrojo true|false`).
+    fn correr_escena(entorno: &Entorno, args: &[&str], escena: Escena) -> (i32, String, Notas) {
         let notas = Notas::default();
         let n = notas.clone();
+        let datos = Path::new(&entorno.raiz).join("data");
+        let Escena {
+            entrada,
+            demonio,
+            relanzado,
+            sesiones,
+            terminal,
+            teclado,
+        } = escena;
         let arranque = move |raiz: &Path| -> Option<Montaje> {
             let def = Definicion {
                 raiz: raiz.to_string_lossy().into_owned(),
@@ -418,7 +543,9 @@ mod pruebas {
                 xdg_config: None,
                 log_demonio: String::new(),
             };
-            let mut sistema = SistemaFalso::nuevo(entrada.clone(), n.clone());
+            let mut sistema = SistemaFalso::nuevo(entrada.clone(), n.clone())
+                .con_sesiones(sesiones)
+                .vigilando_cerrojo(datos.clone());
             if let Some(obedece) = demonio {
                 sistema = sistema.con_demonio(obedece);
             }
@@ -436,9 +563,202 @@ mod pruebas {
         let mundo = Mundo {
             arranque: &arranque,
             tiempos: TIEMPOS,
+            terminal,
         };
-        let codigo = ejecutar(&opciones, entorno, &mundo, &mut consola);
+        let codigo = ejecutar(
+            &opciones,
+            entorno,
+            &mundo,
+            &mut consola,
+            &mut teclado.as_bytes(),
+        );
         (codigo, memoria.texto(), notas)
+    }
+
+    /// Sustituye el corpus de relleno de la máquina por una base de verdad con `n` memorias activas
+    /// (y una sustituida, que no cuenta).
+    fn corpus_con(entorno: &Entorno, n: i64) {
+        use crate::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
+        use crate::almacen::{Almacen, ModoAlmacen, Opciones, PERFIL_POR_DEFECTO};
+        let ruta = Path::new(&entorno.raiz).join("data").join("memories.db");
+        std::fs::remove_file(&ruta).unwrap();
+        let (almacen, _) = Almacen::abrir(Opciones {
+            ruta: ruta.clone(),
+            perfil: PERFIL_POR_DEFECTO,
+            estricto: false,
+            sincronizacion: Sincronizacion::Normal,
+            modo: ModoAlmacen::Demonio,
+            reloj: || 1_780_000_000_000,
+        })
+        .unwrap();
+        drop(almacen);
+        let c = Conexion::abrir(
+            &ruta,
+            ModoApertura::LecturaEscritura,
+            Sincronizacion::Normal,
+        )
+        .unwrap();
+        let mut alta = c
+            .preparar("INSERT INTO memories(id, trigger, lesson, content_hash, created_at, updated_at, type) VALUES (?1, 't', 'l', ?2, 0, 0, NULL)")
+            .unwrap();
+        for id in 1..=n + 1_i64 {
+            alta.ejecutar(&[&id, &format!("h{id}")]).unwrap();
+        }
+        let sustituida = n + 1_i64;
+        c.preparar("UPDATE memories SET superseded_by = 1 WHERE id = ?1")
+            .unwrap()
+            .ejecutar(&[&sustituida])
+            .unwrap();
+    }
+
+    const BORRAR: [&str; 3] = ["--apply", "--sin-arranque", "--borrar-datos"];
+
+    fn datos(entorno: &Entorno) -> std::path::PathBuf {
+        Path::new(&entorno.raiz).join("data")
+    }
+
+    /// Nada se tocó: ajustes, motor y datos siguen y el demonio ni se pidió parar.
+    fn sin_tocar(entorno: &Entorno, antes: &str, notas: &Notas, texto: &str) {
+        assert_eq!(ajustes(entorno), antes, "{texto}");
+        assert!(
+            Path::new(&entorno.raiz).join("recursos").is_dir(),
+            "{texto}"
+        );
+        assert!(datos(entorno).join("memories.db").is_file(), "{texto}");
+        assert!(
+            !notas
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("apagar_demonio")),
+            "{:?}",
+            notas.borrow()
+        );
+    }
+
+    /// Interactivo con la palabra correcta: se enseña qué se pierde (ruta, memorias activas, `.env`,
+    /// sin vuelta atrás) y se borra.
+    #[test]
+    fn con_la_palabra_correcta_en_una_terminal_se_enseña_lo_que_se_pierde_y_se_borra() {
+        let (e, base) = maquina("conf-ok");
+        corpus_con(&e, 3);
+        let escena = Escena {
+            terminal: true,
+            teclado: "borrar\n",
+            ..Escena::default()
+        };
+        let (codigo, texto, _) = correr_escena(&e, &BORRAR, escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(texto.contains("3 memorias activas"), "{texto}");
+        assert!(
+            texto.contains(&datos(&e).to_string_lossy().to_string()),
+            "{texto}"
+        );
+        assert!(texto.contains(".env"), "{texto}");
+        assert!(texto.contains("no hay vuelta atrás"), "{texto}");
+        assert!(!datos(&e).exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Cualquier otra cosa, o el fin de la entrada, cancela ANTES de la primera acción: ni se
+    /// descablea ni se para el demonio.
+    #[test]
+    fn otra_respuesta_o_el_fin_de_la_entrada_cancelan_sin_tocar_nada() {
+        for teclado in ["no\n", "borra\n", "\n", ""] {
+            let (e, base) = maquina("conf-cancela");
+            let antes = ajustes(&e);
+            let escena = Escena {
+                demonio: Some(true),
+                terminal: true,
+                teclado,
+                ..Escena::default()
+            };
+            let (codigo, texto, notas) = correr_escena(&e, &BORRAR, escena);
+            assert_eq!(codigo, 0, "{teclado:?}: {texto}");
+            assert!(texto.contains("cancelad"), "{teclado:?}: {texto}");
+            sin_tocar(&e, &antes, &notas, &texto);
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    /// Sin terminal no se puede preguntar: sin la bandera no se hace nada y se dice cuál es (uso
+    /// erróneo, 2); lo que llegue por la entrada no vale como confirmación.
+    #[test]
+    fn sin_terminal_exige_la_bandera_y_sin_ella_no_hace_nada() {
+        let (e, base) = maquina("conf-sin-terminal");
+        let antes = ajustes(&e);
+        let escena = Escena {
+            demonio: Some(true),
+            terminal: false,
+            teclado: "borrar\n",
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &BORRAR, escena);
+        assert_eq!(codigo, 2, "{texto}");
+        assert!(texto.contains("--confirmo-borrar-datos"), "{texto}");
+        sin_tocar(&e, &antes, &notas, &texto);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn con_la_bandera_borra_sin_preguntar() {
+        let (e, base) = maquina("conf-bandera");
+        let args = [BORRAR[0], BORRAR[1], BORRAR[2], "--confirmo-borrar-datos"];
+        let (codigo, texto, _) = correr_escena(&e, &args, Escena::default());
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(!datos(&e).exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Sin `--borrar-datos` no hay pregunta (aunque haya terminal), y la simulación ni pregunta ni
+    /// exige la bandera.
+    #[test]
+    fn sin_borrar_datos_o_sin_apply_no_se_pregunta() {
+        let (e, base) = maquina("conf-no-pregunta");
+        let escena = Escena {
+            terminal: true,
+            teclado: "",
+            ..Escena::default()
+        };
+        let (codigo, texto, _) = correr_escena(&e, &["--apply", "--sin-arranque"], escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(!texto.contains("escribe"), "{texto}");
+        assert!(datos(&e).join("memories.db").is_file());
+        let (codigo, texto, _) =
+            correr_escena(&e, &["--sin-arranque", "--borrar-datos"], Escena::default());
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(datos(&e).join("memories.db").is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// En un clon de desarrollo la bandera ya se ignora y no hay nada que confirmar.
+    #[test]
+    fn en_un_clon_no_se_pide_confirmacion() {
+        let (e, base) = maquina("conf-clon");
+        std::fs::write(
+            Path::new(&e.raiz).join("package.json"),
+            r#"{"name":"sugo-labs-engram"}"#,
+        )
+        .unwrap();
+        let (codigo, texto, _) = correr_escena(&e, &BORRAR, Escena::default());
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(datos(&e).join("memories.db").is_file(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Si la base no se puede abrir, se dice y se sigue pidiendo confirmación.
+    #[test]
+    fn si_no_se_pueden_contar_las_memorias_se_dice_y_se_sigue_pidiendo() {
+        let (e, base) = maquina("conf-sin-recuento");
+        let escena = Escena {
+            terminal: true,
+            teclado: "borrar\n",
+            ..Escena::default()
+        };
+        let (codigo, texto, _) = correr_escena(&e, &BORRAR, escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(texto.contains("no he podido contarlas"), "{texto}");
+        assert!(!datos(&e).exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     fn ajustes(entorno: &Entorno) -> String {
@@ -598,7 +918,12 @@ mod pruebas {
         std::fs::write(&ruta, &buenos[..buenos.len() - 4]).unwrap();
         let (codigo, texto, _) = correr(
             &e,
-            &["--apply", "--sin-arranque", "--borrar-datos"],
+            &[
+                "--apply",
+                "--sin-arranque",
+                "--borrar-datos",
+                "--confirmo-borrar-datos",
+            ],
             None,
             None,
         );

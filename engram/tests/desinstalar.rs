@@ -513,7 +513,15 @@ fn borrar_datos_solo_con_la_opcion_expresa_y_solo_aplicando() {
 
     let r = b.ejecutar(
         Quien::Desinstalar,
-        &con_args(&e, &["--apply", "--borrar-datos", "--sin-arranque"]),
+        &con_args(
+            &e,
+            &[
+                "--apply",
+                "--borrar-datos",
+                "--confirmo-borrar-datos",
+                "--sin-arranque",
+            ],
+        ),
     );
     assert_eq!(r.codigo, 0, "{}", salida(&r));
     assert!(r.stdout.contains("SE BORRARÁN"), "{}", salida(&r));
@@ -531,7 +539,15 @@ fn en_un_clon_de_desarrollo_no_se_borra_ni_el_motor_ni_los_datos() {
     std::fs::write(b.raiz.join("data").join("memories.db"), b"corpus").unwrap();
     let r = b.ejecutar(
         Quien::Desinstalar,
-        &con_args(&e, &["--apply", "--borrar-datos", "--sin-arranque"]),
+        &con_args(
+            &e,
+            &[
+                "--apply",
+                "--borrar-datos",
+                "--confirmo-borrar-datos",
+                "--sin-arranque",
+            ],
+        ),
     );
     assert_eq!(r.codigo, 0, "{}", salida(&r));
     assert!(
@@ -631,4 +647,27 @@ fn una_carpeta_instalada_se_limpia_aunque_se_desinstale_desde_otra() {
         b.fisica("raiz/data").is_dir(),
         "los datos no se borran sin --borrar-datos"
     );
+}
+
+/// `--borrar-datos --apply` sin terminal (aquí la entrada es nula) y sin la bandera de confirmación
+/// no hace NADA: ni borra datos ni descablea, sale con 2 y dice cuál es la bandera.
+#[test]
+fn borrar_datos_sin_terminal_y_sin_confirmacion_no_toca_nada() {
+    let e = estado_minimo();
+    let b = banco_de_instalacion("des-borrar-sin-confirmar", &e);
+    let antes = b.arbol();
+    let datos = b.raiz.join("data");
+    let r = b.ejecutar(
+        Quien::Desinstalar,
+        &con_args(&e, &["--apply", "--borrar-datos", "--sin-arranque"]),
+    );
+    assert_eq!(r.codigo, 2, "{}", salida(&r));
+    assert!(
+        r.stdout.contains("--confirmo-borrar-datos")
+            || r.stderr.contains("--confirmo-borrar-datos"),
+        "{}",
+        salida(&r)
+    );
+    assert!(datos.is_dir(), "{}", salida(&r));
+    assert_eq!(b.arbol(), antes, "se tocó algo sin confirmación");
 }

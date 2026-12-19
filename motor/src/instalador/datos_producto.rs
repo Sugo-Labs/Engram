@@ -13,13 +13,14 @@
 //! Su inverso en la desinstalación: las carpetas del motor ([`carpetas_del_motor`]) se borran con él
 //! y la de datos ([`planificar_retirada`]) se conserva salvo orden expresa.
 //!
-//! Puerta pública: [`faltantes`], [`adn_para_plan`], [`materializar`], [`carpetas_del_motor`], [`planificar_retirada`],
+//! Puerta pública: [`faltantes`], [`adn_para_plan`], [`materializar`], [`memorias_activas`], [`carpetas_del_motor`], [`planificar_retirada`],
 //! [`aplicar_retirada`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::borrado::borrar_arbol;
 use super::error::ErrorInstalador;
 use crate::adn::{ruta_adn, Adn, ErrorAdn};
+use crate::almacen::{Almacen, ModoAlmacen, Opciones};
 use crate::escritura_atomica;
 use crate::recall::anclajes::{fichero_semilla, BACKEND_POR_DEFECTO};
 use crate::rutas::Rutas;
@@ -108,6 +109,22 @@ pub fn carpetas_del_motor(raiz: &Path) -> Vec<PathBuf> {
         .filter_map(|s| (s.ruta)(raiz).parent().map(Path::to_path_buf))
         .filter(|c| !c.starts_with(&datos))
         .collect()
+}
+
+/// Cuántas memorias ACTIVAS (no sustituidas) tiene el corpus de la instalación `raiz`, leído por el
+/// dueño del almacén y en solo lectura (nada se migra ni se escribe). Cero si no hay base; `None` si
+/// existe y no se puede abrir o leer: quien lo muestra lo dice en vez de inventar una cifra.
+pub fn memorias_activas(raiz: &Path) -> Option<i64> {
+    let ruta = Rutas::desde_raiz(raiz).ruta_bd(None);
+    if !ruta.is_file() {
+        return Some(0);
+    }
+    let opciones = Opciones {
+        modo: ModoAlmacen::SoloLectura,
+        ..Opciones::nuevas(ruta)
+    };
+    let (mut almacen, _) = Almacen::abrir(opciones).ok()?;
+    almacen.salud().ok().map(|s| s.memorias_activas)
 }
 
 const TITULO_DATOS: &str = "Datos del usuario (corpus, identidad de la Colmena, anclajes)";

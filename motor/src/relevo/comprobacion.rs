@@ -32,7 +32,7 @@ use std::path::Path;
 /// puede examinar) solo cabe empezar de cero. No se ofrece `engram importar`: la 4.x no tiene
 /// ninguna orden que vuelque sus memorias a un fichero que importar.
 pub fn salidas_sin_fusion(quedan: Option<u64>, origen: &Path) -> String {
-    let empezar = "Si lo guardado en la instalación nueva es prescindible, bórrala con `engram desinstalar --apply --borrar-datos` (borra TODO lo guardado en la 5.0, sus datos y su .env; no se puede deshacer) y vuelve a trasladar con `engram relevo --apply`.";
+    let empezar = "Si lo guardado en la instalación nueva es prescindible, bórrala con `engram desinstalar --apply --borrar-datos` (te pedirá escribir «borrar» para confirmar; sin terminal añade `--confirmo-borrar-datos`; borra TODO lo guardado en la 5.0, sus datos y su .env; no se puede deshacer) y vuelve a trasladar con `engram relevo --apply`.";
     match quedan {
         Some(n) => format!(
             "Si quieres seguir con la instalación nueva tal como está, repite con --dejar-atras: el relevo se completa sin traer esas {n} memorias, que no se borran y siguen en {}. Todavía no se pueden fusionar dos corpus. {empezar}",

@@ -109,7 +109,7 @@ Si tu cliente no aparece, mira la matriz de [MODELS-IDES-MATRIX.md](MODELS-IDES-
 
 ### Quiero deshacerlo
 
-`engram desinstalar` enseña qué quitaría y `engram desinstalar --apply` lo hace, tocando solo lo nuestro. Tus datos no se borran salvo con `--borrar-datos`.
+`engram desinstalar` enseña qué quitaría y `engram desinstalar --apply` lo hace, tocando solo lo nuestro. Tus datos no se borran salvo con `--borrar-datos`, que antes te enseña qué se pierde y te pide escribir «borrar» (sin terminal, añade `--confirmo-borrar-datos`).
 
 ---
 

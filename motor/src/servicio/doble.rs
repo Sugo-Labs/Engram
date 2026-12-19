@@ -37,6 +37,10 @@ pub(crate) struct SistemaFalso {
     sin_bus: bool,
     /// Texto de la unidad de systemd que ya hay en disco (la de otra instalación), si la hay.
     unidad: Option<String>,
+    /// Sesiones de clientes que dice tener el demonio vivo en su `admin.status` (0: sin el campo).
+    sesiones: u64,
+    /// Carpeta de datos cuyo cerrojo de instalación se mira al apagar el demonio (ver [`SistemaFalso::vigilando_cerrojo`]).
+    cerrojo_a_vigilar: Option<std::path::PathBuf>,
 }
 
 impl SistemaFalso {
@@ -55,6 +59,8 @@ impl SistemaFalso {
             escrituras_utf16: Cell::new(0),
             sin_bus: false,
             unidad: None,
+            sesiones: 0,
+            cerrojo_a_vigilar: None,
         }
     }
 
@@ -76,6 +82,19 @@ impl SistemaFalso {
     pub(crate) fn con_unidad_y_sin_bus(mut self, unidad: String) -> Self {
         self.sin_bus = true;
         self.unidad = Some(unidad);
+        self
+    }
+
+    /// Al apagar el demonio anota `cerrojo true|false` según el cerrojo de la instalación de
+    /// `datos` esté tomado en ese instante: así una prueba ve que quien para el demonio ya lo tenía.
+    pub(crate) fn vigilando_cerrojo(mut self, datos: std::path::PathBuf) -> Self {
+        self.cerrojo_a_vigilar = Some(datos);
+        self
+    }
+
+    /// El demonio vivo dice tener `n` sesiones de clientes conectadas.
+    pub(crate) fn con_sesiones(mut self, n: u64) -> Self {
+        self.sesiones = n;
         self
     }
 
@@ -168,6 +187,9 @@ impl Sistema for SistemaFalso {
             if self.terco.get() {
                 o.insertar("pid", Valor::Numero(4242.0));
             }
+            if self.sesiones > 0 {
+                o.insertar("sessions", Valor::Numero(self.sesiones as f64));
+            }
             Valor::Objeto(o)
         })
     }
@@ -178,6 +200,10 @@ impl Sistema for SistemaFalso {
         self.notas
             .borrow_mut()
             .push(format!("apagar_demonio {motivo}"));
+        if let Some(datos) = &self.cerrojo_a_vigilar {
+            let tomado = crate::actualizador::cerrojo::ocupado(datos).unwrap_or(false);
+            self.notas.borrow_mut().push(format!("cerrojo {tomado}"));
+        }
         if self.obedece {
             self.demonio_vivo.set(false);
             self.apagado.set(true);

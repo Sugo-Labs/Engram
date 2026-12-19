@@ -153,7 +153,7 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 
 ### Casos especiales
 
-- **Código 5: dos corpus que no se pueden fusionar.** Ocurre cuando ya has usado la 5.0 y la 4.x tiene memorias que no están en ella. Todavía no se pueden juntar los dos corpus. Tienes dos salidas: `--dejar-atras` completa el traslado sin traer esas memorias (no se borran: siguen en la base de la 4.x), o bien borras la instalación nueva con `engram desinstalar --apply --borrar-datos` y vuelves a trasladar. Ojo: `--borrar-datos` borra **todo lo que hayas guardado en la 5.0** y no se puede deshacer.
+- **Código 5: dos corpus que no se pueden fusionar.** Ocurre cuando ya has usado la 5.0 y la 4.x tiene memorias que no están en ella. Todavía no se pueden juntar los dos corpus. Tienes dos salidas: `--dejar-atras` completa el traslado sin traer esas memorias (no se borran: siguen en la base de la 4.x), o bien borras la instalación nueva con `engram desinstalar --apply --borrar-datos` y vuelves a trasladar. Ojo: `--borrar-datos` borra **todo lo que hayas guardado en la 5.0** y no se puede deshacer; antes te enseña qué se pierde y te pide escribir «borrar» (sin terminal, hay que añadir `--confirmo-borrar-datos`).
 - **`MCP_MEMORY_DB` en el entorno o en la configuración de un cliente** detiene el traslado (código 3), porque la 4.x usaría esa base y no la de su `.env`. Si esa es la base de tu 4.x, anótala en el `.env` de la 4.x y quítala del entorno y de la configuración del cliente. Una ruta relativa en el `.env` de la 4.x se entiende desde la carpeta de la 4.x, como hace ella.
 - **La base de la instalación nueva dentro de la 4.x.** Si el `.env` de la 5.0 apunta a la base de la 4.x o a algo dentro de su carpeta, el traslado se detiene (código 3) sin tocar nada: pon allí una ruta fuera de la 4.x.
 - **Una 4.x sin base.** Si no hay ninguna base donde dice el `.env` de la 4.x, el plan y el final del traslado lo avisan: la 5.0 empezará vacía. Si tus memorias estaban en otro sitio, anota esa ruta en el `.env` de la 4.x y repite antes de usar la 5.0.
@@ -166,7 +166,7 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 
 Se puede, y está probado. Lo que guardes en la 5.0 **no** vuelve a la 4.x: la 4.x conserva las memorias que tenía en el momento del traslado.
 
-1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión 5.0 de VS Code, y conserva tus datos salvo que añadas `--borrar-datos`. Si no puede descablear algún cliente, se detiene antes de borrar el motor. Los clientes que Engram no edita (Claude Desktop, Windsurf, el `mcp.json` de usuario de VS Code y Codex) los lista si siguen apuntando a la 5.0, con el fichero y la entrada que tienes que quitar a mano.
+1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión 5.0 de VS Code, y conserva tus datos salvo que añadas `--borrar-datos` (que pide confirmación: escribir «borrar», o `--confirmo-borrar-datos` si no hay terminal). Si no puede descablear algún cliente, se detiene antes de borrar el motor. Los clientes que Engram no edita (Claude Desktop, Windsurf, el `mcp.json` de usuario de VS Code y Codex) los lista si siguen apuntando a la 5.0, con el fichero y la entrada que tienes que quitar a mano.
 2. En la carpeta de la 4.x, ejecuta `node bin/init-engram.js --apply`: vuelve a cablear tus clientes a Node.
 3. Si quieres la extensión de VS Code de la 4.x, instálala a mano: la desinstalación de la 5.0 no la repone.
 
@@ -220,7 +220,7 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 
 | Para qué | Orden |
 |---|---|
-| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, arranque automático y extensión; conserva tus datos salvo con `--borrar-datos`), `almacen reparar` |
+| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, arranque automático y extensión; conserva tus datos salvo con `--borrar-datos`, que pide confirmación), `almacen reparar` |
 | Buscar e importar | `buscar`, `importar` |
 | Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
 | Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) |
