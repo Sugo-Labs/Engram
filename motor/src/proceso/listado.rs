@@ -10,8 +10,10 @@
 //! - Linux: `/proc/<pid>/cmdline`, que ya separa los argumentos con bytes nulos.
 //! - macOS: `ps -axww -o pid=,ppid=,command=`, que une los argumentos con espacios. La orden se
 //!   lee entera tras las columnas fijas (`analizar_linea_ps`), pero sin saber dónde acaba cada
-//!   argumento se parte por blancos: un argumento con espacios llega en varios trozos y quien busca
-//!   una ruta así no la encuentra (nunca la confunde con otra). El instante de arranque va vacío.
+//!   argumento `argumentos` se parte por blancos: uno con espacios llega en varios trozos. Por eso
+//!   el proceso conserva además la línea entera ([`ProcesoConOrden::linea`]), con la que quien
+//!   busca una ruta con espacios la reconoce de forma estricta. El instante de arranque va vacío.
+//!   No probado en un Mac real.
 //!
 //! Cada proceso trae también el PID de su padre, para poder decir QUIÉN lo lanzó ([`padre_de`]).
 
@@ -25,6 +27,11 @@ pub struct ProcesoConOrden {
     /// Su línea de órdenes, ya partida en argumentos. Vacía si el sistema no la da (procesos del
     /// sistema o de otro usuario).
     pub argumentos: Vec<String>,
+    /// La línea de órdenes ENTERA tal como la dio el sistema, solo donde `argumentos` no es
+    /// exacto: en macOS `ps` une los argumentos con espacios y no dice dónde acaba cada uno, así
+    /// que uno con espacios llega partido en `argumentos`. `None` donde el sistema da los
+    /// argumentos exactos (Windows y Linux): ahí no hace falta ni se inventa.
+    pub linea: Option<String>,
     /// PID del padre según el sistema, si lo da. Ojo: en Windows no se actualiza al morir el padre
     /// y el número puede ser ya de otro; por eso solo se interpreta con [`padre_de`].
     pub padre: Option<u32>,
@@ -92,6 +99,7 @@ fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
                 .as_deref()
                 .map(argumentos_de_linea_windows)
                 .unwrap_or_default(),
+            linea: None,
             padre: Some(p.padre),
         })
         .collect())
@@ -130,6 +138,7 @@ fn listar_sistema() -> Result<Vec<ProcesoConOrden>, String> {
                 arranque: Some(st.arranque),
             },
             argumentos,
+            linea: None,
             padre: Some(st.padre),
         });
     }
@@ -182,9 +191,13 @@ fn analizar_linea_ps(linea: &str) -> Option<LineaPs<'_>> {
 }
 
 /// Los procesos de la salida de `ps`. `ps` no dice dónde acaba cada argumento, así que la orden se
-/// parte por blancos: un argumento con espacios llega en varios trozos (ver la cabecera del módulo).
+/// parte por blancos (un argumento con espacios llega en varios trozos) y además se conserva
+/// ENTERA en [`ProcesoConOrden::linea`]: quien busca una ruta con espacios (el relevo, para la 4.x
+/// instalada en una carpeta con espacios) la reconoce sobre la línea, no sobre los trozos.
+///
+/// NOTA: macOS no está probado en un Mac real; la forma de la salida de `ps` es la documentada.
 #[cfg(any(all(unix, not(target_os = "linux")), test))]
-fn procesos_de_ps(salida: &str) -> Vec<ProcesoConOrden> {
+pub(crate) fn procesos_de_ps(salida: &str) -> Vec<ProcesoConOrden> {
     salida
         .lines()
         .filter_map(analizar_linea_ps)
@@ -194,6 +207,7 @@ fn procesos_de_ps(salida: &str) -> Vec<ProcesoConOrden> {
                 arranque: None,
             },
             argumentos: l.orden.split_whitespace().map(str::to_string).collect(),
+            linea: Some(l.orden.to_string()),
             padre: l.padre,
         })
         .collect()
@@ -436,10 +450,23 @@ mod pruebas {
         assert!(procesos[2].argumentos.is_empty());
     }
 
+    /// Donde `ps` une los argumentos con espacios, el proceso conserva además la línea entera (con
+    /// sus dobles espacios), para reconocer rutas con espacios que `argumentos` parte en trozos.
+    #[test]
+    fn el_proceso_de_ps_conserva_la_linea_entera() {
+        let procesos = procesos_de_ps(SALIDA_PS);
+        assert_eq!(
+            procesos[1].linea.as_deref(),
+            Some("/usr/local/bin/node /Users/usuario/Mis  Apps/engram/src/server.js --stdio")
+        );
+        assert_eq!(procesos[2].linea.as_deref(), Some(""));
+    }
+
     fn con(pid: u32, arranque: Option<u64>, padre: Option<u32>) -> ProcesoConOrden {
         ProcesoConOrden {
             proceso: Proceso { pid, arranque },
             argumentos: Vec::new(),
+            linea: None,
             padre,
         }
     }

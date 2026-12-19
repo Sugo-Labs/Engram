@@ -190,7 +190,72 @@ impl InstalacionNode {
             && nombre == esperado
             && misma_ruta(ruta, &self.raiz.join(relativo))
     }
+
+    /// Como [`Self::es_su_guion`] pero sobre la LÍNEA de órdenes entera de un proceso, para el caso
+    /// en que el sistema no da los argumentos exactos (macOS: `ps` los une con espacios).
+    ///
+    /// Causa raíz: con la 4.x en una ruta con espacios (`/Users/x/Mis Proyectos/Engram`) el
+    /// argumento llegaba partido en trozos y ninguno era la ruta del guion, así que el relevo no
+    /// veía sus procesos y podía trasladar con un cliente vivo escribiendo en la base vieja.
+    ///
+    /// Invariante: solo se aplica si la raíz contiene espacios en blanco (si no, los argumentos
+    /// exactos ya bastan y esta vía no se consulta) y es ESTRICTA para no confundir un proceso ajeno
+    /// (ver [`Self::tras_la_raiz`]): el programa debe ser `node` y la línea debe contener
+    /// `<raíz>/<relativo>` precedido de blanco y seguido de blanco o del final. Sin coincidencias
+    /// parciales de ruta. macOS no está probado en un Mac real.
+    pub fn es_su_guion_en_linea(&self, linea: &str, relativo: &Path) -> bool {
+        let relativo = relativo.to_string_lossy().replace('\\', "/");
+        self.tras_la_raiz(linea, &relativo)
+            .iter()
+            .any(|resto| resto.is_empty())
+    }
+
+    /// El hook (`bin/hook-*.js`, salvo el oído, que está en el catálogo) de esta instalación que
+    /// lleva la línea de órdenes `linea`, relativo a la raíz: la versión por línea de los hooks que
+    /// reconoce `super::procesos` por argumentos (mismas reglas que [`Self::es_su_guion_en_linea`]).
+    pub fn hook_en_linea(&self, linea: &str) -> Option<PathBuf> {
+        self.tras_la_raiz(linea, "bin/hook-")
+            .iter()
+            .find_map(|resto| {
+                let minusculas = resto.to_lowercase();
+                // Un hook de `bin/` directamente: sin barras y con la extensión del guion.
+                (minusculas.ends_with(".js") && !resto.contains('/'))
+                    .then(|| Path::new("bin").join(format!("hook-{resto}")))
+            })
+    }
+
+    /// Lo que sigue a `<raíz>/<bajo>` hasta el siguiente blanco, en cada aparición de ese texto en
+    /// `linea` que va precedida de un blanco. Vacío si la raíz no tiene blancos o si el programa (el
+    /// primer campo de la línea, por su nombre base) no es el que lanza la 4.x: así un editor que
+    /// solo abre el fichero (`vim <guion>`) no cuenta.
+    fn tras_la_raiz<'a>(&self, linea: &'a str, bajo: &str) -> Vec<&'a str> {
+        let raiz = self.raiz.to_string_lossy();
+        let es_node = linea
+            .split_whitespace()
+            .next()
+            .and_then(|programa| programa.rsplit('/').next())
+            == Some(PROGRAMA_DE_LA_4X);
+        if !es_node || !raiz.contains(char::is_whitespace) {
+            return Vec::new();
+        }
+        let prefijo = format!("{}/{bajo}", raiz.trim_end_matches('/'));
+        linea
+            .match_indices(&prefijo)
+            .filter(|(i, _)| linea[..*i].ends_with(char::is_whitespace))
+            .map(|(i, _)| {
+                linea[i + prefijo.len()..]
+                    .split(char::is_whitespace)
+                    .next()
+                    .unwrap_or_default()
+            })
+            .collect()
+    }
 }
+
+/// Programa que lanza los guiones de la 4.x (`node <guion>`): el de las entradas que Node escribió
+/// en los clientes. Solo lo exige el reconocimiento por línea, que sin él no distingue un proceso
+/// de la 4.x de uno que solo menciona su ruta.
+const PROGRAMA_DE_LA_4X: &str = "node";
 
 /// Resultado de mirar una carpeta.
 #[derive(Debug)]

@@ -179,9 +179,9 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
         .filter_map(|p| {
             let (relativo, clase) = guiones
                 .iter()
-                .find(|(relativo, _)| p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo)))
+                .find(|(relativo, _)| es_su_guion(nodo, p, relativo))
                 .map(|(r, c)| (r.clone(), *c))
-                .or_else(|| gancho(nodo, &p.argumentos).map(|r| (r, Clase::Cliente)))?;
+                .or_else(|| gancho(nodo, p).map(|r| (r, Clase::Cliente)))?;
             // Huérfano: su padre es quien adopta huérfanos (proceso 1 u otro con su nombre), no
             // está o no se sabe.
             let padre = padre_de(lista, p).filter(|q| !adopta_huerfanos(q));
@@ -197,23 +197,37 @@ pub fn de_la_instalacion(nodo: &InstalacionNode, lista: &[ProcesoConOrden]) -> V
         .collect()
 }
 
-/// El hook (`bin/hook-*.js`, salvo el oído, que ya está en el catálogo) de `nodo` que lleva uno de
-/// los `argumentos`, relativo a la raíz. Un hook vive segundos, pero que haya uno en marcha delata una
+/// ¿Es `relativo` (un guion del catálogo) uno de los que lanzó `p`? Primero por sus argumentos
+/// exactos, como siempre; y solo si ahí no está, por su línea entera (macOS con la 4.x en una ruta
+/// con espacios, donde `ps` parte el argumento). Un solo dueño de la regla de ruta: la
+/// instalación ([`InstalacionNode`]).
+fn es_su_guion(nodo: &InstalacionNode, p: &ProcesoConOrden, relativo: &Path) -> bool {
+    p.argumentos.iter().any(|a| nodo.es_su_guion(a, relativo))
+        || p.linea
+            .as_deref()
+            .is_some_and(|l| nodo.es_su_guion_en_linea(l, relativo))
+}
+
+/// El hook (`bin/hook-*.js`, salvo el oído, que ya está en el catálogo) de `nodo` que lanzó `p`,
+/// relativo a la raíz. Un hook vive segundos, pero que haya uno en marcha delata una
 /// sesión de cliente que sigue usando la 4.x: congeló sus hooks al abrirse, lanza más con cada turno
 /// y cada uno relanza el demonio de la 4.x (visto en una prueba real). Cuenta como cliente.
-fn gancho(nodo: &InstalacionNode, argumentos: &[String]) -> Option<PathBuf> {
-    argumentos.iter().find_map(|a| {
-        let nombre = Path::new(a.trim())
-            .file_name()?
-            .to_string_lossy()
-            .into_owned();
-        let minusculas = nombre.to_lowercase();
-        if !(minusculas.starts_with("hook-") && minusculas.ends_with(".js")) {
-            return None;
-        }
-        let relativo = Path::new("bin").join(&nombre);
-        nodo.es_su_guion(a, &relativo).then_some(relativo)
-    })
+fn gancho(nodo: &InstalacionNode, p: &ProcesoConOrden) -> Option<PathBuf> {
+    p.argumentos
+        .iter()
+        .find_map(|a| {
+            let nombre = Path::new(a.trim())
+                .file_name()?
+                .to_string_lossy()
+                .into_owned();
+            let minusculas = nombre.to_lowercase();
+            if !(minusculas.starts_with("hook-") && minusculas.ends_with(".js")) {
+                return None;
+            }
+            let relativo = Path::new("bin").join(&nombre);
+            nodo.es_su_guion(a, &relativo).then_some(relativo)
+        })
+        .or_else(|| p.linea.as_deref().and_then(|l| nodo.hook_en_linea(l)))
 }
 
 /// Los procesos de la 4.x `nodo` que hay ahora.
@@ -519,6 +533,7 @@ pub(crate) mod pruebas {
                 arranque: None,
             },
             argumentos: argumentos.iter().map(|a| (*a).to_string()).collect(),
+            linea: None,
             padre: None,
         }
     }
@@ -619,6 +634,77 @@ pub(crate) mod pruebas {
                 "{programa}"
             );
         }
+    }
+
+    /// Un proceso tal como lo lista `ps` en macOS: la salida de verdad, partida por blancos y con la
+    /// línea entera.
+    fn de_ps(pid: u32, linea: &str) -> ProcesoConOrden {
+        crate::proceso::procesos_de_ps(&format!("  {pid}     1 {linea}\n")).remove(0)
+    }
+
+    /// Lo que reconoce `de_la_instalacion` de `lineas` como (pid, guion), con `nodo` en `raiz`.
+    fn reconocidos(raiz: &Path, lineas: &[&str]) -> Vec<(u32, String)> {
+        let n = nodo(raiz);
+        let lista: Vec<ProcesoConOrden> = lineas
+            .iter()
+            .zip(1u32..)
+            .map(|(l, pid)| de_ps(pid, &l.replace("<raiz>", &n.raiz().to_string_lossy())))
+            .collect();
+        de_la_instalacion(&n, &lista)
+            .into_iter()
+            .map(|h| (h.proceso.pid, h.guion))
+            .collect()
+    }
+
+    /// macOS (no probado en un Mac real): `ps` parte por blancos y la 4.x instalada en una ruta con
+    /// espacios no se reconocía. Ahora, solo con la raíz con espacios, se reconoce por la línea
+    /// entera y de forma estricta: programa `node` y la ruta completa entre blancos.
+    #[test]
+    fn la_4x_en_una_ruta_con_espacios_se_reconoce_por_la_linea_de_ps() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("Mis Proyectos").join("Engram");
+        let visto = reconocidos(
+            &raiz,
+            &[
+                // 1: el servidor MCP de verdad.
+                "/usr/local/bin/node <raiz>/src/server.js --stdio",
+                // 2: un editor que solo abre ese fichero.
+                "vim <raiz>/src/server.js",
+                // 3: otra instalación cuyo nombre empieza igual.
+                "/usr/local/bin/node <raiz>2/src/server.js",
+                // 4: el fichero con otro nombre que lo continúa.
+                "/usr/local/bin/node <raiz>/src/server.json",
+                // 5: la ruta pegada a otra cosa (no precedida de blanco).
+                "/usr/local/bin/node --guion=<raiz>/src/server.js",
+                // 6: un oído y 7: un hook.
+                "/usr/local/bin/node <raiz>/bin/hook-oido.js",
+                "/usr/local/bin/node <raiz>/bin/hook-stop.js",
+                // 8: un hook en una subcarpeta no es de `bin/`.
+                "/usr/local/bin/node <raiz>/bin/otra/hook-stop.js",
+            ],
+        );
+        assert_eq!(
+            visto,
+            [
+                (1, "src/server.js".to_string()),
+                (6, "bin/hook-oido.js".to_string()),
+                (7, "bin/hook-stop.js".to_string()),
+            ]
+        );
+    }
+
+    /// Con la raíz SIN espacios manda el camino exacto de siempre y la línea no se consulta: un
+    /// proceso sin argumentos exactos pero con una línea que lleva el guion no se reconoce.
+    #[test]
+    fn con_la_raiz_sin_espacios_la_linea_no_se_consulta() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("Engram");
+        let n = nodo(&raiz);
+        let exacto = proceso(1, &["node", &guion(n.raiz(), "src/server.js")]);
+        let mut solo_linea = proceso(2, &[]);
+        solo_linea.linea = Some(format!("node {}", guion(n.raiz(), "src/server.js")));
+        let h = de_la_instalacion(&n, &[exacto, solo_linea]);
+        assert_eq!(h.iter().map(|x| x.proceso.pid).collect::<Vec<_>>(), [1]);
     }
 
     /// Listados sucesivos de juguete (el último se repite) y lo que se termina.

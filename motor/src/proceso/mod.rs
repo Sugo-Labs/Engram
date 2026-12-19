@@ -38,6 +38,9 @@ pub use ancestros::ancestros;
 pub use lanzador::lanzar_linea_cmd;
 pub use lanzador::{lanzar, lanzar_visible, Desenlace, Resultado};
 pub use listado::{listar, padre_de, ProcesoConOrden};
+// Para probar el reconocimiento del relevo con líneas reales de `ps` sin un Mac.
+#[cfg(test)]
+pub(crate) use listado::procesos_de_ps;
 pub use terminar::terminar;
 pub use vida::{identificar, sigue_vivo, Proceso};
 pub use vigia::Vigia;
