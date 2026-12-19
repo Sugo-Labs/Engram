@@ -98,8 +98,8 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 |--------|-------|---------|------------|
 | `SessionStart` | `engram hook session-start` | 30 s | Reflejos del ADN, pendientes y handoff en el arranque |
 | `UserPromptSubmit` | `engram hook user-prompt` | 15 s | Consciencia temporal, taps, canario, higiene de sesión |
-| `PreToolUse` | `engram hook pretooluse` | 5 s | Tap «recall antes de investigar» (matcher derivado del ADN) |
-| `PostToolUse` | `engram hook posttooluse` | 5 s | Tap de captura en caliente |
+| `PreToolUse` | `engram hook pretooluse` | 5 s | Tap «recall antes de investigar» y guardas de las capas de preferencias: freno de escritura y guarda de turno (matcher: el del ADN más las herramientas vigiladas) |
+| `PostToolUse` | `engram hook posttooluse` | 5 s | Tap de captura en caliente y marca de la capa cargada tras `get_preferences(capa)` |
 | `PostToolUseFailure` | `engram hook posttoolusefailure` | 5 s | Tap «¿hemos visto este error?» |
 | `Stop` | `engram hook stop` | 10 s | Termómetro de utilidad y cosecha del turno |
 | `Stop` (2.º hook, toque) | `engram hook oido` | 86400 s, `asyncRewake` | Oído: espera en segundo plano y despierta la sesión (toque en el hombro) |
