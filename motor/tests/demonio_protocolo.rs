@@ -1315,7 +1315,14 @@ fn la_descarga_se_aplaza_con_despachos_en_vuelo_y_un_fallo_no_tumba_al_demonio()
         0,
         "no se descarga bajo un despacho en vuelo"
     );
-    assert!(estado_previo.descarga_armada(), "el reintento queda armado");
+    // Se ESPERA a verlo armado, no se lee una sola vez: con el reintento cada 80 ms, entre que el
+    // temporizador vence (deja de estar armado) y `ejecutar_descarga` lo vuelve a armar hay un
+    // instante en que la lectura da falso. Una lectura única caía ahí de tarde en tarde (falló en
+    // una máquina de la CI con el motor intacto); lo que se afirma es que el reintento sigue vivo.
+    assert!(
+        espera_hasta(|| estado_previo.descarga_armada(), Duration::from_secs(2)),
+        "el reintento queda armado"
+    );
     drop(guarda);
     assert!(espera_hasta(
         || veces.load(Ordering::SeqCst) == 1,
