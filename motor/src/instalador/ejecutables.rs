@@ -11,7 +11,8 @@
 //! `claude.cmd` ejecutaba ese fichero. Por lo mismo, una entrada relativa del PATH (`.`, `bin`,
 //! `\x` sin unidad) no cuenta: depende de la carpeta actual.
 //!
-//! Puerta pública: [`en_path`].
+//! Puerta pública: [`en_path`], y [`es_absoluta`] para el resto del instalador (quien lee rutas
+//! guardadas y no debe resolverlas contra la carpeta de trabajo).
 
 use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
@@ -46,7 +47,7 @@ pub fn en_path(
 /// ¿Es `carpeta` una ruta absoluta en `plataforma`? Se decide por el texto y la plataforma de
 /// DESTINO (no la del proceso): en Windows, con unidad (`C:\`) o UNC (`\\servidor\`); `\x` sin
 /// unidad depende de la unidad actual y no cuenta.
-fn es_absoluta(plataforma: Plataforma, carpeta: &str) -> bool {
+pub(super) fn es_absoluta(plataforma: Plataforma, carpeta: &str) -> bool {
     match plataforma {
         Plataforma::Windows => {
             let b = carpeta.as_bytes();

@@ -16,18 +16,22 @@
 //! que está borrando. Un apunte es solo «aquí pude escribir»: lo que se retira lo decide, fichero a
 //! fichero, el dueño de cada formato con las marcas de ESTA instalación.
 //!
-//! Hoja a propósito: no depende del resto del instalador salvo los tipos del plan y `norm_path`.
+//! Hoja a propósito: no depende del resto del instalador salvo los tipos del plan y las reglas de
+//! rutas de sus dueños (`estilo_ruta`, `ejecutables::es_absoluta` y `rutas::identidad`).
 //!
 //! Puerta pública: [`NOMBRE`], [`leer`], [`apuntar`], [`olvidar`], [`del_plan`],
 //! [`planificar_olvido`], [`aplicar_olvido`].
 
 use super::accion::{Accion, Efecto, Plan, Tipo};
+use super::ejecutables::es_absoluta;
 use super::error::ErrorInstalador;
-use super::estilo_ruta::norm_path;
+use super::estilo_ruta::{nombre_base, norm_path};
 use crate::escritura_atomica;
 use crate::json::{self, Valor};
 use crate::lectura_acotada::{leer_texto_estricto, TOPE_CONFIGURACION};
+use crate::rutas::identidad::{dentro_de_con, resolver_real};
 use crate::rutas::Rutas;
+use crate::tuberia::Plataforma;
 use std::path::{Path, PathBuf};
 
 /// Nombre del fichero dentro de la carpeta `data/` de la instalación.
@@ -73,29 +77,31 @@ pub fn leer(raiz: &Path) -> Result<Vec<PathBuf>, String> {
         .campo("carpetas")
         .and_then(Valor::como_lista)
         .ok_or_else(mal)?;
-    lista
+    let carpetas: Vec<PathBuf> = lista
         .iter()
         .map(|c| c.como_texto().map(PathBuf::from).ok_or_else(mal))
-        .collect()
+        .collect::<Result<_, _>>()?;
+    // Invariante: el fichero es entrada no fiable y una ruta sin raíz se resolvería contra la
+    // carpeta de trabajo de quien lance la orden, retirando cosas de una carpeta nunca apuntada.
+    // Se acepta la forma de la plataforma de este proceso y la de Windows (unidad o UNC), que es
+    // la que escribe el instalador allí; el resto se descarta.
+    Ok(carpetas
+        .into_iter()
+        .filter(|c| {
+            let texto = c.to_string_lossy();
+            c.is_absolute() || es_absoluta(Plataforma::Windows, &texto)
+        })
+        .collect())
 }
 
-/// ¿Es `carpeta` la raíz de la instalación `raiz` o algo dentro de ella? Se compara con la forma
-/// canónica de `norm_path` y, si ambas existen, también con la del sistema de ficheros: la carpeta
-/// de trabajo puede llegar por un enlace o con otra grafía de la misma ruta.
+/// ¿Es `carpeta` la raíz de la instalación `raiz` o algo dentro de ella? La contención es la del
+/// dueño de la identidad de rutas (enlaces, nombres cortos y grafías de la misma carpeta incluidos).
 fn es_de_la_instalacion(raiz: &Path, carpeta: &Path) -> bool {
-    let dentro = |c: &str, r: &str| {
-        c == r
-            || c.strip_prefix(r)
-                .is_some_and(|resto| resto.starts_with('/'))
-    };
-    let texto = |p: &Path| norm_path(&p.to_string_lossy());
-    if dentro(&texto(carpeta), &texto(raiz)) {
-        return true;
-    }
-    match (carpeta.canonicalize(), raiz.canonicalize()) {
-        (Ok(c), Ok(r)) => dentro(&texto(&c), &texto(&r)),
-        _ => false,
-    }
+    dentro_de_con(
+        &carpeta.to_string_lossy(),
+        &raiz.to_string_lossy(),
+        resolver_real,
+    )
 }
 
 /// Apunta `carpeta` en el registro de la instalación `raiz`. Idempotente: una carpeta ya apuntada
@@ -193,10 +199,10 @@ pub fn del_plan(workspace: &str, plan: &Plan) -> Vec<String> {
     carpetas
 }
 
-/// Último componente de una ruta (admite `\` y `/`: las rutas del plan llevan la forma de la
-/// plataforma del entorno).
-fn nombre_de(ruta: &str) -> &str {
-    ruta.rsplit(['/', '\\']).next().unwrap_or(ruta)
+/// Último componente de una ruta del plan, con la regla de `basename` que admite `\` y `/`: las
+/// rutas del plan llevan la forma de la plataforma del entorno y aquí no hay entorno a mano.
+fn nombre_de(ruta: &str) -> String {
+    nombre_base(Plataforma::Windows, ruta)
 }
 
 /// Acción de DESINSTALACIÓN que borra el registro al terminar; `None` si no hay registro. Va tras
@@ -292,17 +298,35 @@ mod pruebas {
         }
     }
 
+    /// Causa raíz: una entrada relativa (`.`, `../x`, `proyecto`) se resolvía contra la carpeta de
+    /// trabajo de quien lanza la desinstalación y habría retirado cosas de una carpeta que nunca se
+    /// apuntó. Una ruta sin raíz no vale como apunte: se descarta al leer.
+    #[test]
+    fn una_entrada_relativa_se_descarta_al_leer_y_las_absolutas_se_conservan() {
+        let c = Carpeta::nueva();
+        let raiz = c.fichero("raiz");
+        let absoluta = c.fichero("a");
+        let de_windows = PathBuf::from("C:\\Proyectos\\App");
+        let todas: Vec<PathBuf> = ["relativa", "../x", ".", "", "\\sin\\unidad"]
+            .iter()
+            .map(PathBuf::from)
+            .chain([absoluta.clone(), de_windows.clone()])
+            .collect();
+        escribir(&raiz, &todas).unwrap();
+        assert_eq!(leer(&raiz), Ok(vec![absoluta, de_windows]));
+    }
+
     #[test]
     fn el_registro_tiene_tope() {
         let c = Carpeta::nueva();
         let raiz = c.fichero("raiz");
         let todas: Vec<PathBuf> = (0..MAX_CARPETAS)
-            .map(|i| PathBuf::from(format!("/p/{i}")))
+            .map(|i| c.fichero(&format!("p-{i}")))
             .collect();
         escribir(&raiz, &todas).unwrap();
-        assert!(apuntar(&raiz, Path::new("/p/de-mas")).is_err());
+        assert!(apuntar(&raiz, &c.fichero("p-de-mas")).is_err());
         // Una ya apuntada sigue siendo idempotente aunque el registro esté lleno.
-        apuntar(&raiz, Path::new("/p/0")).unwrap();
+        apuntar(&raiz, &c.fichero("p-0")).unwrap();
     }
 
     fn accion(efecto: Efecto) -> Accion {
