@@ -501,29 +501,34 @@ fn migracion(mundo: &Mundo, recuento: &Recuento, informe: &mut Informe) {
             distintas.push(p);
         }
     }
-    informe.anadir(
-        "hooks_migrar",
-        "Órdenes en forma vieja: hooks y servidor MCP (migración al ejecutable)",
+    const ID: &str = "hooks_migrar";
+    const ETIQUETA: &str = "Órdenes en forma vieja: hooks y servidor MCP (migración al ejecutable)";
+    if pendientes.is_empty() {
+        informe.anadir(
+            ID,
+            ETIQUETA,
+            Estado::Ok,
+            "ninguna orden propia lanza ya un guion de Node de un hook ni del servidor MCP"
+                .to_string(),
+            None,
+        );
+    } else {
         // Fallo y no aviso: una orden que aún lanza Node arranca la 4.x, que guarda en su base
         // vieja y no en esta (no hay fusión de corpus): la memoria queda partida sin que nadie
-        // lo note. Es divergencia deliberada con Node, que lo dejaba en aviso.
-        if pendientes.is_empty() {
-            Estado::Ok
-        } else {
-            Estado::Fallo
-        },
-        if pendientes.is_empty() {
-            "ninguna orden propia lanza ya un guion de Node de un hook ni del servidor MCP".to_string()
-        } else {
+        // lo note. Es divergencia deliberada con Node, que lo dejaba en aviso. «Por hacer»: Engram
+        // funciona, lo que falta lo hace el usuario (el instalador ya migró lo que sabe migrar).
+        informe.anadir_por_hacer(
+            ID,
+            ETIQUETA,
             format!(
                 "{} orden(es) siguen lanzando Node (hooks o servidor MCP: {}): reinstala para migrarlas al ejecutable ({})",
                 pendientes.len(),
                 distintas.join(", "),
                 Remedio::hooks().orden_manual()
-            )
-        },
-        (!pendientes.is_empty()).then(Remedio::hooks),
-    );
+            ),
+            Some(Remedio::hooks()),
+        );
+    }
     ejecutable(mundo, recuento.nuevas, informe);
 }
 
@@ -649,6 +654,12 @@ mod pruebas {
         );
         let (estado, detalle) = migracion_de(&mundo);
         assert_eq!(estado, Estado::Fallo);
+        let mut informe = Informe::default();
+        clientes(&mundo, &mut informe);
+        assert!(
+            informe.por_hacer().iter().any(|c| c.id == "hooks_migrar"),
+            "es algo por hacer, no una validación rota"
+        );
         assert!(
             detalle.contains("servidor MCP (Antigravity, mcp_config.json)"),
             "{detalle}"

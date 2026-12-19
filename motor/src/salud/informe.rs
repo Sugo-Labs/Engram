@@ -140,6 +140,11 @@ pub struct Comprobacion {
     pub detalle: String,
     /// Remedio accionable (nunca en una comprobación en verde).
     pub remedio: Option<Remedio>,
+    /// Un fallo que NO es una validación rota sino algo que queda por hacer a mano mientras Engram
+    /// funciona (hoy: clientes que siguen arrancando la 4.x). Lo declara la comprobación que lo
+    /// añade ([`Informe::anadir_por_hacer`]); quien presenta el informe (el cierre del instalador)
+    /// pregunta aquí en vez de comparar textos. No viaja en el JSON: el contrato de `health` no cambia.
+    pub por_hacer: bool,
 }
 
 /// El informe completo, en el orden en que se comprobó.
@@ -165,7 +170,37 @@ impl Informe {
             estado,
             detalle,
             remedio,
+            por_hacer: false,
         });
+    }
+
+    /// Añade un FALLO que es «queda esto por hacer a mano» ([`Comprobacion::por_hacer`]): rompe
+    /// [`Informe::ok`] (`verificar` sale con error) pero no es una validación fallida.
+    pub fn anadir_por_hacer(
+        &mut self,
+        id: &str,
+        etiqueta: &str,
+        detalle: String,
+        remedio: Option<Remedio>,
+    ) {
+        self.anadir(id, etiqueta, Estado::Fallo, detalle, remedio);
+        if let Some(c) = self.comprobaciones.last_mut() {
+            c.por_hacer = true;
+        }
+    }
+
+    /// Los fallos que son «queda esto por hacer» (en el orden del informe).
+    pub fn por_hacer(&self) -> Vec<&Comprobacion> {
+        self.con_estado(Estado::Fallo)
+            .filter(|c| c.por_hacer)
+            .collect()
+    }
+
+    /// Los fallos que SÍ son una validación rota (lo de siempre).
+    pub fn fallos_de_validacion(&self) -> Vec<&Comprobacion> {
+        self.con_estado(Estado::Fallo)
+            .filter(|c| !c.por_hacer)
+            .collect()
     }
 
     fn con_estado(&self, estado: Estado) -> impl Iterator<Item = &Comprobacion> {

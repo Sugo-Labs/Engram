@@ -356,6 +356,13 @@ fn recorrer(
             Nivel::Aviso,
             "SUGO Engram instalado, pero quedan clientes usando la 4.x (ver arriba).",
         );
+    } else if veredicto == Veredicto::PorHacer {
+        // Nada falló: la instalación está hecha y funciona; lo que queda lo tiene que hacer el
+        // usuario y repetir el instalador no lo arregla (la validación ya lo explicó).
+        consola.log(
+            Nivel::Aviso,
+            "SUGO Engram instalado y funcionando. Queda algo por hacer a mano (ver arriba).",
+        );
     } else if deteccion.cliente == Cliente::Desconocido {
         consola.log(
             Nivel::Aviso,

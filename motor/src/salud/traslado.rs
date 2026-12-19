@@ -136,10 +136,9 @@ fn clientes_en_node(mundo: &Mundo, leido: &Traslado, informe: &mut Informe) {
     // fusión de corpus, así que la memoria queda partida sin que nadie lo note. `verificar` debe
     // salir con error; quien consume el informe (instalar, relevo, preparar) lo muestra como
     // «te queda esto por hacer» sin dar por rota una operación que sí se completó.
-    informe.anadir(
+    informe.anadir_por_hacer(
         "clientes_en_node",
         "Clientes que siguen usando la 4.x (Node)",
-        Estado::Fallo,
         format!(
             "{} sitio(s) siguen arrancando la 4.x y guardarían en su base vieja, no en esta: {}. Ejecuta engram instalar --apply para pasar los que se pueden cambiar solos; el resto se arregla a mano (lo explica el instalador).",
             quedan.len(),
@@ -215,6 +214,17 @@ mod pruebas {
         .unwrap();
         let (estado, detalle, remedio) = linea(&mundo).unwrap();
         assert_eq!(estado, Estado::Fallo);
+        let mut informe = Informe::default();
+        traslado(&mundo, &mut informe);
+        assert_eq!(
+            informe
+                .por_hacer()
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            ["clientes_en_node"],
+            "es algo por hacer, no una validación rota"
+        );
         assert!(
             detalle.starts_with("1 sitio(s) siguen arrancando la 4.x"),
             "{detalle}"

@@ -20,7 +20,7 @@ use crate::compat_js::ahora_ms;
 use crate::config::Config;
 use crate::json::{Objeto, Valor};
 use crate::rutas::Rutas;
-use crate::salud::{diagnosticar, Estado, HechosCorpus, Mundo};
+use crate::salud::{diagnosticar, Estado, HechosCorpus, Informe, Mundo};
 use std::path::{Path, PathBuf};
 
 /// Imprime el plan: por acción su etiqueta y título, la ruta, la descripción y, si se fusiona un
@@ -64,6 +64,60 @@ pub enum Veredicto {
     /// Queda algún sitio que arranca la 4.x trasladada y que el instalador no ha podido cambiar:
     /// guardaría en la base vieja, así que la instalación no puede darse por buena (código 1).
     QuedaNode,
+    /// Sin ninguna validación rota, pero queda algo por hacer a mano (clientes que siguen en la
+    /// 4.x que el instalador no migra solo): Engram está instalado y funciona. No cambia el código
+    /// de salida.
+    PorHacer,
+}
+
+/// Lo que dejó la validación, por clase de rojo (ver [`crate::salud::Comprobacion::por_hacer`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Validacion {
+    /// Alguna validación falló (o no pudo hacerse): lo de siempre.
+    fallos: bool,
+    /// Queda algo por hacer a mano.
+    por_hacer: bool,
+}
+
+/// Una validación que no pudo ni hacerse: cuenta como fallo.
+const NO_HECHA: Validacion = Validacion {
+    fallos: true,
+    por_hacer: false,
+};
+
+/// El veredicto de la instalación. Un sitio que arranca la 4.x trasladada y no se pudo cambiar
+/// manda sobre todo (código 1); después, una validación rota; después, lo que queda por hacer.
+fn veredicto_de(v: Validacion, quedan: &[Pendiente]) -> Veredicto {
+    if quedan.iter().any(|p| p.bloquea) {
+        Veredicto::QuedaNode
+    } else if v.fallos {
+        Veredicto::EnRojo
+    } else if v.por_hacer {
+        Veredicto::PorHacer
+    } else {
+        Veredicto::Verde
+    }
+}
+
+/// Lo que el cierre de la validación dice de cada clase de rojo (las dos, si hay las dos). La clase
+/// la declara la comprobación, no se deduce de su texto.
+fn cierre_de_validacion(informe: &Informe) -> Vec<(Nivel, &'static str)> {
+    let mut lineas = Vec::new();
+    // Causa raíz: todo rojo se leía como «repite el instalador», y un cliente que sigue en la 4.x
+    // no se arregla repitiéndolo (a mano, o solo los sitios que el propio detalle dice que sí).
+    if !informe.fallos_de_validacion().is_empty() {
+        lineas.push((
+            Nivel::Info,
+            "Algo quedó en rojo. Reinicia el cliente MCP y re-ejecuta este instalador (es idempotente).",
+        ));
+    }
+    if !informe.por_hacer().is_empty() {
+        lineas.push((
+            Nivel::Aviso,
+            "Engram está instalado y funcionando. QUEDA ESTO POR HACER: arregla lo marcado arriba en rojo (cada línea dice qué sitio es y cómo hacerlo).",
+        ));
+    }
+    lineas
 }
 
 /// Verificación posterior (`verifyInstall`): comprueba que el ejecutable instalado existe y corre
@@ -78,25 +132,19 @@ pub enum Veredicto {
 /// falso «sin registro»). La base se abre como en Node (crea y migra): en una máquina limpia el
 /// primer diagnóstico ya la encuentra.
 pub fn verificar(consola: &mut Consola, entorno: &Entorno, quedan: &[Pendiente]) -> Veredicto {
-    let verde = validar(consola, entorno);
-    if quedan.iter().any(|p| p.bloquea) {
-        Veredicto::QuedaNode
-    } else if verde {
-        Veredicto::Verde
-    } else {
-        Veredicto::EnRojo
-    }
+    let validacion = validar(consola, entorno);
+    veredicto_de(validacion, quedan)
 }
 
-/// La validación de [`verificar`]: `true` solo si el informe salió en verde.
-fn validar(consola: &mut Consola, entorno: &Entorno) -> bool {
+/// La validación de [`verificar`]: qué clases de rojo dejó el informe.
+fn validar(consola: &mut Consola, entorno: &Entorno) -> Validacion {
     let exe = entorno.ejecutable_instalado();
     if !Path::new(&exe).exists() {
         consola.log(
             Nivel::Error,
             &format!("No encuentro el servidor (ejecutable): {exe}"),
         );
-        return false;
+        return NO_HECHA;
     }
     consola.log(Nivel::Exito, &format!("Servidor: {exe} mcp"));
     let rutas = Rutas::desde_raiz(&entorno.raiz);
@@ -115,7 +163,7 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> bool {
                 Nivel::Aviso,
                 &format!("No se pudo validar la instalación: {e}"),
             );
-            return false;
+            return NO_HECHA;
         }
     };
     let mundo = mundo_de_verificacion(entorno, config, &ruta_bd);
@@ -138,11 +186,8 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> bool {
         Nivel::Error
     };
     consola.log(nivel, &informe.resumen());
-    if !informe.ok() {
-        consola.log(
-            Nivel::Info,
-            "Algo quedó en rojo. Reinicia el cliente MCP y re-ejecuta este instalador (es idempotente).",
-        );
+    for (nivel, texto) in cierre_de_validacion(&informe) {
+        consola.log(nivel, texto);
     }
     // Tras instalar, el grafo suele estar sin tejer hasta el primer mantenimiento: no es un fallo,
     // pero el recall asociativo no aporta hasta tejerlo, así que se sugiere en vez de dejar un
@@ -153,7 +198,10 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> bool {
             "Sugerencia: el grafo aún no tiene aristas tejidas. Ejecuta `engram almacen reparar` para construirlas (mejora el recall asociativo: aristas PMI + semánticas).",
         );
     }
-    informe.ok()
+    Validacion {
+        fallos: !informe.fallos_de_validacion().is_empty(),
+        por_hacer: !informe.por_hacer().is_empty(),
+    }
 }
 
 /// Instrucciones de cableado manual para los clientes que el instalador no cablea solo.
@@ -214,5 +262,78 @@ pub fn cableado_manual(
         info(consola, "PreInvocation + PostToolUse + Stop), común a sus tres superficies (CLI, app de escritorio e");
         info(consola, "IDE/extensión). No hay que copiar nada a mano.");
         info(consola, "Respaldo PULL: ~/.gemini/GEMINI.md (user rules GLOBALES) para el Gemini nativo y superficies sin hooks.");
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn pendiente(bloquea: bool) -> Pendiente {
+        Pendiente {
+            ruta: "x".into(),
+            que: "x".into(),
+            reparable: false,
+            bloquea,
+        }
+    }
+
+    fn informe(por_hacer: bool, validacion_rota: bool) -> Informe {
+        let mut i = Informe::default();
+        i.anadir("bd", "Base", Estado::Ok, "ok".into(), None);
+        if por_hacer {
+            i.anadir_por_hacer("clientes_en_node", "Clientes en Node", "x".into(), None);
+        }
+        if validacion_rota {
+            i.anadir("hook_stop", "Hook Stop", Estado::Fallo, "x".into(), None);
+        }
+        i
+    }
+
+    /// El código de salida no cambia: manda lo que bloquea (4.x trasladada), luego una validación
+    /// rota, y solo después «queda algo por hacer», que es un cierre distinto pero no un error.
+    #[test]
+    fn el_veredicto_distingue_las_clases_de_rojo() {
+        let v = |fallos, por_hacer| Validacion { fallos, por_hacer };
+        assert_eq!(veredicto_de(v(false, false), &[]), Veredicto::Verde);
+        assert_eq!(veredicto_de(v(false, true), &[]), Veredicto::PorHacer);
+        assert_eq!(veredicto_de(v(true, false), &[]), Veredicto::EnRojo);
+        assert_eq!(veredicto_de(v(true, true), &[]), Veredicto::EnRojo);
+        assert_eq!(
+            veredicto_de(v(false, true), &[pendiente(false), pendiente(true)]),
+            Veredicto::QuedaNode
+        );
+    }
+
+    /// Lo que queda por hacer lo dice en llano y NO manda repetir el instalador; una validación
+    /// rota conserva su frase de siempre; si hay las dos clases, salen las dos; en verde, nada.
+    #[test]
+    fn el_cierre_dice_cada_clase_de_rojo_con_su_frase() {
+        let texto = |i: &Informe| {
+            cierre_de_validacion(i)
+                .into_iter()
+                .map(|(_, t)| t)
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        assert_eq!(texto(&informe(false, false)), "");
+        let por_hacer = texto(&informe(true, false));
+        assert!(
+            por_hacer.contains("instalado y funcionando")
+                && por_hacer.contains("QUEDA ESTO POR HACER"),
+            "{por_hacer}"
+        );
+        assert!(
+            !por_hacer.contains("re-ejecuta este instalador"),
+            "{por_hacer}"
+        );
+        let rota = texto(&informe(false, true));
+        assert!(rota.contains("re-ejecuta este instalador"), "{rota}");
+        assert!(!rota.contains("QUEDA ESTO POR HACER"), "{rota}");
+        let ambas = texto(&informe(true, true));
+        assert!(
+            ambas.contains("re-ejecuta este instalador") && ambas.contains("QUEDA ESTO POR HACER"),
+            "{ambas}"
+        );
     }
 }
