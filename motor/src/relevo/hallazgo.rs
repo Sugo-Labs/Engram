@@ -648,27 +648,9 @@ pub(crate) mod pruebas {
     /// Nombre corto 8.3 de una carpeta existente, o `None` si el volumen no lo genera.
     #[cfg(windows)]
     fn nombre_corto(ruta: &Path) -> Option<PathBuf> {
-        use std::os::windows::ffi::OsStrExt;
-        #[expect(
-            unsafe_code,
-            reason = "FFI de prueba contra la API del sistema operativo (GetShortPathNameW); el bloque lleva su `// SAFETY:`"
-        )]
-        fn corto(largo: &[u16], buf: &mut [u16]) -> u32 {
-            #[link(name = "kernel32")]
-            extern "system" {
-                fn GetShortPathNameW(largo: *const u16, corto: *mut u16, tam: u32) -> u32;
-            }
-            // SAFETY: `largo` termina en NUL y `buf` es un búfer propio de `buf.len()` unidades,
-            // que se pasa como tamaño: la función no escribe fuera de él.
-            unsafe { GetShortPathNameW(largo.as_ptr(), buf.as_mut_ptr(), buf.len() as u32) }
-        }
-        let largo: Vec<u16> = ruta.as_os_str().encode_wide().chain([0]).collect();
-        let mut buf = vec![0u16; 1024];
-        let n = corto(&largo, &mut buf) as usize;
-        if n == 0 || n >= buf.len() {
-            return None;
-        }
-        let corto = PathBuf::from(String::from_utf16_lossy(&buf[..n]));
+        // El dueño del nombre corto es `instalador::nombre_corto`: aquí no se repite su FFI.
+        let corto = crate::instalador::nombre_corto::del_sistema()(&ruta.to_string_lossy())?;
+        let corto = PathBuf::from(corto);
         (corto != ruta).then_some(corto)
     }
 
