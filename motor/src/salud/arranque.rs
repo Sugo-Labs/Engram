@@ -36,6 +36,25 @@ pub enum Arranque {
 /// veredicto que quieran, sin registro ni disco.
 pub type LectorDeArranque = Arc<dyn Fn() -> Arranque + Send + Sync>;
 
+/// El lector del proceso: `real`, salvo que `config` traiga `ENGRAM_DEMONIO_PRUEBAS` (la puerta de
+/// pruebas del demonio, solo con la característica `canal-de-pruebas`, que el producto no activa).
+///
+/// Por qué: esa variable ya significa «no toques el supervisor real del usuario». Sin ella, la
+/// salida de la validación del instalador dependería de que el equipo tenga o no `wscript.exe` y
+/// una entrada de arranque registrada, y los vectores cambiarían de una máquina a otra.
+pub(super) fn lector_del_proceso(
+    config: &crate::config::Config,
+    real: LectorDeArranque,
+) -> LectorDeArranque {
+    #[cfg(any(test, feature = "canal-de-pruebas"))]
+    if config.definida("ENGRAM_DEMONIO_PRUEBAS").is_some() {
+        return Arc::new(|| Arranque::SinProblema);
+    }
+    #[cfg(not(any(test, feature = "canal-de-pruebas")))]
+    let _ = config;
+    real
+}
+
 /// La comprobación del arranque automático (solo añade una línea si hay algo que avisar).
 pub(super) fn arranque(mundo: &Mundo, informe: &mut Informe) {
     if (mundo.arranque)() == Arranque::SinProblema {
@@ -144,6 +163,24 @@ mod pruebas {
                 && detalle.contains("componente de guiones")
                 && detalle.contains("seguirá arrancando solo cuando un cliente lo use"),
             "{detalle}"
+        );
+    }
+
+    /// Con la puerta de pruebas del demonio en el entorno el veredicto es siempre «sin problema»,
+    /// tenga o no el equipo el programa; sin ella manda el sistema.
+    #[test]
+    fn la_puerta_de_pruebas_fija_el_veredicto_sin_mirar_el_sistema() {
+        use crate::config::Config;
+        let ausente: LectorDeArranque = Arc::new(|| Arranque::LanzadorAusente);
+        let con = Config::desde_pares([("ENGRAM_DEMONIO_PRUEBAS", "ninguno")]);
+        let sin = Config::desde_pares(Vec::<(String, String)>::new());
+        assert_eq!(
+            lector_del_proceso(&con, ausente.clone())(),
+            Arranque::SinProblema
+        );
+        assert_eq!(
+            lector_del_proceso(&sin, ausente)(),
+            Arranque::LanzadorAusente
         );
     }
 

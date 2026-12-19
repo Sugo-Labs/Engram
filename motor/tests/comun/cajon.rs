@@ -77,7 +77,13 @@ impl Cajon {
     /// auto-arranque de demonio. Sin argumentos ni base: los pone quien la completa.
     pub fn orden(&self, exe: impl AsRef<std::ffi::OsStr>) -> Command {
         let mut orden = entorno::aislada(exe, &self.cajon, &self.tmp());
-        orden.current_dir(self.ws()).env("ENGRAM_DAEMON", "0");
+        // `ENGRAM_DEMONIO_PRUEBAS`: la puerta de pruebas del demonio («ninguno»: jamás el servicio
+        // del usuario). También fija en «sin problema» el aviso de arranque de la salud, que en
+        // Windows miraría `wscript.exe` y el registro reales del equipo (ver `salud::arranque`).
+        orden
+            .current_dir(self.ws())
+            .env("ENGRAM_DAEMON", "0")
+            .env("ENGRAM_DEMONIO_PRUEBAS", "ninguno");
         orden
     }
 

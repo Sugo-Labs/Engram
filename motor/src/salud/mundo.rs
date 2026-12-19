@@ -129,7 +129,10 @@ impl Mundo {
             },
             arranque: {
                 let raiz = raiz.clone();
-                Arc::new(move || super::arranque::del_sistema(&raiz))
+                super::arranque::lector_del_proceso(
+                    &config,
+                    Arc::new(move || super::arranque::del_sistema(&raiz)),
+                )
             },
             config,
             raiz,
