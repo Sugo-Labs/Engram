@@ -11,8 +11,8 @@ use crate::demonio::sesiones::Ambito;
 use crate::error::ErrorReranker;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::{
-    ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, Respuesta,
-    SesionDeRender, SinColmena,
+    ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, RepasoEnMemoria,
+    Respuesta, SesionDeRender, SinColmena,
 };
 use crate::json::{self, Valor};
 use crate::reranker::proveedor::{Puntuador, SinReranker};
@@ -103,6 +103,7 @@ fn contexto<'a>(
     reranker: &'a dyn Puntuador,
 ) -> Contexto<'a, Mutex<Almacen>> {
     static AMBITO: Ambito = Ambito::SinInformar;
+    static PREFERENCIAS: RepasoEnMemoria = RepasoEnMemoria::nueva("prueba");
     static EXISTE: fn(&str) -> bool = |_| false;
     Contexto {
         base,
@@ -111,6 +112,7 @@ fn contexto<'a>(
         reranker,
         colmena: &SinColmena,
         sesion: &SesionVacia,
+        preferencias: &PREFERENCIAS,
         entorno,
         ambito: &AMBITO,
         presupuesto: &SinTope,

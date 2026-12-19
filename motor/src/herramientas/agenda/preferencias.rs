@@ -1,304 +1,210 @@
-//! Preferencias del usuario: `get_preferences`, `set_preference`, `edit_preference` y
-//! `delete_preference` (los manejadores de Node y la clase `Preferences` de `src/preferences.js`).
+//! `get_preferences`: la LECTURA de las preferencias del usuario, en capas (spec §7.1).
 //!
 //! Una preferencia es el carril PUSH de reglas del usuario: vive SIN vector (no entra en el recall)
-//! y se entrega por el espejo de fichero que importa el cliente. Por eso todo cambio deja en
-//! `Efectos::espejo` las preferencias activas tras él, leídas en la MISMA transacción que lo hizo, y
-//! quien llama regenera el fichero ([`crate::espejo_preferencias`]). Un `edit` sin cambios efectivos
-//! no toca nada, tampoco el espejo.
+//! y llega por el espejo de fichero que importa el cliente; esta herramienta es el carril PULL, el
+//! que cargan los clientes sin espejo y el que usa el modelo para pedir una capa por su nombre.
+//! Cuatro formas, todas sobre el mismo conjunto leído de una vez y con el render de
+//! [`crate::formato::preferencias`] (nadie compone ese texto por su cuenta):
 //!
-//! El render es el mismo de `get_preferences` y del espejo ([`render_preferencias_markdown`]).
+//! - sin parámetros: la capa base más el índice de las demás (lo mismo que el espejo);
+//! - `capa`: esa capa entera (`"base"` incluida);
+//! - `capa` con `repaso: true`: la capa precedida de la revisión vigente, la lista de capas con su
+//!   tamaño y las instrucciones del repaso; anota en la sesión que esa capa se ha repasado en esa
+//!   revisión (lo que `set_preference` exige después, ver [`super::propuesta`]);
+//! - `historial: true`: las últimas revisiones (número, fecha, origen y resumen).
 //!
-//! Argumentos de otro tipo: en `set_preference`, DH-1; en `edit_preference`, el `trigger` o la
-//! `lesson` que no son texto dan el mensaje propio de Node («no puede quedar vacío»); el `id`, como
-//! en todas, [`id_obligatorio`].
+//! Ninguna respuesta pasa del tope de capa ([`acotar_respuesta`]); una lectura en repaso que hubo
+//! que recortar NO se anota como repasada, porque el modelo no vio la capa entera.
 //!
-//! Cada operación tiene su NÚCLEO estructurado ([`guardar`], [`editar`], [`eliminar`], [`activas`]):
-//! la herramienta lo formatea como texto y el REST local (`/mcp/*_preference`) como JSON. Un solo
-//! dueño de la regla (gate «solo preferencias», no dejar campos vacíos, espejo en la misma
-//! transacción) para que las dos superficies no diverjan.
-//!
-//! Puerta pública: [`get_preferences`], [`set_preference`], [`edit_preference`],
-//! [`delete_preference`] y los núcleos.
+//! Puerta pública: [`get_preferences`].
 
-use super::super::argumentos::{debe_ser_numero, debe_ser_texto, id_obligatorio, IdObligatorio};
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
-use crate::almacen::memorias::{borrar, cambiar, por_id_ligera, CamposEditables};
-use crate::almacen::pendientes::guardar_preferencia;
-use crate::almacen::{IdMemoria, Lectura};
-use crate::compat_js::{es_verdadero_js, recortar_js};
+use crate::almacen::capas::NombreDeCapa;
+use crate::almacen::preferencias::{
+    capa_desde_texto, leer_conjunto, listar_revisiones, medida_de_capa, nombre_visible, Conjunto,
+    TOPE_DE_CAPA,
+};
+use crate::compat_js::iso_desde_ms;
 use crate::error::ErrorAlmacen;
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
-use crate::json::{objeto, Valor};
+use crate::formato::preferencias::{acotar_respuesta, render_base_e_indice, render_capa};
+use crate::json::Valor;
+use crate::recursos::instrucciones_de_repaso;
 
-/// `get_preferences`: el render Markdown de las activas.
-pub fn get_preferences<B: Base>(cx: &mut Contexto<'_, B>, _args: &Valor) -> Respuesta {
-    match cx.base.con(|a| a.leer(Preferencia::activas)) {
-        Ok(p) => Respuesta::Texto(render_preferencias_markdown(&p)),
-        Err(e) => Respuesta::Error(format!("get_preferences: {}", e.mensaje_cliente())),
+/// Revisiones que lista `historial: true`: de sobra para ver qué cambió y qué restaurar, y acotado
+/// para que la respuesta quepa siempre bajo el tope.
+const REVISIONES_EN_HISTORIAL: usize = 30;
+
+/// Lo que pide una llamada, ya validado.
+enum Pedido {
+    /// `historial: true`.
+    Historial,
+    /// Una lectura del conjunto.
+    Conjunto(Forma),
+}
+
+/// Qué parte del conjunto se lee.
+enum Forma {
+    /// Sin parámetros: base más índice.
+    BaseEIndice,
+    /// `capa` (y, con `repaso`, en modo repaso).
+    Capa { capa: String, repaso: bool },
+}
+
+/// Un parámetro booleano opcional (`null` cuenta como ausente).
+fn booleano(args: &Valor, campo: &str) -> Result<bool, String> {
+    match args.campo(campo) {
+        None | Some(Valor::Nulo) => Ok(false),
+        Some(Valor::Booleano(b)) => Ok(*b),
+        Some(_) => Err(format!("{campo} debe ser booleano (true o false)")),
     }
 }
 
-/// `set_preference`: crea la preferencia o, si ya existe idéntica, la toca (sube en el orden).
-pub fn set_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
-    let (trigger, lesson) = (args.campo("trigger"), args.campo("lesson"));
-    if !trigger.is_some_and(es_verdadero_js) || !lesson.is_some_and(es_verdadero_js) {
-        return Respuesta::Error("set_preference: trigger y lesson son obligatorios".to_string());
-    }
-    let (Some(Valor::Texto(trigger)), Some(Valor::Texto(lesson))) = (trigger, lesson) else {
-        let campo = if trigger.and_then(Valor::como_texto).is_none() {
-            "trigger"
-        } else {
-            "lesson"
-        };
-        return Respuesta::Error(format!("set_preference: {}", debe_ser_texto(campo)));
+/// Interpreta los argumentos. Las combinaciones que no tienen sentido se rechazan con su razón en
+/// vez de ignorar en silencio un parámetro (el modelo creería haber pedido otra cosa).
+fn pedido_de(args: &Valor) -> Result<Pedido, String> {
+    let capa = match args.campo("capa") {
+        None | Some(Valor::Nulo) => None,
+        Some(Valor::Texto(t)) => Some(t.clone()),
+        Some(_) => return Err("capa debe ser texto (el nombre de la capa)".to_owned()),
     };
-    match guardar(cx.base, trigger, lesson) {
-        Ok(g) => {
-            cx.efectos.espejo = Some(g.activas);
-            let verbo = if g.creada { "creada" } else { "actualizada" };
-            Respuesta::Texto(format!(
-                "✅ Preferencia #{} {verbo}.
-
-🎯 Trigger: {trigger}
-📝 Lesson:  {lesson}",
-                g.id
-            ))
+    let repaso = booleano(args, "repaso")?;
+    let historial = booleano(args, "historial")?;
+    match (capa, repaso, historial) {
+        (None, false, false) => Ok(Pedido::Conjunto(Forma::BaseEIndice)),
+        (Some(capa), repaso, false) => Ok(Pedido::Conjunto(Forma::Capa { capa, repaso })),
+        (None, true, false) => {
+            Err("repaso: true exige indicar la capa (capa: \"<nombre>\")".to_owned())
         }
-        Err(e) => Respuesta::Error(format!("set_preference: {}", e.mensaje_cliente())),
+        (None, false, true) => Ok(Pedido::Historial),
+        (_, _, true) => Err("historial: true no se combina con capa ni con repaso".to_owned()),
     }
 }
 
-/// Lo que dejó [`guardar`].
-pub struct Guardada {
-    /// Id de la preferencia (nuevo, o el de la idéntica que ya existía).
-    pub id: IdMemoria,
-    /// `false` si ya existía idéntica y solo se tocó (upsert idempotente, no es un error).
-    pub creada: bool,
-    /// Las activas tras el cambio, leídas en la MISMA transacción: lo que debe volcar el espejo.
-    pub activas: Vec<Preferencia>,
-}
-
-/// Crea la preferencia o, si ya existe idéntica, la toca (sube en el orden). El texto ya viene
-/// validado por quien llama (cada superficie tiene su regla de «obligatorio»).
-///
-/// # Errors
-/// El del almacén.
-pub fn guardar<B: Base>(base: &B, trigger: &str, lesson: &str) -> Result<Guardada, ErrorAlmacen> {
-    base.con(|a| {
-        a.escribir(|t| {
-            let r = guardar_preferencia(t, trigger, lesson)?;
-            Ok(Guardada {
-                id: r.id,
-                creada: r.creada,
-                activas: Preferencia::activas(&t.lectura())?,
-            })
-        })
-    })
-}
-
-/// El id de `edit_preference`/`delete_preference`, o el error. `None` dentro: número sin fila.
-fn id_de(args: &Valor, herramienta: &str) -> Result<Option<IdMemoria>, Respuesta> {
-    match id_obligatorio(args.campo("id")) {
-        IdObligatorio::Falta => Err(Respuesta::Error(format!(
-            "{herramienta}: id es obligatorio"
-        ))),
-        IdObligatorio::NoEsNumero => Err(Respuesta::Error(format!(
-            "{herramienta}: {}",
-            debe_ser_numero("id")
-        ))),
-        IdObligatorio::SinFila => Ok(None),
-        IdObligatorio::Id(id) => Ok(Some(id)),
-    }
-}
-
-/// La preferencia `id` (`getById` + `isPreference`), o el error de `verbo` (`editar`/`eliminar`).
-fn exigir_preferencia(
-    l: &Lectura<'_>,
-    id: Option<IdMemoria>,
-    verbo: &str,
-) -> Result<(IdMemoria, String, String), ErrorAlmacen> {
-    let error = || {
-        ErrorAlmacen::regla(format!(
-            "Solo se pueden {verbo} preferencias (type=\"preference\")"
-        ))
-    };
-    let id = id.ok_or_else(error)?;
-    match por_id_ligera(l, id)? {
-        Some(m) if m.tipo.as_deref() == Some("preference") => Ok((id, m.trigger, m.lesson)),
-        _ => Err(error()),
-    }
-}
-
-/// Un campo propuesto por `edit_preference`: ausente no cambia; presente y distinto del actual es
-/// un cambio, que debe ser texto no vacío tras recortar.
-fn cambio(
-    propuesto: Option<&Valor>,
-    actual: &str,
-    nombre: &str,
-) -> Result<Option<String>, ErrorAlmacen> {
-    match propuesto {
-        None => Ok(None),
-        Some(Valor::Texto(t)) if t == actual => Ok(None),
-        Some(Valor::Texto(t)) if !recortar_js(t).is_empty() => Ok(Some(t.clone())),
-        Some(_) => Err(ErrorAlmacen::regla(format!("edit: {nombre}"))),
-    }
-}
-
-/// Qué hizo [`editar`] dentro de su transacción.
-pub struct Edicion {
-    /// Id de la preferencia editada.
-    pub id: IdMemoria,
-    /// Campos realmente cambiados (`trigger`, `lesson`), en ese orden. Vacío: sin cambios efectivos.
-    pub campos: Vec<&'static str>,
-    /// Activas tras el cambio (solo si lo hubo: un `edit` sin cambios no toca el espejo).
-    pub espejo: Option<Vec<Preferencia>>,
-    /// La preferencia tal como queda, si sigue activa.
-    pub final_: Option<Preferencia>,
-}
-
-/// Por qué falla [`editar`]: la regla de «al menos un campo» es del núcleo, pero su TEXTO es de
-/// cada superficie (Node la decía con prefijos distintos en la herramienta y en el REST).
-pub enum ErrorEdicion {
-    /// No se propuso ni `trigger` ni `lesson`.
-    SinCampos,
-    /// Fallo del almacén o de una regla de dominio (gate de preferencia, campo vacío).
-    Almacen(ErrorAlmacen),
-}
-
-impl From<ErrorAlmacen> for ErrorEdicion {
-    fn from(e: ErrorAlmacen) -> Self {
-        ErrorEdicion::Almacen(e)
-    }
-}
-
-/// Edita una preferencia EN SU SITIO (mismo id) y devuelve lo hecho. Solo se toca lo presente y
-/// realmente distinto del valor actual (sin cambios efectivos no se escribe nada, ni el espejo).
-/// `id` es `None` si el que llegó no corresponde a ninguna fila posible.
-///
-/// # Errors
-/// [`ErrorEdicion::SinCampos`] sin `trigger` ni `lesson`; el gate «solo preferencias» y los campos
-/// vacíos, como [`ErrorEdicion::Almacen`].
-pub fn editar<B: Base>(
-    base: &B,
-    id: Option<IdMemoria>,
-    trigger: Option<&Valor>,
-    lesson: Option<&Valor>,
-) -> Result<Edicion, ErrorEdicion> {
-    if trigger.is_none() && lesson.is_none() {
-        return Err(ErrorEdicion::SinCampos);
-    }
-    Ok(base.con(|a| {
-        a.escribir(|t| {
-            let (id, actual_t, actual_l) = exigir_preferencia(&t.lectura(), id, "editar")?;
-            let nuevo_t = cambio(trigger, &actual_t, "el trigger no puede quedar vacío")?;
-            let nuevo_l = cambio(lesson, &actual_l, "la lesson no puede quedar vacía")?;
-            let mut campos = Vec::new();
-            if nuevo_t.is_some() {
-                campos.push("trigger");
-            }
-            if nuevo_l.is_some() {
-                campos.push("lesson");
-            }
-            let espejo = if campos.is_empty() {
-                None
-            } else {
-                let editables = CamposEditables {
-                    trigger: nuevo_t.map(Some),
-                    lesson: nuevo_l.map(Some),
-                    ..Default::default()
-                };
-                cambiar(t, id, &editables, None, None)?;
-                Some(Preferencia::activas(&t.lectura())?)
-            };
-            let lista = match &espejo {
-                Some(p) => p.clone(),
-                None => Preferencia::activas(&t.lectura())?,
-            };
-            Ok(Edicion {
-                id,
-                campos,
-                espejo,
-                final_: lista.into_iter().find(|p| p.id == id),
-            })
-        })
-    })?)
-}
-
-/// `edit_preference`: edita en su sitio y responde con el estado FINAL para que el usuario lo
-/// verifique.
-pub fn edit_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
-    let fallo = |m: String| Respuesta::Error(format!("edit_preference: {m}"));
-    let id = match id_de(args, "edit_preference") {
-        Ok(id) => id,
-        Err(r) => return r,
-    };
-    let e = match editar(cx.base, id, args.campo("trigger"), args.campo("lesson")) {
-        Ok(e) => e,
-        Err(ErrorEdicion::SinCampos) => {
-            return fallo("se requiere al menos trigger o lesson".to_string())
+/// La capa pedida, que debe ser la base o estar en el registro; si no, el error nombra las que hay.
+fn capa_existente(conjunto: &Conjunto, texto: &str) -> Result<Option<NombreDeCapa>, ErrorAlmacen> {
+    let capa = capa_desde_texto(texto)?;
+    if let Some(nombre) = &capa {
+        if !conjunto.capas.iter().any(|c| &c.nombre == nombre) {
+            let mut hay = vec!["base".to_owned()];
+            hay.extend(
+                conjunto
+                    .capas
+                    .iter()
+                    .map(|c| nombre_visible(Some(&c.nombre)).to_owned()),
+            );
+            return Err(ErrorAlmacen::regla(format!(
+                "no existe la capa «{texto}»; las capas son: {}",
+                hay.join(", ")
+            )));
         }
-        Err(ErrorEdicion::Almacen(e)) => return fallo(e.mensaje_cliente()),
-    };
-    let id_txt = e.id;
-    let cabecera = if e.espejo.is_some() {
+    }
+    Ok(capa)
+}
+
+/// Cabecera del modo repaso: revisión vigente, capas con su tamaño frente al tope y las
+/// instrucciones. Es lo único que el modo repaso añade a la lectura de una capa.
+fn cabecera_de_repaso(conjunto: &Conjunto) -> String {
+    let mut lineas = vec![
         format!(
-            "✅ Preferencia #{id_txt} editada (campos: {}).",
-            e.campos.join(", ")
-        )
-    } else {
-        format!(
-            "ℹ️ Preferencia #{id_txt} sin cambios (los valores propuestos coinciden con los actuales)."
-        )
-    };
-    let (t, l) = e
-        .final_
-        .map_or(("(?)".to_string(), "(?)".to_string()), |p| {
-            (p.trigger, p.leccion)
-        });
-    cx.efectos.espejo = e.espejo;
-    Respuesta::Texto(format!(
-        "{cabecera}
-
-🎯 Trigger: {t}
-📝 Lesson:  {l}"
-    ))
-}
-
-/// Borra una preferencia (físico e irreversible) tras comprobar que lo es, y devuelve si borró y
-/// las activas que quedan (lo que debe volcar el espejo). `id` es `None` si el que llegó no
-/// corresponde a ninguna fila posible.
-///
-/// # Errors
-/// El gate «solo preferencias» y los del almacén.
-pub fn eliminar<B: Base>(
-    base: &B,
-    id: Option<IdMemoria>,
-) -> Result<(bool, Vec<Preferencia>), ErrorAlmacen> {
-    base.con(|a| {
-        a.escribir(|t| {
-            let (id, _, _) = exigir_preferencia(&t.lectura(), id, "eliminar")?;
-            let borrada = borrar(t, id)?;
-            Ok((borrada, Preferencia::activas(&t.lectura())?))
-        })
-    })
-}
-
-/// `delete_preference`: borra la preferencia; responde `{id, deleted: true}` con el id tal cual.
-pub fn delete_preference<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
-    let id = match id_de(args, "delete_preference") {
-        Ok(id) => id,
-        Err(r) => return r,
-    };
-    match eliminar(cx.base, id) {
-        Ok((_, prefs)) => {
-            cx.efectos.espejo = Some(prefs);
-            Respuesta::Json(objeto([
-                ("id", args.campo("id").cloned().unwrap_or(Valor::Nulo)),
-                ("deleted", Valor::Booleano(true)),
-            ]))
-        }
-        Err(e) => Respuesta::Error(format!("delete_preference: {}", e.mensaje_cliente())),
+            "**🔎 Repaso de preferencias · revisión vigente {}**",
+            conjunto.revision
+        ),
+        String::new(),
+        "Capas del conjunto:".to_owned(),
+    ];
+    let nombres = std::iter::once(None).chain(conjunto.capas.iter().map(|c| Some(&c.nombre)));
+    for capa in nombres {
+        let n = conjunto
+            .entradas
+            .iter()
+            .filter(|e| e.capa.as_ref() == capa)
+            .count();
+        lineas.push(format!(
+            "- {} · {n} {} · {} de {TOPE_DE_CAPA} caracteres",
+            nombre_visible(capa),
+            if n == 1 { "entrada" } else { "entradas" },
+            medida_de_capa(&conjunto.entradas, capa)
+        ));
     }
+    lineas.push(String::new());
+    lineas.push(instrucciones_de_repaso().trim_end().to_owned());
+    lineas.push(String::new());
+    lineas.push("---".to_owned());
+    lineas.push(String::new());
+    lineas.join("\n")
+}
+
+/// `historial: true`: una línea por revisión, la más reciente primero.
+fn render_historial<B: Base>(base: &B) -> Result<String, ErrorAlmacen> {
+    let revisiones = base.con(|a| a.leer(|l| listar_revisiones(l, REVISIONES_EN_HISTORIAL)))?;
+    if revisiones.is_empty() {
+        return Ok("**🕘 Historial de preferencias**\n\n(todavía no hay revisiones: el conjunto no se ha cambiado desde que existen las capas)".to_owned());
+    }
+    let mut lineas = vec![
+        format!(
+            "**🕘 Historial de preferencias (últimas {})**",
+            revisiones.len()
+        ),
+        String::new(),
+    ];
+    for r in revisiones {
+        lineas.push(format!(
+            "- revisión {} · {} · {} · {}",
+            r.revision,
+            iso_desde_ms(r.creada_en),
+            r.origen.como_texto(),
+            r.resumen
+        ));
+    }
+    lineas.push(String::new());
+    lineas.push(
+        "Para volver a una revisión: propón un plan con la operación `restaurar` (va sola)."
+            .to_owned(),
+    );
+    Ok(lineas.join("\n"))
+}
+
+/// `get_preferences`: ver la cabecera del módulo.
+pub fn get_preferences<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
+    let fallo = |m: String| Respuesta::Error(format!("get_preferences: {m}"));
+    let pedido = match pedido_de(args) {
+        Ok(p) => p,
+        Err(m) => return fallo(m),
+    };
+    let forma = match pedido {
+        Pedido::Historial => {
+            return match render_historial(cx.base) {
+                Ok(t) => Respuesta::Texto(acotar_respuesta(t, TOPE_DE_CAPA).0),
+                Err(e) => fallo(e.mensaje_cliente()),
+            }
+        }
+        Pedido::Conjunto(forma) => forma,
+    };
+    let conjunto = match cx.base.con(|a| a.leer(leer_conjunto)) {
+        Ok(c) => c,
+        Err(e) => return fallo(e.mensaje_cliente()),
+    };
+    let (texto, repaso_de) = match forma {
+        Forma::BaseEIndice => (render_base_e_indice(&conjunto), None),
+        Forma::Capa { capa, repaso } => match capa_existente(&conjunto, &capa) {
+            Err(e) => return fallo(e.mensaje_cliente()),
+            Ok(c) if repaso => {
+                let texto = format!(
+                    "{}{}",
+                    cabecera_de_repaso(&conjunto),
+                    render_capa(&conjunto, c.as_ref())
+                );
+                (texto, Some(nombre_visible(c.as_ref()).to_owned()))
+            }
+            Ok(c) => (render_capa(&conjunto, c.as_ref()), None),
+        },
+    };
+    let (texto, recortada) = acotar_respuesta(texto, TOPE_DE_CAPA);
+    // Anotar SOLO lo que el modelo vio entero: un repaso recortado no puede habilitar una propuesta
+    // sobre una capa que no leyó.
+    if let (Some(capa), false) = (repaso_de, recortada) {
+        cx.preferencias.anotar_repaso(&capa, conjunto.revision);
+    }
+    Respuesta::Texto(texto)
 }

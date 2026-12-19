@@ -27,12 +27,11 @@
 //! Puerta: [`ultimo_id`], [`igualar_tipo_del_alta`], [`igualar_fechas_del_reindexado`] y
 //! [`aplicar_exposicion_de_node`].
 
+use super::estado::huella_de_memories_como_node;
 use super::estado::Estado;
-use crate::almacen::esquema::huella::huella_tabla;
 use crate::almacen::memorias::hash_de_contenido;
 use crate::almacen::sqlite::{Conexion, NumeroJs};
 use crate::almacen::{Almacen, IdMemoria};
-use crate::cifra::hex_codificar;
 use crate::error::ErrorAlmacen;
 
 /// Tabla cuya huella fijan los oráculos.
@@ -164,10 +163,9 @@ fn igualar(
         return Ok(false);
     }
     let punto = c.punto()?;
-    let recalculada = emular(c).and_then(|()| huella_tabla(c, TABLA));
+    let recalculada = emular(c).and_then(|()| huella_de_memories_como_node(c));
     c.volver_al_punto(punto)?;
-    let h = recalculada?;
-    let como_node = (h.filas, hex_codificar(&h.huella));
+    let como_node = recalculada?;
     if &como_node != esperada {
         return Ok(false);
     }

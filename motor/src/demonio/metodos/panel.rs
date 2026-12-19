@@ -23,8 +23,9 @@ use crate::almacen::colmena::{
 use crate::almacen::estadisticas::{
     conteo_de_compartidas, estadisticas, listar_memorias, Compartidas, FilaListado, FiltrosListado,
 };
-use crate::almacen::memorias::{listar_por_tipo, por_id};
+use crate::almacen::memorias::por_id;
 use crate::almacen::pendientes::{handoff::leer_handoff, listar_pendientes};
+use crate::almacen::preferencias::{leer_conjunto_fechado, nombre_visible};
 use crate::almacen::{IdMemoria, Lectura};
 use crate::compat_js::{a_numero_js, ahora_ms, es_entero_js};
 use crate::config::Config;
@@ -296,16 +297,29 @@ fn leer_snapshot(
         .map(|f| f.a_json())
         .collect();
     // Filas planas con ids (`get_preferences` devuelve markdown): la interfaz edita y borra sin
-    // parsear texto.
-    let preferencias = listar_por_tipo(l, "preference")?
+    // parsear texto. Salen del dueño del conjunto, en su orden canónico y con la capa de cada una.
+    let (conjunto, fechas) = leer_conjunto_fechado(l)?;
+    let preferencias = conjunto
+        .entradas
         .into_iter()
-        .map(|m| {
+        .map(|e| {
+            let f = fechas.get(&e.id);
             objeto([
-                ("id", m.id.a_json()),
-                ("trigger", Valor::Texto(m.trigger)),
-                ("lesson", Valor::Texto(m.lesson)),
-                ("created_at", Valor::Numero(m.created_at as f64)),
-                ("updated_at", Valor::Numero(m.updated_at as f64)),
+                ("id", e.id.a_json()),
+                (
+                    "capa",
+                    Valor::Texto(nombre_visible(e.capa.as_ref()).to_owned()),
+                ),
+                ("trigger", Valor::Texto(e.trigger)),
+                ("lesson", Valor::Texto(e.lesson)),
+                (
+                    "created_at",
+                    Valor::Numero(f.map_or(0, |f| f.creada_en) as f64),
+                ),
+                (
+                    "updated_at",
+                    Valor::Numero(f.map_or(0, |f| f.actualizada_en) as f64),
+                ),
             ])
         })
         .collect();

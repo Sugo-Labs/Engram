@@ -3,8 +3,9 @@
 //! al que llama, el mismo que usa el método de la tubería equivalente.
 //!
 //! - [`colmena`]: `POST /mcp/share`, `/mcp/unshare` y `GET /api/hive/status`.
-//! - [`memoria`]: `GET /mcp/stats`, `/mcp/list_memories`, `/mcp/get_preferences` y los `POST` de
-//!   preferencias.
+//! - [`memoria`]: `GET /mcp/stats` y `/mcp/list_memories`.
+//! - [`preferencias`]: `GET /mcp/get_preferences` y los `POST` de preferencias (adaptadores de la
+//!   puerta humana, origen `panel`).
 //! - [`entorno`]: `GET`/`PUT /api/env`.
 //! - [`demonio`]: `GET /api/daemon/status`.
 //! - [`salud`]: `GET /mcp/health` y `GET /api/doctor`.
@@ -13,6 +14,7 @@ mod colmena;
 mod demonio;
 mod entorno;
 mod memoria;
+mod preferencias;
 mod salud;
 
 use super::doctor::ServicioDoctor;
@@ -37,11 +39,15 @@ pub(super) fn despachar(
         (MetodoHttp::Get, "/api/hive/status") => Some(colmena::estado_de_la_colmena(estado)),
         (MetodoHttp::Get, "/mcp/stats") => Some(memoria::estadisticas(estado, p)),
         (MetodoHttp::Get, "/mcp/list_memories") => Some(memoria::memorias(estado, p)),
-        (MetodoHttp::Get, "/mcp/get_preferences") => Some(memoria::preferencias(estado)),
-        (MetodoHttp::Post, "/mcp/set_preference") => Some(memoria::guardar_preferencia(estado, p)),
-        (MetodoHttp::Post, "/mcp/edit_preference") => Some(memoria::editar_preferencia(estado, p)),
+        (MetodoHttp::Get, "/mcp/get_preferences") => Some(preferencias::preferencias(estado)),
+        (MetodoHttp::Post, "/mcp/set_preference") => {
+            Some(preferencias::guardar_preferencia(estado, p))
+        }
+        (MetodoHttp::Post, "/mcp/edit_preference") => {
+            Some(preferencias::editar_preferencia(estado, p))
+        }
         (MetodoHttp::Post, "/mcp/delete_preference") => {
-            Some(memoria::eliminar_preferencia(estado, p))
+            Some(preferencias::eliminar_preferencia(estado, p))
         }
         (MetodoHttp::Get, "/api/daemon/status") => Some(demonio::estado_del_demonio(estado)),
         (MetodoHttp::Get, "/api/doctor") => Some(salud::doctor(doctor)),

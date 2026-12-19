@@ -4,12 +4,16 @@
 //! Significado de `user_version` (especificación §1.3):
 //! - 0: Engram de Node anterior al volteo «open-by-default» (3.23), o base vacía;
 //! - 1: Engram de Node 3.23+ y 4.x, y lo que deja la migración 1 de aquí;
-//! - 2: esquema de Rust 5.0 con vectores propios (tablas normales en vez de `vec0`).
+//! - 2: esquema de Rust 5.0 con vectores propios (tablas normales en vez de `vec0`);
+//! - 3: esquema de Rust 5.1 con las capas de preferencias (registro de capas, marcas de los hooks,
+//!   historial y propuestas del conjunto, y las columnas `capa` y `orden` de `memories`).
 //!
 //! Reparto: `base` es la migración 1 (porte de `migrate` de Node, sin `vec0`); `vectores` es la
 //! migración 2 y la absorción de lo que un Engram 4.x escriba después, apoyada en `vec0` (el
 //! decodificador de las sombras de sqlite-vec) y en `copia_previa` (la copia antes y las
-//! comprobaciones y el `VACUUM` después, que no caben en una transacción); `arreglos` son los
+//! comprobaciones y el `VACUUM` después, que no caben en una transacción); `capas` es la
+//! migración 3 (aditiva, con los ayudantes de `base`; su copia previa la hace también
+//! `copia_previa`, sin cierre posterior); `arreglos` son los
 //! arreglos de datos idempotentes (F-8, DA-9) que corren dentro de la 2 y de la absorción;
 //! `huella` verifica.
 //!
@@ -27,6 +31,7 @@
 mod anuncio;
 pub mod arreglos;
 mod base;
+pub(crate) mod capas;
 mod copia_previa;
 pub mod huella;
 pub mod restauracion;
@@ -48,6 +53,8 @@ pub use vectores::{Espacio, InformeEspacio, InformeVectores, PerfilEmbebedor, PE
 
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_capas;
 #[cfg(test)]
 pub(crate) mod pruebas_copia_previa;
 #[cfg(test)]
@@ -93,11 +100,12 @@ pub type Migracion = (
 pub const MIGRACIONES: &[Migracion] = &[
     (1, "esquema de Node", migracion_1),
     (2, "vectores propios", vectores::migracion_2),
+    (VERSION_CAPAS, "capas de preferencias", capas::migracion_3),
 ];
 
 /// Mayor `user_version` que este ejecutable sabe llevar. Un fichero con una versión mayor lo
 /// dejó una versión posterior de Engram y no se toca ([`ErrorAlmacen::EsquemaFuturo`]).
-pub const VERSION_MAXIMA: u32 = 2;
+pub const VERSION_MAXIMA: u32 = 3;
 
 /// Número de la migración 1 y de la versión en la que Node deja la base («esquema de Node»).
 const VERSION_NODE: u32 = 1;
@@ -105,6 +113,10 @@ const VERSION_NODE: u32 = 1;
 /// Versión de la migración de vectores: a partir de ella no hay `vec0` (salvo las que un Node
 /// 4.x recree, que se absorben).
 const VERSION_VECTORES: u32 = 2;
+
+/// Versión de la migración de las capas de preferencias (5.1.0). Debe coincidir con
+/// [`VERSION_MAXIMA`] mientras sea la última.
+const VERSION_CAPAS: u32 = 3;
 
 /// Resultado de [`preparar`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,7 +130,8 @@ pub struct InformeEsquema {
     /// Lo que añadió la reparación del esquema de Node en una base que YA estaba en su versión
     /// (ver [`preparar`]); `None` si no hizo falta correrla (versión 0 o ya superior).
     pub completado: Option<InformeMigracion>,
-    /// Copia previa hecha antes de migrar los vectores (solo si el fichero ya tenía objetos).
+    /// Copia previa hecha antes de subir de esquema a partir de la migración 2 (solo si el fichero ya
+    /// tenía objetos): una por pasada, aunque suba varios esquemas.
     pub copia_previa: Option<CopiaPrevia>,
     /// Comprobaciones, `VACUUM` e informe posteriores a la migración 2 (con copia previa).
     pub cierre: Option<CierreMigracion>,
@@ -146,6 +159,21 @@ pub fn leer_version(c: &Conexion) -> Result<i64, ErrorAlmacen> {
             paso: "user_version".to_owned(),
             detalle: "PRAGMA user_version no devolvió fila".to_owned(),
         })
+}
+
+/// ¿Tiene este fichero ya el esquema de las capas de preferencias (migración 3 o posterior)?
+///
+/// Único dueño de la pregunta. Causa raíz que evita: quien abre el almacén en SOLO LECTURA sobre una
+/// base recién actualizada y aún sin migrar (el demonio o una apertura de escritura la migran más
+/// tarde) fallaba al leer preferencias, capas o marcas porque faltaban las columnas y las tablas. Los
+/// dueños de esas lecturas preguntan aquí y, si no, devuelven «base sin migrar» (todas las
+/// preferencias en la base, sin capas ni marcas) en vez de repetir la comparación de versiones.
+///
+/// # Errors
+///
+/// Los de [`leer_version`].
+pub fn tiene_esquema_de_capas(c: &Conexion) -> Result<bool, ErrorAlmacen> {
+    Ok(leer_version(c)? >= i64::from(VERSION_CAPAS))
 }
 
 /// Esquema (`user_version`) de la base de `ruta` SIN migrar ni escribir nada: `None` si el fichero
@@ -261,7 +289,7 @@ pub fn preparar(c: &Conexion) -> Result<InformeEsquema, ErrorAlmacen> {
 ///    versión porque una base ajena puede traer cualquier `user_version`), y una versión mayor
 ///    que [`VERSION_MAXIMA`] es futura ([`ErrorAlmacen::EsquemaFuturo`]). Un fichero vacío o
 ///    inexistente es una base nueva.
-/// 2. Si hay que migrar los vectores y el fichero ya tenía objetos, hace la COPIA PREVIA antes
+/// 2. Si hay que subir al esquema 2 o posterior y el fichero ya tenía objetos, hace la COPIA PREVIA antes
 ///    de escribir nada (si falla, no se migra).
 /// 3. Si la base está en la versión 1 (la dejó Node o una pasada anterior), vuelve a pasar el
 ///    esquema de Node, que es idempotente. Causa raíz: Node lo hacía en CADA apertura y la
@@ -306,8 +334,10 @@ pub(crate) fn preparar_hasta(
 
     // Copia previa ANTES de la primera escritura (también antes de completar el esquema de Node):
     // si no se puede hacer, no se migra. Una base nueva no tiene nada que proteger.
-    let copia_previa = if hay_objetos && inicial < VERSION_VECTORES && tope >= VERSION_VECTORES {
-        Some(copia_previa::copiar(c)?)
+    // Hay copia si el fichero tiene datos y esta pasada va a subirlo a un esquema que la exige (2 o
+    // posterior): una sola copia por pasada, aunque suba varios esquemas de golpe.
+    let copia_previa = if hay_objetos && inicial < tope && tope >= VERSION_VECTORES {
+        Some(copia_previa::copiar(c, inicial)?)
     } else {
         None
     };

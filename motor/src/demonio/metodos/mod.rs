@@ -9,6 +9,7 @@
 //! - `oido`: `oido.registrar` y `oido.despedir`.
 //! - `panel`: `admin.snapshot`, `admin.list`, `admin.share`, `admin.serves` y `admin.spark`.
 //! - `mapa`: `admin.grafo` y `admin.grafoEntidad`.
+//! - `preferencias`: `admin.preferenciasAplicar`, la puerta humana de las preferencias.
 //! - `herramienta`: `tool.call`.
 //! - `evento`: `hook.event`.
 
@@ -20,6 +21,7 @@ pub mod herramienta;
 pub mod mapa;
 pub mod oido;
 pub mod panel;
+pub mod preferencias;
 pub mod status;
 
 use crate::compat_js::recortar_js;

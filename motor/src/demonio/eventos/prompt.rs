@@ -17,6 +17,7 @@ use crate::compat_js::{a_cadena_js, es_verdadero_js, longitud_utf16, recortar_js
 use crate::herramientas::contexto::Base;
 use crate::hooks::canario::anexar;
 use crate::hooks::genoma::{ruta_genoma, Genoma};
+use crate::hooks::guardas::servidor::al_empezar_sesion;
 use crate::hooks::{higiene, taps};
 use crate::json::Valor;
 use std::path::Path;
@@ -154,6 +155,11 @@ pub fn session_start<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -
         Some(Valor::Texto(t)) => Some(t.as_str()),
         _ => None,
     };
+    // Tras compactar o limpiar, el modelo ya no recuerda las capas que cargó: se borran sus marcas.
+    // Un fallo no frena el arranque (se anota y se sigue).
+    if let Some(aviso) = al_empezar_sesion(e.base, &id, origen) {
+        e.avisar(aviso);
+    }
     arrancar(
         e,
         &Arranque {

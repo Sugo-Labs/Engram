@@ -28,10 +28,12 @@
 //! saludo.
 //!
 //! QUÉ NO SE COMPARA, y por qué: lo que en Node pasa por la base de datos o los modelos (el resto
-//! de herramientas y los hooks con base): el demonio de Rust ya despacha las 19 herramientas y esa
+//! de herramientas y los hooks con base): el demonio de Rust ya despacha las 17 herramientas y esa
 //! superficie la cubren las pruebas de interoperabilidad y las del motor; y las
 //! líneas JSON escalares verdaderas (`5`, `"x"`, `true`) que en Node TUMBAN el demonio (rareza R-1,
 //! decisión D-50): se prueban solo contra Rust (`motor/tests/demonio_protocolo.rs`).
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec 7.5): las lecciones adn-013 y adn-021 de `recursos/adn.json` nombran ahora las capas de preferencias (`get_preferences(capa)`). El oráculo se editó a propósito sustituyendo esas dos lecciones, tanto en el genoma que viaja como argumento como en lo que Node respondió; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
 //! Las pruebas se SERIALIZAN: varios demonios arrancando a la vez comerían el presupuesto de arranque.
 

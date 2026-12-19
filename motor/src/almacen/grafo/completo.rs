@@ -275,7 +275,8 @@ mod pruebas {
     use crate::almacen::ciclo::superseder;
     use crate::almacen::esquema::huella::huellas_de_tablas;
     use crate::almacen::memorias::alta;
-    use crate::almacen::pendientes::{guardar_preferencia, insertar_pendiente, NuevaPendiente};
+    use crate::almacen::pendientes::{insertar_pendiente, NuevaPendiente};
+    use crate::almacen::preferencias::guardar_preferencia;
     use crate::almacen::pruebas_comunes::Carpeta;
     use crate::almacen::pruebas_dominio::{abrir, memoria, v};
     use crate::almacen::Almacen;

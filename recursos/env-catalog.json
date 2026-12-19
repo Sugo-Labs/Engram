@@ -774,6 +774,17 @@
       "requiereReinicio": "no"
     },
     {
+      "key": "ENGRAM_FRENO_CAPAS",
+      "edicion": "libre",
+      "group": "reflejos y sesión",
+      "type": "bool",
+      "default": true,
+      "label": "Freno de las capas de preferencias",
+      "descripcion": "Antes de escribir un fichero que delata una capa de preferencias (por ejemplo un .rs y la capa «rust»), el modelo tiene que haberla cargado; si no, la escritura se devuelve sin ejecutar con la orden de cargarla. También impide proponer y confirmar un cambio de preferencias en el mismo turno. Apagarlo no impide que se anote qué capas se cargan.",
+      "recomendacion": "Déjalo en ON: solo actúa si hay capas con patrones de fichero y, ante un fallo interno, deja pasar la escritura.",
+      "requiereReinicio": "daemon"
+    },
+    {
       "key": "ENGRAM_SUBAGENT_PREFS",
       "edicion": "libre",
       "group": "reflejos y sesión",

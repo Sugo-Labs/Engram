@@ -13,7 +13,8 @@
 //! [`ErrorInferencia`], [`ErrorPtx`], [`ErrorGpu`] (con [`ErrorCuda`]), [`ErrorModelo`] (lo
 //! común de los modelos, también como
 //! `inferencia::ErrorModelo`), [`ErrorEmbeddings`], [`ErrorReranker`], [`ErrorSqlite`] (con
-//! [`ClaseSqlite`] y [`TipoRestriccion`]), [`ErrorVec0`], [`MotivoVector`] y [`ErrorAlmacen`].
+//! [`ClaseSqlite`] y [`TipoRestriccion`]), [`ErrorVec0`], [`MotivoVector`], [`MotivoCapas`],
+//! [`MotivoMarcas`], [`MotivoPreferencias`] y [`ErrorAlmacen`].
 //!
 //! Reparto: un submódulo por familia (cada uno documenta por qué agrupa lo que agrupa) y este
 //! `mod.rs` solo los reexporta con los mismos nombres de siempre, de modo que ningún
@@ -28,6 +29,7 @@ mod hooks;
 mod ipc;
 mod json;
 mod modelos;
+mod preferencias;
 mod servicio;
 
 pub use almacen::*;
@@ -39,4 +41,5 @@ pub use hooks::*;
 pub use ipc::*;
 pub use json::*;
 pub use modelos::*;
+pub use preferencias::*;
 pub use servicio::*;

@@ -8,6 +8,7 @@ const { PrefsTreeProvider } = require('./prefsTree');
 const { SparkPanel } = require('./sparkPanel');
 const { PanelWebEngram } = require('./panelWeb');
 const { PrefsEditorPanel } = require('./prefsEditor');
+const prefsPlan = require('./prefsPlan');
 const { BuscarViewProvider } = require('./buscarView');
 const { GrafoPanel } = require('./grafo/grafoPanel');
 const { Apertura } = require('./grafo/apertura');
@@ -559,7 +560,7 @@ function registrarComandos(context) {
     if (!trigger) return;
     const lesson = await vscode.window.showInputBox({ prompt: 'Preferencia — regla/lesson' });
     if (!lesson) return;
-    await core.tool('set_preference', { trigger, lesson });
+    await aplicarPlanDePrefs(prefsPlan.planCrear(trigger, lesson));
     vscode.window.showInformationMessage('Preferencia creada.');
     prefsProvider.refresh();
   });
@@ -573,7 +574,9 @@ function registrarComandos(context) {
       value: pref.lesson || '',
     });
     if (lesson == null) return;
-    await core.tool('edit_preference', { id: pref.id, lesson });
+    const plan = prefsPlan.planRetocar(await cargarPrefs(), pref.id, undefined, lesson);
+    if (!plan) { vscode.window.showInformationMessage(`Preferencia #${pref.id} sin cambios.`); return; }
+    await aplicarPlanDePrefs(plan);
     vscode.window.showInformationMessage(`Preferencia #${pref.id} actualizada.`);
     prefsProvider.refresh();
   });
@@ -586,7 +589,7 @@ function registrarComandos(context) {
       `¿Borrar la preferencia #${pref.id}?`, { modal: true }, 'Borrar'
     );
     if (ok !== 'Borrar') return;
-    await core.tool('delete_preference', { id: pref.id });
+    await aplicarPlanDePrefs(prefsPlan.planBorrar(pref.id));
     vscode.window.showInformationMessage(`Preferencia #${pref.id} borrada.`);
     prefsProvider.refresh();
   });
@@ -788,7 +791,15 @@ async function gestionarServicio(accion) {
   if (sel === 'Re-chequear estado') await refrescarService();
 }
 
-// Carga la lista ESTRUCTURADA de preferencias (con id/fechas) vía admin.snapshot.
+// Escribe preferencias por la PUERTA HUMANA del demonio (admin.preferenciasAplicar, origen
+// «extension»): el usuario actúa en persona, así que no pasa por el repaso ni la propuesta de las
+// herramientas del modelo, y la revisión queda en el historial con su origen. Los planes los arma
+// prefsPlan.js; la validación es del motor y su mensaje llega tal cual si rechaza.
+async function aplicarPlanDePrefs(params) {
+  return core.admin('preferenciasAplicar', params);
+}
+
+// Carga la lista ESTRUCTURADA de preferencias (con id/capa/fechas) vía admin.snapshot.
 async function cargarPrefs() {
   const snap = await core.snapshot();
   return Array.isArray(snap.preferencias) ? snap.preferencias : [];
@@ -802,7 +813,8 @@ async function abrirEditorPrefs(focusId) {
   PrefsEditorPanel.show(prefs, {
     focusId,
     onSave: async ({ id, trigger, lesson }) => {
-      await core.tool('edit_preference', { id, trigger, lesson });
+      const plan = prefsPlan.planRetocar(await cargarPrefs(), id, trigger, lesson);
+      if (plan) await aplicarPlanDePrefs(plan);
       prefsProvider.refresh();
       return cargarPrefs();
     },
@@ -811,12 +823,12 @@ async function abrirEditorPrefs(focusId) {
         `¿Borrar la preferencia #${id}?`, { modal: true }, 'Borrar'
       );
       if (ok !== 'Borrar') return null; // cancelado: el panel solo desbloquea botones.
-      await core.tool('delete_preference', { id });
+      await aplicarPlanDePrefs(prefsPlan.planBorrar(id));
       prefsProvider.refresh();
       return cargarPrefs();
     },
     onCreate: async ({ trigger, lesson }) => {
-      await core.tool('set_preference', { trigger, lesson });
+      await aplicarPlanDePrefs(prefsPlan.planCrear(trigger, lesson));
       prefsProvider.refresh();
       return cargarPrefs();
     },

@@ -69,7 +69,10 @@ use crate::recall::umbrales_organicos::{derivar_umbrales, Umbrales};
 use crate::sincro::bloquear;
 use crate::tuberia::usuario::nombre_usuario;
 use crate::tuberia::ContextoRutas;
-use dobles::{EmbebedorSintetico, PresupuestoDePrueba, RerankerSintetico, SesionDePrueba};
+use dobles::{
+    EmbebedorSintetico, PresupuestoDePrueba, RerankerSintetico, SesionDePrueba,
+    PREFERENCIAS_DE_PRUEBA,
+};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -98,6 +101,13 @@ struct Cobertura {
 /// lo comparado para que cada prueba exija su cobertura. La zona horaria es la de la cabecera
 /// (`zona_minutos`, fijada en Node con `TZ`); sin ella, UTC (las herramientas de P5 no la usan).
 fn correr(fichero: &str) -> Cobertura {
+    correr_sin_los_casos(fichero, &[])
+}
+
+/// Como [`correr`], saltándose los casos de `excluidos` (por nombre): los que ejercen una herramienta
+/// que Node tiene y Rust ha retirado o cambiado a propósito, y que por eso ya no tienen gemelo
+/// que comparar. Quien excluye dice el porqué en su sitio.
+fn correr_sin_los_casos(fichero: &str, excluidos: &[&str]) -> Cobertura {
     let carpeta = Carpeta::nueva();
     let dir = carpeta.fichero("herramientas");
     std::fs::create_dir_all(&dir).unwrap();
@@ -115,6 +125,9 @@ fn correr(fichero: &str) -> Cobertura {
         .and_then(Valor::como_lista)
         .unwrap()
     {
+        if excluidos.contains(&texto(caso, "nombre")) {
+            continue;
+        }
         reproducir(caso, &dir, &datos, zona, &mut cob);
     }
     cob
@@ -326,6 +339,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
             reranker: &RerankerSintetico,
             colmena: &SinColmena,
             sesion: &sesion,
+            preferencias: &PREFERENCIAS_DE_PRUEBA,
             entorno: &entorno,
             ambito: &ambito,
             presupuesto: &presupuesto,
@@ -335,10 +349,18 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         };
         let sin_args = paso.campo("sin_args") == Some(&Valor::Booleano(true));
         let args = if sin_args { None } else { paso.campo("args") };
-        let respuesta = ejecutar(h, &mut cx, args);
+        // `set_preference` ya no guarda una preferencia suelta (5.1.0): el estado que Node dejó se
+        // reproduce con el alta de siempre y la respuesta no se compara (ver `emular_alta_de_node`).
+        let respuesta = if h == Herramienta::SetPreference {
+            emular_alta_de_node(&base, args)
+        } else {
+            ejecutar(h, &mut cx, args)
+        };
         // El efecto del espejo, escrito como lo escribe el demonio: su línea va al registro.
-        if let Some(prefs) = cx.efectos.espejo.take() {
-            if let Some(linea) = regenerar(&config, corpus.as_deref(), &prefs).linea_de_registro() {
+        if let Some(conjunto) = cx.efectos.espejo.take() {
+            if let Some(linea) =
+                regenerar(&config, corpus.as_deref(), &conjunto).linea_de_registro()
+            {
                 cx.efectos.registro.push(linea);
             }
         }
@@ -383,9 +405,10 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
             !en_dh,
             "{lugar}: un paso comparable tras uno `dh` (deben ir al final)"
         );
-        let sin_equivalente = RESPUESTA_SIN_EQUIVALENTE
-            .iter()
-            .any(|(c, n)| *c == nombre && *n == i + 1);
+        let sin_equivalente = h == Herramienta::SetPreference
+            || RESPUESTA_SIN_EQUIVALENTE
+                .iter()
+                .any(|(c, n)| *c == nombre && *n == i + 1);
         if sin_equivalente {
             // D-731: Rust descarta el valor y responde con el de por defecto; no hay respuesta de
             // Node con la que compararla, pero el estado sí se compara (abajo).
@@ -464,4 +487,19 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         }
         previo_rust = rust;
     }
+}
+
+/// Reproduce en la base de Rust el EFECTO de un `set_preference` de Node (crear o tocar por
+/// contenido) para los pasos de los oráculos que lo usan solo como preparación de un estado que
+/// otra herramienta (`stats`, `list_memories`...) mira después. Desde la 5.1.0 la herramienta
+/// `set_preference` propone y confirma un plan, así que no tiene gemelo en Node: lo que se
+/// compara en esos pasos es el ESTADO resultante, no la respuesta. La respuesta devuelta es un
+/// marcador vacío que quien llama no compara.
+fn emular_alta_de_node(base: &Mutex<Almacen>, args: Option<&Valor>) -> Respuesta {
+    let a = args.unwrap();
+    let (trigger, lesson) = (texto(a, "trigger"), texto(a, "lesson"));
+    bloquear(base)
+        .escribir(|t| crate::almacen::preferencias::guardar_preferencia(t, trigger, lesson))
+        .unwrap();
+    Respuesta::Texto(String::new())
 }

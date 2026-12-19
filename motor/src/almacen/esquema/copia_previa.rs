@@ -166,11 +166,35 @@ pub(crate) fn carpeta_previa(base: &Path, version: Version) -> PathBuf {
         .join(format!("pre-{version}"))
 }
 
-/// Copia previa verificada (paso 1 de §2.4). Si falla, NO se migra: el llamador propaga el error
-/// antes de tocar nada. Va a `<carpeta de la base>/pre-5.0.0/<nombre>` (con marca de tiempo si ya
-/// hay una: nunca se pisa).
-pub(super) fn copiar(c: &Conexion) -> Result<CopiaPrevia, ErrorAlmacen> {
-    copiar_en(c, VERSION_DE_LA_MIGRACION_2)
+/// Versión de Engram que introdujo cada esquema que exige copia previa antes de migrarlo. Única
+/// fuente del nombre de la carpeta `pre-<versión>/` de la copia que hace la propia migración (la
+/// 1 no la exige: Node ya la dejaba migrada en cada apertura). Una entrada nueva por cada
+/// migración posterior a la 2.
+const RELEASES_DE_ESQUEMA: [(u32, Version); 2] =
+    [(2, VERSION_DE_LA_MIGRACION_2), (3, Version::nueva(5, 1, 0))];
+
+/// Copia previa verificada (paso 1 de §2.4) de un fichero que está en el esquema `inicial` y va a
+/// subir. Si falla, NO se migra: el llamador propaga el error antes de tocar nada. Va a
+/// `<carpeta de la base>/pre-<versión>/<nombre>` (con marca de tiempo si ya hay una: nunca se
+/// pisa), donde la versión es la que introdujo el PRIMER esquema que se va a aplicar: así una base
+/// del esquema 1 sigue yendo a `pre-5.0.0/` (que es donde la buscan el relevo y la documentación)
+/// y una del 2 a `pre-5.1.0/`. Una sola copia cubre toda la subida, sea cual sea el salto.
+///
+/// # Errors
+/// [`ErrorAlmacen::Migracion`] si `inicial` ya es el último esquema conocido (no hay nada que
+/// proteger: es un fallo de quien llama) o si falla la copia.
+pub(super) fn copiar(c: &Conexion, inicial: u32) -> Result<CopiaPrevia, ErrorAlmacen> {
+    let version = RELEASES_DE_ESQUEMA
+        .iter()
+        .find(|(esquema, _)| *esquema > inicial)
+        .map(|(_, v)| *v)
+        .ok_or_else(|| ErrorAlmacen::Migracion {
+            paso: "copia previa".to_owned(),
+            detalle: format!(
+                "el esquema {inicial} no tiene ninguna migración posterior que proteger"
+            ),
+        })?;
+    copiar_en(c, version)
 }
 
 /// Copia previa de la base que el actualizador pide ANTES de colocar un ejecutable que sube el

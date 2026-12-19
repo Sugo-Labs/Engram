@@ -8,7 +8,7 @@
 
 | Cliente | Carril | Se cablea en | Qué inyecta |
 | --- | --- | --- | --- |
-| **Claude Code** | PUSH | `~/.claude/settings.json` (hooks), vía `engram instalar --apply` | ADN + preferencias en `SessionStart`; recall inline en `UserPromptSubmit` (`engram hook user-prompt`) |
+| **Claude Code** | PUSH | `~/.claude/settings.json` (hooks), vía `engram instalar --apply` | ADN + preferencias (base más índice de capas) en `SessionStart`; recall inline en `UserPromptSubmit` (`engram hook user-prompt`); freno de escritura de las capas en `PreToolUse` (ver [PREFERENCIAS-CAPAS.md](PREFERENCIAS-CAPAS.md)) |
 | **Antigravity** (app 2.x · fork «Antigravity IDE» 1.107 · extensión VS Code `google.google-antigravity` 1.3.0) con Gemini 3.7/3.8 | PUSH oficial (desde 4.14.0) | `~/.gemini/config/hooks.json`, hooks nativos `SessionStart`, `PreInvocation`, `PostToolUse` y `Stop` (`engram hook antigravity-*`); backend compartido `agy` | Arranque (preferencias completas + avisos + pendientes + handoff; reflejos solo si el fichero de reglas no los trae) una vez por conversación como `systemMessage` persistente; bloque de turno en la primera llamada de cada turno; toques tras una tool por buzón; cierre en `Stop`. Igual con Gemini que con Claude en el selector |
 | **Antigravity** sin `hooks.json` cableado | PULL de respaldo | El propio `get_adn` (MCP) | El agente decide invocar `get_adn()`/`recall()` explícitamente; ver `docs/HOOK-CONFIG-PROTOCOL.md` |
 | **VS Code Agent hooks** (nativos, Preview) | PUSH | `.vscode/hooks.json` (ver plantilla en `extensions/vscode-hooks/hooks.example.json`), comando `engram hook vscode` | `additionalContext` en `SessionStart`/`UserPromptSubmit`, misma lógica que Claude Code, servida por el demonio |

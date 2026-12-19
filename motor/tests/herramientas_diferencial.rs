@@ -11,6 +11,8 @@
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
 //! se edita a propósito revisando el diff. Plataforma: independiente.
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, criterio 12): el catálogo pasa de 19 a 17 herramientas. `edit_preference` y `delete_preference` se retiran (retocar y retirar son operaciones del plan de `set_preference`) y las descripciones y esquemas de `get_preferences` y `set_preference` se reescriben (capas, repaso, propuesta y confirmación). Las herramientas de preferencias dejan de tener gemelo en Node: el oráculo se editó a propósito en esas entradas, el resto sigue siendo el de Node. NO se regenera desde Node.
 
 mod comun;
 
@@ -49,5 +51,5 @@ fn la_lista_de_rust_y_la_de_node_son_el_mismo_documento() {
     assert_eq!(rust, node);
     // Y con el mismo texto serializado (el orden de claves es observable en `admin.tools`).
     assert_eq!(escribir(&rust).unwrap(), escribir(&node).unwrap());
-    assert_eq!(rust.como_lista().unwrap().len(), 19);
+    assert_eq!(rust.como_lista().unwrap().len(), 17);
 }

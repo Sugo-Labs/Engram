@@ -1,9 +1,10 @@
 'use strict';
 const vscode = require('vscode');
 const { truncate } = require('./util');
+const { capaDe } = require('./prefsPlan');
 
 // TreeDataProvider de la vista "Preferencias". Lista las preferencias del usuario
-// (tool get_preferences). Cada item lleva acciones inline editar/borrar (ver menus
+// (admin.snapshot). Cada item lleva acciones inline editar/borrar (ver menus
 // en package.json). Consume una función loader inyectada por la extensión para no
 // acoplarse al core directamente y poder testear en aislado.
 class PrefsTreeProvider {
@@ -69,9 +70,10 @@ class PrefsTreeProvider {
   _prefNode(p) {
     const label = p.trigger || p.title || p.lesson || `#${p.id ?? '?'}`;
     const it = new vscode.TreeItem(truncate(label, 70), vscode.TreeItemCollapsibleState.None);
-    if (p.id != null) it.description = `#${p.id}`;
+    // La capa va siempre a la vista: la base se carga en cada sesión y las demás bajo demanda.
+    if (p.id != null) it.description = `#${p.id} · ${capaDe(p)}`;
     it.tooltip = new vscode.MarkdownString(
-      [p.trigger ? `**${p.trigger}**` : '', p.lesson || p._raw || ''].filter(Boolean).join('\n\n')
+      [p.trigger ? `**${p.trigger}**` : '', `Capa: ${capaDe(p)}`, p.lesson || p._raw || ''].filter(Boolean).join('\n\n')
     );
     it.iconPath = new vscode.ThemeIcon('settings');
     it.contextValue = 'engramPref';

@@ -827,14 +827,15 @@ fn los_metodos_del_panel_ya_no_responden_not_implemented() {
 }
 
 #[test]
-fn m11_admin_tools_sirve_las_diecinueve_del_fichero_de_datos() {
+// Desde la 5.1.0 son 17: se retiran `edit_preference` y `delete_preference` (criterio 12 de las capas).
+fn m11_admin_tools_sirve_las_diecisiete_del_fichero_de_datos() {
     let _x = serie();
     let mut a = Armado::nuevo("dp-tools");
     a.arrancar();
     let cl = a.cliente(TipoCliente::Mcp);
     let r = a.llamar(&cl, "admin.tools", vacio());
     let lista = r.campo("tools").and_then(Valor::como_lista).unwrap();
-    assert_eq!(lista.len(), 19);
+    assert_eq!(lista.len(), 17);
     let nombres: Vec<&str> = lista
         .iter()
         .filter_map(|t| t.campo("name").and_then(Valor::como_texto))

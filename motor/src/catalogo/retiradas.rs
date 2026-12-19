@@ -30,8 +30,9 @@ pub const CLAVES_RETIRADAS: [&str; 9] = [
     "HF_TOKEN",
 ];
 
-/// Las ocho entradas que entraron con la decisión 27 y Node no tenía.
-pub const CLAVES_NUEVAS: [&str; 8] = [
+/// Las nueve entradas que Node no tenía: las ocho de la decisión 27 y la del freno de las capas
+/// de preferencias (5.1.0).
+pub const CLAVES_NUEVAS: [&str; 9] = [
     "ENGRAM_RECALL_RELATIVE_CUT",
     "ENGRAM_RERANK_FULL_MIN",
     "ENGRAM_HOOKSTATS_LIFT_SANO",
@@ -40,6 +41,8 @@ pub const CLAVES_NUEVAS: [&str; 8] = [
     "ENGRAM_HOOKSTATS_UBICUO_PCT",
     "ENGRAM_HOOKSTATS_MIN_TURNS",
     "ENGRAM_AGENTS_MD",
+    // 5.1.0: interruptor del freno y la guarda de turno de las capas de preferencias.
+    "ENGRAM_FRENO_CAPAS",
 ];
 
 /// Quita de la respuesta de RUST las filas de [`CLAVES_NUEVAS`] (las que Node no podía listar).

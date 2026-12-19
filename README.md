@@ -15,7 +15,7 @@ Todo corre en tu máquina: sin claves de API, sin coste por uso y sin enviar tus
 La versión 5.0 traspasa el motor entero de Node.js a **Rust**. Para ti, que usas Engram:
 
 - **Un solo fichero.** Sin Node, sin npm y sin `node_modules`: el motor es un ejecutable nativo, `engram`, que incluye el almacén SQLite y calcula dentro de sí mismo los dos modelos (embeddings y reordenado).
-- **Tu memoria sigue siendo tu memoria.** Mismo corpus SQLite, mismas 19 herramientas MCP, mismos hooks y mismo panel local.
+- **Tu memoria sigue siendo tu memoria.** Mismo corpus SQLite, mismos hooks y mismo panel local, con 17 herramientas MCP.
 - **Las órdenes `npm run X` pasan a ser `engram X`**: `npm run doctor` es `engram doctor`, `npm run service` es `engram servicio`, `npm run upgrade` es `engram actualizar`.
 - **Actualizaciones firmadas.** `engram actualizar` comprueba la firma y la huella de cada versión, conserva la anterior para volver con `--volver` y vuelve sola a ella si algo falla a mitad.
 - **Colmena:** si tu equipo usa la Colmena, la 5.0 necesita el bróker 0.8.0 o superior (si no lo administras tú, consulta con quien lleve tu Colmena).
@@ -200,7 +200,19 @@ No hace falta bloque `env`: Engram no necesita secretos.
 
 ### Herramientas MCP
 
-Engram expone 19: `recall`, `remember`, `correct`, `forget`, `supersede`, `unsupersede`, `list_memories`, `mark_useful`, `propose_reflection`, `stats`, `health`, `repair`, `get_adn`, `get_preferences`, `set_preference`, `edit_preference`, `delete_preference`, `pending` y `handoff`. `mark_useful` es el termómetro: el asistente marca qué recuerdos le sirvieron de verdad, y esa señal mantiene sano el corpus.
+Engram expone 17: `recall`, `remember`, `correct`, `forget`, `supersede`, `unsupersede`, `list_memories`, `mark_useful`, `propose_reflection`, `stats`, `health`, `repair`, `get_adn`, `get_preferences`, `set_preference`, `pending` y `handoff`. `mark_useful` es el termómetro: el asistente marca qué recuerdos le sirvieron de verdad, y esa señal mantiene sano el corpus.
+
+### Preferencias por capas
+
+Tus preferencias (cómo quieres que trabaje el asistente) no entran todas siempre. Se reparten en una **capa base**, que se carga al empezar cada sesión, y **capas por tema** (un lenguaje, una familia de proyecto, una actividad) que el asistente pide por su nombre cuando va a trabajar en ese tema. Al arrancar solo entra la base más una lista corta de las demás capas, con cuándo cargar cada una y la llamada exacta. Todo vive en la base de datos: copiarla a otro equipo se lleva capas, reglas e historial.
+
+- **Cargar una capa**: `get_preferences(capa: "rust")`. Sin parámetros devuelve la base y la lista de capas; `get_preferences(historial: true)` enseña las últimas revisiones.
+- **Freno**: una capa puede declarar qué ficheros la delatan (por ejemplo `*.rs`). Si el asistente va a escribir uno de ellos con Claude Code sin haber cargado esa capa, el motor deniega la escritura y le ordena cargarla; cada peón carga las suyas, y tras compactar la conversación se vuelve a exigir. Funciona solo en clientes cuyo hook de antes de usar una herramienta puede denegar. Si el freno falla por un error interno, deja pasar la escritura y lo cuenta en `engram salud`. `ENGRAM_FRENO_CAPAS=0` lo apaga.
+- **Guardar es proponer**: `set_preference` ya no guarda de golpe. El asistente repasa todas las capas, propone un plan (crear, retocar, mover, fundir, partir, retirar, ordenar capas), el motor enseña el antes y el después, y no se aplica nada hasta que dices que sí. La propuesta caduca a las 24 horas. Una preferencia solo desaparece dejando constancia de en qué se fundió o por qué se retiró.
+- **Historial**: cada cambio guarda una versión completa del conjunto y se puede volver a cualquiera (es una versión nueva, no borra nada). Lo que haces a mano desde el panel o la extensión de VS Code también queda en el historial, sin repaso ni propuesta.
+- **Tope**: 40.000 caracteres por capa; `engram salud` avisa cuando una se acerca.
+
+Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFERENCIAS-CAPAS.md](docs/PREFERENCIAS-CAPAS.md).
 
 ### Órdenes de consola más útiles
 
@@ -271,6 +283,7 @@ La integración continua exige además `cargo fmt --all --check` y `cargo clippy
 - [docs/DAEMON.md](docs/DAEMON.md): el demonio como servicio por usuario.
 - [docs/MCP-TROUBLESHOOTING.md](docs/MCP-TROUBLESHOOTING.md): diagnóstico cuando algo no responde.
 - [docs/MODELS-IDES-MATRIX.md](docs/MODELS-IDES-MATRIX.md): qué carril usa cada cliente.
+- [docs/PREFERENCIAS-CAPAS.md](docs/PREFERENCIAS-CAPAS.md): preferencias por capas, plan, historial y freno.
 - [ADAPTERS.md](ADAPTERS.md): adaptadores de hooks por cliente.
 - [docs/SUGO-ENGRAM-WHITEPAPER.md](docs/SUGO-ENGRAM-WHITEPAPER.md): el porqué de la memoria asociativa.
 

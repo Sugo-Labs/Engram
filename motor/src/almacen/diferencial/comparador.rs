@@ -61,7 +61,7 @@ use super::resultados::{
     Comparacion,
 };
 use crate::almacen::ciclo::MENSAJE_SIN_VECTOR;
-use crate::almacen::esquema::Espacio;
+use crate::almacen::esquema::{capas, Espacio};
 use crate::json::Valor as Json;
 
 /// Una diferencia amparada por una divergencia del catálogo.
@@ -465,20 +465,45 @@ pub(super) fn comparar_esquema(
             .iter()
             .any(|e| l.split('|').nth(2) == Some(e.tabla()))
     };
+    let es_de_capas = |l: &String| {
+        l.split('|')
+            .nth(2)
+            .is_some_and(|t| capas::TABLAS.contains(&t))
+    };
     let nuevos = rust_esquema.iter().filter(|l| es_de_vectores(l)).count();
-    let rust_comparable: Vec<&String> =
-        rust_esquema.iter().filter(|l| !es_de_vectores(l)).collect();
+    let nuevos_capas = rust_esquema.iter().filter(|l| es_de_capas(l)).count();
+    // MIG-3: las dos columnas nuevas de `memories` se añaden al final de su `CREATE TABLE`; se
+    // quitan para compararlo con el de Node, y si faltaran el esquema saldría distinto (fallo).
+    const COLUMNAS_DE_LA_3: &str = ",capa TEXT,orden INTEGER)";
+    let sin_la_3 = |l: &String| -> String {
+        if l.starts_with("table|memories|memories|") {
+            l.replace(COLUMNAS_DE_LA_3, ")")
+        } else {
+            l.clone()
+        }
+    };
+    let rust_propio: Vec<String> = rust_esquema
+        .iter()
+        .filter(|l| !es_de_vectores(l) && !es_de_capas(l))
+        .map(sin_la_3)
+        .collect();
+    let rust_comparable: Vec<&String> = rust_propio.iter().collect();
 
-    if (node_version, rust_version) == (1, 2) {
+    if (node_version, rust_version) == (1, 3) {
         inf.amparo(
             Divergencia::Mig2,
             "esquema",
-            format!("user_version 1 -> 2 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
+            format!("user_version 1 -> 3 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
+        );
+        inf.amparo(
+            Divergencia::Mig3,
+            "esquema",
+            format!("{nuevos_capas} objetos de esquema nuevos de las capas y las columnas capa y orden de memories"),
         );
     } else {
         inf.fallo(
             "esquema",
-            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 2)"),
+            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 3)"),
         );
     }
     let node_refs: Vec<&String> = node_esquema.iter().collect();

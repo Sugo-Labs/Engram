@@ -6,8 +6,7 @@
 
 use super::ciclo::cabeza_activa;
 use super::estadisticas::{
-    contar_aristas, contar_preferencias_activas, contar_topics, memorias_sin_vector,
-    preferencias_con_vector,
+    contar_aristas, contar_topics, memorias_sin_vector, preferencias_con_vector,
 };
 use super::experimentos::{
     abortar, activo, crear, por_id, sellar_resultado, todos, veredictos_recientes,
@@ -15,7 +14,7 @@ use super::experimentos::{
 };
 use super::grafo::registrar_corecall;
 use super::memorias::alta;
-use super::pendientes::guardar_preferencia;
+use super::preferencias::{guardar_preferencia, leer_conjunto};
 use super::pruebas_comunes::Carpeta;
 use super::pruebas_dominio::{abrir, memoria, v, T0};
 use super::sesiones::clave_de_sesion;
@@ -367,7 +366,7 @@ fn los_recuentos_de_health_miran_las_tablas_de_vectores() {
     // Las preferencias nacen y viven sin vector: el estado sano.
     assert_eq!(a.leer(memorias_sin_vector).unwrap(), 0);
     assert_eq!(a.leer(preferencias_con_vector).unwrap(), 0);
-    assert_eq!(a.leer(contar_preferencias_activas).unwrap(), 1);
+    assert_eq!(a.leer(leer_conjunto).unwrap().entradas.len(), 1);
     // Sin vector de trigger la memoria es invisible al recall: `health` la cuenta.
     assert!(a
         .escribir(|t| t.quitar_vector(Espacio::Trigger, sin_vector))

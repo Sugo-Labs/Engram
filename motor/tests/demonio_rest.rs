@@ -543,6 +543,31 @@ fn preferencias_crud_con_espejo() {
         cuerpo(&r).campo("error").and_then(Valor::como_texto),
         Some("Solo se pueden eliminar preferencias (type=\"preference\")")
     );
+
+    // Criterio 11: cada escritura del panel dejó su revisión con origen `panel` (la repetida
+    // idéntica y la edición sin cambios efectivos no escriben, así que no cuentan), y el borrado
+    // se puede deshacer: es una operación del plan, no un borrado en silencio.
+    let mut c = a.cruda_autenticada();
+    let (historial, error) = herramienta(
+        &mut c,
+        1.0,
+        "S-rest",
+        "get_preferences",
+        r#"{"historial":true}"#,
+    );
+    assert!(!error, "{historial}");
+    for esperado in [
+        " · panel · alta hecha a mano desde el panel",
+        " · panel · retoque hecho a mano desde el panel",
+        " · panel · borrado a mano desde el panel",
+    ] {
+        assert!(
+            historial.contains(esperado),
+            "falta «{esperado}» en:\n{historial}"
+        );
+    }
+    // Las tres más la revisión 0, que guarda el estado previo con el origen del primer cambio.
+    assert_eq!(historial.matches(" · panel · ").count(), 4, "{historial}");
 }
 
 #[test]

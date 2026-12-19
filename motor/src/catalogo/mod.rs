@@ -505,8 +505,9 @@ mod pruebas {
     fn el_catalogo_real_carga_y_deriva_los_diales() {
         let c = catalogo().unwrap_or_else(|e| panic!("{e}"));
         assert_eq!(c.grupos.len(), 13);
-        // 135 de Node menos las 9 sin lector retiradas en D-732, más las 8 de la decisión 27.
-        assert_eq!(c.entradas.len(), 134);
+        // 135 de Node menos las 9 sin lector retiradas en D-732, más las 8 de la decisión 27 y la del
+        // freno de las capas (5.1.0).
+        assert_eq!(c.entradas.len(), 135);
         let top_k = buscar_entrada("MCP_MEMORY_HOOK_TOP_K").map(|e| (e.tipo, e.deriva_de_diales));
         assert_eq!(top_k, Some((Tipo::Int, true)));
         let orden = buscar_entrada("MCP_MEMORY_HOOK_ORDER_BY").map(|e| e.tipo);

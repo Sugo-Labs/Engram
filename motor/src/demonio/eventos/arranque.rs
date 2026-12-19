@@ -30,11 +30,12 @@ use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
 use crate::almacen::pendientes::handoff::leer_handoff;
 use crate::almacen::pendientes::listar_pendientes;
+use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::sesiones::{tocar, Toque};
 use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
 use crate::espejo_preferencias::{regenerar_de_base, Espejo};
 use crate::formato::agenda::{otros_ambitos, render_handoff, render_pendientes};
-use crate::formato::preferencias::{render_preferencias_markdown, Preferencia};
+use crate::formato::preferencias::render_base_e_indice;
 use crate::herramientas::contexto::Base;
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 
@@ -45,11 +46,11 @@ const PRESUPUESTO_DE_PENDIENTES: usize = 6;
 /// Proyectos que se nombran en la línea de pendientes de otros proyectos (`BOOT_INDEX_HEAD`).
 const PROYECTOS_NOMBRADOS: usize = 3;
 
-const PUNTERO_PULL: &str = "## 📂 Preferencias y ADN de referencia — cárgalos por tool (sin cap)\n\nNO se inyectan aquí: el bloque del hook tiene un tope de tamaño en el cliente y se\ntruncaría (se perderían). Cárgalos TÚ con las tools del MCP `engram` (no están capadas):\n- `get_preferences()` → tus reglas/preferencias del usuario. **Hazlo al arrancar.**\n- `get_adn()` → el genoma de referencia completo, cuando lo necesites.";
+const PUNTERO_PULL: &str = "## 📂 Preferencias y ADN de referencia — cárgalos por tool (sin cap)\n\nNO se inyectan aquí: el bloque del hook tiene un tope de tamaño en el cliente y se\ntruncaría (se perderían). Cárgalos TÚ con las tools del MCP `engram` (no están capadas):\n- `get_preferences()` → la capa base de tus preferencias y el índice de las capas por tema. **Hazlo al arrancar.** Cada capa por tema se pide por su nombre con `get_preferences(capa: \"<nombre>\")` cuando vayas a trabajar en ese tema.\n- `get_adn()` → el genoma de referencia completo, cuando lo necesites.";
 
-const PUNTERO_ESPEJO: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario YA están en tu contexto (bloque «Preferencias del\n  usuario», importado vía CLAUDE.md): NO llames a `get_preferences` para cargarlas\n  (solo para auditar/gestionar con `set_preference`/`delete_preference`).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
+const PUNTERO_ESPEJO: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario YA están en tu contexto (bloque «Preferencias del\n  usuario», importado vía CLAUDE.md): NO llames a `get_preferences` para cargarlas\n  (solo para pedir una capa por tema con `get_preferences(capa: \"<nombre>\")`, para auditar o para\n  guardar un cambio con `set_preference`, que exige repasar antes todas las capas).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
 
-const PUNTERO_EN_LINEA: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario van COMPLETAS al final de este bloque (carril PUSH\n  sin cap): NO llames a `get_preferences` para cargarlas (solo para auditar/gestionar\n  con `set_preference`/`delete_preference`).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
+const PUNTERO_EN_LINEA: &str = "## 📂 Preferencias y ADN de referencia\n\n- 🎯 Tus preferencias del usuario van COMPLETAS al final de este bloque (carril PUSH\n  sin cap): NO llames a `get_preferences` para cargarlas (solo para pedir una capa por\n  tema con `get_preferences(capa: \"<nombre>\")`, para auditar o para guardar un cambio con\n  `set_preference`, que exige repasar antes todas las capas).\n- 📖 `get_adn(kind:'reference')` → el genoma de referencia, bajo demanda (NO al arrancar).";
 
 /// Qué interacción registra el arranque.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,16 +236,16 @@ fn bloque_de_arranque<B: Base>(
     cliente: &str,
     ambito: Option<&str>,
 ) -> Result<String, String> {
-    let prefs: Vec<Preferencia> = e
+    let conjunto = e
         .base
-        .con(|x| x.leer(Preferencia::activas))
+        .con(|x| x.leer(leer_conjunto))
         .map_err(|x| x.mensaje_cliente())?;
 
     // Reconciliación del espejo: write-if-changed en cada BOOT. Solo cuenta como «espejo activo»
     // el que quedó escrito y operativo.
     let mut espejo_activo = false;
     if let Some(espejo) = Espejo::desde_config(e.config).filter(Espejo::activo) {
-        if let Some(linea) = regenerar_de_base(e.config, e.ruta_bd, &prefs) {
+        if let Some(linea) = regenerar_de_base(e.config, e.ruta_bd, &conjunto) {
             e.avisar(linea);
         }
         espejo_activo = espejo.ruta().exists();
@@ -287,7 +288,7 @@ fn bloque_de_arranque<B: Base>(
     // sujeta a tope, y los clientes con tope nunca activan este carril.
     if a.prefs_inline {
         texto.push_str("\n\n---\n\n");
-        texto.push_str(&render_preferencias_markdown(&prefs));
+        texto.push_str(&render_base_e_indice(&conjunto));
     }
     Ok(texto)
 }

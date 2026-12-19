@@ -165,7 +165,7 @@ static COPIA: Gramatica = Gramatica::nueva(
 );
 static MIGRAR: Gramatica = Gramatica::nueva(
     "almacen migrar",
-    "Lleva el fichero al esquema 2 con copia previa (demonio parado).",
+    "Lleva el fichero al último esquema con copia previa (demonio parado).",
 );
 static REPARAR: Gramatica = Gramatica::nueva(
     "almacen reparar",

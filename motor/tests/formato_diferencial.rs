@@ -24,16 +24,16 @@ const ORACULO: &str = "formato_diferencial_node.json";
 
 use comun::congelado::{evaluar_huellas, evaluar_modulo, evaluar_modulo_con_env, huella_de_valor};
 use comun::Azar;
+use engram_motor::almacen::preferencias::{Conjunto, Entrada, Revision};
 use engram_motor::almacen::IdMemoria;
 use engram_motor::catalogo::entorno_de_node::{traducir, Traduccion};
 use engram_motor::compat_js::iso_desde_ms;
 use engram_motor::config::Config;
 use engram_motor::formato::{
-    desempate_por_fecha, fecha_corta, planificar_niveles, render_bloque, render_colmena,
-    render_completo, render_indice, render_preferencias_markdown, render_puentes,
-    render_resumen_colmena, Banda, CadenaDeSupersede, Nivel, NodoDeCadena, OpcionesRender,
-    ParDePuente, ParametrosFormato, Preferencia, PuenteSaliente, Puentes, ResumenColmena,
-    SeccionColmena, Spark, SparkDeColmena,
+    desempate_por_fecha, fecha_corta, planificar_niveles, render_base_e_indice, render_bloque,
+    render_colmena, render_completo, render_indice, render_puentes, render_resumen_colmena, Banda,
+    CadenaDeSupersede, Nivel, NodoDeCadena, OpcionesRender, ParDePuente, ParametrosFormato,
+    PuenteSaliente, Puentes, ResumenColmena, SeccionColmena, Spark, SparkDeColmena,
 };
 use engram_motor::json::{Objeto, Valor};
 use std::collections::HashSet;
@@ -676,23 +676,30 @@ fn resumen_de_colmena_como_node() {
 #[test]
 fn preferencias_como_node() {
     let mut az = Azar::new(0x5EED_0807);
-    let casos: Vec<Vec<Preferencia>> = (0..500)
-        .map(|_| {
-            (0..az.hasta(5))
-                .map(|i| Preferencia {
+    // El oráculo congelado es el render de la LISTA que se le da, en su orden: la base de un conjunto
+    // sin capas lo renderiza igual (el orden canónico lo pone el dueño del conjunto al leerlo, no
+    // el render), así que sigue siendo válido tras las capas de la 5.1.0.
+    let casos: Vec<Conjunto> = (0..500)
+        .map(|_| Conjunto {
+            revision: Revision::CERO,
+            capas: Vec::new(),
+            entradas: (0..az.hasta(5))
+                .map(|i| Entrada {
                     id: idm(i as i64 + 1),
+                    capa: None,
+                    orden: None,
                     trigger: texto_al_azar(&mut az),
-                    leccion: texto_al_azar(&mut az),
+                    lesson: texto_al_azar(&mut az),
                 })
-                .collect()
+                .collect(),
         })
         .collect();
     let entrada = lista(casos.iter().map(|c| {
-        lista(c.iter().map(|p| {
+        lista(c.entradas.iter().map(|p| {
             let mut o = Objeto::new();
             o.insertar("id", n(p.id.valor() as f64));
             o.insertar("trigger", t(&p.trigger));
-            o.insertar("lesson", t(&p.leccion));
+            o.insertar("lesson", t(&p.lesson));
             Valor::Objeto(o)
         }))
     }));
@@ -703,6 +710,6 @@ fn preferencias_como_node() {
         &entrada,
     );
     for (c, e) in casos.iter().zip(esperado.como_lista().unwrap()) {
-        assert_eq!(render_preferencias_markdown(c), e.como_texto().unwrap());
+        assert_eq!(render_base_e_indice(c), e.como_texto().unwrap());
     }
 }

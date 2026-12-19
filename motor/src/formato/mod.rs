@@ -23,7 +23,10 @@ pub use colmena::{
     render_colmena, render_puentes, render_resumen_colmena, ParDePuente, PuenteSaliente, Puentes,
     ResumenColmena, SeccionColmena, SparkDeColmena,
 };
-pub use preferencias::{render_preferencias_markdown, Preferencia};
+pub use preferencias::{
+    acotar_respuesta, render_antes_y_despues, render_base_e_indice, render_capa,
+    render_indice_de_capas,
+};
 pub use spark::{
     construir_cabecera, desempate_por_fecha, detectar_pares_de_refinamiento, fecha_corta,
     huele_a_podrido, icono_de_frescura, linea_de_supersede, pie_de_pendiente, planificar_niveles,

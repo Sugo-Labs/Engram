@@ -10,6 +10,7 @@
 use super::canario::{registrar, texto_o_nulo};
 use super::cerrojo::{cerrojo_vigente, ruta_cerrojo, sellar_cerrojo};
 use super::esqueleto::adaptador;
+use super::guardas::cliente as guardas;
 use super::{Contexto, Resultado};
 use crate::compat_js::ahora_ms;
 use crate::error::ErrorHook;
@@ -42,6 +43,8 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         if entrada.es_nulo() {
             return Err(ErrorHook::EntradaNula { campo: "agent_id" });
         }
+        // El demonio borra las marcas de las capas de este peón: su contexto muere con él.
+        guardas::cierra_peon(ctx, entrada);
         let agente = texto_de(entrada, "agent_id");
         let sesion = texto_de(entrada, "session_id");
         let motivo = texto_de(entrada, "stop_reason");

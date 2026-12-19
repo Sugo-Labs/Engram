@@ -15,7 +15,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Vista Estado**: instalación, demonio (pid/uptime/embedder/http/sesiones), Colmena,
   servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
-- **Vista Preferencias**: lista tus preferencias con acciones inline editar/borrar y comando de nueva.
+- **Vista Preferencias**: lista tus preferencias con la capa de cada una (la base o una capa por tema), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
 - **Status bar**: `N sparks · demonio ✓/✗`; click enfoca la vista.
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,
   Abrir panel Engram (dentro del IDE), Recall, Detalle de Spark,
@@ -233,7 +233,7 @@ trae en `./dist-core/index.js` (fallback automático). Instalación manual de un
 
 ## Límites de la v1
 
-- Solo lectura sobre el corpus salvo: preferencias (crear/editar/borrar) y compartir/retirar
+- Solo lectura sobre el corpus salvo: preferencias (crear/editar/borrar, sin gestionar capas) y compartir/retirar
   un Spark de la Colmena desde su detalle. No hay `remember`/`supersede` desde la UI. El
   termómetro `mark_useful` NO se dispara desde la UI (0.8.0): debe nacer del uso real del
   agente; un click humano de navegación falsearía la señal que auto-regula el corpus.

@@ -29,6 +29,23 @@ use crate::error::ErrorVec0;
 use crate::json::Valor as Json;
 
 const DIM: usize = crate::embeddings::DIMENSION;
+
+/// Las pruebas de ESTE fichero describen la migración 2 con su oráculo congelado de Node (versiones,
+/// tablas y esquema de la 2). Desde la 3 el mismo `preparar` llega a un esquema que el oráculo no
+/// conoce, así que se limitan a la migración que les corresponde con el tope que existe para eso
+/// ([`preparar_hasta`]); la 3 tiene sus propias pruebas en `pruebas_capas.rs`. Son locales y
+/// sombrean a `super::preparar` y `super::preparar_con_perfil`.
+fn preparar(c: &Conexion) -> Result<InformeEsquema, ErrorAlmacen> {
+    preparar_con_perfil(c, &PERFIL_POR_DEFECTO, true)
+}
+
+fn preparar_con_perfil(
+    c: &Conexion,
+    perfil: &PerfilEmbebedor,
+    retirar: bool,
+) -> Result<InformeEsquema, ErrorAlmacen> {
+    preparar_hasta(c, perfil, VERSION_VECTORES, retirar)
+}
 fn referencia() -> Json {
     leer_referencia("vec0_node.json")
 }

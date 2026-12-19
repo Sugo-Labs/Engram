@@ -217,7 +217,7 @@ fn engram_mcp_lista_las_herramientas_del_demonio_de_rust_y_sirve_get_adn() {
         r#"{{"jsonrpc":"2.0","method":"notifications/initialized"}}"#
     )
     .unwrap();
-    // `tools/list` es `admin.tools` del demonio: las 19 herramientas.
+    // `tools/list` es `admin.tools` del demonio: las 17 herramientas (desde la 5.1.0).
     let lista = mcp.pedir(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#);
     let tools = lista
         .campo("result")
@@ -225,7 +225,7 @@ fn engram_mcp_lista_las_herramientas_del_demonio_de_rust_y_sirve_get_adn() {
         .campo("tools")
         .and_then(Valor::como_lista)
         .unwrap();
-    assert_eq!(tools.len(), 19, "{}", texto(&lista));
+    assert_eq!(tools.len(), 17, "{}", texto(&lista));
     // `get_adn` es una herramienta que el esqueleto sirve de verdad.
     let adn = mcp.pedir(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"get_adn","arguments":{"kind":"reflex"}}}"#);
     let t = adn
@@ -240,7 +240,7 @@ fn engram_mcp_lista_las_herramientas_del_demonio_de_rust_y_sirve_get_adn() {
     assert!(t.starts_with("**🧬 ADN DE SUGO ENGRAM v"), "{t}");
     // Una herramienta que necesita la base (`health`, la última portada): su informe llega entero
     // por la tubería MCP→demonio, sin `isError`. Antes era el ejemplo de `not_implemented`, que
-    // por `tools/call` ya no es alcanzable (las 19 anunciadas se despachan).
+    // por `tools/call` ya no es alcanzable (las 17 anunciadas se despachan).
     let salud = mcp.pedir(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"health","arguments":{}}}"#);
     let r = salud.campo("result").unwrap();
     assert!(r.campo("isError").is_none(), "{}", texto(&salud));
@@ -310,7 +310,7 @@ fn el_cliente_de_la_tuberia_conecta_con_el_demonio_de_rust() {
             .campo("tools")
             .and_then(Valor::como_lista)
             .map(<[Valor]>::len),
-        Some(19)
+        Some(17)
     );
     let adn = llamar(
         "tool.call",

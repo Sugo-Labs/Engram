@@ -502,10 +502,23 @@
     },
     {
       "name": "get_preferences",
-      "description": "Lista las preferencias del usuario en MARKDOWN limpio (cada una con su id #NN). CARRIL PULL: en clientes sin inyección automática, cárgalas AL ARRANCAR la sesión (en clientes con hook ya llegan inyectadas, no la llames de rutina). Úsala también para auditar/gestionar preferencias a demanda. Devuelve markdown, no JSON.",
+      "description": "Lee las preferencias del usuario en MARKDOWN (cada una con su id #NN). Las preferencias están repartidas en CAPAS: la capa `base` (cómo quiere el usuario que se trabaje, se carga siempre) y capas por tema (un lenguaje, una familia de proyecto, una actividad) que se piden por su nombre cuando vas a trabajar en ese tema. Sin parámetros: la capa base más el índice de las demás capas (CARRIL PULL: en clientes sin inyección automática, cárgalas AL ARRANCAR la sesión; con hook o espejo ya llegan, no la llames de rutina). `capa: \"<nombre>\"`: esa capa entera (`base` incluida). `capa` con `repaso: true`: modo REPASO, que antepone la revisión vigente, la lista de capas con su tamaño y las instrucciones de cómo guardar o cambiar una preferencia; es el paso previo obligatorio de set_preference. `historial: true`: las últimas revisiones del conjunto (número, fecha, origen y resumen). Devuelve markdown, no JSON.",
       "inputSchema": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "capa": {
+            "type": "string",
+            "description": "Nombre de la capa a leer (`base` para la base). Los nombres válidos salen en el índice de capas."
+          },
+          "repaso": {
+            "type": "boolean",
+            "description": "Con `capa`: lee en modo repaso (revisión vigente, lista de capas e instrucciones). Hay que repasar TODAS las capas, una llamada por capa, antes de proponer un cambio con set_preference."
+          },
+          "historial": {
+            "type": "boolean",
+            "description": "Lista las últimas revisiones del conjunto de preferencias. No se combina con `capa` ni con `repaso`."
+          }
+        }
       }
     },
     {
@@ -528,65 +541,31 @@
     },
     {
       "name": "set_preference",
-      "description": "Crea o actualiza una PREFERENCIA del usuario: cómo quiere que funcione el asistente (tono, idioma, estilo de trabajo). Invócala SOLO cuando el usuario EXPRESE o CONFIRME una preferencia explícita; NO infieras ni persistas preferencias por tu cuenta (se inyectan cada sesión y contaminan el contexto de forma permanente). Distinta de remember, que captura APRENDIZAJES técnicos con evidence obligatorio (decisiones, antipatrones, incidentes): una preferencia no necesita evidence (se genera uno automático), un aprendizaje sí. Si ya existe con el mismo trigger+lesson, solo actualiza el timestamp.",
+      "description": "Guarda o cambia PREFERENCIAS del usuario: cómo quiere que funcione el asistente. Es la ÚNICA puerta de escritura y es un REPASO completo con confirmación, en dos pasos. Invócala SOLO cuando el usuario EXPRESE o CONFIRME una preferencia explícita; NO infieras ni persistas preferencias por tu cuenta. Distinta de remember, que captura APRENDIZAJES técnicos con evidence. (1) PROPONER: antes, lee TODAS las capas con get_preferences(capa: \"<nombre>\", repaso: true) (la base también); después llama con `plan` (lista de operaciones) y `revision` (la que te dieron en el repaso). El motor valida y simula el plan SIN aplicarlo y devuelve el «antes y después» y un token: enséñale ese texto al usuario TAL CUAL y espera su sí en otro turno. (2) CONFIRMAR: con su sí, llama con `confirmar: \"<token>\"`. Operaciones del plan: crear, retocar, mover, fundir, partir, retirar, ordenar, crear_capa, retocar_capa, retirar_capa y restaurar (va sola). Un plan es todo o nada. La llamada antigua con `trigger` y `lesson` ya no guarda nada: devuelve el procedimiento.",
       "inputSchema": {
         "type": "object",
         "properties": {
-          "trigger": {
-            "type": "string",
-            "description": "Situación o contexto de la preferencia (≤150 chars)."
+          "plan": {
+            "type": "array",
+            "description": "Para PROPONER. Operaciones, cada una un objeto con `op`: crear {capa, trigger, lesson, orden?}; retocar {id, trigger?, lesson?, motivo}; mover {id, capa}; fundir {ids, en: {capa, trigger, lesson}, motivo}; partir {id, en: [{capa, trigger, lesson}...], motivo}; retirar {id, motivo}; ordenar {capa, ids}; crear_capa {nombre, cuando, ficheros}; retocar_capa {nombre, cuando?, ficheros?}; retirar_capa {nombre} (solo si queda vacía); restaurar {revision} (va sola). `capa` es `base` o el nombre de una capa; `trigger` es cuándo aplica (una situación); `lesson`, la regla.",
+            "items": {
+              "type": "object"
+            }
           },
-          "lesson": {
-            "type": "string",
-            "description": "La preferencia en sí (cómo quieres funcionar) (≤500 chars preferible)."
-          }
-        },
-        "required": [
-          "trigger",
-          "lesson"
-        ]
-      }
-    },
-    {
-      "name": "delete_preference",
-      "description": "Elimina una preferencia por id. BORRADO FÍSICO e irreversible: SLE no tiene soft-delete; para recuperarla, recréala con set_preference. Solo funciona si el Spark tiene type=\"preference\". Úsala SOLO tras confirmación explícita del usuario.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
+          "revision": {
             "type": "integer",
-            "description": "ID de la preferencia a eliminar.",
-            "minimum": 1
-          }
-        },
-        "required": [
-          "id"
-        ]
-      }
-    },
-    {
-      "name": "edit_preference",
-      "description": "Edita una PREFERENCIA existente EN SU SITIO (mismo id): actualiza trigger y/o lesson conservando id, recall_count, created_at e importance. Úsala para CORREGIR una preferencia en vez de set_preference, que crearía un DUPLICADO (hash distinto) — y los duplicados engordan el arranque para siempre (las preferencias se inyectan cada sesión). Solo funciona si el Spark tiene type=\"preference\"; re-embebe el trigger solo si cambia. Debe venir al menos uno de trigger/lesson.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "description": "ID de la preferencia a editar.",
-            "minimum": 1
+            "minimum": 0,
+            "description": "Con `plan`: la revisión vigente que te dio el repaso. Si otra sesión guardó entretanto, el motor rechaza y hay que volver a leer."
           },
-          "trigger": {
+          "resumen": {
             "type": "string",
-            "description": "Nuevo trigger (situación/contexto). Si cambia, re-embebe el vector. Opcional."
+            "description": "Con `plan`, opcional: una línea sobre qué cambia y por qué, para el historial (≤500 chars). Sin ella, el motor describe el plan."
           },
-          "lesson": {
+          "confirmar": {
             "type": "string",
-            "description": "Nueva lesson (la preferencia en sí). No toca vectores. Opcional."
+            "description": "Para CONFIRMAR: el token que devolvió la propuesta, solo después de que el usuario haya visto el «antes y después» y haya dicho que sí."
           }
-        },
-        "required": [
-          "id"
-        ]
+        }
       }
     },
     {

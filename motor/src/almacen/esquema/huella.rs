@@ -25,10 +25,12 @@ use crate::almacen::sqlite::{Conexion, Fila, Valor};
 use crate::cifra::Sha256;
 use crate::error::{ErrorAlmacen, ErrorSqlite};
 
-/// Las 11 tablas de datos (incluida la heredada `user_preferences`, que el esquema actual ya no
-/// crea pero las bases viejas conservan). Lista fija: es lo que permite componer el SQL de la
-/// huella sin aceptar nombres de nadie.
-pub const TABLAS_DE_DATOS: [&str; 11] = [
+/// Las 15 tablas de datos (incluida la heredada `user_preferences`, que el esquema actual ya no
+/// crea pero las bases viejas conservan, y las cuatro tablas de la migración 3: capas, historial
+/// y propuestas de preferencias y marcas de los hooks). Lista fija: es lo que permite componer el
+/// SQL de la huella sin aceptar nombres de nadie. Las nuevas van al final para no mover el orden
+/// de las que ya se compararon con Node.
+pub const TABLAS_DE_DATOS: [&str; 15] = [
     "memories",
     "memory_entities",
     "memory_edges",
@@ -40,6 +42,10 @@ pub const TABLAS_DE_DATOS: [&str; 11] = [
     "sessions",
     "hive_serves",
     "user_preferences",
+    "capas",
+    "preferencias_revisiones",
+    "preferencias_propuestas",
+    "marcas_de_hook",
 ];
 
 const ESQUEMA: &str = "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY rowid";
@@ -161,7 +167,7 @@ pub fn secuencias(c: &Conexion) -> Result<Vec<(String, i64)>, ErrorAlmacen> {
 }
 
 /// Añade al hash la codificación canónica de la fila actual (`rowid` + columnas).
-fn codificar_fila(f: &Fila<'_>, h: &mut Sha256) -> Result<(), ErrorSqlite> {
+pub(crate) fn codificar_fila(f: &Fila<'_>, h: &mut Sha256) -> Result<(), ErrorSqlite> {
     h.actualizar(&f.entero(0)?.to_le_bytes());
     for i in 1..f.columnas() {
         match f.valor(i)? {

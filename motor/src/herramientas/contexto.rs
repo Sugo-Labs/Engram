@@ -15,6 +15,8 @@
 //!   pruebas y la de quien no tiene demonio).
 //! - [`SesionDeRender`]: el estado del render escalonado de la SESIÓN (ids ya servidos completos y
 //!   si ya se mostró la cabecera), que el recall lee y anota.
+//! - [`SesionDePreferencias`]: el identificador de la sesión MCP y las capas que ha repasado
+//!   (`get_preferences` anota, `set_preference` exige).
 //! - [`PresupuestoAuto`]: el tope anti-cascada del supersede automático, que es estado de la
 //!   SESIÓN y debe comprobarse y gastarse de forma atómica.
 //! - [`Efectos`]: lo que la herramienta quiere dejar fuera de la respuesta (líneas de registro,
@@ -25,16 +27,16 @@
 //!   lee el reloj.
 //!
 //! Puerta pública: [`Contexto`], [`Base`], [`FuenteDeDocumento`], [`SinEmbebedor`],
-//! [`PresupuestoAuto`], [`SesionDeRender`], [`Colmena`], [`PreguntaEnVuelo`], [`SinColmena`],
+//! [`PresupuestoAuto`], [`SesionDeRender`], [`SesionDePreferencias`], [`RepasoEnMemoria`], [`Colmena`], [`PreguntaEnVuelo`], [`SinColmena`],
 //! [`Efectos`], [`EventoCanario`].
 
 use super::entorno::EntornoHerramientas;
+use crate::almacen::preferencias::{Conjunto, Repaso, Revision};
 use crate::almacen::{Almacen, IdMemoria};
 use crate::demonio::sesiones::Ambito;
 use crate::embeddings::proveedor::ProveedorEmbebedor;
 use crate::embeddings::Embebedor;
 use crate::error::{ErrorAlmacen, ErrorEmbeddings};
-use crate::formato::preferencias::Preferencia;
 use crate::json::Objeto;
 use crate::recall::FuenteDeConsulta;
 use crate::reranker::proveedor::Puntuador;
@@ -115,6 +117,54 @@ pub trait SesionDeRender {
     fn anotar(&self, completos: &[IdMemoria]);
 }
 
+/// Lo que `get_preferences` y `set_preference` necesitan saber de la SESIÓN MCP: su identificador
+/// (la propuesta pendiente es una por sesión) y qué capas ha leído en modo repaso.
+///
+/// Por qué un rasgo: el demonio lo guarda en su mapa de sesiones, bajo su cerrojo, y el arnés
+/// diferencial y las pruebas en una celda local ([`RepasoEnMemoria`]). La regla en sí («faltan
+/// estas capas») es de [`Repaso`]; aquí solo se da acceso al estado.
+pub trait SesionDePreferencias {
+    /// Identificador de la sesión MCP (el que la tubería manda en cada `tool.call`).
+    fn identificador(&self) -> &str;
+    /// Anota que `capa` se ha leído en modo repaso en `revision`.
+    fn anotar_repaso(&self, capa: &str, revision: Revision);
+    /// ¿Ha repasado la sesión todas las capas de `conjunto` en su revisión vigente?
+    ///
+    /// # Errors
+    /// [`crate::error::MotivoPreferencias::CapasSinRepasar`] con las capas que faltan.
+    fn exigir_repaso(&self, conjunto: &Conjunto) -> Result<(), ErrorAlmacen>;
+}
+
+/// Sesión de preferencias con el estado en memoria local: la usan las pruebas y el arnés
+/// diferencial, donde no hay mapa de sesiones del demonio.
+#[derive(Debug, Default)]
+pub struct RepasoEnMemoria {
+    id: &'static str,
+    repaso: Mutex<Repaso>,
+}
+
+impl RepasoEnMemoria {
+    /// Sesión `id` sin nada repasado (`const`: las pruebas la guardan en un `static`).
+    pub const fn nueva(id: &'static str) -> Self {
+        RepasoEnMemoria {
+            id,
+            repaso: Mutex::new(Repaso::nuevo()),
+        }
+    }
+}
+
+impl SesionDePreferencias for RepasoEnMemoria {
+    fn identificador(&self) -> &str {
+        self.id
+    }
+    fn anotar_repaso(&self, capa: &str, revision: Revision) {
+        bloquear(&self.repaso).anotar(capa, revision);
+    }
+    fn exigir_repaso(&self, conjunto: &Conjunto) -> Result<(), ErrorAlmacen> {
+        bloquear(&self.repaso).exigir(conjunto)
+    }
+}
+
 /// Una pregunta a la colmena ya lanzada, que madura mientras se rankea lo local.
 pub trait PreguntaEnVuelo {
     /// Espera lo que quede del presupuesto y devuelve la sección (o la línea de estado) que se
@@ -168,9 +218,9 @@ pub struct Efectos {
     pub registro: Vec<String>,
     /// Eventos del canario.
     pub canario: Vec<EventoCanario>,
-    /// Regenerar el espejo de preferencias con estas (las activas tras el cambio, leídas en la
+    /// Regenerar el espejo de preferencias con este conjunto (el vigente tras el cambio, leído en la
     /// misma transacción que lo hizo). `None`: la llamada no cambió preferencias.
-    pub espejo: Option<Vec<Preferencia>>,
+    pub espejo: Option<Conjunto>,
     /// Rearmar el reloj de toques: cambiaron las pendientes y su próxima hora puede ser otra
     /// (`kernel.relojToques.rearmar()` de Node). Sin reloj (fuera del demonio) no hace nada.
     pub rearmar_reloj: bool,
@@ -190,6 +240,8 @@ pub struct Contexto<'a, B: Base> {
     pub colmena: &'a dyn Colmena,
     /// Estado del render escalonado de la sesión.
     pub sesion: &'a dyn SesionDeRender,
+    /// Identidad y repaso de preferencias de la sesión MCP.
+    pub preferencias: &'a dyn SesionDePreferencias,
     /// Configuración ya leída.
     pub entorno: &'a EntornoHerramientas,
     /// Ámbito de proyecto que informó el canal de la sesión.
