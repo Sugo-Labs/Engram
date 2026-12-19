@@ -235,3 +235,39 @@ fn el_registro_se_borra_al_final_y_con_borrar_datos_se_va_con_data() {
         .iter()
         .any(|x| matches!(x.efecto, Efecto::BorrarDatos { .. })));
 }
+
+/// Una sola regla de «qué se retira de una carpeta de proyecto»: la carpeta de trabajo y una del
+/// registro con el MISMO contenido reciben el mismo conjunto de acciones (con la ruta de la carpeta
+/// abstraída). Si alguien añade una pieza solo a una de las dos vías, esta prueba falla.
+#[test]
+fn la_carpeta_de_trabajo_y_una_del_registro_reciben_las_mismas_acciones() {
+    let m = Maquina::nueva("ret-misma-regla", false);
+    let trabajo = PathBuf::from(&m.entorno.cwd);
+    let otra = m.proyecto("otra");
+    cablear(&m, &trabajo);
+    cablear(&m, &otra);
+    carpetas_cableadas::apuntar(Path::new(&m.entorno.raiz), &otra).unwrap();
+    let plan = planificar(&m.entorno, None, false, true);
+    let de = |carpeta: &Path| -> Vec<String> {
+        let prefijo = carpeta.to_string_lossy().into_owned();
+        let mut v: Vec<String> = plan
+            .acciones
+            .iter()
+            .filter(|a| a.ruta.starts_with(&prefijo))
+            .map(|a| {
+                format!(
+                    "{}|{:?}|{}|{}",
+                    a.titulo,
+                    a.tipo,
+                    a.ruta.replace(&prefijo, "<C>"),
+                    a.descripcion.replace(&prefijo, "<C>")
+                )
+            })
+            .collect();
+        v.sort();
+        v
+    };
+    let (a, b) = (de(&trabajo), de(&otra));
+    assert!(a.len() >= 4, "la prueba no prueba nada: {a:?}");
+    assert_eq!(a, b);
+}

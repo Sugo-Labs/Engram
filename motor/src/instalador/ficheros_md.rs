@@ -467,16 +467,11 @@ pub fn aplicar_restaurar_claude_md(ruta: &str, respaldo: &str) -> Result<(), Err
     aplicar_borrar(respaldo)
 }
 
-/// Planifica la desinstalación de los ficheros markdown: el bloque del `AGENTS.md` del workspace
-/// (salvo que sea el de reglas propias de Antigravity, que el instalador no toca), el de
-/// `~/.gemini/GEMINI.md`, el `@import` del `~/.claude/CLAUDE.md` global y el `.claude/CLAUDE.md`
-/// generado del workspace.
-pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
+/// Planifica la desinstalación de los ficheros markdown GLOBALES: `~/.gemini/GEMINI.md` y el `@import`
+/// del `~/.claude/CLAUDE.md`. Lo de cada carpeta de proyecto (su `AGENTS.md` y su `.claude/CLAUDE.md`)
+/// es de [`planificar_retirada_de_carpeta`].
+pub fn planificar_retirada_globales(entorno: &Entorno) -> Vec<Accion> {
     let mut acciones = Vec::new();
-    let agents_md = entorno.unir(&[workspace, "AGENTS.md"]);
-    if norm_path(&agents_md) != norm_path(&ruta_reglas_propias_antigravity(entorno)) {
-        acciones.extend(planificar_retirada_de_bloque(TITULO_AGENTS_MD, &agents_md));
-    }
     acciones.extend(planificar_retirada_de_bloque(
         "GEMINI.md de Antigravity (~/.gemini)",
         &entorno.unir(&[&entorno.home, ".gemini", "GEMINI.md"]),
@@ -486,7 +481,6 @@ pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
         "CLAUDE.md GLOBAL (~/.claude · @import del espejo)",
         &global,
     ));
-    acciones.extend(retirada_de_claude_md_de(entorno, workspace));
     acciones
 }
 
@@ -501,9 +495,9 @@ fn retirada_de_claude_md_de(entorno: &Entorno, carpeta: &str) -> Option<Accion> 
     planificar_retirada_de_claude_md(entorno, &de_la_carpeta)
 }
 
-/// Lo que la instalación pudo dejar en OTRA carpeta que hizo de workspace (la propia raíz, en la
-/// instalación que lanza el relevo): el bloque de su `AGENTS.md` y su `.claude/CLAUDE.md` generado.
-/// Sin lo global, que ya retira [`planificar_retirada`].
+/// Lo que la instalación pudo dejar en una carpeta de proyecto (la de trabajo, la propia raíz que hizo
+/// de workspace en el relevo, o las del registro de carpetas cableadas): el bloque de su `AGENTS.md`
+/// y su `.claude/CLAUDE.md` generado. Sin lo global, que retira [`planificar_retirada_globales`].
 pub fn planificar_retirada_de_carpeta(entorno: &Entorno, carpeta: &str) -> Vec<Accion> {
     let agents_md = entorno.unir(&[carpeta, "AGENTS.md"]);
     let mut acciones = Vec::new();

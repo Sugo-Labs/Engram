@@ -698,10 +698,10 @@ pub(super) fn aplicar_retirada_en(
     })
 }
 
-/// Planifica la desinstalación del servidor MCP: el registro de nivel usuario (se retira con la
-/// orden oficial, nunca editando `~/.claude.json`) y la entrada del `.mcp.json` del workspace.
+/// Planifica la desinstalación del servidor MCP de NIVEL USUARIO (se retira con la orden oficial,
+/// nunca editando `~/.claude.json`); el `.mcp.json` de cada carpeta es de [`planificar_retirada_de_carpeta`].
 /// Lo que lleva nuestro nombre pero no es de esta instalación sale como «revisar a mano».
-pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
+pub fn planificar_retirada_de_usuario(entorno: &Entorno) -> Vec<Accion> {
     let (command, args) = servidor_mcp(entorno.plataforma, &entorno.bin());
     let mut acciones = Vec::new();
 
@@ -742,15 +742,20 @@ pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
         },
     }
 
-    let ruta = ruta_mcp_json(entorno, workspace);
-    acciones.extend(planificar_retirada_en(
+    acciones
+}
+
+/// Planifica la retirada de nuestra entrada del `.mcp.json` de `carpeta`. Único dueño de esa regla:
+/// la comparten la carpeta de trabajo y todas las demás carpetas de proyecto.
+pub fn planificar_retirada_de_carpeta(entorno: &Entorno, carpeta: &str) -> Vec<Accion> {
+    let ruta = ruta_mcp_json(entorno, carpeta);
+    planificar_retirada_en(
         entorno,
         "Servidor MCP del .mcp.json del proyecto",
         &ruta,
         "mcpServers",
         Efecto::RetirarMcp { ruta: ruta.clone() },
-    ));
-    acciones
+    )
 }
 
 /// Aplica la retirada de la entrada del `.mcp.json` del workspace.

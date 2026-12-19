@@ -19,6 +19,7 @@
 use super::accion::{Accion, Efecto, Plan, Tipo};
 use super::arranque;
 use super::entorno::Entorno;
+use super::entradas::Ambito;
 use super::estilo_ruta::norm_path;
 use super::{
     carpetas_cableadas, clientes_mcp, datos_producto, ejecutable, env_fichero, espejo,
@@ -45,13 +46,16 @@ pub fn planificar(
     let a = &mut plan.acciones;
 
     a.extend(arranque::planificar_parada(montaje));
-    for ruta in hooks_claude::rutas_de_ajustes(entorno, workspace) {
-        a.extend(hooks_claude::planificar_retirada(entorno, &ruta));
-    }
-    a.extend(mcp::planificar_retirada(entorno, workspace));
-    a.extend(ficheros_md::planificar_retirada(entorno, workspace));
+    // Primero lo GLOBAL (ajustes de usuario, registro MCP de usuario, reglas globales, espejo) y
+    // después, con la MISMA regla que las demás carpetas de proyecto, lo de la carpeta de trabajo.
+    a.extend(hooks_claude::planificar_retirada(
+        entorno,
+        &hooks_claude::ruta_settings(entorno, Ambito::Global, ""),
+    ));
+    a.extend(mcp::planificar_retirada_de_usuario(entorno));
+    a.extend(ficheros_md::planificar_retirada_globales(entorno));
     a.extend(espejo::planificar_retirada(entorno));
-    a.extend(skills::planificar_retirada(entorno, workspace));
+    a.extend(retirada_de_carpeta(entorno, workspace, Procedencia::Propia));
     a.extend(skills::planificar_retirada_incrustadas(entorno));
     a.extend(hooks_antigravity::planificar_retirada(entorno));
     a.extend(mcp_antigravity::planificar_retirada(entorno));
@@ -123,17 +127,8 @@ enum Procedencia {
 /// sitio que compone esa retirada: cada dueño reconoce lo suyo por la marca de ESTA instalación y
 /// lo ajeno o dudoso sale como «revisar a mano».
 fn retirada_de_carpeta(entorno: &Entorno, carpeta: &str, procedencia: Procedencia) -> Vec<Accion> {
-    let mcp_json = mcp::ruta_mcp_json(entorno, carpeta);
-    let mut acciones = mcp::planificar_retirada_en(
-        entorno,
-        "Servidor MCP del .mcp.json del proyecto",
-        &mcp_json,
-        "mcpServers",
-        Efecto::RetirarMcp {
-            ruta: mcp_json.clone(),
-        },
-    );
-    // Los ajustes globales ya los retira el recorrido de la carpeta de trabajo.
+    let mut acciones = mcp::planificar_retirada_de_carpeta(entorno, carpeta);
+    // Los ajustes de usuario (el primero) no son de ninguna carpeta: los retira `planificar`.
     for ruta in hooks_claude::rutas_de_ajustes(entorno, carpeta)
         .into_iter()
         .skip(1)
