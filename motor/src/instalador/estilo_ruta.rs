@@ -87,18 +87,34 @@ fn ignora_mayusculas(ruta: &str) -> bool {
 
 /// ¿Es, o contiene, una ruta de Windows (`C:\x`, `C:/x`, `\\?\C:\x`, `\\servidor\recurso`)? Se
 /// mira también DENTRO del texto porque `norm_path` compara órdenes enteras
-/// (`node "C:\...\hook.js"`). La letra de unidad no puede ir pegada a otra alfanumérica: así
-/// `http://x` no cuenta.
+/// (`node "C:\...\hook.js"`). La letra de unidad solo vale donde EMPIEZA una ruta: al principio del
+/// texto, tras un espacio, una comilla, `=`, `;`, `,` o `(`, o tras el prefijo `\\?\`. Causa raíz: se
+/// aceptaba tras cualquier carácter que no fuera alfanumérico, y en un `PATH` de Linux
+/// (`/opt/A:/usr/Bin`) el `A:/` es una carpeta y un separador, no una unidad: el texto entero se
+/// pasaba a minúsculas. Por eso la letra tampoco puede ir tras `/`, `\` ni `:` (`http://x` no cuenta).
 fn con_forma_de_windows(ruta: &str) -> bool {
     if ruta.starts_with("\\\\") {
         return true;
     }
-    ruta.as_bytes().windows(3).enumerate().any(|(i, w)| {
+    let bytes = ruta.as_bytes();
+    bytes.windows(3).enumerate().any(|(i, w)| {
         w[0].is_ascii_alphabetic()
             && w[1] == b':'
             && (w[2] == b'/' || w[2] == b'\\')
-            && (i == 0 || !ruta.as_bytes()[i - 1].is_ascii_alphanumeric())
+            && empieza_una_ruta(&ruta[..i])
     })
+}
+
+/// ¿Puede una unidad de Windows empezar justo después de `antes`? Ver [`con_forma_de_windows`].
+fn empieza_una_ruta(antes: &str) -> bool {
+    match antes.chars().next_back() {
+        None => true,
+        Some(c) => {
+            c.is_whitespace()
+                || matches!(c, '"' | '\'' | '=' | ';' | ',' | '(')
+                || antes.ends_with("\\\\?\\")
+        }
+    }
 }
 
 #[cfg(test)]
@@ -173,6 +189,39 @@ mod pruebas {
         );
         if !cfg!(any(windows, target_os = "macos")) {
             assert_eq!(norm_path("curl http://X/Y"), "curl http://X/Y");
+        }
+    }
+
+    /// Causa raíz: la unidad de Windows se buscaba en cualquier parte del texto, y en un `PATH` de
+    /// Linux el `A:/` de `/opt/A:/usr/Bin` (la carpeta `A` y el separador `:`) parecía una ruta de
+    /// Windows y todo el texto se pasaba a minúsculas.
+    #[test]
+    fn un_path_de_posix_no_se_confunde_con_una_ruta_de_windows() {
+        for texto in ["PATH=/opt/A:/usr/Bin", "/opt/A:/usr/Bin", "/srv/X:\\Y"] {
+            assert!(!con_forma_de_windows(texto), "{texto}");
+        }
+        if !cfg!(any(windows, target_os = "macos")) {
+            assert_eq!(norm_path("PATH=/opt/A:/usr/Bin"), "PATH=/opt/A:/usr/Bin");
+        }
+    }
+
+    /// La unidad sigue reconociéndose donde de verdad empieza una ruta: al principio, tras un
+    /// espacio, una comilla, `=` (`--opcion=C:\x`), `;` (un `PATH` de Windows) o el prefijo `\\?\`.
+    #[test]
+    fn la_unidad_de_windows_se_reconoce_donde_empieza_una_ruta() {
+        for texto in [
+            "C:\\x",
+            "c:/x",
+            "node C:\\x\\hook.js",
+            "node \"C:\\x\\hook.js\"",
+            "node 'C:/x'",
+            "--opcion=C:\\x",
+            "C:\\a;D:\\b",
+            "(C:\\x)",
+            "ruta \\\\?\\C:\\x",
+            "\\\\servidor\\recurso",
+        ] {
+            assert!(con_forma_de_windows(texto), "{texto}");
         }
     }
 }
