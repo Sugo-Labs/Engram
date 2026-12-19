@@ -7,8 +7,8 @@
  * Qué hace y qué no: traduce la escena de JS (modelo, luces, colores del tema, vista) a las llamadas
  * de la puerta del crate (ver el comentario de cabecera de `pintor/src/puerta.rs`, que es el
  * contrato). No decide nada sobre la escena: posiciones, luces (luces.js), color de cada nodo
- * (paleta.js vía modelo), colores (estilo.js), transformación y encaje (geometria.js) llegan ya
- * decididos. Lo único propio es copiar al crate solo lo que cambió (las llamadas caras de la puerta
+ * (paleta.js vía modelo), colores (estilo.js) y cámara (camara.js: matriz, distancia y radio de la
+ * escena) llegan ya decididos. Lo único propio es copiar al crate solo lo que cambió (las llamadas caras de la puerta
  * se hacen al cargar datos, no por fotograma).
  *
  * El módulo se carga con `import()` dinámico desde la carpeta `pintor/` que cuelga de ESTE script
@@ -33,14 +33,14 @@
     var NOMBRE_MODULO = 'engram_pintor';
 
     /**
-     * Radio del cuerpo con GPU en px CSS (con el mapa entero a la vista), para que «qué hay bajo el
-     * cursor» coincida con lo que se ve. ES UNA COPIA, a propósito, de los ajustes del crate
-     * (`pintor/src/ajustes.rs`: CUE_RADIO_BASE_PX, CUE_RADIO_IMPORTANCIA_PX, CUE_RADIO_APAGADO,
-     * ZOOM_EXPONENTE y ZOOM_RELATIVO_MIN) porque la puerta no expone el radio visible; una prueba
-     * (grafoPintor.test.js) lee ese fichero y falla si dejan de coincidir. Si se retoca el aspecto en
-     * el crate (fase 6c), se retocan aquí los mismos números.
+     * Radio del cuerpo con GPU en px CSS a la distancia del centro de la escena (se multiplica por la
+     * escala de tamaño por distancia de camara.js), para que «qué hay bajo el cursor» coincida con lo
+     * que se ve. ES UNA COPIA, a propósito, de los ajustes del crate (`pintor/src/ajustes.rs`:
+     * CUE_RADIO_BASE_PX, CUE_RADIO_IMPORTANCIA_PX y CUE_RADIO_APAGADO) porque la puerta no expone el
+     * radio visible; una prueba (grafoPintor.test.js) lee ese fichero y falla si dejan de coincidir.
+     * Si se retoca el aspecto en el crate, se retocan aquí los mismos números.
      */
-    var CUERPO = { base: 3.0, importancia: 5.5, apagado: 0.72, zoomExponente: 0.6, zoomRelativoMin: 0.01 };
+    var CUERPO = { base: 2.4, importancia: 4.4, apagado: 0.72 };
 
     /** Código de la clase de entidad en el crate: su posición en `estilo.CLASES` (la que llega aparte, sin recargar nada). */
     var CODIGO_ENTIDAD = estilo.CLASES.map(function (c) { return c.clave; }).indexOf('entidad');
@@ -141,7 +141,7 @@
 
             cargarDatos: function (modelo) {
                 // `cargarNodos` vacía los pares y el señalado del crate: se vuelven a cargar todos.
-                p.cargarNodos(modelo.ids, modelo.xs, modelo.ys, modelo.importancias, modelo.niveles, modelo.colorDeNodo);
+                p.cargarNodos(modelo.ids, modelo.xs, modelo.ys, modelo.zs, modelo.importancias, modelo.niveles, modelo.colorDeNodo);
                 senaladoEnviado = -2;
                 cargarPares(modelo);
             },
@@ -159,7 +159,8 @@
                 var m = mascaraDe(f.clases);
                 if (m !== mascaraEnviada) { p.fijarClases(m); mascaraEnviada = m; }
                 if (f.hover !== senaladoEnviado) { p.fijarSenalado(f.hover); senaladoEnviado = f.hover; }
-                p.fijarVista(f.vista.escala, f.vista.ox, f.vista.oy, f.escalaEncaje);
+                // La cámara cambia casi cada fotograma (giro, zoom, giro automático): va siempre.
+                p.fijarCamara(f.proy.m, f.proy.dist, f.proy.radio);
                 return p.pintar(f.segundos);
             },
 
@@ -169,18 +170,14 @@
 
             /**
              * Radio visible del cuerpo de cada nodo: mismo cálculo que el sombreador
-             * (`radio_cuerpo` de comun.wgsl), que crece con la ampliación elevada a un exponente (al
-             * acercar, el cuerpo engorda mucho menos que el mapa) y es más pequeño si el nodo no está a
-             * plena luz.
+             * (`radio_cuerpo` de comun.wgsl): por la escala de tamaño por distancia que le da la
+             * geometría (camara.js) y más pequeño si el nodo no está a plena luz.
              */
-            radios: function (modelo, vista, escalaEncaje) {
-                var relativa = Math.max(vista.escala / escalaEncaje, CUERPO.zoomRelativoMin);
-                var zf = Math.pow(relativa, CUERPO.zoomExponente);
+            radios: function (modelo) {
                 return {
-                    max: (CUERPO.base + CUERPO.importancia) * zf,
-                    de: function (i) {
+                    de: function (i, esc) {
                         var imp = modelo.importancias[i];
-                        var r = (CUERPO.base + CUERPO.importancia * imp * imp) * zf;
+                        var r = (CUERPO.base + CUERPO.importancia * imp * imp) * esc;
                         return modelo.niveles[i] === luces.PLENA ? r : r * CUERPO.apagado;
                     }
                 };

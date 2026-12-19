@@ -54,13 +54,14 @@
      * únicamente por los métodos.
      *
      * @returns {{
-     *   n: number, ids: Int32Array, xs: Float64Array, ys: Float64Array, radios: Float32Array,
+     *   n: number, ids: Int32Array, xs: Float64Array, ys: Float64Array, zs: Float64Array, radios: Float32Array,
      *   importancias: Float32Array, proyectoDe: Int32Array, textos: Array, proyectos: Array,
      *   caja: number[], recortado: boolean, revision: string, relaciones: Object, encendido: Object,
      *   niveles: Uint8Array, colorDeNodo: Uint8Array,
      *   cargar: function(Object), ponerEntidad: function(string, Array): boolean,
      *   alternarProyecto: function(number), paletaDe: function(number): number,
-     *   numLineas: function(string): ?number, incidentes: function(number): Object
+     *   numLineas: function(string): ?number, incidentes: function(number): Object,
+     *   relacionesDe: function(number): Object<string, number>
      * }}
      * `radios` es el radio del pintor 2D; el visible depende del pintor activo (`pintor.radios`).
      * `colorDeNodo` es, por nodo, 0 = neutro o k = color k-1 de la paleta (el del proyecto del nodo,
@@ -68,9 +69,9 @@
      */
     function crearModelo() {
         var m = {
-            n: 0, ids: new Int32Array(0), xs: new Float64Array(0), ys: new Float64Array(0),
+            n: 0, ids: new Int32Array(0), xs: new Float64Array(0), ys: new Float64Array(0), zs: new Float64Array(0),
             radios: new Float32Array(0), importancias: new Float32Array(0), proyectoDe: new Int32Array(0),
-            textos: [], proyectos: [], caja: [0, 0, 1, 1], recortado: false, revision: '', relaciones: {},
+            textos: [], proyectos: [], caja: [0, 0, 0, 1, 1, 1], recortado: false, revision: '', relaciones: {},
             encendido: { proyectos: [], sinProyecto: false }, niveles: new Uint8Array(0),
             colorDeNodo: new Uint8Array(0)
         };
@@ -111,6 +112,7 @@
             m.ids = new Int32Array(n);
             m.xs = new Float64Array(n);
             m.ys = new Float64Array(n);
+            m.zs = new Float64Array(n);
             m.radios = new Float32Array(n);
             m.importancias = new Float32Array(n);
             m.proyectoDe = new Int32Array(n);
@@ -120,14 +122,15 @@
                 m.ids[i] = f[0];
                 m.xs[i] = f[1];
                 m.ys[i] = f[2];
-                m.importancias[i] = f[3] > 0 ? (f[3] < 1 ? f[3] : 1) : 0;
-                m.radios[i] = estilo.radioDeImportancia(f[3]);
+                m.zs[i] = f[3];
+                m.importancias[i] = f[4] > 0 ? (f[4] < 1 ? f[4] : 1) : 0;
+                m.radios[i] = estilo.radioDeImportancia(f[4]);
                 // Un índice de proyecto fuera de rango se trata como «sin proyecto».
-                m.proyectoDe[i] = Number.isInteger(f[4]) && f[4] >= 0 && f[4] < nProy ? f[4] : -1;
+                m.proyectoDe[i] = Number.isInteger(f[5]) && f[5] >= 0 && f[5] < nProy ? f[5] : -1;
             }
             m.textos = datos.textos || [];
             m.proyectos = datos.proyectos || [];
-            m.caja = Array.isArray(datos.caja) && datos.caja.length === 4 ? datos.caja : [0, 0, 1, 1];
+            m.caja = Array.isArray(datos.caja) && datos.caja.length === 6 ? datos.caja : [0, 0, 0, 1, 1, 1];
             m.recortado = datos.recortado === true;
             m.revision = String(datos.revision || '');
             var rel = datos.relaciones || {};
@@ -206,6 +209,19 @@
                 }
                 r[clave] = vecinos;
             });
+            return r;
+        };
+
+        /**
+         * Cuántas relaciones tiene un nodo de cada clase cargada (para la etiqueta al señalar).
+         * Las clases que aún no han llegado (la de entidad, que viaja aparte) no aparecen.
+         * @param {number} i Índice del nodo.
+         * @returns {Object<string, number>} Clave de clase a número de relaciones.
+         */
+        m.relacionesDe = function (i) {
+            var inc = m.incidentes(i);
+            var r = {};
+            Object.keys(inc).forEach(function (clave) { r[clave] = inc[clave].length; });
             return r;
         };
 

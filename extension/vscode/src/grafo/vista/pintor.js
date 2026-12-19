@@ -5,8 +5,8 @@
  * lienzo 2D de respaldo (dibujo.js). Nadie más pregunta por la GPU.
  *
  * CONTRATO COMÚN. Los dos pintores se presentan con la misma forma (un «adaptador») y no deciden nada
- * sobre la escena: reciben posiciones, luces (luces.js), color de cada nodo (paleta.js), colores del
- * tema (estilo.js) y vista (geometria.js) ya decididos. Propiedades: `nombre` ('gpu' o '2d'), `lienzo`
+ * sobre la escena: reciben posiciones en 3D, luces (luces.js), color de cada nodo (paleta.js), colores
+ * del tema (estilo.js) y la proyección de la cámara (camara.js) ya decididos. Propiedades: `nombre` ('gpu' o '2d'), `lienzo`
  * (el `<canvas>` donde pinta: cada pintor tiene el suyo porque un lienzo que ya tuvo contexto 2D no
  * puede tenerlo de WebGPU ni al revés) y `anima` (si tiene sentido un bucle de fotogramas). Métodos:
  *   redimensionar(ancho, alto, dpr)  tamaño CSS del lienzo y densidad de píxeles
@@ -14,11 +14,13 @@
  *   cargarDatos(modelo)              nodos y relaciones (tras modelo.cargar)
  *   cargarEntidad(modelo)            llegó la clase de entidad (tras modelo.ponerEntidad)
  *   cambiarLuces(modelo)             se encendió o apagó un proyecto (luces y color de nodo)
- *   pintar(f) -> boolean             un fotograma; f = {ancho, alto, dpr, modelo, vista, escalaEncaje,
- *                                    clases, hover, tema, segundos}; false si se saltó
+ *   pintar(f) -> boolean             un fotograma; f = {ancho, alto, dpr, modelo, camara, proy,
+ *                                    clases, hover, tema, segundos}; `proy` es camara.proyeccion del
+ *                                    estado `camara`, calculada UNA vez por fotograma; false si se saltó
  *   esperar() -> Promise             se resuelve cuando lo pintado está terminado (medidas)
  *   perdida() -> Promise             se resuelve si el dispositivo se pierde (el 2D no se pierde: nunca)
- *   radios(modelo, vista, escalaEncaje) -> {de(i), max}   radio VISIBLE de los cuerpos, para tocar
+ *   radios(modelo) -> {de(i, esc)}   radio VISIBLE del cuerpo del nodo i, en px, con la escala de
+ *                                    tamaño por distancia `esc` (camara.js), para tocar
  *   cifras() -> Object               diagnóstico
  *   liberar()                        suelta los recursos
  *
@@ -40,12 +42,17 @@
  * con el ajuste activado y sin «reducir movimiento»; tope de 30 fotogramas por segundo. Fuera de eso
  * no hay bucle (cero fotogramas, cero trabajo) y se pinta solo cuando algo cambia, con el reloj
  * parado: la imagen es fija.
+ *
+ * GIRO AUTOMÁTICO (spec, apartado 22): es de la cámara, que vive en mapa.js, pero QUIÉN lo permite es
+ * este fichero: solo avisa (`op.alAnimar(dt)`) en los fotogramas en que `debeAnimar()` es cierto, así que
+ * con el 2D, con la pestaña oculta, sin foco, con el ajuste desactivado o con «reducir movimiento» la
+ * cámara no gira nunca (criterio 52). Una sola regla, un solo dueño.
  */
 (function (g) {
     'use strict';
 
     var dibujo = typeof require === 'function' ? require('./dibujo') : g.GrafoVista.dibujo;
-    var estilo = typeof require === 'function' ? require('./estilo') : g.GrafoVista.estilo;
+    var camara = typeof require === 'function' ? require('./camara') : g.GrafoVista.camara;
     var pintorGpu = typeof require === 'function' ? require('./pintorGpu') : g.GrafoVista.pintorGpu;
 
     /** Fotogramas con los que se juzga si la GPU es demasiado lenta, y media máxima admitida (ms). */
@@ -113,13 +120,13 @@
     // ── Adaptador del pintor 2D ──
 
     /**
-     * Radio visible de los puntos del 2D: el de siempre (`modelo.radios`, de 2 a 6 px), sin depender
-     * de la ampliación.
+     * Radio visible de los puntos del 2D: el de siempre (`modelo.radios`, de 2 a 6 px a la distancia
+     * del centro de la escena) por la escala de tamaño por distancia.
      * @param {Object} modelo
-     * @returns {{de: function(number): number, max: number}}
+     * @returns {{de: function(number, number): number}}
      */
     function radios2d(modelo) {
-        return { de: function (i) { return modelo.radios[i]; }, max: estilo.RADIO_MAX };
+        return { de: function (i, esc) { return modelo.radios[i] * esc; } };
     }
 
     /**
@@ -221,8 +228,11 @@
      * @param {Object} op
      * @param {Object} op.modelo Modelo de datos del mapa (modelo.js), el mismo objeto durante toda la vida de la vista.
      * @param {Object} op.tema Tema vigente (estilo.leerTema).
-     * @param {function(): {ancho: number, alto: number, dpr: number, vista: Object, escalaEncaje: number, clases: Object, hover: number}} op.estado
-     *        Estado de la vista en este momento (lo que no es del modelo ni del tema).
+     * @param {function(): {ancho: number, alto: number, dpr: number, camara: Object, clases: Object, hover: number}} op.estado
+     *        Estado de la vista en este momento (lo que no es del modelo ni del tema); `camara` es el
+     *        estado de camara.js.
+     * @param {function(number)} [op.alAnimar] Se llama con los segundos transcurridos en cada fotograma
+     *        pintado MIENTRAS se anima (ver «GIRO AUTOMÁTICO» en la cabecera), antes de leer `estado`.
      * @param {function({nombre: string, motivo: ?string})} op.alCambiar Avisa cuando cambia el pintor
      *        activo o el motivo del respaldo (`motivo` es null si no hay nada que decir).
      * @param {HTMLElement} [op.caja] Contenedor de los lienzos (solo con el entorno del navegador).
@@ -234,7 +244,7 @@
      * @returns {{
      *   datos: function(), entidad: function(), luces: function(), tema: function(Object),
      *   tamano: function(number, number, number), pedirRepintado: function(), repintarAhora: function(): number,
-     *   radios: function(Object, number): Object, animacion: function(boolean), esperar: function(): Promise,
+     *   radios: function(): Object, animacion: function(boolean), esperar: function(): Promise,
      *   cifras: function(): Object, nombre: function(): ?string, motivo: function(): ?string,
      *   lienzo: function(): ?HTMLCanvasElement, liberar: function()
      * }} Fachada que usa mapa.js.
@@ -437,12 +447,17 @@
             if (!activo || !cargado) return 0;
             var t0 = entorno.ahora();
             // El reloj avanza solo mientras se anima (ver RELOJ_INICIAL_S).
-            if (debeAnimar() && ultimaPintura !== null) segundos += Math.min((t0 - ultimaPintura) / 1000, SALTO_MAX_S);
+            if (debeAnimar() && ultimaPintura !== null) {
+                var dt = Math.min((t0 - ultimaPintura) / 1000, SALTO_MAX_S);
+                segundos += dt;
+                // Antes de leer el estado: la cámara que se pinta es la ya girada.
+                if (op.alAnimar) op.alAnimar(dt);
+            }
             ultimaPintura = t0;
             var a = activo;
             var e = op.estado();
             var f = {
-                ancho: e.ancho, alto: e.alto, dpr: e.dpr, vista: e.vista, escalaEncaje: e.escalaEncaje,
+                ancho: e.ancho, alto: e.alto, dpr: e.dpr, camara: e.camara, proy: camara.proyeccion(e.camara, e.ancho, e.alto),
                 clases: e.clases, hover: e.hover, modelo: modelo, tema: tema, segundos: segundos
             };
             var pintado;
@@ -535,8 +550,8 @@
             pedirRepintado: pedirRepintado,
             repintarAhora: repintarAhora,
             /** Radio visible de los nodos con el pintor activo (para «qué hay bajo el cursor»). */
-            radios: function (vista, escalaEncaje) {
-                return activo ? activo.radios(modelo, vista, escalaEncaje) : radios2d(modelo);
+            radios: function () {
+                return activo ? activo.radios(modelo) : radios2d(modelo);
             },
             /** Ajuste del usuario (`sugoEngram.grafo.animacion`). */
             animacion: function (activada) { ajusteAnimacion = activada !== false; reevaluarAnimacion(); },

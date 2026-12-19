@@ -1,10 +1,12 @@
 'use strict';
 /*
- * Montaje del mapa: construye el DOM dentro del contenedor, une modelo, geometría, pintor,
- * interacción y leyenda, y habla con el anfitrión a través del puente. No recalcula luces (modelo.js
- * las pide a luces.js), colores de nodo (paleta.js) ni geometría (geometria.js), y no sabe qué pintor
- * pinta (GPU o 2D): solo le habla a pintor.js, que además cambia el lienzo de sitio cuando cambia
- * de pintor (por eso los eventos del puntero se escuchan en la caja y no en un lienzo concreto).
+ * Montaje del mapa: construye el DOM dentro del contenedor, une modelo, cámara, geometría, pintor,
+ * interacción y leyenda, y habla con el anfitrión a través del puente. Guarda el ESTADO de la cámara
+ * (el de camara.js, que es quien sabe de perspectiva) y lo mueve con los gestos de interacción.js;
+ * no recalcula luces (modelo.js las pide a luces.js), colores de nodo (paleta.js) ni proyecciones, y
+ * no sabe qué pintor pinta (GPU o 2D): solo le habla a pintor.js, que además cambia el lienzo de
+ * sitio cuando cambia de pintor (por eso los eventos del puntero se escuchan en la caja y no en un
+ * lienzo concreto).
  *
  * SE REPINTA SOLO CUANDO ALGO CAMBIA: cada cambio de estado pide un fotograma (varias peticiones
  * seguidas se funden en una). El único bucle permanente es la animación del pintor GPU, que gobierna
@@ -14,14 +16,13 @@
     'use strict';
 
     var estilo = g.GrafoVista.estilo;
+    var etiquetaMod = g.GrafoVista.etiqueta;
+    var camaraMod = g.GrafoVista.camara;
     var geometria = g.GrafoVista.geometria;
     var pintorMod = g.GrafoVista.pintor;
     var interaccion = g.GrafoVista.interaccion;
     var leyendaMod = g.GrafoVista.leyenda;
     var modeloMod = g.GrafoVista.modelo;
-
-    /** Máximo de caracteres del disparador en la etiqueta flotante. */
-    var MAX_TEXTO_INFO = 220;
 
     function el(etiqueta, clase, texto) {
         var e = document.createElement(etiqueta);
@@ -56,21 +57,24 @@
      * @param {{pintor?: string}} [opciones] `pintor`: 'auto' (por defecto), 'gpu' o '2d'; solo el
      *        banco de pruebas lo cambia, para comparar los dos pintores con los mismos datos.
      * @returns {{caja: HTMLElement, pintor: Object, modelo: Object, repintarAhora: function(): number,
-     *            moverPor: function(number, number), ampliarSobre: function(number, number, number),
-     *            encajar: function(), ponerClases: function(Object<string, boolean>)}} Instancia. Los
-     *          métodos públicos son los mismos que usa la interacción; el banco de pruebas los
-     *          conduce para medir el repintado y pregunta al `pintor` cuál está activo.
+     *            girarPor: function(number, number), desplazarPor: function(number, number),
+     *            acercarPor: function(number), encajar: function(), camara: function(): Object,
+     *            ponerClases: function(Object<string, boolean>)}} Instancia. Los métodos públicos son
+     *          los mismos que usa la interacción; el banco de pruebas los conduce para medir el
+     *          repintado y pregunta al `pintor` cuál está activo.
      */
     function crear(contenedor, puente, opciones) {
         var modelo = modeloMod.crearModelo();
         var clases = estilo.clasesPorDefecto();
         var tema = estilo.leerTema(estiloTema());
-        var vista = { escala: 1, ox: 0, oy: 0 };
-        var limites = { min: 0.1, max: 100 };
-        /** Escala que encaja el mapa entero: referencia del tamaño de los cuerpos al ampliar (pintor GPU). */
-        var escalaEncaje = 1;
-        var rejilla = null;
+        /** Estado de la cámara (camara.js); se sustituye por uno nuevo en cada gesto. */
+        var cam = camaraMod.crear([], [], [], [0, 0, 0, 1, 1, 1]);
+        /** Último instante (ms) en que el usuario tocó algo: de él depende el giro automático. */
+        var ultimoToque = 0;
         var hover = -1;
+        /** Nodo cuyos datos enseña la etiqueta ahora (para no rehacerla en cada movimiento del ratón). */
+        var infoDe = -1;
+        var animandoCamara = false;
         var ancho = 0;
         var alto = 0;
         var dpr = 1;
@@ -84,7 +88,7 @@
         aviso.hidden = true;
         var nota = el('span', 'gv-nota');
         nota.hidden = true;
-        barra.appendChild(boton('Encajar', function () { encajar(); }));
+        barra.appendChild(boton('Encajar', function () { encajarAnimado(); }));
         barra.appendChild(boton('Recargar', function () { puente.enviar({ type: 'recargar' }); }));
         barra.appendChild(aviso);
         barra.appendChild(nota);
@@ -131,17 +135,18 @@
             velo.hidden = false;
         }
 
-        function ocultarInfo() { info.hidden = true; }
+        function ocultarInfo() { info.hidden = true; infoDe = -1; }
 
-        /** Etiqueta flotante: disparador, tema y proyecto del punto señalado. */
+        /**
+         * Etiqueta flotante del punto señalado. Qué dice lo decide etiqueta.js; aquí solo se pinta y
+         * se coloca. El contenido solo se rehace al cambiar de punto; al mover el ratón solo se recoloca.
+         */
         function mostrarInfo(i, px, py) {
-            var t = modelo.textos[i] || ['', ''];
-            var p = modelo.proyectoDe[i];
-            var trigger = String(t[0] || '');
-            info.textContent = '';
-            info.appendChild(el('div', 'gv-info-trigger', trigger.length > MAX_TEXTO_INFO ? trigger.slice(0, MAX_TEXTO_INFO) + '…' : trigger));
-            info.appendChild(el('div', 'gv-info-dato', 'Tema: ' + (t[1] || '—')));
-            info.appendChild(el('div', 'gv-info-dato', 'Proyecto: ' + (p >= 0 ? modelo.proyectos[p].nombre : 'Sin proyecto')));
+            if (infoDe !== i) {
+                info.textContent = '';
+                etiquetaMod.lineas(modelo, i).forEach(function (l) { info.appendChild(el('div', l.clase, l.texto)); });
+                infoDe = i;
+            }
             info.hidden = false;
             // A la derecha y debajo del cursor salvo que se salga de la caja.
             var x = px + 14;
@@ -155,7 +160,7 @@
         // ── Pintado (lo hace pintor.js) ──
         /** Estado de la vista que el pintor lee en cada fotograma (lo demás es del modelo y del tema). */
         function estado() {
-            return { ancho: ancho, alto: alto, dpr: dpr, vista: vista, escalaEncaje: escalaEncaje, clases: clases, hover: hover };
+            return { ancho: ancho, alto: alto, dpr: dpr, camara: cam, clases: clases, hover: hover };
         }
 
         /** Pinta ya, de forma síncrona, y devuelve cuánto tardó el código de pintado (ms). @returns {number} */
@@ -174,32 +179,62 @@
         function ajustarTamano() {
             medirCaja();
             pintor.tamano(ancho, alto, dpr);
-            // Los datos pueden llegar con la pestaña aún sin tamaño (oculta): el encaje espera a tenerlo.
+            // Los datos pueden llegar con la pestaña aún sin tamaño (oculta): el encuadre espera a tenerlo.
             if (encajePendiente && ancho > 0 && alto > 0) encajar();
             else pedirRepintado();
         }
 
-        /** Encaja el mapa entero en el lienzo. */
+        /**
+         * Encaja el mapa entero ya, sin animar (al cargar los datos y en el banco de pruebas). Con el
+         * mismo ángulo de vista, y el mismo para los dos pintores: la cámara es una sola.
+         */
         function encajar() {
             if (ancho === 0 || alto === 0) { encajePendiente = true; return; }
             encajePendiente = false;
-            vista = geometria.encajar(modelo.caja, ancho, alto);
-            escalaEncaje = vista.escala;
-            limites = geometria.limitesDeEscala(vista);
+            cam = camaraMod.encuadrarYa(cam, ancho / alto);
             pedirRepintado();
         }
 
-        function moverPor(dx, dy) {
-            vista = geometria.desplazar(vista, dx, dy);
+        /**
+         * Encaje animado (botón y doble clic). El avance lo mueve un bucle propio y corto, y no el del
+         * pintor: así encajar también se anima con el 2D, que no tiene bucle de fotogramas.
+         */
+        function encajarAnimado() {
+            if (ancho === 0 || alto === 0) { encajePendiente = true; return; }
+            cam = camaraMod.encajar(cam, ancho / alto);
+            if (animandoCamara) return;
+            animandoCamara = true;
+            var previo = g.performance.now();
+            (function paso(ahora) {
+                var dt = Math.min((ahora - previo) / 1000, 0.1);
+                previo = ahora;
+                cam = camaraMod.paso(cam, dt);
+                pedirRepintado();
+                if (camaraMod.enMovimiento(cam)) g.requestAnimationFrame(paso);
+                else animandoCamara = false;
+            })(previo);
+        }
+
+        function girarPor(dx, dy) {
+            cam = camaraMod.girar(cam, dx, dy);
             ocultarInfo();
             pedirRepintado();
         }
 
-        function ampliarSobre(factor, px, py) {
-            vista = geometria.ampliar(vista, factor, px, py, limites);
+        function desplazarPor(dx, dy) {
+            cam = camaraMod.desplazar(cam, dx, dy, alto);
             ocultarInfo();
             pedirRepintado();
         }
+
+        function acercarPor(delta) {
+            cam = camaraMod.acercar(cam, delta);
+            ocultarInfo();
+            pedirRepintado();
+        }
+
+        /** El usuario ha hecho algo: el giro automático espera de nuevo. */
+        function tocar() { ultimoToque = g.performance.now(); }
 
         /**
          * Cambia la leyenda, la repinta y avisa al anfitrión para que la recuerde.
@@ -212,9 +247,10 @@
             puente.enviar({ type: 'clases', clases: clases });
         }
 
-        /** Nodo bajo el cursor, con el radio con el que se ve en el pintor activo. */
+        /** Nodo bajo el cursor con la cámara de ahora y el radio con el que se ve en el pintor activo. */
         function nodoBajoElCursor(px, py) {
-            return rejilla ? geometria.nodoBajo(rejilla, modelo.xs, modelo.ys, pintor.radios(vista, escalaEncaje), vista, px, py) : -1;
+            if (modelo.n === 0 || ancho === 0 || alto === 0) return -1;
+            return geometria.nodoBajo(camaraMod.proyeccion(cam, ancho, alto), modelo.xs, modelo.ys, modelo.zs, pintor.radios(), px, py);
         }
 
         function apuntar(px, py) {
@@ -230,8 +266,11 @@
         }
 
         interaccion.conectar(caja, {
-            mover: moverPor,
-            ampliar: ampliarSobre,
+            girar: girarPor,
+            desplazar: desplazarPor,
+            acercar: acercarPor,
+            encajar: encajarAnimado,
+            tocar: tocar,
             apuntar: apuntar,
             salir: salir,
             pulsar: function (px, py) {
@@ -251,7 +290,8 @@
                 modelo.cargar(msg.datos);
                 clases = estilo.normalizarClases(msg.clases);
                 hover = -1;
-                rejilla = geometria.crearRejilla(modelo.xs, modelo.ys);
+                infoDe = -1;
+                cam = camaraMod.crear(modelo.xs, modelo.ys, modelo.zs, modelo.caja);
                 pintor.datos();
                 aviso.hidden = !modelo.recortado;
                 aviso.textContent = modelo.recortado ? 'Mapa recortado: solo se dibujan los Sparks de mayor importancia.' : '';
@@ -263,6 +303,8 @@
                 pintor.animacion(msg.animacion !== false);
             } else if (msg.type === 'entidad') {
                 if (modelo.ponerEntidad(String(msg.revision), msg.entidad)) {
+                    // La etiqueta abierta, si la hay, se rehace con las relaciones por entidad.
+                    infoDe = -1;
                     pintor.entidad();
                     pintarLeyenda();
                     pedirRepintado();
@@ -290,6 +332,14 @@
         var pintor = pintorMod.crear({
             modelo: modelo, tema: tema, estado: estado, caja: caja, ancla: info,
             preferencia: (opciones && opciones.pintor) || 'auto',
+            // Giro automático: solo llega aquí cuando pintor.js dice que se anima (GPU, visible, con
+            // foco, ajuste activo, sin «reducir movimiento»). Se queda quieto mientras el usuario
+            // acaba de tocar algo, mientras hay un punto señalado (la etiqueta se desharía debajo
+            // del cursor) y mientras se anima un encaje.
+            alAnimar: function (dt) {
+                if (hover >= 0 || camaraMod.enMovimiento(cam)) return;
+                cam = camaraMod.girarAuto(cam, dt, g.performance.now() - ultimoToque);
+            },
             log: function (texto) { if (g.console) g.console.warn('[mapa] ' + texto); },
             alCambiar: function (cambio) {
                 nota.hidden = !cambio.motivo;
@@ -302,8 +352,9 @@
         puente.enviar({ type: 'listo' });
 
         return {
-            caja: caja, pintor: pintor, modelo: modelo, repintarAhora: repintarAhora, moverPor: moverPor,
-            ampliarSobre: ampliarSobre, encajar: encajar, ponerClases: ponerClases
+            caja: caja, pintor: pintor, modelo: modelo, repintarAhora: repintarAhora, girarPor: girarPor,
+            desplazarPor: desplazarPor, acercarPor: acercarPor, encajar: encajar,
+            camara: function () { return cam; }, ponerClases: ponerClases
         };
     }
 

@@ -96,18 +96,19 @@ modificar tu corpus por ese puerto.
 
 ## Mapa del corpus
 
-Un mapa de tu memoria entera, en una pestaña del editor: cada Spark es un punto (más grande cuanto más importante) y cada relación entre ellos, una línea. Los proyectos que tienes abiertos se iluminan con tres niveles de luz: lo de tus proyectos brilla, lo que se parece a ellos se ve con luz media y el resto queda como fondo tenue, siempre a la vista.
+Un mapa de tu memoria entera, en una pestaña del editor: cada Spark es un punto (más grande cuanto más importante) y cada relación entre ellos, una línea, en un espacio en 3D que puedes girar. Lo que queda cerca se ve más grande y brillante; lo lejano, más pequeño y tenue. Los proyectos que tienes abiertos se iluminan con tres niveles de luz: lo de tus proyectos brilla, lo que se parece a ellos se ve con luz media y el resto queda como fondo tenue, siempre a la vista.
 
 Se abre solo la primera vez, en cada ventana, que pulsas el icono de Engram en la barra lateral. Cuando quieras verlo de nuevo, usa la orden **«Engram: Abrir mapa del corpus»** o el botón del grafo en la cabecera de la vista de estado; si ya está abierto, te lo trae al frente.
 
 - **Leyenda**: cada clase de relación tiene su color y su número de líneas; púlsala para mostrarla u ocultarla. Tu elección se recuerda al volver a abrir VS Code.
 - **Proyectos**: la lista enseña cuántos Sparks tiene cada uno; púlsalos para encenderlos o apagarlos y ver cómo cambia la luz del mapa.
-- **Moverte**: arrastra para desplazar y usa la rueda para acercar o alejar. Al señalar un punto verás su disparador y se resaltan sus vecinos.
+- **Moverte**: arrastra para girar el mapa y usa la rueda para acercar o alejar; para desplazarlo, arrastra con el botón derecho, con la rueda pulsada o con Mayús pulsada. Con doble clic el mapa vuelve a encajarse entero (también con el botón **Encajar**). Tras unos segundos con el ratón quieto el mapa gira despacio solo, y se para en cuanto lo tocas.
+- **Señalar**: al pasar el ratón por un punto verás su número, su disparador, su tema, su proyecto, su importancia y cuántas relaciones tiene de cada clase; sus vecinos y sus líneas se resaltan.
 - **Detalle**: pulsa un punto para abrir el detalle de ese Spark.
 
 Si prefieres que no se abra por su cuenta, desactiva el ajuste `sugoEngram.grafo.abrirAlEntrar`; la orden y el botón siguen funcionando.
 
-Con un tema oscuro y una tarjeta gráfica que lo permita, el mapa se pinta con ella (fibras que brillan y puntos con halo, con impulsos de luz que recorren los proyectos encendidos). Si el equipo no la ofrece, o el tema es claro, se pinta con un lienzo sencillo y, cuando es por falta de tarjeta gráfica, la barra de arriba lo dice. Para tener el mapa quieto, desactiva `sugoEngram.grafo.animacion`.
+Con un tema oscuro y una tarjeta gráfica que lo permita, el mapa se pinta con ella (fibras que brillan y puntos con halo, con impulsos de luz que recorren los proyectos encendidos). Si el equipo no la ofrece, o el tema es claro, se pinta con un lienzo sencillo y, cuando es por falta de tarjeta gráfica, la barra de arriba lo dice. Si el pintor sencillo es el que pinta, el mapa se ve igual y se gira del mismo modo, pero sin impulsos de luz ni giro automático. Para tener el mapa quieto, desactiva `sugoEngram.grafo.animacion`.
 
 ## Ajustes del motor
 
@@ -228,7 +229,7 @@ trae en `./dist-core/index.js` (fallback automático). Instalación manual de un
 | `sugoEngram.pollIntervalMs` | `15000` | Intervalo del polling de estado del demonio. |
 | `sugoEngram.dbPath` | `""` | Ruta explícita a la BD SQLite (opcional). |
 | `sugoEngram.grafo.abrirAlEntrar` | `true` | Abre el mapa del corpus la primera vez, en cada ventana, que se muestra el panel de Engram. |
-| `sugoEngram.grafo.animacion` | `true` | Anima el mapa (impulsos de luz y latido) cuando se pinta con la tarjeta gráfica y la pestaña está a la vista. |
+| `sugoEngram.grafo.animacion` | `true` | Anima el mapa (impulsos de luz, latido y giro automático) cuando se pinta con la tarjeta gráfica y la pestaña está a la vista. |
 
 ## Límites de la v1
 

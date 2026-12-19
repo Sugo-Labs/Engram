@@ -14,7 +14,7 @@ const ejemplo = require('./datos/grafo-ejemplo.json');
 test('el ejemplo congelado respeta la forma de 7.1 y 7.2', () => {
   const g = ejemplo.grafo;
   assert.equal(g.textos.length, g.nodos.length);
-  assert.ok(g.nodos.every((f, k) => f.length === 5 && (k === 0 || g.nodos[k - 1][0] < f[0])));
+  assert.ok(g.nodos.every((f, k) => f.length === 6 && (k === 0 || g.nodos[k - 1][0] < f[0])));
   for (const clave of ['parecido', 'hermanas', 'juntas']) {
     assert.ok(g.relaciones[clave].every(([i, j]) => i < j && j < g.nodos.length), clave);
   }
@@ -98,7 +98,7 @@ test('aColumnas descarta pares con índices fuera de rango o no enteros', () => 
 
 test('un proyecto fuera de rango cuenta como sin proyecto', () => {
   const m = crearModelo();
-  m.cargar({ nodos: [[1, 0, 0, 0.5, 7]], textos: [['a', 'b']], proyectos: [], relaciones: {}, caja: [0, 0, 1, 1], revision: 'x' });
+  m.cargar({ nodos: [[1, 0, 0, 0, 0.5, 7]], textos: [['a', 'b']], proyectos: [], relaciones: {}, caja: [0, 0, 0, 1, 1, 1], revision: 'x' });
   assert.equal(m.proyectoDe[0], -1);
 });
 
@@ -165,7 +165,7 @@ test('las hermanas del motor (sin peso) llegan al modelo con peso 1 y la entidad
 
 test('el modelo guarda la importancia en 0..1 para el pintor GPU, además del radio del 2D', () => {
   const m = crearModelo();
-  m.cargar({ nodos: [[1, 0, 0, 0.5, -1], [2, 1, 1, 7, -1], [3, 2, 2, -3, -1]], textos: [[], [], []], proyectos: [], relaciones: {}, caja: [0, 0, 2, 2], revision: 'r' });
+  m.cargar({ nodos: [[1, 0, 0, 0, 0.5, -1], [2, 1, 1, 1, 7, -1], [3, 2, 2, 2, -3, -1]], textos: [[], [], []], proyectos: [], relaciones: {}, caja: [0, 0, 0, 2, 2, 2], revision: 'r' });
   assert.deepEqual(Array.from(m.importancias), [0.5, 1, 0]);
   assert.deepEqual(Array.from(m.radios), [4, 6, 2]);
 });

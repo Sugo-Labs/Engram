@@ -47,7 +47,7 @@ test('numColores no válido cae a 1 en lugar de romper', () => {
 /** Respuesta mínima de admin.grafo con `n` proyectos y el orden de encendido dado. */
 function datos(n, encendidos) {
   return {
-    nodos: Array.from({ length: n }, (_, i) => [i + 1, i, 0, 0.5, i]),
+    nodos: Array.from({ length: n }, (_, i) => [i + 1, i, 0, 0, 0.5, i]),
     textos: Array.from({ length: n }, () => ['t', 'x']),
     proyectos: Array.from({ length: n }, (_, i) => ({ nombre: 'P' + i, n: 1, encendido: encendidos.includes(i) })),
     relaciones: {}, caja: [0, 0, n, 1], revision: 'r'
@@ -79,7 +79,7 @@ test('colorDeNodo: neutro (0) para lo apagado y el color de paleta + 1 para lo e
 
 test('«Sin proyecto» encendido no tiene color propio: sus nodos siguen en el neutro', () => {
   const m = crearModelo();
-  m.cargar({ nodos: [[1, 0, 0, 0.5, -1]], textos: [['a', 'b']], proyectos: [], relaciones: {}, caja: [0, 0, 1, 1], revision: 'r' });
+  m.cargar({ nodos: [[1, 0, 0, 0, 0.5, -1]], textos: [['a', 'b']], proyectos: [], relaciones: {}, caja: [0, 0, 0, 1, 1, 1], revision: 'r' });
   m.alternarProyecto(-1);
   assert.deepEqual(Array.from(m.colorDeNodo), [0]);
 });

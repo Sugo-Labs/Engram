@@ -18,13 +18,14 @@ const CLAVE_CLASES = 'sugoEngram.grafo.clases';
 /** Ajuste del usuario que activa o para la animación del pintor con GPU (activada de fábrica). */
 const AJUSTE_ANIMACION = 'grafo.animacion';
 /**
- * Scripts de la vista, EN ORDEN de carga (cada uno cuelga de `GrafoVista`). pintorGpu.js va antes
+ * Scripts de la vista, EN ORDEN de carga (cada uno cuelga de `GrafoVista`). camara.js va antes de
+ * geometria.js, dibujo.js y pintor.js (que le piden la perspectiva); pintorGpu.js va antes
  * que pintor.js (que lo usa) y su módulo wasm cuelga de la carpeta `pintor/` a su lado, que no es un
  * script de la lista: lo importa él mismo y lo construye scripts/construir-pintor.js.
  */
 const SCRIPTS_VISTA = [
-  'puente.js', 'estilo.js', 'paleta.js', 'luces.js', 'geometria.js', 'modelo.js',
-  'dibujo.js', 'pintorGpu.js', 'pintor.js', 'leyenda.js', 'interaccion.js', 'mapa.js', 'arranque.js'
+  'puente.js', 'estilo.js', 'paleta.js', 'luces.js', 'camara.js', 'geometria.js', 'modelo.js',
+  'dibujo.js', 'pintorGpu.js', 'pintor.js', 'leyenda.js', 'etiqueta.js', 'interaccion.js', 'mapa.js', 'arranque.js'
 ];
 const ESTILOS_VISTA = ['mapa.css'];
 /**

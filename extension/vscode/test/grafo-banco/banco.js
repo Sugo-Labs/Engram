@@ -2,9 +2,9 @@
 /*
  * Banco de pruebas de navegador del mapa. Hace de ANFITRIÓN: contesta al puente como lo haría el
  * panel de VS Code (misma conversación, ver puente.js), con un grafo generado o leído de un JSON, y
- * MIDE el repintado al mover y ampliar con el pintor elegido (`?pintor=` o el selector; por defecto el
+ * MIDE el repintado al girar y acercar con el pintor elegido (`?pintor=` o el selector; por defecto el
  * automático, como en la extensión). Criterios: 2D, < 50 ms con las tres clases fuertes y < 150 ms con
- * la de entidad (36); GPU, < 16 ms de p95 en ambos casos (35).
+ * la de entidad (36); GPU, < 16 ms de p95 en ambos casos (35 y 51).
  *
  * MEDIDA: `js` es lo que tarda el código de pintado; `total` suma además la espera a que el pintor
  * termine (`pintor.esperar()`: la GPU, o el volcado de un píxel del 2D), que no deja fuera el
@@ -79,7 +79,7 @@
     }
 
     /**
-     * Mide `pasos` repintados alternando arrastre y ampliación sobre el centro del lienzo.
+     * Mide `pasos` repintados alternando giro y zoom de la cámara.
      * @param {Object<string, boolean>} clases Leyenda con la que medir.
      * @param {number} pasos
      * @returns {Promise<{pasos: number, js: Object, total: Object}>}
@@ -89,12 +89,11 @@
         instancia.encajar();
         instancia.repintarAhora();
         await instancia.pintor.esperar();
-        var r = instancia.caja.getBoundingClientRect();
         var js = [];
         var total = [];
         for (var k = 0; k < pasos; k++) {
-            if (k % 2 === 0) instancia.moverPor(k % 4 === 0 ? 9 : -9, 5);
-            else instancia.ampliarSobre(k % 4 === 1 ? 1.04 : 1 / 1.04, r.width / 2, r.height / 2);
+            if (k % 2 === 0) instancia.girarPor(k % 4 === 0 ? 9 : -9, 5);
+            else instancia.acercarPor(k % 4 === 1 ? -40 : 40);
             var t0 = performance.now();
             js.push(instancia.repintarAhora());
             await instancia.pintor.esperar();

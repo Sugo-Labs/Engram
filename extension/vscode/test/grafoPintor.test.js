@@ -22,6 +22,7 @@ const pintor = require(path.join(vista, 'pintor'));
 const pintorGpu = require(path.join(vista, 'pintorGpu'));
 const estilo = require(path.join(vista, 'estilo'));
 const luces = require(path.join(vista, 'luces'));
+const camaraMod = require(path.join(vista, 'camara'));
 const { crearModelo } = require(path.join(vista, 'modelo'));
 const ejemplo = require('./datos/grafo-ejemplo.json');
 
@@ -29,6 +30,11 @@ const temaDe = (oscuro) => estilo.leerTema({ getPropertyValue: (v) => (v === '--
 const OSCURO = temaDe(true);
 const CLARO = temaDe(false);
 const tick = () => new Promise((r) => setImmediate(r));
+
+/** Cámara encuadrada sobre los nodos del modelo (la que tendría mapa.js tras cargar los datos). */
+function camaraDe(m) {
+  return camaraMod.encuadrarYa(camaraMod.crear(m.xs, m.ys, m.zs, m.caja), 800 / 600);
+}
 
 /** Modelo con los datos congelados y su entidad. */
 function modeloCargado() {
@@ -91,7 +97,7 @@ function adaptadorFalso(nombre, e, { msPorFotograma = 0, falla = null } = {}) {
     pintar: (f) => { if (falla === 'pintar') throw new Error('unreachable'); log.push(['pintar', f.segundos]); return true; },
     esperar: () => { e.t += msPorFotograma; return Promise.resolve(); },
     perdida: () => perdida,
-    radios: () => ({ de: () => 1, max: 1 }),
+    radios: () => ({ de: () => 1 }),
     cifras: () => ({}),
     liberar: () => log.push(['liberar'])
   };
@@ -119,13 +125,14 @@ function montar({ tema = OSCURO, preferencia, rechazo, manual, adaptador, datos 
   const gpu = fabricaFalsa(e, { rechazo, manual, adaptador });
   const modelo = modeloCargado();
   const avisos = [];
-  const estado = { ancho: 800, alto: 600, dpr: 1, vista: { escala: 1, ox: 0, oy: 0 }, escalaEncaje: 1, clases: estilo.clasesPorDefecto(), hover: -1 };
-  const p = pintor.crear({ modelo, tema, estado: () => estado, alCambiar: (c) => avisos.push(c), entorno, gpu, preferencia });
+  const estado = { ancho: 800, alto: 600, dpr: 1, camara: camaraDe(modelo), clases: estilo.clasesPorDefecto(), hover: -1 };
+  const animados = [];
+  const p = pintor.crear({ modelo, tema, estado: () => estado, alCambiar: (c) => avisos.push(c), alAnimar: (dt) => animados.push(dt), entorno, gpu, preferencia });
   if (datos) {
     p.datos();
     e.avanzar(16); // el primer dibujo del 2D pide la GPU en el fotograma siguiente
   }
-  return { e, p, gpu, avisos, modelo, estado };
+  return { e, p, gpu, avisos, modelo, estado, animados };
 }
 
 const pintadas = (a) => a.log.filter((x) => x[0] === 'pintar').length;
@@ -496,14 +503,16 @@ function wasmFalso() {
     llamadas,
     redimensionar: rec('redimensionar'), fijarColores: rec('fijarColores'), cargarNodos: rec('cargarNodos'),
     actualizarLuces: rec('actualizarLuces'), cargarPares: rec('cargarPares'), fijarClases: rec('fijarClases'),
-    fijarSenalado: rec('fijarSenalado'), fijarVista: rec('fijarVista'), pintar: rec('pintar', true),
+    fijarSenalado: rec('fijarSenalado'), fijarCamara: rec('fijarCamara'), pintar: rec('pintar', true),
     esperarGpu: () => Promise.resolve(), perdida: () => new Promise(() => {}), cifras: () => ({ nodos: 0 }), liberar: rec('liberar')
   };
 }
 
+/** Fotograma como lo arma pintor.js: la cámara y su proyección calculada una vez. */
 function fotograma(modelo, extra) {
+  const camara = camaraDe(modelo);
   return Object.assign({
-    ancho: 800, alto: 600, dpr: 1, modelo, vista: { escala: 2, ox: 10, oy: 20 }, escalaEncaje: 1,
+    ancho: 800, alto: 600, dpr: 1, modelo, camara, proy: camaraMod.proyeccion(camara, 800, 600),
     clases: estilo.clasesPorDefecto(), hover: -1, tema: OSCURO, segundos: 3
   }, extra);
 }
@@ -523,9 +532,11 @@ test('los dos adaptadores traen todo el contrato y lo ejecutan sin fallar con la
     assert.equal(typeof a.cifras(), 'object');
     await a.esperar();
     assert.equal(typeof a.perdida().then, 'function');
-    const r = a.radios(m, { escala: 2, ox: 0, oy: 0 }, 1);
+    const r = a.radios(m);
     assert.equal(typeof r.de, 'function');
-    for (let i = 0; i < m.n; i++) assert.ok(r.de(i) > 0 && r.de(i) <= r.max, a.nombre + ' radio ' + i);
+    for (let i = 0; i < m.n; i++) {
+      assert.ok(r.de(i, 1) > 0 && r.de(i, 2) === 2 * r.de(i, 1), a.nombre + ' radio ' + i + ': proporcional a la escala por distancia');
+    }
     a.liberar();
   }
   assert.deepEqual([a2.nombre, ag.nombre], ['2d', 'gpu']);
@@ -567,7 +578,7 @@ test('2D claro: nada se suma (ni siquiera las clases fuertes)', () => {
   assert.ok(l.ctx.reg.filter((r) => r.tipo === 'linea').every((r) => r.op === 'source-over'));
 });
 
-test('2D: redimensionar fija los píxeles del lienzo con la densidad y radios usa el del modelo', () => {
+test('2D: redimensionar fija los píxeles del lienzo con la densidad y radios usa el del modelo por la escala de profundidad', () => {
   const l = lienzo2dFalso();
   const a = pintor.crearAdaptador2d(l);
   a.redimensionar(300, 200, 1.5);
@@ -576,8 +587,8 @@ test('2D: redimensionar fija los píxeles del lienzo con la densidad y radios us
   assert.deepEqual([l.width, l.height], [1, 1]);
   const m = modeloCargado();
   const r = a.radios(m);
-  assert.equal(r.de(0), m.radios[0]);
-  assert.equal(r.max, estilo.RADIO_MAX);
+  assert.equal(r.de(0, 1), m.radios[0]);
+  assert.equal(r.de(0, 1.5), m.radios[0] * 1.5);
 });
 
 // ── Adaptador GPU: qué le pasa a la puerta del crate ──
@@ -594,9 +605,12 @@ test('GPU: colores, nodos y pares por clase (hermanas con peso 1) en el orden de
   assert.deepEqual([colores[1].length, colores[2].length, colores[3].length, colores[4].length], [12, 3, 3, 3 * (1 + estilo.NUM_COLORES_PROYECTO)]);
   const nodos = w.llamadas[1];
   assert.equal(nodos[1], m.ids);
-  assert.equal(nodos[4], m.importancias);
-  assert.equal(nodos[5], m.niveles);
-  assert.equal(nodos[6], m.colorDeNodo);
+  assert.equal(nodos[2], m.xs);
+  assert.equal(nodos[3], m.ys);
+  assert.equal(nodos[4], m.zs, 'tres coordenadas por nodo');
+  assert.equal(nodos[5], m.importancias);
+  assert.equal(nodos[6], m.niveles);
+  assert.equal(nodos[7], m.colorDeNodo);
   const pares = w.llamadas.filter((c) => c[0] === 'cargarPares');
   assert.deepEqual(pares.map((c) => c[1]), [0, 1, 2, 3], 'código de clase = posición en CLASES');
   assert.ok(Array.from(pares[1][4]).every((p) => p === 1), 'hermanas: peso 1');
@@ -629,22 +643,23 @@ test('GPU: encender un proyecto solo cambia luces y colores de nodo (no la geome
   assert.equal(w.llamadas[0][2], m.colorDeNodo);
 });
 
-test('GPU: por fotograma solo viaja la vista; la máscara de clases y el señalado, solo si cambian', () => {
+test('GPU: por fotograma solo viaja la cámara; la máscara de clases y el señalado, solo si cambian', () => {
   const m = modeloCargado();
   const w = wasmFalso();
   const a = pintorGpu.adaptar(w, {});
   const c1 = { parecido: true, hermanas: false, juntas: true, entidad: false };
-  a.pintar(fotograma(m, { clases: c1, hover: 4 }));
-  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarClases', 'fijarSenalado', 'fijarVista', 'pintar']);
+  const f = fotograma(m, { clases: c1, hover: 4 });
+  a.pintar(f);
+  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarClases', 'fijarSenalado', 'fijarCamara', 'pintar']);
   assert.equal(w.llamadas[0][1], 0b0101, 'bit 1 << código de clase');
   assert.equal(w.llamadas[1][1], 4);
-  assert.deepEqual(w.llamadas[2].slice(1), [2, 10, 20, 1]);
+  assert.deepEqual(w.llamadas[2].slice(1), [f.proy.m, f.proy.dist, f.proy.radio], 'la matriz de camara.js, sin recalcularla');
   w.llamadas.length = 0;
   a.pintar(fotograma(m, { clases: c1, hover: 4 }));
-  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarVista', 'pintar']);
+  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarCamara', 'pintar']);
   w.llamadas.length = 0;
   a.pintar(fotograma(m, { clases: estilo.clasesPorDefecto(), hover: -1 }));
-  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarClases', 'fijarSenalado', 'fijarVista', 'pintar']);
+  assert.deepEqual(w.llamadas.map((c) => c[0]), ['fijarClases', 'fijarSenalado', 'fijarCamara', 'pintar']);
   assert.equal(w.llamadas[0][1], 0b0111);
   assert.equal(w.llamadas[1][1], -1);
 });
@@ -702,26 +717,64 @@ test('los radios de cuerpo que usa el toque coinciden con los ajustes del crate'
   assert.equal(c.base, ajusteDelCrate('CUE_RADIO_BASE_PX'));
   assert.equal(c.importancia, ajusteDelCrate('CUE_RADIO_IMPORTANCIA_PX'));
   assert.equal(c.apagado, ajusteDelCrate('CUE_RADIO_APAGADO'));
-  assert.equal(c.zoomExponente, ajusteDelCrate('ZOOM_EXPONENTE'));
-  assert.equal(c.zoomRelativoMin, ajusteDelCrate('ZOOM_RELATIVO_MIN'));
 });
 
-test('GPU: el radio visible crece con la ampliación elevada al exponente y es menor si no está a plena luz', () => {
+test('GPU: el radio visible sigue a la escala por distancia y es menor si no está a plena luz', () => {
   const m = crearModelo();
   m.cargar({
-    nodos: [[1, 0, 0, 1, 0], [2, 1, 0, 1, -1], [3, 2, 0, 0, 0]], textos: [[], [], []],
-    proyectos: [{ nombre: 'P', n: 2, encendido: true }], relaciones: {}, caja: [0, 0, 2, 0], revision: 'r'
+    nodos: [[1, 0, 0, 0, 1, 0], [2, 1, 0, 0, 1, -1], [3, 2, 0, 0, 0, 0]], textos: [[], [], []],
+    proyectos: [{ nombre: 'P', n: 2, encendido: true }], relaciones: {}, caja: [0, 0, 0, 2, 0, 0], revision: 'r'
   });
   const a = pintorGpu.adaptar(wasmFalso(), {});
-  const entero = a.radios(m, { escala: 1 }, 1);
-  assert.equal(entero.de(0), 8.5, 'importancia 1 a plena luz, mapa entero: 3 + 5.5');
-  assert.equal(entero.de(2), 8.5 * 0 + 3, 'importancia 0');
-  assert.ok(Math.abs(entero.de(1) - 8.5 * 0.72) < 1e-9, 'el que no está a plena luz es más pequeño');
-  const cerca = a.radios(m, { escala: 8 }, 1);
-  assert.ok(Math.abs(cerca.de(0) - 8.5 * Math.pow(8, 0.6)) < 1e-9);
-  assert.equal(entero.max, 8.5);
-  assert.ok(cerca.max >= cerca.de(0));
+  const r = a.radios(m);
+  const c = pintorGpu.CUERPO;
+  assert.equal(r.de(0, 1), c.base + c.importancia, 'importancia 1 a plena luz, a la distancia del centro');
+  assert.equal(r.de(2, 1), c.base, 'importancia 0');
+  assert.ok(Math.abs(r.de(1, 1) - (c.base + c.importancia) * c.apagado) < 1e-9, 'el que no está a plena luz es más pequeño');
+  assert.ok(Math.abs(r.de(0, 2) - 2 * r.de(0, 1)) < 1e-9, 'proporcional a la escala por distancia');
   assert.equal(m.niveles[0], luces.PLENA);
+});
+
+// ── El giro automático lo permite pintor.js y solo en las condiciones de la animación (criterio 52) ──
+
+test('giro automático: pintor.js avisa a la cámara solo mientras se anima (GPU, visible, con foco, ajuste y sin reducir)', async () => {
+  const t = montar();
+  await tick(); // la GPU entra
+  for (let i = 0; i < 6; i++) t.e.avanzar(40);
+  assert.ok(t.animados.length > 0, 'con GPU y la animación activa avisa');
+  assert.ok(t.animados.every((dt) => dt >= 0 && dt <= 0.1) && t.animados.some((dt) => dt > 0), 'los segundos entre fotogramas, con tope');
+});
+
+for (const [causa, ajustar] of [
+  ['la pestaña oculta', (e) => { e.visible = false; }],
+  ['la ventana en segundo plano', (e) => { e.foco = false; }],
+  ['«reducir movimiento»', (e) => { e.reducir = true; }]
+]) {
+  test('giro automático: con ' + causa + ' la cámara no recibe ningún aviso', async () => {
+    const t = montar();
+    await tick();
+    for (let i = 0; i < 3; i++) t.e.avanzar(40);
+    assert.ok(t.animados.length > 0, 'antes de la causa sí se anima');
+    t.animados.length = 0;
+    ajustar(t.e);
+    t.e.cambiar();
+    for (let i = 0; i < 6; i++) t.e.avanzar(40);
+    assert.equal(t.animados.length, 0);
+  });
+}
+
+test('giro automático: con el ajuste desactivado o con el pintor 2D la cámara no gira', async () => {
+  const a = montar();
+  await tick();
+  a.e.avanzar(40);
+  a.p.animacion(false);
+  a.animados.length = 0;
+  for (let i = 0; i < 6; i++) a.e.avanzar(40);
+  assert.equal(a.animados.length, 0, 'ajuste desactivado');
+  const b = montar({ tema: CLARO });
+  b.e.avanzar(40);
+  for (let i = 0; i < 6; i++) b.e.avanzar(40);
+  assert.equal(b.animados.length, 0, 'el 2D nunca se anima');
 });
 
 // ── Solo pintor.js y pintorGpu.js saben de la GPU ──
