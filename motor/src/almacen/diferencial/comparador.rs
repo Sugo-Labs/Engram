@@ -53,16 +53,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::catalogo::{
-    Divergencia, OPS_ATOMICAS, OPS_CON_VECTOR, OPS_CUENTAN_LESSON, OPS_VECINOS, OP_REFLEXION,
-    TIPO_VECTOR_INVALIDO,
+    Divergencia, OPS_ATOMICAS, OPS_CON_VECTOR, OPS_CUENTAN_LESSON, OPS_VECINOS, OP_CONTRADICCIONES,
+    OP_REFLEXION, TIPO_VECTOR_INVALIDO,
 };
 use super::da1::{filas_amparadas, resultado_amparado, EvidenciaDa1, TABLA_ARISTAS};
 use super::da2::{EmulacionDa2, OP_HERMANAS, TABLA_HERMANAS};
 use super::estado::{diferencias, indice, Clave, Diferencia, Estado};
 use super::resultados::{
-    cobertura_sin_huerfanos, comparar_valores, es_error, mensaje_de_error,
-    similitud_emulada_coincide, tipo_de_error, vecinos_equivalentes, vecinos_sin_huerfanos,
-    Comparacion,
+    cobertura_sin_huerfanos, comparar_valores, contradicciones_con_pares_de_mas, es_error,
+    mensaje_de_error, similitud_emulada_coincide, tipo_de_error, vecinos_equivalentes,
+    vecinos_sin_huerfanos, Comparacion,
 };
 use crate::almacen::ciclo::MENSAJE_SIN_VECTOR;
 use crate::almacen::esquema::{capas, Espacio};
@@ -378,6 +378,13 @@ fn comparar_resultado(
             Divergencia::Da1,
             "resultado",
             "empates exactos de distancia en otro orden".to_owned(),
+        );
+    } else if ctx.op == OP_CONTRADICCIONES && contradicciones_con_pares_de_mas(node, rust) {
+        inf.amparo(
+            Divergencia::Da8a,
+            "resultado",
+            "las supersedidas se excluyen antes del corte de k: Rust detecta pares vivos que Node perdía"
+                .to_owned(),
         );
     } else if ctx.op == OP_REFLEXION
         && ctx.activas_sin_vector

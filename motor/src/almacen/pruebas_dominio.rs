@@ -854,3 +854,41 @@ fn los_listados_por_fecha_desempatan_por_id_ascendente() {
         .collect();
     assert_eq!(listados, ids);
 }
+
+/// DA-8 (5.1.0, F-10): las supersedidas se excluyen ANTES del corte de los `k` vecinos globales.
+/// Una gemela supersedida casi idéntica ocupaba el puesto de la vecina viva del mismo topic y el par
+/// no se detectaba aunque hubiera cupo. Lo demás de F-10 (el topic cae DESPUÉS) no cambia.
+#[test]
+fn las_contradicciones_no_pierden_pares_vivos_por_gemelas_supersedidas() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let cercana = |a: &mut Almacen, trigger: &str, topic: &str, desvio: f32| {
+        let mut m = memoria(trigger, 5);
+        m.topic = Some(topic.into());
+        m.vector[0] += desvio;
+        a.escribir(|t| alta(t, &m)).unwrap().id
+    };
+    // Tres vivas del mismo topic (k = 2: el propio y UN vecino) y una gemela más cercana a las dos
+    // primeras que cualquiera de las vivas entre sí, que acabará supersedida.
+    cercana(&mut a, "uno", "riego", 0.0);
+    cercana(&mut a, "dos", "riego", 0.1);
+    cercana(&mut a, "tres", "riego", 0.2);
+    let gemela = cercana(&mut a, "gemela", "riego", 0.01);
+    let lejana = a.escribir(|t| alta(t, &memoria("lejana", 99))).unwrap().id;
+    a.escribir(|t| {
+        superseder(
+            t,
+            gemela.valor() as f64,
+            lejana.valor() as f64,
+            None,
+            "manual",
+        )
+    })
+    .unwrap();
+    let r = a
+        .leer(|l| buscar_contradicciones(l, &OpcionesContradicciones::default()))
+        .unwrap();
+    assert_eq!((r.topics_con_varias, r.total_escaneadas), (1, 3));
+    // uno-dos y dos-tres: con la gemela en el corte solo salía dos-tres.
+    assert_eq!(r.total_pares_detectados, 2, "{:?}", r.pares.len());
+}

@@ -2,12 +2,15 @@
 //! parecido y sin supersesión entre sí, o sea, refinamientos huérfanos (`Lifecycle.findContradictions`,
 //! `Lifecycle.js:426`). Solo señaliza; el juez es una persona. Lote offline (`cleanup`).
 //!
-//! REPRODUCE EL FALLO F-10 DE NODE (DA-8, pendiente de la decisión 7 del dueño; NO se arregla
-//! aquí): Node pide los vecinos de cada memoria a TODO el corpus con `k = tamaño del grupo - 1` y
-//! filtra el topic DESPUÉS (`Lifecycle.js:469`), así que solo encuentra los pares cuyo vecino
-//! global más próximo es del mismo topic. Con «filtrar antes» (DA-8) encontraría los pares dentro
-//! del topic, que parece la intención. Mientras dure la paridad, el mismo `k` y el mismo filtrado
-//! posterior.
+//! REPRODUCE A PROPÓSITO LA PARTE DE TOPIC DEL FALLO F-10 DE NODE: Node pide los vecinos de cada
+//! memoria a TODO el corpus con `k = tamaño del grupo - 1` y filtra el topic DESPUÉS
+//! (`Lifecycle.js:469`), así que solo encuentra los pares cuyo vecino global más próximo es del
+//! mismo topic. Filtrar el topic antes cambiaría qué pares se señalan a una persona, y no está
+//! decidido: se queda el mismo `k` y el mismo filtrado posterior.
+//!
+//! LO QUE SÍ SE ARREGLA (DA-8, 5.1.0): las supersedidas se excluyen ANTES del corte de los `k`
+//! ([`crate::almacen::vivas::Vivas`]). Antes una gemela supersedida casi idéntica ocupaba el puesto
+//! de la vecina viva y el par no salía aunque hubiera cupo.
 //!
 //! Los desempates (DA-1) van por id ascendente en los vecinos: solo se nota con vectores
 //! idénticos, y entonces puede cambiar el orden de inserción de los pares y el de los empates de
@@ -21,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::definir_fila;
 use crate::almacen::transaccion::Lectura;
-use crate::almacen::Espacio;
+use crate::almacen::vivas::Vivas;
 use crate::compat_js::iso_desde_ms;
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
@@ -197,6 +200,7 @@ pub fn buscar_contradicciones(
     let con_varias: Vec<&Vec<usize>> = grupos.iter().filter(|g| g.len() >= 2).collect();
     let por_id: HashMap<IdMemoria, &Candidata> = candidatas.iter().map(|c| (c.id, c)).collect();
 
+    let vivas = Vivas::de(l)?;
     let mut vistos: HashSet<(IdMemoria, IdMemoria)> = HashSet::new();
     let mut pares: Vec<ParContradictorio> = Vec::new();
     for grupo in &con_varias {
@@ -204,9 +208,10 @@ pub fn buscar_contradicciones(
         let k = grupo.len() - 1;
         for i in *grupo {
             let c = &candidatas[*i];
-            for n in l.vecinos_de(Espacio::Trigger, c.id, k, None)? {
-                // Los filtros de Node van en el `JOIN` y se aplican DESPUÉS de los `k`: no es el
-                // propio, está activa (las candidatas lo son) y es del MISMO topic (`m.topic = ?`:
+            for n in vivas.vecinos_de(l, c.id, k)? {
+                // Las supersedidas ya no ocupan puestos del corte (DA-8, `Vivas`). El resto de los
+                // filtros de Node van en el `JOIN` y se aplican DESPUÉS de los `k`: no es el
+                // propio, es candidata (activa con topic) y es del MISMO topic (`m.topic = ?`:
                 // igualdad binaria, y un topic nulo o vacío nunca está entre las candidatas).
                 if n.id == c.id {
                     continue;

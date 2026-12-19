@@ -168,6 +168,10 @@ pub(super) const OPS_VECINOS: &[&str] = &["vecinos", "vecinos_de"];
 /// tiene alguna memoria activa sin vector de trigger.
 pub(super) const OP_REFLEXION: &str = "reflexion";
 
+/// Operación de las contradicciones: sobre ella actúa DA-8a (las supersedidas no ocupan puestos del
+/// corte de los `k` vecinos globales).
+pub(super) const OP_CONTRADICCIONES: &str = "contradicciones";
+
 /// Operaciones cuyo RESULTADO cuenta los vectores de lesson: en Node la cuenta incluye los
 /// huérfanos que deja su `deleteMemory` (F-1) y Rust no los tiene (DA-3, alcance ampliado el
 /// 29/11/2026 por el dueño: es la misma divergencia vista en el resultado de una operación).

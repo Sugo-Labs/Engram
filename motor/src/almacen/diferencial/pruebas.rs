@@ -14,6 +14,7 @@ use super::guion::Guion;
 use super::jugador::{comparar_base_migrada, montar, reproducir};
 use super::operaciones::{registro_del_almacen, ErrorOperacion, Registro};
 use super::referencia::{Caso, PasoReferencia, Referencia};
+use super::resultados::contradicciones_con_pares_de_mas;
 use super::ErrorArnes;
 use crate::almacen::ciclo::MENSAJE_SIN_VECTOR;
 use crate::almacen::id::idm;
@@ -1299,10 +1300,74 @@ fn el_guion_ciclo_vida_se_reproduce_sin_diferencias_no_catalogadas() {
 #[test]
 fn el_guion_ciclo_cadenas_se_reproduce_sin_diferencias_no_catalogadas() {
     let amparos = amparos_propios("ciclo_cadenas");
+    // DA-8a: las contradicciones con supersedidas por medio traen pares vivos que Node perdía.
     assert!(
-        amparos.is_subset(&BTreeSet::from([Divergencia::Da2])),
+        amparos.is_subset(&BTreeSet::from([Divergencia::Da2, Divergencia::Da8a])),
         "{amparos:?}"
     );
+    let informe = reproducir_real("ciclo_cadenas");
+    for paso in &informe.pasos {
+        if paso
+            .amparos
+            .iter()
+            .any(|a| a.divergencia == Divergencia::Da8a)
+        {
+            assert_eq!(paso.op, "contradicciones", "paso {}", paso.numero);
+        }
+    }
+}
+
+#[test]
+fn da8a_en_las_contradicciones_exige_subsecuencia_exacta_y_total_coherente() {
+    let par = |id: i64, s: f64| {
+        j(&format!(
+            r#"{{"topic":"t","similarity":{s},"older":{{"id":{id}}},"newer":{{"id":{}}}}}"#,
+            id + 100
+        ))
+    };
+    let res = |pares: &[Json], total: u32| {
+        let mut o = crate::json::Objeto::new();
+        o.insertar("pairs", Json::Lista(pares.to_vec()));
+        let mut s = crate::json::Objeto::new();
+        s.insertar("total_scanned", Json::Numero(9.0));
+        s.insertar("topics_with_multiple", Json::Numero(2.0));
+        s.insertar("similarity_threshold", Json::Numero(0.85));
+        s.insertar("total_pairs_detected", Json::Numero(f64::from(total)));
+        o.insertar("stats", Json::Objeto(s));
+        Json::Objeto(o)
+    };
+    let (a, b, c) = (par(1, 0.99), par(2, 0.95), par(3, 0.9));
+    let node = res(&[a.clone(), c.clone()], 2);
+    assert!(contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[a.clone(), b.clone(), c.clone()], 3)
+    ));
+    // Sin crecimiento, con más pares de los que crece el total, con un par de Node ausente que no es
+    // un desplazado por el recorte, o con otro orden: no.
+    assert!(!contradicciones_con_pares_de_mas(&node, &node));
+    assert!(!contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[a.clone(), b.clone(), c.clone()], 2)
+    ));
+    assert!(!contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[b.clone(), c.clone()], 3)
+    ));
+    // Las listas iguales y el total mayor sí: los nuevos quedaron más abajo del recorte.
+    assert!(contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[a.clone(), c.clone()], 5)
+    ));
+    assert!(!contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[c.clone(), a.clone(), b.clone()], 3)
+    ));
+    // Un extra por debajo del umbral de las estadísticas: no.
+    let bajo = par(4, 0.5);
+    assert!(!contradicciones_con_pares_de_mas(
+        &node,
+        &res(&[a, bajo, c], 3)
+    ));
 }
 
 #[test]

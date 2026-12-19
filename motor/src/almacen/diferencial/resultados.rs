@@ -228,3 +228,79 @@ pub(super) fn cobertura_sin_huerfanos(node: &Json, rust: &Json, huerfanos: usize
     }
     comparar_valores(&Json::Objeto(corregido), rust) == Comparacion::Igual
 }
+
+/// DA-8a en las contradicciones: Node corta los `k` vecinos globales ANTES de descartar las
+/// supersedidas; Rust las excluye antes y detecta pares vivos que Node perdía.
+///
+/// Regla estricta, con el recorte de `pairs` por el máximo de pares (la lista sale ordenada por
+/// similitud descendente y cortada, así que un par de más puede desplazar a uno de Node):
+/// - `stats` idéntico salvo `total_pairs_detected`, que crece (al menos 1) y nunca baja;
+/// - los pares de Node que aparecen en Rust lo hacen idénticos (mismos bits) y en el mismo orden;
+/// - lo que Rust trae de más son pares vivos sobre el umbral, y no más que el crecimiento del total
+///   (puede ser ninguno si Rust recortó la lista y los nuevos quedaron más abajo del corte);
+/// - un par de Node que falta en Rust solo puede ser un desplazado por el recorte: Rust tiene
+///   menos pares en la lista que en el total (recortó) y el par desplazado no supera la última
+///   similitud que Rust conservó.
+///
+/// Cualquier otra diferencia no se ampara.
+pub(super) fn contradicciones_con_pares_de_mas(node: &Json, rust: &Json) -> bool {
+    let lista = |j: &Json| {
+        j.campo("pairs")
+            .and_then(Json::como_lista)
+            .map(<[Json]>::to_vec)
+    };
+    let (Some(n), Some(r)) = (lista(node), lista(rust)) else {
+        return false;
+    };
+    let (Some(sn), Some(sr)) = (node.campo("stats"), rust.campo("stats")) else {
+        return false;
+    };
+    let total = |s: &Json| s.campo("total_pairs_detected").and_then(Json::como_numero);
+    let (Some(tn), Some(tr)) = (total(sn), total(sr)) else {
+        return false;
+    };
+    let crecimiento = tr - tn;
+    if crecimiento < 1.0 {
+        return false;
+    }
+    for clave in [
+        "total_scanned",
+        "topics_with_multiple",
+        "similarity_threshold",
+    ] {
+        match (sn.campo(clave), sr.campo(clave)) {
+            (Some(a), Some(b)) if comparar_valores(a, b) == Comparacion::Igual => {}
+            _ => return false,
+        }
+    }
+    let similitud = |p: &Json| p.campo("similarity").and_then(Json::como_numero);
+    let umbral = sn
+        .campo("similarity_threshold")
+        .and_then(Json::como_numero)
+        .unwrap_or(f64::INFINITY);
+    // Los pares de Node, en orden, dentro de la lista de Rust; el resto de Rust son los de más.
+    let mut pendientes = n.iter().peekable();
+    let mut de_mas = 0.0_f64;
+    for p in &r {
+        match pendientes.peek() {
+            Some(esperado) if comparar_valores(esperado, p) == Comparacion::Igual => {
+                pendientes.next();
+            }
+            _ => {
+                if !similitud(p).is_some_and(|s| s >= umbral) {
+                    return false;
+                }
+                de_mas += 1.0;
+            }
+        }
+    }
+    // Rust recortó la lista (hay más pares detectados que los que devuelve): los pares de más pueden
+    // haber quedado fuera del corte y no verse en `pairs`, solo en el total.
+    let recortada = (r.len() as f64) < tr;
+    if (de_mas < 1.0 && !recortada) || de_mas > crecimiento {
+        return false;
+    }
+    // Los de Node que faltan: solo desplazados por el recorte de Rust.
+    let ultima = r.last().and_then(similitud).unwrap_or(f64::INFINITY);
+    pendientes.all(|p| recortada && similitud(p).is_some_and(|s| s <= ultima))
+}
