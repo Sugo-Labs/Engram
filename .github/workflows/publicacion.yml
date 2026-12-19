@@ -196,6 +196,23 @@ jobs:
           mayor="$(printf '%s\n%s\n' "$medida" "$TOPE_GLIBC" | sort -V | tail -n 1)"
           [ "$mayor" = "$TOPE_GLIBC" ] || { echo "::error::exige glibc $medida y el tope es $TOPE_GLIBC"; exit 1; }
 
+      - name: Herramientas del pintor del mapa
+        # El pintor con GPU del mapa (`extension/vscode/pintor`) es un módulo WebAssembly que
+        # `construir-vsix.js` compila SIEMPRE antes de empaquetar (no se versiona). Necesita el
+        # objetivo `wasm32-unknown-unknown` y `wasm-bindgen-cli` en la versión EXACTA de la
+        # biblioteca `wasm-bindgen` que fija el `Cargo.lock` del pintor: con otra, el JS generado no
+        # casa con el módulo. La versión se LEE de ese fichero (su único dueño; `construir-pintor.js`
+        # la comprueba contra el mismo), no se repite aquí. Sin este paso el empaquetado fallaba en
+        # todas las máquinas con «wasm-bindgen-cli no está instalado». `--locked`: las dependencias
+        # de la herramienta salen de su propio fichero de versiones, no se resuelven de nuevo.
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"\r?$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' extension/vscode/pintor/Cargo.lock)"
+          [ -n "$version" ] || { echo "::error::el Cargo.lock del pintor no trae wasm-bindgen"; exit 1; }
+          echo "wasm-bindgen-cli fijado por el pintor: $version"
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version "$version" --locked
+          wasm-bindgen --version
+
       - name: Construir la extensión de VS Code
         run: |
           # `npm ci` instala EXACTAMENTE lo que declara `extension/vscode/package.json` (la versión
