@@ -171,6 +171,15 @@ fn aviso_de_sesiones(montaje: Option<&Montaje>) -> Option<String> {
 /// La palabra que el usuario escribe para confirmar `--borrar-datos` en una terminal.
 const PALABRA_DE_CONFIRMACION: &str = "borrar";
 
+/// Tope, en bytes, de lo que se lee como respuesta a la confirmación: muy por encima de la palabra
+/// y de cualquier espacio razonable alrededor, y muy por debajo de lo que agotaría la memoria.
+const TOPE_RESPUESTA: u64 = 256;
+
+/// El error de que el sistema no trae servicio de arranque (parar el demonio o retirar su arranque).
+fn sin_servicio() -> ErrorInstalador {
+    ErrorInstalador::Entorno("este sistema no tiene servicio de arranque".to_string())
+}
+
 /// La confirmación expresa de `--borrar-datos`, ANTES de la primera acción del plan: enseña qué se
 /// pierde y la pide. `None` si se puede seguir; `Some(código)` si hay que terminar sin tocar nada.
 ///
@@ -213,9 +222,14 @@ fn confirmar_borrado(
     consola.pregunta(&format!(
         "Para confirmar, escribe «{PALABRA_DE_CONFIRMACION}» y pulsa Enter: "
     ));
+    // Lectura con tope: la respuesta es una palabra, y `read_line` sin cota crecería hasta agotar
+    // la memoria con una entrada sin salto de línea. Una línea que llena el tope sin cerrarse
+    // cancela (recortada, «palabra + relleno» confirmaría sin querer).
     let mut linea = String::new();
-    let confirmado = matches!(entrada.read_line(&mut linea), Ok(n) if n > 0)
-        && linea.trim() == PALABRA_DE_CONFIRMACION;
+    let leido = std::io::Read::take(&mut *entrada, TOPE_RESPUESTA).read_line(&mut linea);
+    let completa = linea.ends_with('\n') || (linea.len() as u64) < TOPE_RESPUESTA;
+    let confirmado =
+        matches!(leido, Ok(n) if n > 0) && completa && linea.trim() == PALABRA_DE_CONFIRMACION;
     if confirmado {
         return None;
     }
@@ -312,24 +326,65 @@ pub fn ejecutar(
     consola.seccion("Aplicando");
     let resumen = {
         let mut cx = Contexto { entorno, consola };
-        let mut propias = |cx: &mut Contexto, efecto: &Efecto| match (efecto, montaje.as_ref()) {
-            (Efecto::PararDemonio, Some(m)) => Some(arranque::aplicar_parada(m, mundo.espera, cx)),
-            (Efecto::RetirarArranque, Some(m)) => Some(arranque::aplicar_retirada(m, cx)),
-            (Efecto::PararDemonio | Efecto::RetirarArranque, None) => Some(Err(
-                ErrorInstalador::Entorno("este sistema no tiene servicio de arranque".to_string()),
-            )),
+        // Sin comodín a propósito: un `Efecto` nuevo obliga a decidir aquí si lo atiende la
+        // desinstalación (con el servicio o el cerrojo, que solo ella tiene) o el aplicador común.
+        let mut propias = |cx: &mut Contexto, efecto: &Efecto| match efecto {
+            Efecto::PararDemonio => Some(match montaje.as_ref() {
+                Some(m) => arranque::aplicar_parada(m, mundo.espera, cx),
+                None => Err(sin_servicio()),
+            }),
+            Efecto::RetirarArranque => Some(match montaje.as_ref() {
+                Some(m) => arranque::aplicar_retirada(m, cx),
+                None => Err(sin_servicio()),
+            }),
             // La retirada del motor reutiliza el cerrojo ya tomado (tomarlo otra vez chocaría).
-            (Efecto::RetirarMotor, _) if testigo.is_some() => {
+            Efecto::RetirarMotor if testigo.is_some() => {
                 ejecutable::aplicar_retirada_bajo_cerrojo(cx);
                 Some(Ok(()))
             }
             // El cerrojo vive en `data/`: se suelta antes de borrarla (en Windows un fichero abierto
             // no se borra y la carpeta quedaría). Para entonces el motor ya no está: nada que relanzar.
-            (Efecto::BorrarDatos { .. }, _) => {
+            Efecto::BorrarDatos { .. } => {
                 drop(testigo.take());
                 None
             }
-            _ => None,
+            // Sin cerrojo propio que reutilizar: la retirada del motor es la común.
+            Efecto::RetirarMotor
+            | Efecto::Ninguno
+            | Efecto::Ejecutable { .. }
+            | Efecto::Espejo
+            | Efecto::Env { .. }
+            | Efecto::ClaudeMd { .. }
+            | Efecto::BloqueReglas { .. }
+            | Efecto::RetirarBloque { .. }
+            | Efecto::BloqueClaudeGlobal { .. }
+            | Efecto::Borrar { .. }
+            | Efecto::RestaurarClaudeMd { .. }
+            | Efecto::HooksAntigravity { .. }
+            | Efecto::McpAntigravity { .. }
+            | Efecto::Extension
+            | Efecto::RetirarExtension
+            | Efecto::Skills { .. }
+            | Efecto::SkillsIncrustadas { .. }
+            | Efecto::HooksClaude { .. }
+            | Efecto::Mcp { .. }
+            | Efecto::Permisos { .. }
+            | Efecto::Podar { .. }
+            | Efecto::RetirarHooksClaude { .. }
+            | Efecto::RetirarMcp { .. }
+            | Efecto::RetirarMcpUsuario
+            | Efecto::RetirarHooksAntigravity { .. }
+            | Efecto::RetirarMcpAntigravity { .. }
+            | Efecto::RetirarSkills { .. }
+            | Efecto::RetirarVscode { .. }
+            | Efecto::McpCliente { .. }
+            | Efecto::HooksNodeProyecto { .. }
+            | Efecto::AvisoNode
+            | Efecto::RetirarMcpCliente { .. }
+            | Efecto::Retener { .. }
+            | Efecto::OlvidarCarpetas { .. }
+            | Efecto::OrdenEnPath
+            | Efecto::RetirarOrdenEnPath => None,
         };
         aplicar_plan_con(&mut cx, &plan, &mut propias)
     };
@@ -728,6 +783,28 @@ mod pruebas {
             sin_tocar(&e, &antes, &notas, &texto);
             let _ = std::fs::remove_dir_all(&base);
         }
+    }
+
+    /// Causa raíz: la respuesta se leía sin tope (`read_line` crece hasta agotar la memoria si la
+    /// entrada no trae un salto de línea) y una línea de la palabra seguida de relleno se recortaba
+    /// y confirmaba. Lo que exceda el tope cancela, aunque recortado coincida con la palabra.
+    #[test]
+    fn una_respuesta_mas_larga_que_el_tope_cancela_aunque_empiece_por_la_palabra() {
+        let (e, base) = maquina("conf-larga");
+        let antes = ajustes(&e);
+        let larga: &'static str =
+            Box::leak(format!("{PALABRA_DE_CONFIRMACION}{}\n", " ".repeat(5000)).into_boxed_str());
+        let escena = Escena {
+            demonio: Some(true),
+            terminal: true,
+            teclado: larga,
+            ..Escena::default()
+        };
+        let (codigo, texto, notas) = correr_escena(&e, &BORRAR, escena);
+        assert_eq!(codigo, 0, "{texto}");
+        assert!(texto.contains("cancelad"), "{texto}");
+        sin_tocar(&e, &antes, &notas, &texto);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     /// Sin terminal no se puede preguntar: sin la bandera no se hace nada y se dice cuál es (uso
