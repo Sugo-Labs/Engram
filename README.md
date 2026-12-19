@@ -54,15 +54,15 @@ La extensión también abre un **mapa del corpus** en una pestaña del editor: t
 
 ### Con el ejecutable suelto
 
-Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.0.0):
+Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.1.0):
 
 | Plataforma | Fichero |
 |---|---|
-| Windows x64 | `engram-5.0.0-x86_64-pc-windows-msvc.exe` |
-| Linux x64 | `engram-5.0.0-x86_64-unknown-linux-gnu` |
-| Linux ARM64 | `engram-5.0.0-aarch64-unknown-linux-gnu` |
-| macOS Apple Silicon | `engram-5.0.0-aarch64-apple-darwin` |
-| macOS Intel | `engram-5.0.0-x86_64-apple-darwin` |
+| Windows x64 | `engram-5.1.0-x86_64-pc-windows-msvc.exe` |
+| Linux x64 | `engram-5.1.0-x86_64-unknown-linux-gnu` |
+| Linux ARM64 | `engram-5.1.0-aarch64-unknown-linux-gnu` |
+| macOS Apple Silicon | `engram-5.1.0-aarch64-apple-darwin` |
+| macOS Intel | `engram-5.1.0-x86_64-apple-darwin` |
 
 Antes de ejecutarlo:
 
@@ -70,7 +70,7 @@ Antes de ejecutarlo:
 - **macOS:** el sistema marca lo descargado en cuarentena; quítala con `xattr -d com.apple.quarantine <fichero>`.
 - **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas». Con «Smart App Control» activado, Windows 11 puede bloquearlo sin ofrecer «Ejecutar de todas formas»: desactiva Smart App Control o espera a una versión firmada.
 
-En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.0.0-x86_64-unknown-linux-gnu`). Desde una terminal:
+En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.1.0-x86_64-unknown-linux-gnu`). Desde una terminal:
 
 ```bash
 engram instalar --ruta-por-defecto           # imprime la carpeta que sugiere para tu sistema

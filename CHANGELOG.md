@@ -2,7 +2,7 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
-## [5.1.0] — sin publicar
+## [5.1.0] — 2026-12-19
 
 ### Añadido
 - La extensión de VS Code abre con un mapa del corpus: tus Sparks activos colocados en 3D según sus relaciones; se gira, se amplía, se desplaza y se encaja, y cada proyecto tiene su color, con los de las carpetas abiertas encendidos desde el principio.
@@ -1096,4 +1096,5 @@ Cosine of the query embeddings vs CPU (minimum over 5 queries): iGPU 0.99945, NV
 ## 0.2.0 — baseline (Fase 8)
 Punto de partida del changelog versionado: retrieval **RRF** (BM25 léxico + coseno), grafo Hebbiano (co-ocurrencia PMI) + aristas semánticas, refresh de dos niveles (`recall_count` automático + `mark_useful`), supersede no destructivo (cadenas A→B→C), decay power-law, **ADN v1.1** (reflejos de meta-cognición inyectados por el hook), hook `UserPromptSubmit`. 100% offline (multilingual-e5-large en CPU).
 
+[5.1.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.1.0
 [5.0.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.0.0
