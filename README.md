@@ -50,6 +50,8 @@ Cada token que Engram inyecta compite con tu conversación y tu código. Por eso
 
 Hoy instalar y actualizar requieren que la extensión corra en la misma máquina que el motor (VS Code remoto, WSL y SSH aún no están soportados).
 
+La extensión también abre un **mapa del corpus** en una pestaña del editor: tus Sparks activos colocados en 3D según sus relaciones, con un color por proyecto y los de tus carpetas abiertas encendidos. Se gira, se amplía y se desplaza; al señalar un Spark ves sus datos y al pulsarlo se abre su ficha. Se pinta con la tarjeta gráfica y, si no la hay o el tema es claro, con un pintor sencillo en 2D.
+
 ### Con el ejecutable suelto
 
 Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.0.0):
