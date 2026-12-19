@@ -256,6 +256,14 @@ impl Rutas {
         self.datos().join("extension")
     }
 
+    /// `<raíz>/skills`: dónde el instalador materializa las skills que el ejecutable lleva
+    /// incrustadas (`<carpeta>/SKILL.md`) para que `~/.claude/skills/<nombre>` tenga una carpeta
+    /// real a la que apuntar. Es carpeta PROPIA del motor (no guarda nada del usuario: se rehace
+    /// con cada `instalar`), así que la desinstalación la borra con él y no con los datos.
+    pub fn carpeta_de_skills(&self) -> PathBuf {
+        self.raiz.join("skills")
+    }
+
     /// Log JSONL del canary (`hookLogPath`). `valor` es `ENGRAM_HOOK_LOG` tal cual
     /// (o `None` si no está definida).
     ///

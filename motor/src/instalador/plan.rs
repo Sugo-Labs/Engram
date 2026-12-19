@@ -96,6 +96,12 @@ pub fn planificar(
 
     // 6) Enlace global de los skills del workspace.
     plan.acciones.extend(skills::planificar(entorno, workspace));
+    // 6b) Las skills que lleva el propio ejecutable (la 5 las sirve como prompt MCP y no tiene
+    // carpeta en disco): materializadas en la instalación y enlazadas, reapuntando el enlace que
+    // dejó la 4.x. Va en el mismo plan que `actualizar` relanza con `instalar --apply`, así que se
+    // renuevan con cada versión sin otro camino.
+    plan.acciones
+        .extend(skills::planificar_incrustadas(entorno, workspace));
 
     // 7) Espejo de preferencias y CLAUDE.md global: solo si la máquina usa Claude Code.
     if claude_code_instalado(entorno) {
@@ -317,6 +323,7 @@ mod pruebas {
                 ".env del servidor",
                 ".claude/CLAUDE.md",
                 "AGENTS.md (carril PULL agnóstico)",
+                "Skills de Engram (~/.claude/skills)",
                 "Espejo de preferencias (~/.claude/engram-preferences.md)",
                 "CLAUDE.md GLOBAL (~/.claude · @import del espejo)",
                 "Hooks Claude Code (global)",

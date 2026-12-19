@@ -73,6 +73,11 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorIns
         }
         Efecto::McpAntigravity { ruta } => mcp_antigravity::aplicar(cx, ruta),
         Efecto::Skills { origen, destino } => skills::aplicar(cx, origen, destino),
+        Efecto::SkillsIncrustadas {
+            origen,
+            destino,
+            nombres,
+        } => skills::aplicar_incrustadas(cx, origen, destino, nombres),
         Efecto::HooksClaude { ruta, hooks, toque } => hooks_claude::aplicar(cx, ruta, hooks, toque),
         Efecto::Permisos { objetivos } => permisos::aplicar(cx, objetivos),
         Efecto::Podar { rutas } => {

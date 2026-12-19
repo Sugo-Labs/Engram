@@ -24,7 +24,9 @@
 //! - La orden inversa, `engram desinstalar`: [`desinstalar`] (opciones, textos y códigos),
 //!   [`plan_retirada`] (recorre la operación inversa que cada módulo anterior tiene junto a la
 //!   directa: `planificar_retirada`/`aplicar_retirada`), [`arranque`] (demonio y arranque
-//!   automático) y [`borrado`] (borrar lo propio sin seguir enlaces).
+//!   automático) y [`borrado`] (borrar lo propio sin seguir enlaces). [`carpetas_cableadas`] es el
+//!   registro de las carpetas de proyecto donde `instalar` cableó algo: la desinstalación las limpia
+//!   aunque se lance desde otra carpeta.
 //!
 //! Además de las acciones de fichero, el plan incluye el espejo de preferencias ([`espejo`], con la
 //! base de datos) y la verificación posterior corre la salud de [`crate::salud`]. [`vscode`] es
@@ -91,6 +93,8 @@ mod pruebas_diagnostico;
 mod pruebas_node;
 #[cfg(test)]
 mod pruebas_retirada;
+#[cfg(test)]
+mod pruebas_skills;
 pub mod rastro_node;
 pub mod respaldo;
 pub mod resultado;

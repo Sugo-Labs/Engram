@@ -158,6 +158,15 @@ pub enum Efecto {
         /// Carpeta de destino (`~/.claude/skills`).
         destino: String,
     },
+    /// Materializar las skills incrustadas en el ejecutable y enlazarlas en `~/.claude/skills`.
+    SkillsIncrustadas {
+        /// Carpeta donde se materializan (`<raíz>/skills`).
+        origen: String,
+        /// Carpeta de destino (`~/.claude/skills`).
+        destino: String,
+        /// Nombres de las skills de este paso (las que el workspace no aporta ya).
+        nombres: Vec<String>,
+    },
     /// Fusionar los hooks de Engram en el `settings.json` de Claude Code.
     HooksClaude {
         /// Ruta del `settings.json`.

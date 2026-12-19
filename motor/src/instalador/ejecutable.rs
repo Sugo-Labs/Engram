@@ -99,6 +99,9 @@ pub fn restos_del_motor(entorno: &Entorno) -> Vec<PathBuf> {
     let mut v = vec![PathBuf::from(entorno.bin())];
     v.extend(datos_producto::carpetas_del_motor(raiz));
     v.push(Rutas::desde_raiz(raiz).carpeta_de_modelos());
+    // Las skills materializadas por `instalar` son del motor, no del usuario: se van con él (sus
+    // enlaces de `~/.claude/skills` los retira antes `skills::planificar_retirada_incrustadas`).
+    v.push(Rutas::desde_raiz(raiz).carpeta_de_skills());
     v.retain(|p| std::fs::symlink_metadata(p).is_ok());
     v
 }

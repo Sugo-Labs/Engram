@@ -52,6 +52,7 @@ pub fn planificar(
     a.extend(ficheros_md::planificar_retirada(entorno, workspace));
     a.extend(espejo::planificar_retirada(entorno));
     a.extend(skills::planificar_retirada(entorno, workspace));
+    a.extend(skills::planificar_retirada_incrustadas(entorno));
     a.extend(hooks_antigravity::planificar_retirada(entorno));
     a.extend(mcp_antigravity::planificar_retirada(entorno));
     a.extend(clientes_mcp::planificar_retirada(entorno));
