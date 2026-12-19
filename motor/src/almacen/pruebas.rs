@@ -966,3 +966,35 @@ fn un_panico_en_la_recarga_dentro_de_la_transaccion_no_la_deja_abierta() {
     a.escribir(|tx| tx.poner_vector(Espacio::Trigger, idm(4), &v(55)))
         .unwrap();
 }
+
+/// Causa raíz: el porcentaje «embebible» dividía TODAS las filas de `memory_vectors_lesson` entre
+/// las memorias embebibles, así que un vector colgado de una preferencia o de un relevo de sesión
+/// (filas que no deberían tenerlo) lo sacaba de 100 %. El numerador es el mismo conjunto que el
+/// denominador.
+#[test]
+fn la_cobertura_embebible_no_cuenta_vectores_de_filas_no_embebibles() {
+    let dir = Carpeta::nueva();
+    let mut a = almacen_con_memorias(&dir);
+    a.escribir(|tx| {
+        for id in 1..=20_i64 {
+            tx.poner_vector(Espacio::Lesson, idm(id), &v(id))?;
+        }
+        // Vectores de las dos preferencias (21 y 22), puestos a mano: la API de la puerta no los
+        // admite, pero una base heredada de la 4.x puede traerlos.
+        for id in [21_i64, 22] {
+            tx.conexion()
+                .preparar(
+                    "INSERT INTO memory_vectors_lesson(memory_id, embedding) VALUES (?1, ?2)",
+                )?
+                .ejecutar(&[&id, &bytes_de(&v(id))])?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    let c = a.leer(crate::almacen::memorias::cobertura_leccion).unwrap();
+    assert_eq!(c.total_embebibles, 20);
+    assert_eq!(c.vectores_embebibles, 20);
+    assert_eq!(c.porcentaje_embebible, 100.0);
+    // Lo que compara la prueba diferencial con Node no cambia: cuenta todas las filas.
+    assert_eq!(c.vectores_lesson, 22);
+}

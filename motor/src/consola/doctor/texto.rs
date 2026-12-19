@@ -155,7 +155,7 @@ pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
                 "  vectores dual (lesson)",
                 &format!(
                     "{}/{} ({}%)",
-                    c.vectores_lesson, c.total_embebibles, c.porcentaje_embebible
+                    c.vectores_embebibles, c.total_embebibles, c.porcentaje_embebible
                 ),
                 color,
             );

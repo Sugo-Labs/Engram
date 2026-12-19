@@ -97,6 +97,13 @@ const TOTAL_MEMORIAS: &str = "SELECT COUNT(*) FROM memories";
 const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash, type, project_scope, wake_origin, wake_session FROM memories";
 pub(super) const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
 const TOTAL_VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
+/// Vectores de lesson cuya memoria es embebible: el numerador que casa con [`TOTAL_EMBEBIBLES`]. Se
+/// cruza con `memories` porque un vector puede colgar de una fila que no debería tenerlo (o de
+/// ninguna, el huérfano de Node).
+const TOTAL_VECTORES_EMBEBIBLES: &str = concat!(
+    "SELECT COUNT(*) FROM memory_vectors_lesson v JOIN memories m ON m.id = v.memory_id WHERE COALESCE(m.type, 'memory') NOT IN ",
+    tipos_no_embebibles_sql!()
+);
 /// Filas que SÍ llevan vector de lesson: todas menos los tipos que viven fuera del espacio de
 /// similitud (`TIPOS_NO_EMBEBIBLES` de `modelo`, su único dueño).
 const TOTAL_EMBEBIBLES: &str = concat!(
@@ -219,11 +226,15 @@ impl CamposEditables {
 pub struct Cobertura {
     /// Memorias existentes.
     pub total_memorias: i64,
-    /// Memorias con vector de lesson.
+    /// Filas de `memory_vectors_lesson` (todas, también las de filas no embebibles y las huérfanas: es lo que cuenta Node).
     pub vectores_lesson: i64,
     /// Entero entre 0 y 100 como `Math.round`; 0 con el corpus vacío. Sobre TODAS las filas, como
     /// Node: es lo que compara la prueba diferencial; el doctor enseña [`Self::porcentaje_embebible`].
     pub porcentaje: f64,
+    /// De [`Self::vectores_lesson`], los que cuelgan de una fila embebible: el numerador que casa con
+    /// [`Self::total_embebibles`] (nunca lo supera). Una base heredada puede traer vectores de
+    /// preferencias o relevos, y contarlos sacaba la cifra del doctor de 100 %.
+    pub vectores_embebibles: i64,
     /// Filas que pueden tener vector de lesson (todas salvo preferencias y relevos de sesión). Es el
     /// denominador de la cifra «lesson N/M» del doctor: dividir por filas que nunca llevan vector
     /// hacía parecer incompleta una cobertura que no lo está.
@@ -702,9 +713,14 @@ pub fn cobertura_leccion(l: &Lectura<'_>) -> Result<Cobertura, ErrorAlmacen> {
         .preparar(TOTAL_EMBEBIBLES)?
         .una(&[], |f| f.entero(0))?
         .unwrap_or(0);
-    let sobre = |den: i64| {
+    let vectores_embebibles = l
+        .conexion()
+        .preparar(TOTAL_VECTORES_EMBEBIBLES)?
+        .una(&[], |f| f.entero(0))?
+        .unwrap_or(0);
+    let sobre = |num: i64, den: i64| {
         if den > 0 {
-            redondear_js((con as f64 / den as f64) * 100.0)
+            redondear_js((num as f64 / den as f64) * 100.0)
         } else {
             0.0
         }
@@ -712,8 +728,9 @@ pub fn cobertura_leccion(l: &Lectura<'_>) -> Result<Cobertura, ErrorAlmacen> {
     Ok(Cobertura {
         total_memorias: total,
         vectores_lesson: con,
-        porcentaje: sobre(total),
+        vectores_embebibles,
+        porcentaje: sobre(con, total),
         total_embebibles: embebibles,
-        porcentaje_embebible: sobre(embebibles),
+        porcentaje_embebible: sobre(vectores_embebibles, embebibles),
     })
 }
