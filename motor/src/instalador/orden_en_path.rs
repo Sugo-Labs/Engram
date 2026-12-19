@@ -595,8 +595,9 @@ fn se_llama_por_su_nombre(entorno: &Entorno) -> bool {
     })
 }
 
-/// La ruta completa de `engram`: el ejecutable instalado si existe y, si no, este mismo; entre
-/// comillas si lleva espacios.
+/// La ruta completa de `engram`: el ejecutable instalado si existe y, si no, este mismo. Con
+/// espacios, en Windows la corta que dé el sistema SIN comillas (entre comillas, pegada en
+/// PowerShell, no se ejecuta sin `&`); si no hay corta o fuera de Windows, entre comillas.
 fn ruta_completa(entorno: &Entorno) -> String {
     let instalado = entorno.ejecutable_instalado();
     let ruta = if Path::new(&instalado).is_file() {
@@ -604,6 +605,9 @@ fn ruta_completa(entorno: &Entorno) -> String {
     } else {
         entorno.exe_actual.clone()
     };
+    if let Some(corta) = super::nombre_corto::sin_espacios(entorno, &ruta) {
+        return corta;
+    }
     if ruta.contains(char::is_whitespace) {
         format!("\"{ruta}\"")
     } else {

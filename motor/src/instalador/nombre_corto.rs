@@ -2,12 +2,17 @@
 //!
 //! Dueño ÚNICO de «¿qué nombre sin espacios tiene esta ruta ante el sistema?». Lo pide
 //! `hooks_antigravity` (el host de Antigravity no admite espacios ni comillas en la orden de un
-//! hook); el resto del instalador no lo necesita. Va detrás de una costura del entorno para que la
+//! hook) y `orden_en_path` (la orden que se sugiere teclear); el resto del instalador no lo
+//! necesita. Va detrás de una costura del entorno para que la
 //! lógica pura se pruebe con un doble y la API real solo se llame en producción.
 //!
 //! Fuera de Windows no existe el concepto: siempre `None`.
 //!
-//! Puerta pública: [`NombreCorto`], [`del_sistema`].
+//! Puerta pública: [`NombreCorto`], [`del_sistema`], [`sin_espacios`].
+
+use super::entorno::Entorno;
+use super::hooks_antigravity::ruta_admite_cableado;
+use crate::tuberia::Plataforma;
 
 /// Resuelve el nombre corto de una ruta existente; `None` si no hay (volumen sin nombres cortos,
 /// ruta inexistente, fallo de la llamada). Sin la causa a propósito: quien llama solo decide entre
@@ -17,6 +22,20 @@ pub type NombreCorto = Box<dyn Fn(&str) -> Option<String>>;
 /// La resolución real del sistema operativo.
 pub fn del_sistema() -> NombreCorto {
     Box::new(resolver)
+}
+
+/// La ruta `ruta` sin espacios tal como la da el sistema, o `None` si no hace falta o no la hay.
+///
+/// Dueño ÚNICO de «ruta sin espacios si el sistema la da»: lo piden `hooks_antigravity` (el host no
+/// admite espacios ni comillas) y `orden_en_path` (una orden con comillas pegada en PowerShell no
+/// se ejecuta sin `&`). Solo en Windows; la corta cuenta únicamente si es OTRA ruta y ya no lleva
+/// espacios: el sistema puede devolver la misma (volumen sin nombres 8.3) y entonces no se ha
+/// ganado nada. Una ruta que ya no lleva espacios devuelve `None`: quien llama la usa tal cual.
+pub fn sin_espacios(entorno: &Entorno, ruta: &str) -> Option<String> {
+    if entorno.plataforma != Plataforma::Windows || ruta_admite_cableado(ruta) {
+        return None;
+    }
+    (entorno.nombre_corto)(ruta).filter(|c| c != ruta && ruta_admite_cableado(c))
 }
 
 #[cfg(windows)]

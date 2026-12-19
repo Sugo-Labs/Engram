@@ -336,6 +336,47 @@ fn windows_la_retirada_quita_solo_lo_de_esta_instalacion_y_difunde() {
     assert_eq!(aplicar_retirada(&mut cx).unwrap(), Cierre::ConAviso);
 }
 
+/// Causa raíz: la ruta completa con espacios se daba entre comillas y, pegada tal cual en
+/// PowerShell, no se ejecuta (haría falta `&` delante). En Windows se pide la ruta corta al dueño
+/// del nombre corto y la orden sale SIN comillas; sin corta útil queda la ruta entre comillas.
+#[test]
+fn la_orden_con_ruta_de_espacios_usa_la_ruta_corta_sin_comillas_si_el_sistema_la_da() {
+    let sin = RegistroFalso::nuevo(None);
+    let mut e = windows(r"C:\Engram", Some(r"C:\Windows"), &sin);
+    e.exe_actual = r"C:\Mis programas\engram.exe".into();
+    e.nombre_corto = Box::new(|r| {
+        (r == r"C:\Mis programas\engram.exe").then(|| r"C:\MISPRO~1\engram.exe".to_string())
+    });
+    assert_eq!(orden(&e, "doctor"), r"C:\MISPRO~1\engram.exe doctor");
+
+    // Sin corta (volumen sin nombres 8.3), o una «corta» que sigue con espacios o es la misma ruta:
+    // la ruta larga entre comillas, como siempre.
+    for corta in [
+        None,
+        Some(r"C:\Mis programas\engram.exe"),
+        Some(r"C:\Mis p~1\engram.exe"),
+    ] {
+        e.nombre_corto = Box::new(move |_| corta.map(str::to_string));
+        assert_eq!(
+            orden(&e, "doctor"),
+            r#""C:\Mis programas\engram.exe" doctor"#,
+            "{corta:?}"
+        );
+    }
+
+    // Fuera de Windows no existe la ruta corta aunque el doble la diera.
+    let mut p = entorno(
+        Plataforma::Posix,
+        "/home/u",
+        "/opt/engram",
+        Some("/usr/bin"),
+        sin.mundo(),
+    );
+    p.exe_actual = "/opt/mis programas/engram".into();
+    p.nombre_corto = Box::new(|_| Some("/opt/CORTA".to_string()));
+    assert_eq!(orden(&p, "doctor"), r#""/opt/mis programas/engram" doctor"#);
+}
+
 #[test]
 fn los_mensajes_piden_la_orden_al_dueno_y_cambian_con_el_estado() {
     // Con la carpeta ya en el PATH de esta terminal basta el nombre y no hay nota.

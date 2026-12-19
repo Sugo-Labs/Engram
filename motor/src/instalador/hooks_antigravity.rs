@@ -28,6 +28,7 @@ use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
+use super::nombre_corto;
 use super::ordenes_propias::{
     es_orden_de_la_instalacion, orden_de_script, reconocer_hook_propio, Forma,
 };
@@ -37,7 +38,6 @@ use super::respaldo::{
 };
 use crate::compat_js::es_espacio_js;
 use crate::json::{Objeto, Valor};
-use crate::tuberia::Plataforma;
 use std::path::Path;
 
 /// Un evento cableado en Antigravity.
@@ -120,17 +120,11 @@ pub struct BinAntigravity {
 /// La carpeta `bin/` para los hooks de Antigravity; ver [`BinAntigravity`].
 pub fn bin_para_antigravity(entorno: &Entorno) -> BinAntigravity {
     let larga = entorno.bin();
-    if entorno.plataforma == Plataforma::Windows && !ruta_admite_cableado(&larga) {
-        // La corta solo vale si de verdad es otra ruta y ya no lleva espacios: el sistema puede
-        // devolver la misma (volumen sin nombres 8.3) y entonces no se ha ganado nada.
-        if let Some(corta) =
-            (entorno.nombre_corto)(&larga).filter(|c| *c != larga && ruta_admite_cableado(c))
-        {
-            return BinAntigravity {
-                carpeta: corta,
-                es_corta: true,
-            };
-        }
+    if let Some(corta) = nombre_corto::sin_espacios(entorno, &larga) {
+        return BinAntigravity {
+            carpeta: corta,
+            es_corta: true,
+        };
     }
     BinAntigravity {
         carpeta: larga,
