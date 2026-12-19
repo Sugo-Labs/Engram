@@ -35,6 +35,7 @@ use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
+use super::orden_en_path::orden;
 use super::plan_retirada::planificar;
 use super::presentacion::imprimir_plan;
 use super::{datos_producto, ejecutable, version_claude};
@@ -347,8 +348,9 @@ pub fn ejecutar(
         consola.log(
             Nivel::Error,
             &format!(
-                "{} retirada(s) en tus clientes no se pudieron hacer (ver arriba). Para que ningún cliente quede apuntando a un programa que ya no existe, NO se ha borrado la carpeta del motor ni tus datos. Corrige lo indicado y repite engram desinstalar --apply.",
-                resumen.fallidas.len()
+                "{} retirada(s) en tus clientes no se pudieron hacer (ver arriba). Para que ningún cliente quede apuntando a un programa que ya no existe, NO se ha borrado la carpeta del motor ni tus datos. Corrige lo indicado y repite {}.",
+                resumen.fallidas.len(),
+                orden(entorno, "desinstalar --apply")
             ),
         );
         return 1;
@@ -358,8 +360,9 @@ pub fn ejecutar(
         consola.log(
             Nivel::Error,
             &format!(
-                "{} acción(es) no se pudieron aplicar; el resto del plan sí. Los ficheros afectados no se han modificado: corrige lo indicado arriba y vuelve a ejecutar `engram desinstalar --apply` (es idempotente).",
-                resumen.errores
+                "{} acción(es) no se pudieron aplicar; el resto del plan sí. Los ficheros afectados no se han modificado: corrige lo indicado arriba y vuelve a ejecutar `{}` (es idempotente).",
+                resumen.errores,
+                orden(entorno, "desinstalar --apply")
             ),
         );
         return 1;
@@ -1098,6 +1101,31 @@ mod pruebas {
         let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
         assert_eq!(codigo, 0, "{texto}");
         assert!(!Path::new(&e.raiz).join("recursos").exists(), "{texto}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Los cierres que mandan repetir la desinstalación piden la orden a su dueño: sin `engram` en el
+    /// PATH de esta terminal dan la ruta completa y con él, el nombre a secas.
+    #[test]
+    fn el_cierre_de_una_retirada_fallida_da_la_orden_que_funciona_en_esta_terminal() {
+        let (mut e, base) = maquina("orden-cierre");
+        let buenos = ajustes(&e);
+        let ruta = Path::new(&e.home).join(".claude").join("settings.json");
+        std::fs::write(&ruta, &buenos[..buenos.len() - 4]).unwrap();
+        let exe = e.exe_actual.clone();
+        let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert_eq!(codigo, 1, "{texto}");
+        assert!(
+            texto.contains(&format!("repite {exe} desinstalar --apply")),
+            "{texto}"
+        );
+        let bin = e.bin();
+        e.variables.insert("PATH".to_string(), bin);
+        let (_, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+        assert!(
+            texto.contains("repite engram desinstalar --apply"),
+            "{texto}"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

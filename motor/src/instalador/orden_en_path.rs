@@ -29,7 +29,7 @@
 //! personal inventado (un banco de pruebas que lance el ejecutable real no debe tocarlo).
 //!
 //! Puerta pública: [`MundoPath`], [`ValorPath`], [`planificar`], [`aplicar`],
-//! [`planificar_retirada`], [`aplicar_retirada`], [`orden`], [`nota_de_cierre`].
+//! [`planificar_retirada`], [`aplicar_retirada`], [`orden`], [`nota_de_cierre`], [`orden_del_proceso`].
 
 use super::accion::{Accion, Cierre, Efecto, Tipo};
 use super::consola::Nivel;
@@ -624,6 +624,19 @@ pub fn orden(entorno: &Entorno, resto: &str) -> String {
         base
     } else {
         format!("{base} {resto}")
+    }
+}
+
+/// [`orden`] sobre el entorno del proceso en marcha para la instalación de `raiz`, para quien no
+/// tiene un [`Entorno`] a mano (el relevo, que habla de la instalación NUEVA). Si el entorno no se
+/// puede construir, el nombre a secas, que es lo que se sugería antes de que existiera este dueño.
+pub fn orden_del_proceso(raiz: &Path, resto: &str) -> String {
+    match Entorno::del_proceso(
+        raiz.to_string_lossy().into_owned(),
+        super::version_claude::ejecutor_claude_real(),
+    ) {
+        Ok(entorno) => orden(&entorno, resto),
+        Err(_) => format!("engram {resto}"),
     }
 }
 

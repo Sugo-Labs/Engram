@@ -282,6 +282,7 @@ pub fn ejecutar_real(opciones: &Opciones, consola: &mut Consola) -> i32 {
         tiempos: Tiempos::REALES,
         arranque: &crate::servicio::entorno::montaje_para,
         instalar_raiz: &flujo::instalar_raiz_real,
+        orden: &crate::instalador::orden_en_path::orden_del_proceso,
     };
     flujo::ejecutar(opciones, &mundo, consola)
 }

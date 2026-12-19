@@ -26,6 +26,7 @@ use super::entradas::{Ambito, Entradas};
 use super::error::ErrorInstalador;
 use super::inventario_node::{inventariar, Alcance};
 use super::opciones::Opciones;
+use super::orden_en_path::{nota_de_cierre, orden};
 use super::origen::Origen;
 use super::plan::{cablea_claude, contexto_node, planificar, Momento};
 use super::politica_node::{describir, pendientes, Pendiente};
@@ -323,7 +324,7 @@ fn recorrer(
     );
     let veredicto = verificar(consola, entorno, &quedan);
     cableado_manual(consola, entorno, &deteccion, &entradas);
-    cierre_node(consola, &plan, &resumen, &quedan);
+    cierre_node(consola, entorno, &plan, &resumen, &quedan);
     // Para quien relanzó esta instalación (`instalar --en`, el relevo): el desenlace con su tipo,
     // porque «quedan clientes en la 4.x» y «falló un paso» comparten el código 1.
     let sitios = quedan.iter().filter(|q| q.bloquea).count() as u64;
@@ -358,7 +359,10 @@ fn recorrer(
     } else if deteccion.cliente == Cliente::Desconocido {
         consola.log(
             Nivel::Aviso,
-            "SUGO Engram instalado, pero no se detectó ningún cliente: no hay nada cableado todavía. Abre tu cliente (Claude Code, Antigravity, VS Code o Cursor) y vuelve a ejecutar `engram instalar --apply`.",
+            &format!(
+                "SUGO Engram instalado, pero no se detectó ningún cliente: no hay nada cableado todavía. Abre tu cliente (Claude Code, Antigravity, VS Code o Cursor) y vuelve a ejecutar `{}`.",
+                orden(entorno, "instalar --apply")
+            ),
         );
     } else {
         consola.log(
@@ -372,7 +376,16 @@ fn recorrer(
             "Reinicia Claude Code para que cargue los hooks y el servidor MCP.",
         );
     }
-    consola.log(Nivel::Info, "Diagnóstico del entorno: engram doctor");
+    // Cómo se llama `engram` en esta máquina lo decide su dueño: el nombre solo si esta terminal lo
+    // resuelve; si no, la ruta completa y por qué (antes se sugería `engram doctor` aunque no
+    // estuviera en el PATH y daba «orden no encontrada»).
+    if let Some(nota) = nota_de_cierre(entorno) {
+        consola.log(Nivel::Info, &nota);
+    }
+    consola.log(
+        Nivel::Info,
+        &format!("Diagnóstico del entorno: {}", orden(entorno, "doctor")),
+    );
     // Un cliente que aún arranca la 4.x trasladada guarda en la base vieja: no es un éxito, aunque
     // todo lo demás lo sea. Mismo código que «falló un paso».
     Ok(i32::from(veredicto == Veredicto::QuedaNode))
@@ -381,6 +394,7 @@ fn recorrer(
 /// El cierre de lo que se ha pasado de la 4.x a la 5.0 (lo aplicado sin fallo) y de lo que queda.
 fn cierre_node(
     consola: &mut Consola,
+    entorno: &Entorno,
     plan: &Plan,
     resumen: &ResumenAplicacion,
     quedan: &[Pendiente],
@@ -411,9 +425,10 @@ fn cierre_node(
         consola.log(
             Nivel::Aviso,
             &format!(
-                "Quedan {} sitio(s) que siguen arrancando la 4.x y guardarían en su base vieja: {}. Arréglalos como indica «REVISAR A MANO» y repite engram instalar --apply para comprobarlo.",
+                "Quedan {} sitio(s) que siguen arrancando la 4.x y guardarían en su base vieja: {}. Arréglalos como indica «REVISAR A MANO» y repite {} para comprobarlo.",
                 quedan.len(),
-                describir(quedan)
+                describir(quedan),
+                orden(entorno, "instalar --apply")
             ),
         );
     }

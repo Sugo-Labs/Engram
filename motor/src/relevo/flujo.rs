@@ -155,6 +155,9 @@ pub struct Mundo<'a> {
     /// Primera instalación sobre la raíz nueva (`instalar --en --apply`); el `bool` es si prepara el
     /// modelo al terminar (falso con `--sin-modelo`). Devuelve su desenlace con su tipo.
     pub instalar_raiz: &'a dyn Fn(&Path, bool, &mut Consola) -> Instalado,
+    /// Cómo se teclea `engram <resto>` para la instalación de esa raíz: el nombre a secas si el PATH
+    /// lo resuelve y, si no, la ruta completa (la decide `instalador::orden_en_path`, dueño único).
+    pub orden: &'a dyn Fn(&Path, &str) -> String,
 }
 
 /// Cómo acabó la parte que actúa del relevo: el código y si ya se llamó a la primera instalación
@@ -568,7 +571,10 @@ fn instalar_y_confirmar(
         Instalado::Fallo(codigo) => {
             consola.log(
                 Nivel::Error,
-                "La instalación no terminó. Los datos ya están copiados; repite `engram relevo --apply` para completarla (es idempotente).",
+                &format!(
+                    "La instalación no terminó. Los datos ya están copiados; repite `{}` para completarla (es idempotente).",
+                    (cx.mundo.orden)(cx.destino, "relevo --apply")
+                ),
             );
             return tras(codigo);
         }
@@ -626,7 +632,10 @@ fn instalar_y_confirmar(
         if sin_modelo {
             consola.log(
                 Nivel::Aviso,
-                "Relevo hecho, pero falta bajar el modelo: ejecuta `engram preparar` con red (el motor no responderá hasta entonces).",
+                &format!(
+                    "Relevo hecho, pero falta bajar el modelo: ejecuta `{}` con red (el motor no responderá hasta entonces).",
+                    (cx.mundo.orden)(cx.destino, "preparar")
+                ),
             );
         }
     };
@@ -635,7 +644,8 @@ fn instalar_y_confirmar(
     let mut peros = Vec::new();
     if let Some(sitios) = quedan_en_node {
         peros.push(format!(
-            "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `engram relevo --apply` para comprobarlo."
+            "Relevo terminado, pero quedan {sitios} sitio(s) que siguen arrancando la 4.x (ver arriba): lo que guarden esos clientes irá a la base vieja. Arréglalos como se indica y repite `{}` para comprobarlo.",
+            (cx.mundo.orden)(cx.destino, "relevo --apply")
         ));
     }
     if sin_supervisor {
@@ -645,8 +655,9 @@ fn instalar_y_confirmar(
     // buena una 4.x quizá viva (antes, un listado fallido se tomaba por «no queda ninguno»).
     if let Comprobado::SinPoderComprobar(causa) = &comprobado {
         peros.push(format!(
-            "Relevo terminado, pero sin poder comprobar que la 4.x esté parada: no se han podido listar los procesos del sistema ({causa}). Comprueba tú que no queda ningún proceso de Node de {} y repite `engram relevo --apply` para comprobarlo: lo que guarde la 4.x desde la copia no estará en la 5.0.",
-            cx.nodo.raiz().display()
+            "Relevo terminado, pero sin poder comprobar que la 4.x esté parada: no se han podido listar los procesos del sistema ({causa}). Comprueba tú que no queda ningún proceso de Node de {} y repite `{}` para comprobarlo: lo que guarde la 4.x desde la copia no estará en la 5.0.",
+            cx.nodo.raiz().display(),
+            (cx.mundo.orden)(cx.destino, "relevo --apply")
         ));
     }
     // Una nueva sin corpus porque la 4.x no tenía base donde dice su `.env`: se repite al cerrar,

@@ -125,6 +125,39 @@ fn queda_node_sale_con_1_y_otra_instalacion_solo_avisa() {
     assert!(texto.contains("no es la trasladada"), "{texto}");
 }
 
+/// El cierre pide la orden a su dueño: con `engram` fuera del PATH de esta terminal sugiere la ruta
+/// completa y dice por qué (antes decía `engram doctor`, que daba «orden no encontrada»); con su
+/// carpeta ya en el PATH basta el nombre y no añade nota.
+#[test]
+fn el_cierre_da_la_ruta_completa_si_engram_no_esta_en_el_path_y_el_nombre_si_lo_esta() {
+    let mut m = Maquina::nueva("cierre-orden", false);
+    let exe = m.entorno.exe_actual.clone();
+    let (_, texto) = instalar(&m);
+    assert!(
+        texto.contains(&format!("Diagnóstico del entorno: {exe} doctor")),
+        "{texto}"
+    );
+    assert!(
+        !texto.contains("Diagnóstico del entorno: engram doctor"),
+        "{texto}"
+    );
+    assert!(texto.contains("ruta completa"), "{texto}");
+    if texto.contains("no se detectó ningún cliente") {
+        assert!(
+            texto.contains(&format!("`{exe} instalar --apply`")),
+            "{texto}"
+        );
+    }
+    let bin = m.entorno.bin();
+    m.entorno.variables.insert("PATH".to_string(), bin);
+    let (_, texto) = instalar(&m);
+    assert!(
+        texto.contains("Diagnóstico del entorno: engram doctor"),
+        "{texto}"
+    );
+    assert!(!texto.contains("ruta completa"), "{texto}");
+}
+
 /// Una entrada con `disabled` del usuario.
 fn con_disabled(entrada: &str) -> String {
     let sin_cierre = entrada.strip_suffix('}').unwrap_or(entrada);

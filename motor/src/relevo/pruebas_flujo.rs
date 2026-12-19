@@ -269,6 +269,15 @@ fn arbol(dir: &Path) -> BTreeMap<String, (u64, Huella)> {
     s
 }
 
+/// La orden `engram <resto>` de juguete: el nombre a secas o la ruta completa del `bin/` de `destino`.
+fn orden_de_prueba(completa: bool, destino: &Path, resto: &str) -> String {
+    if completa {
+        format!("{} {resto}", destino.join("bin").join("engram").display())
+    } else {
+        format!("engram {resto}")
+    }
+}
+
 struct Banco {
     c: Carpeta,
     nodo: PathBuf,
@@ -289,6 +298,9 @@ struct Banco {
     al_instalar: RefCell<Option<Box<dyn FnOnce()>>>,
     /// El sistema de juguete es un Linux sin bus de usuario de systemd, con la unidad de Node escrita.
     linux_sin_bus: Cell<bool>,
+    /// La orden de juguete que da el dueño de la orden `engram` lleva la ruta completa en vez del
+    /// nombre a secas (engram no está en el PATH).
+    orden_completa: Cell<bool>,
 }
 
 impl Banco {
@@ -301,6 +313,7 @@ impl Banco {
             bases_en_clientes: RefCell::default(),
             al_instalar: RefCell::new(None),
             linux_sin_bus: Cell::new(false),
+            orden_completa: Cell::new(false),
             reg_roto: std::cell::Cell::new(false),
             queda_node: Cell::new(None),
             c,
@@ -429,6 +442,9 @@ impl Banco {
             tiempos: TIEMPOS,
             arranque: &arranque,
             instalar_raiz: &instalar,
+            orden: &|destino: &Path, resto: &str| {
+                orden_de_prueba(self.orden_completa.get(), destino, resto)
+            },
         };
         let codigo = ejecutar(opciones, &mundo, &mut consola);
         (codigo, memoria.texto())
@@ -606,6 +622,7 @@ fn la_marca_nueva_tiene_el_formato_del_contrato_mientras_dura_el_relevo() {
         tiempos: TIEMPOS,
         arranque: &|_: &Path| None,
         instalar_raiz: &instalar,
+        orden: &|_: &Path, resto: &str| format!("engram {resto}"),
     };
     assert_eq!(ejecutar(&b.opciones(true), &mundo, &mut consola), 7);
     let v = crate::json::leer(&antes.borrow()).unwrap();
@@ -1236,6 +1253,31 @@ fn un_corpus_ilegible_para_el_relevo_dejando_el_origen_intacto_y_sin_base_en_des
     );
 }
 
+/// Los cierres que mandan repetir el relevo piden la orden a su dueño: sin `engram` en el PATH dan la
+/// ruta completa (con el nombre a secas el usuario recibiría «orden no encontrada»).
+#[test]
+fn los_cierres_que_mandan_repetir_el_relevo_dan_la_ruta_completa_si_engram_no_esta_en_el_path() {
+    let completa = |b: &Banco| b.destino.join("bin").join("engram").display().to_string();
+    let b = Banco::nuevo();
+    b.orden_completa.set(true);
+    let (codigo, texto) = b.correr(&b.opciones(true), None, false, 7);
+    assert_eq!(codigo, 7, "{texto}");
+    assert!(
+        texto.contains(&format!("repite `{} relevo --apply`", completa(&b))),
+        "{texto}"
+    );
+    assert!(!texto.contains("`engram relevo --apply`"), "{texto}");
+    let b = Banco::nuevo();
+    b.orden_completa.set(true);
+    b.queda_node.set(Some(2));
+    let (_, texto) = b.correr(&b.opciones(true), None, false, 0);
+    assert!(
+        texto.contains(&format!("repite `{} relevo --apply`", completa(&b))),
+        "{texto}"
+    );
+    assert!(!texto.contains("`engram relevo --apply`"), "{texto}");
+}
+
 #[test]
 fn si_falla_la_instalacion_lo_copiado_queda_consistente_y_repetir_lo_completa() {
     let b = Banco::nuevo();
@@ -1281,6 +1323,7 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
         bases_en_clientes: RefCell::default(),
         al_instalar: RefCell::new(None),
         linux_sin_bus: Cell::new(false),
+        orden_completa: Cell::new(false),
     };
     let o = Opciones {
         desde: None,
@@ -1518,6 +1561,7 @@ fn un_oido_que_sigue_apareciendo_se_nombra_y_sale_con_3() {
         tiempos: TIEMPOS,
         arranque: &|_: &Path| None,
         instalar_raiz: &|_: &Path, _: bool, _: &mut Consola| Instalado::Hecha,
+        orden: &|_: &Path, resto: &str| format!("engram {resto}"),
     };
     assert_eq!(ejecutar(&b.opciones(true), &mundo, &mut consola), 3);
     let texto = memoria.texto();
