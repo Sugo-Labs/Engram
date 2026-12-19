@@ -263,16 +263,27 @@ pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion>
         ruta: destino.clone(),
         tipo: Tipo::Enlazar,
     }];
+    let mut reapuntes: Vec<String> = Vec::new();
     for nombre in &nombres {
         let enlace = entorno.unir(&[&destino, nombre]);
         let objetivo = objetivo_de(entorno, &origen, nombre);
+        let estado = estado_del_destino(&enlace);
         let decision = decidir(
             Regla::Incrustada,
-            &estado_del_destino(&enlace),
+            &estado,
             &objetivo,
             entorno.plataforma,
             nombre,
         );
+        // Invariante: un enlace que se rehace nunca es silencioso. Un enlace del usuario a otra
+        // carpeta suya con `SKILL.md` y el mismo nombre se reconoce como reapuntable (es
+        // indistinguible del de la 4.x), así que el plan dice de dónde a dónde antes de tocarlo.
+        if decision == DecisionEnlace::Reenlazar {
+            reapuntes.push(format!(
+                "«{nombre}» de {} a {objetivo}",
+                estado.objetivo_actual.as_deref().unwrap_or("?")
+            ));
+        }
         if matches!(decision, DecisionEnlace::Conflicto | DecisionEnlace::Ajeno) {
             acciones.push(Accion::manual(
                 "Skills de Engram (~/.claude/skills)",
@@ -280,6 +291,11 @@ pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion>
                 &format!("«{nombre}» ya existe y no es un enlace a una skill de Engram (una carpeta tuya o un enlace a otra cosa): no se toca; si quieres la de Engram, quítala y repite engram instalar --apply"),
             ));
         }
+    }
+    if !reapuntes.is_empty() {
+        acciones[0]
+            .descripcion
+            .push_str(&format!("; se reapuntará: {}", reapuntes.join(", ")));
     }
     acciones
 }
@@ -394,6 +410,18 @@ fn enlazar(
                     .map_err(|e| ErrorInstalador::io(&enlace, e))?;
                 if decision == DecisionEnlace::Reenlazar {
                     reenlazados += 1;
+                    // Nunca en silencio: puede ser un enlace del usuario (ver el plan). Solo en las
+                    // incrustadas: el reenlazado del workspace es el de Node (R-4) y su salida
+                    // está fijada por los vectores del instalador.
+                    if regla == Regla::Incrustada {
+                        cx.consola.log(
+                            Nivel::Aviso,
+                            &format!(
+                                "skill \"{nombre}\": enlace {enlace} reapuntado de {} a {objetivo}.",
+                                estado.objetivo_actual.as_deref().unwrap_or("?")
+                            ),
+                        );
+                    }
                 } else {
                     creados += 1;
                 }

@@ -212,3 +212,33 @@ fn no_procede_sin_claude_con_la_skill_en_el_workspace_ni_en_un_clon() {
     );
     assert!(plan(&m).is_empty());
 }
+
+/// Causa raíz: un enlace con el mismo nombre que apunta a otra carpeta con `SKILL.md` es
+/// indistinguible del que dejó la 4.x, así que se reapunta; pero lo hacía sin decir de dónde a
+/// dónde, y si era del usuario no se enteraba. Plan y aplicación lo dicen con las dos rutas.
+#[test]
+fn un_enlace_que_se_reapunta_se_dice_en_el_plan_y_al_aplicar() {
+    let m = Maquina::nueva("sk-dice-reapunte", true);
+    let suya = m.base.join("mis-skills").join(NOMBRE);
+    escribir_en(&suya.join("SKILL.md"), "# mía\n");
+    dejar_enlace(&enlace_global(&m), &suya);
+    let acciones = plan(&m);
+    assert_eq!(acciones.len(), 1, "{acciones:?}");
+    let descripcion = &acciones[0].descripcion;
+    let nueva = materializada(&m).to_string_lossy().into_owned();
+    assert!(
+        descripcion.contains("reapuntará")
+            && descripcion.contains(&suya.to_string_lossy().into_owned())
+            && descripcion.contains(&nueva),
+        "{descripcion}"
+    );
+    let texto = aplicar(&m, acciones);
+    assert!(
+        texto.contains("reapuntado de") && texto.contains(&suya.to_string_lossy().into_owned()),
+        "{texto}"
+    );
+    assert!(apunta_a(&enlace_global(&m), &materializada(&m)));
+    // Sin nada que reapuntar, no se menciona.
+    let m = Maquina::nueva("sk-sin-reapunte", true);
+    assert!(!plan(&m)[0].descripcion.contains("reapuntará"));
+}
