@@ -2,7 +2,7 @@
 //!
 //! Dos, y los dos viven en el proceso que SIRVE las guardas, o sea el demonio: es el mismo
 //! mecanismo que ya usan el resto de contadores internos (`salud::motor`), que los enseña en
-//! `engram salud` solo cuando dejan de ser cero. Un hook es un proceso que muere en cada llamada,
+//! `engram verificar` solo cuando dejan de ser cero. Un hook es un proceso que muere en cada llamada,
 //! así que un contador suyo no se vería nunca.
 //!
 //! En las pruebas de este crate el almacén de cuentas es POR HILO y no del proceso: todas corren en

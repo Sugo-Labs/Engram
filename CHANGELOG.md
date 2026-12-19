@@ -12,7 +12,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Preferencias por capas: una capa base que viaja siempre y capas por tema que se cargan con `get_preferences(capa)`; al arrancar se muestra la base y el índice de capas.
 - Freno de escritura: antes de editar un fichero cuya capa no se ha leído en la sesión, Engram pide cargarla. Se apaga con `ENGRAM_FRENO_CAPAS=0`.
 - Historial de preferencias con restauración de cualquier estado anterior.
-- `get_preferences` admite `capa`, `repaso` e `historial`; `engram salud` muestra el estado del freno y avisa si una capa se acerca al tope de 40.000 caracteres.
+- `get_preferences` admite `capa`, `repaso` e `historial`; `engram verificar` muestra el estado del freno y avisa si una capa se acerca al tope de 40.000 caracteres.
 - Tras instalar, `engram` se puede llamar por su nombre: en Windows se añade su carpeta al PATH de tu usuario y en Linux y macOS se crea un enlace en `~/.local/bin` si esa carpeta ya está en el PATH. Si no se puede, la instalación avisa y sigue, y `desinstalar` deshace solo lo que puso.
 - Las órdenes que sugiere el instalador (`engram doctor`, `instalar`, `relevo`, `preparar`, `desinstalar`) salen con el nombre a secas si `engram` está en tu PATH y con la ruta completa si no, y en Windows sin comillas cuando el sistema da una ruta corta.
 - La skill de minado de experiencia (`SLE-minar`) va incluida en el ejecutable: se instala y se enlaza en `~/.claude/skills`, reapunta el enlace que dejó la 4.x o uno roto sin tocar nada tuyo, te dice cuál cambia y `desinstalar` la retira.

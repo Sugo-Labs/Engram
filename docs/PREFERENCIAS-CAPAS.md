@@ -9,7 +9,7 @@ Las preferencias son filas de `memories` con `type='preference'` y viven en la b
 - **Capa base** (implícita, `capa` NULL): cómo se quiere que se trabaje. Se carga siempre.
 - **Capas por tema**: un registro cerrado en la tabla `capas`. Nombre `[a-z0-9-]` de 1 a 32 caracteres y distinto de `base`; `cuando` es una línea de hasta 200 caracteres que dice cuándo cargarla; `ficheros` es una lista de hasta 32 patrones (`*`, `**`, `?`, sin distinguir mayúsculas, sobre la ruta con `/`). Con `ficheros` vacío la capa no tiene freno. Crear una capa es una operación explícita del plan.
 - **Orden**: dentro de cada capa, por `orden` ascendente con los NULL al final y, a igualdad, por `id`. Tocar una preferencia sin cambiarla no altera ningún render.
-- **Tope**: 40.000 caracteres por capa (más 48 por entrada de sobrecoste de formato). Por encima, Claude Code desvía la respuesta de una herramienta a un fichero y el modelo no la lee. Un plan que dejaría una capa por encima se rechaza diciendo cuál; `engram salud` avisa de una capa al 90 % del tope.
+- **Tope**: 40.000 caracteres por capa (más 48 por entrada de sobrecoste de formato). Por encima, Claude Code desvía la respuesta de una herramienta a un fichero y el modelo no la lee. Un plan que dejaría una capa por encima se rechaza diciendo cuál; `engram verificar` avisa de una capa al 90 % del tope.
 
 ## Esquema 3 y copia previa
 
@@ -82,7 +82,7 @@ El proceso del hook no abre la base: reenvía al demonio el evento recortado (ev
 - **Fallo abierto.** Cualquier error interno (base ilegible, entrada malformada, límite de pasos de un patrón) deja pasar la herramienta y suma a un contador. Un Engram roto no bloquea el trabajo.
 - **Interruptor.** `ENGRAM_FRENO_CAPAS=0` apaga el freno y la guarda de turno (no el marcado). Con el registro de capas vacío o sin patrones tampoco se deniega nada.
 
-**Salud.** `engram salud` (y la herramienta `health`) muestra «Freno de capas de preferencias» solo si ha denegado algo (informativo) o ha fallado (aviso), con los dos contadores del demonio. También comprueba que el matcher instalado en `settings.json` cubre las herramientas vigiladas en `PreToolUse` y `PostToolUse`: una instalación 5.0.0 o un `settings.json` editado a mano conserva el matcher viejo y Claude Code ni lanzaría el hook para un `Write`.
+**Salud.** `engram verificar` (y la herramienta `health`) muestra «Freno de capas de preferencias» solo si ha denegado algo (informativo) o ha fallado (aviso), con los dos contadores del demonio. También comprueba que el matcher instalado en `settings.json` cubre las herramientas vigiladas en `PreToolUse` y `PostToolUse`: una instalación 5.0.0 o un `settings.json` editado a mano conserva el matcher viejo y Claude Code ni lanzaría el hook para un `Write`.
 
 **Cableado.** El instalador une al matcher de cada evento, sin repetidos, los patrones de los reflejos del ADN y las herramientas de las guardas. Actualizar desde 5.0.0 deja el freno cableado sin pasos manuales, igual que una instalación limpia.
 
