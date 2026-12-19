@@ -219,8 +219,23 @@ impl Informe {
         self.con_estado(Estado::Fallo).next().is_none()
     }
 
-    /// Resumen de una línea: los rótulos de lo que falta o de los avisos.
+    /// Resumen de una línea: los rótulos de lo que falta o de los avisos, con su icono (paridad
+    /// con Node: lo usan `health`, `verificar` y la preparación tal cual).
     pub fn resumen(&self) -> String {
+        let texto = self.resumen_sin_icono();
+        if !self.ok() {
+            format!("❌ {texto}")
+        } else if self.con_estado(Estado::Aviso).next().is_none() {
+            format!("✅ {texto}")
+        } else {
+            texto
+        }
+    }
+
+    /// El texto de [`Informe::resumen`] sin su icono. Quien imprime con un nivel que ya antepone
+    /// el suyo (el instalador, vía `Consola::log`) usa este, para que salga un solo icono; el
+    /// texto lo decide solo este método, así que ambas formas no pueden divergir.
+    pub fn resumen_sin_icono(&self) -> String {
         let rotulos = |e: Estado| {
             self.con_estado(e)
                 .map(|c| c.etiqueta.as_str())
@@ -228,11 +243,11 @@ impl Informe {
         };
         let fallos = rotulos(Estado::Fallo);
         if !fallos.is_empty() {
-            return format!("❌ FALTA: {}", fallos.join("; "));
+            return format!("FALTA: {}", fallos.join("; "));
         }
         let avisos = rotulos(Estado::Aviso);
         if avisos.is_empty() {
-            "✅ TODO EN VERDE".to_string()
+            "TODO EN VERDE".to_string()
         } else {
             format!(
                 "OK con {} aviso(s) menor(es): {}",

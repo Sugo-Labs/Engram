@@ -187,12 +187,7 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> Validacion {
         };
         consola.log(nivel, &format!("{} — {}", c.etiqueta, c.detalle));
     }
-    let nivel = if informe.ok() {
-        Nivel::Exito
-    } else {
-        Nivel::Error
-    };
-    consola.log(nivel, &informe.resumen());
+    imprimir_resumen(consola, &informe);
     for (nivel, texto) in cierre_de_validacion(&informe, ROJO_AL_INSTALAR) {
         consola.log(nivel, texto);
     }
@@ -209,6 +204,17 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> Validacion {
         fallos: !informe.fallos_de_validacion().is_empty(),
         por_hacer: !informe.por_hacer().is_empty(),
     }
+}
+
+/// Imprime el resumen de la validación con el icono de su nivel. Se usa el texto SIN icono porque
+/// `Consola::log` ya antepone el suyo: con `resumen()` salía «✅ ✅ TODO EN VERDE».
+fn imprimir_resumen(consola: &mut Consola, informe: &Informe) {
+    let nivel = if informe.ok() {
+        Nivel::Exito
+    } else {
+        Nivel::Error
+    };
+    consola.log(nivel, &informe.resumen_sin_icono());
 }
 
 /// Instrucciones de cableado manual para los clientes que el instalador no cablea solo.
@@ -295,6 +301,31 @@ mod pruebas {
             i.anadir("hook_stop", "Hook Stop", Estado::Fallo, "x".into(), None);
         }
         i
+    }
+
+    /// El resumen sale con UN icono: `Consola::log` ya antepone el del nivel, y el resumen con
+    /// icono propio lo duplicaba («✅ ✅ TODO EN VERDE», «❌ ❌ FALTA: …»).
+    #[test]
+    fn el_resumen_de_la_validacion_lleva_un_solo_icono() {
+        let salida = |i: &Informe| {
+            let (mut c, memoria) = Consola::en_memoria();
+            imprimir_resumen(&mut c, i);
+            memoria.texto()
+        };
+        let verde = salida(&informe(false, false));
+        assert_eq!(verde, "\u{2705} TODO EN VERDE\n");
+        let rojo = salida(&informe(false, true));
+        assert!(rojo.starts_with("\u{274C} FALTA: "), "{rojo}");
+        let mut con_aviso = informe(false, false);
+        con_aviso.anadir("grafo", "Grafo", Estado::Aviso, "x".into(), None);
+        let aviso = salida(&con_aviso);
+        assert!(aviso.starts_with("\u{2705} OK con 1 aviso(s)"), "{aviso}");
+        for t in [&verde, &rojo, &aviso] {
+            assert!(
+                !t.contains("\u{2705} \u{2705}") && !t.contains("\u{274C} \u{274C}"),
+                "{t}"
+            );
+        }
     }
 
     /// El código de salida no cambia: manda lo que bloquea (4.x trasladada), luego una validación
