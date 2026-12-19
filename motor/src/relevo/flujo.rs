@@ -1285,67 +1285,94 @@ fn carpeta_vieja(nodo: &InstalacionNode) -> PathBuf {
         .map_or_else(|| nodo.rutas().datos(), Path::to_path_buf)
 }
 
-/// Qué decide el traslado para un fichero. Un fallo al comparar no impide enseñar el plan: se
-/// anuncia la copia, que es lo que se intentará.
-fn previsto_o_copiar(origen: &Path, destino: &Path, clase: ClaseTraslado) -> Previsto {
-    prever(origen, destino, clase).unwrap_or(Previsto::Copiar)
-}
-
 /// Las líneas del plan sobre los modelos. Lo anunciado sale de [`prever`], el mismo dueño que lo
 /// aplica después: un modelo ya presente no se anuncia como copia (el traslado lo deja como está).
 fn imprimir_modelos(consola: &mut Consola, nodo: &InstalacionNode, destino: &Path) {
     // Sin el `.env` de la nueva (aún no existe) valen las rutas por defecto, como en la copia; si
-    // no se puede leer, no se sabe dónde irían y se anuncian las copias.
-    let cfg = config::de_la_instalacion_nueva(destino).ok();
+    // existe y no se puede leer no se sabe dónde irían, y eso se dice en cada modelo en vez de
+    // anunciar una copia que no se sabe si ocurrirá.
+    let cfg = config::de_la_instalacion_nueva(destino);
     for (m, nombre) in [
         (Modelo::Embebedor, "embebedor"),
         (Modelo::Reranker, "reranker"),
     ] {
         let origen = nodo.modelo(m);
-        let previsto = cfg.as_ref().map_or(Previsto::Copiar, |c| {
-            previsto_o_copiar(&origen, &m.ruta(c, destino), ClaseTraslado::Modelo)
-        });
-        match previsto {
-            Previsto::YaEsta => consola.log(
-                Nivel::Plan,
-                &format!(
-                    "El modelo {nombre} ya está en la instalación nueva: no se copia"
-                ),
+        let previsto = cfg
+            .as_ref()
+            .map_err(Clone::clone)
+            .and_then(|c| prever(&origen, &m.ruta(c, destino), ClaseTraslado::Modelo));
+        linea_del_modelo(consola, nombre, &origen, previsto);
+    }
+}
+
+/// La línea del plan sobre un modelo según lo que decide el traslado. Cada desenlace dice lo que
+/// pasará de verdad: antes `Descartar` compartía la línea de «Copiar el modelo…» y `prever` fallido
+/// se convertía en copia sin avisar.
+fn linea_del_modelo(
+    consola: &mut Consola,
+    nombre: &str,
+    origen: &Path,
+    previsto: Result<Previsto, ErrorRelevo>,
+) {
+    match previsto {
+        Ok(Previsto::YaEsta) => consola.log(
+            Nivel::Plan,
+            &format!("El modelo {nombre} ya está en la instalación nueva: no se copia"),
+        ),
+        Ok(Previsto::Copiar) => consola.log(
+            Nivel::Plan,
+            &format!(
+                "Copiar el modelo {nombre} ({}) y comprobar su huella SHA-256; si no cuadra, se descarta y se descarga por el cauce normal",
+                tamano(origen)
             ),
-            Previsto::Copiar | Previsto::Descartar(_) => consola.log(
-                Nivel::Plan,
-                &format!(
-                    "Copiar el modelo {nombre} ({}) y comprobar su huella SHA-256; si no cuadra, se descarta y se descarga por el cauce normal",
-                    tamano(&origen)
-                ),
+        ),
+        // El mismo texto del motivo que usa el traslado al contarlo: una sola redacción.
+        Ok(Previsto::Descartar(motivo)) => consola.log(
+            Nivel::Plan,
+            &format!("El modelo {nombre} no se copiará ({})", motivo.texto()),
+        ),
+        Err(e) => consola.log(
+            Nivel::Aviso,
+            &format!(
+                "No se pudo comparar el modelo {nombre} con la instalación nueva ({e}): se decidirá al aplicar el relevo"
             ),
-        }
+        ),
     }
 }
 
 /// La línea del plan sobre los ficheros del usuario (identidad de la Colmena, anclajes medidos):
 /// solo los que de verdad se copiarán; si ya están todos, se dice; si la 4.x no tiene ninguno, nada.
+/// Un fichero que no se pudo comparar se avisa con su causa y no cuenta ni como copia ni como presente.
 fn imprimir_ficheros_del_usuario(consola: &mut Consola, nodo: &InstalacionNode, destino: &Path) {
     let vieja = carpeta_vieja(nodo);
     let nuevos = Rutas::desde_raiz(destino).datos();
     let nombres = ficheros_del_usuario(&vieja);
-    let por_copiar: Vec<&String> = nombres
-        .iter()
-        .filter(|n| {
-            previsto_o_copiar(&vieja.join(n), &nuevos.join(n), ClaseTraslado::Reservado)
-                == Previsto::Copiar
-        })
-        .collect();
+    let mut por_copiar: Vec<&str> = Vec::new();
+    let mut sin_comparar = 0usize;
+    for n in &nombres {
+        match prever(&vieja.join(n), &nuevos.join(n), ClaseTraslado::Reservado) {
+            Ok(Previsto::Copiar) => por_copiar.push(n.as_str()),
+            Ok(Previsto::YaEsta | Previsto::Descartar(_)) => {}
+            Err(e) => {
+                sin_comparar += 1;
+                consola.log(
+                    Nivel::Aviso,
+                    &format!(
+                        "No se pudo comparar el fichero del usuario {n} con la instalación nueva ({e}): se decidirá al aplicar el relevo"
+                    ),
+                );
+            }
+        }
+    }
     if !por_copiar.is_empty() {
-        let lista: Vec<&str> = por_copiar.iter().map(|n| n.as_str()).collect();
         consola.log(
             Nivel::Plan,
             &format!(
                 "Copiar los ficheros del usuario (identidad de la Colmena, anclajes medidos): {}",
-                lista.join(", ")
+                por_copiar.join(", ")
             ),
         );
-    } else if !nombres.is_empty() {
+    } else if !nombres.is_empty() && sin_comparar == 0 {
         consola.log(
             Nivel::Plan,
             "Los ficheros del usuario (identidad de la Colmena, anclajes medidos) ya están en la instalación nueva: no se copian",

@@ -2352,6 +2352,78 @@ fn el_plan_no_anuncia_copiar_un_modelo_que_ya_esta_en_el_destino() {
     );
 }
 
+/// Ruta que el plan y el traslado usan para un modelo de la instalación nueva (sin `.env` propio:
+/// la de por defecto).
+fn modelo_del_destino(b: &Banco, m: crate::modelos::descarga::Modelo) -> PathBuf {
+    let cfg = super::config::de_la_instalacion_nueva(&b.destino).unwrap();
+    m.ruta(&cfg, &b.destino)
+}
+
+/// Causa raíz: la rama `Copiar | Descartar(_)` del plan anunciaba «Copiar el modelo…» también cuando
+/// el traslado lo iba a dejar como estaba. Un modelo distinto ya presente y un origen que no es un
+/// GGUF se anuncian con el motivo real, el mismo texto que el traslado.
+#[test]
+fn el_plan_dice_por_que_no_copia_un_modelo_que_el_traslado_descartara() {
+    use crate::modelos::descarga::Modelo;
+    // Destino con otro contenido: se conserva y no se pisa.
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    std::fs::write(modelo_del_destino(&b, Modelo::Embebedor), b"GGUF-otro").unwrap();
+    let (_, plan) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!plan.contains("Copiar el modelo embebedor"), "{plan}");
+    assert!(
+        plan.contains(
+            "El modelo embebedor no se copiará (ya hay uno distinto en el destino y no se pisa)"
+        ),
+        "{plan}"
+    );
+    // El otro modelo sigue idéntico y se dice como siempre.
+    assert!(
+        plan.contains("El modelo reranker ya está en la instalación nueva"),
+        "{plan}"
+    );
+
+    // Origen que no es un GGUF: el traslado lo descarta por formato.
+    let b = Banco::nuevo();
+    std::fs::write(
+        b.nodo
+            .join("data")
+            .join("models")
+            .join("bge-reranker-v2-m3-Q8_0.gguf"),
+        b"no es un gguf",
+    )
+    .unwrap();
+    let (_, plan) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!plan.contains("Copiar el modelo reranker"), "{plan}");
+    assert!(
+        plan.contains("El modelo reranker no se copiará (el origen no tiene el formato esperado)"),
+        "{plan}"
+    );
+    assert!(plan.contains("Copiar el modelo embebedor"), "{plan}");
+}
+
+/// Causa raíz: `unwrap_or(Previsto::Copiar)` tragaba el error de la comparación y el plan afirmaba
+/// una copia que no se sabía si ocurriría. Con el `.env` de la instalación nueva ilegible (aquí, una
+/// carpeta en su sitio) no se sabe a dónde irían los modelos: el plan avisa con la causa.
+#[test]
+fn el_plan_avisa_si_no_pudo_comparar_un_modelo() {
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    let env = b.destino.join(".env");
+    let _ = std::fs::remove_file(&env);
+    std::fs::create_dir_all(&env).unwrap();
+    let (_, plan) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(!plan.contains("Copiar el modelo"), "{plan}");
+    assert!(
+        plan.contains("No se pudo comparar el modelo embebedor con la instalación nueva ("),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("No se pudo comparar el modelo reranker con la instalación nueva ("),
+        "{plan}"
+    );
+}
+
 /// El plan no afirma que la 4.x «no se modifica» a secas: el relevo le pide el cierre a su demonio,
 /// le pone una marca temporal y le cambia el arranque y los clientes. Lo dice con la frase única.
 #[test]

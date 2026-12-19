@@ -42,8 +42,8 @@ use super::{datos_producto, ejecutable, version_claude};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::rutas::Rutas;
 use crate::servicio::consola::Montaje;
-use crate::servicio::Espera;
 use crate::servicio::informe;
+use crate::servicio::Espera;
 use std::io::{BufRead, IsTerminal};
 use std::path::Path;
 
