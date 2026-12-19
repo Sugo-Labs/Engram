@@ -2402,6 +2402,27 @@ fn el_plan_dice_por_que_no_copia_un_modelo_que_el_traslado_descartara() {
     assert!(plan.contains("Copiar el modelo embebedor"), "{plan}");
 }
 
+/// Causa raíz: el traslado añadía «(se descargará con `engram preparar`)» a TODO modelo descartado,
+/// también al que ya existe distinto en el destino (que no se descarga: se conserva). Cada motivo
+/// dice su consecuencia.
+#[test]
+fn el_traslado_de_un_modelo_distinto_en_el_destino_no_promete_descargarlo() {
+    use crate::modelos::descarga::Modelo;
+    let b = Banco::nuevo();
+    assert_eq!(b.correr(&b.opciones(true), None, false, 0).0, 0);
+    std::fs::write(modelo_del_destino(&b, Modelo::Embebedor), b"GGUF-otro").unwrap();
+    let (_, texto) = b.correr(&b.opciones(true), None, false, 0);
+    let linea = texto
+        .lines()
+        .find(|l| l.contains("Modelo embebedor: no se copia"))
+        .unwrap_or_else(|| panic!("{texto}"));
+    assert!(
+        linea.contains("ya hay uno distinto en el destino y no se pisa"),
+        "{linea}"
+    );
+    assert!(!linea.contains("se descargará"), "{linea}");
+}
+
 /// Causa raíz: `unwrap_or(Previsto::Copiar)` tragaba el error de la comparación y el plan afirmaba
 /// una copia que no se sabía si ocurriría. Con el `.env` de la instalación nueva ilegible (aquí, una
 /// carpeta en su sitio) no se sabe a dónde irían los modelos: el plan avisa con la causa.

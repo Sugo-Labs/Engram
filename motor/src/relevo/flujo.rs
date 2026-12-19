@@ -79,7 +79,7 @@ use super::procesos::{self, Clase, Hallado, Procesos};
 use super::recuento::{self, Recuento};
 use super::sello::{self, Sello};
 use super::traslado::{
-    prever, trasladar, Clase as ClaseTraslado, Previsto, Resultado as ResultadoTraslado,
+    prever, trasladar, Clase as ClaseTraslado, Motivo, Previsto, Resultado as ResultadoTraslado,
 };
 use super::LA_4X_QUEDA;
 use crate::actualizador::cerrojo::{self, Testigo, TestigoRelevo};
@@ -1329,7 +1329,11 @@ fn linea_del_modelo(
         // El mismo texto del motivo que usa el traslado al contarlo: una sola redacción.
         Ok(Previsto::Descartar(motivo)) => consola.log(
             Nivel::Plan,
-            &format!("El modelo {nombre} no se copiará ({})", motivo.texto()),
+            &format!(
+                "El modelo {nombre} no se copiará ({}){}",
+                motivo.texto(),
+                consecuencia_en_modelo(&motivo)
+            ),
         ),
         Err(e) => consola.log(
             Nivel::Aviso,
@@ -1556,7 +1560,7 @@ fn copiar_datos(
             consola,
             &format!("Modelo {nombre}"),
             &r,
-            " (se descargará con `engram preparar`)",
+            consecuencia_en_modelo,
         );
     }
 
@@ -1567,7 +1571,7 @@ fn copiar_datos(
             &datos.join(&nombre),
             ClaseTraslado::Reservado,
         )?;
-        contar_traslado(consola, &nombre, &r, "");
+        contar_traslado(consola, &nombre, &r, |_| "");
     }
     Ok(Copia::Completa { foto })
 }
@@ -1868,7 +1872,25 @@ fn contar_env(consola: &mut Consola, i: &Informe) {
     }
 }
 
-fn contar_traslado(consola: &mut Consola, que: &str, r: &ResultadoTraslado, si_falta: &str) {
+/// Qué pasa con un MODELO que no se copia, según el motivo: solo si falta o no vale se descargará;
+/// uno distinto ya presente se conserva. `match` sin comodín: un motivo nuevo obliga a decidirlo. Lo
+/// comparten el plan y el traslado, para que cada motivo lleve una sola redacción.
+#[warn(clippy::wildcard_enum_match_arm)]
+fn consecuencia_en_modelo(motivo: &Motivo) -> &'static str {
+    match motivo {
+        Motivo::OrigenAusente | Motivo::OrigenNoValido | Motivo::HuellaDistinta => {
+            " (se descargará con `engram preparar`)"
+        }
+        Motivo::DestinoDistinto => "",
+    }
+}
+
+fn contar_traslado(
+    consola: &mut Consola,
+    que: &str,
+    r: &ResultadoTraslado,
+    consecuencia: fn(&Motivo) -> &'static str,
+) {
     match r {
         ResultadoTraslado::Copiado { bytes, huella } => consola.log(
             Nivel::Exito,
@@ -1883,7 +1905,11 @@ fn contar_traslado(consola: &mut Consola, que: &str, r: &ResultadoTraslado, si_f
         }
         ResultadoTraslado::Descartado(motivo) => consola.log(
             Nivel::Aviso,
-            &format!("{que}: no se copia ({}){si_falta}.", motivo.texto()),
+            &format!(
+                "{que}: no se copia ({}){}.",
+                motivo.texto(),
+                consecuencia(motivo)
+            ),
         ),
     }
 }
