@@ -351,8 +351,16 @@ fn un_fichero_a_mano_correcto_se_sella_y_la_segunda_pasada_no_lo_relee() {
     );
 }
 
+/// Líneas de aviso de un modelo presente que no es el oficial.
+fn avisos(lineas: &[String]) -> Vec<&String> {
+    lineas
+        .iter()
+        .filter(|l| l.contains("no es el oficial"))
+        .collect()
+}
+
 #[test]
-fn un_fichero_a_mano_distinto_falla_claro_y_no_se_borra() {
+fn un_fichero_a_mano_distinto_avisa_sigue_y_no_se_borra() {
     for tam in [2500usize, 77] {
         let c = Carpeta::nueva();
         let esperado = cuerpo(2500);
@@ -361,18 +369,65 @@ fn un_fichero_a_mano_distinto_falla_claro_y_no_se_borra() {
         // Mismo tamaño (obliga a leer) y tamaño distinto (se ve sin leer).
         let ajeno: Vec<u8> = cuerpo(tam).iter().map(|b| b ^ 0x33).collect();
         std::fs::write(&destino, &ajeno).unwrap();
-        let (r, _) = bajar_contra(&con_espejo(1), &c, &oficial_de_prueba(&esperado));
-        let e = r.unwrap_err();
-        assert!(
-            matches!(e, ErrorDescarga::FicheroPuestoDistinto { .. }),
-            "{e}"
-        );
-        let texto = e.to_string();
-        assert!(texto.contains("ENGRAM_RERANKER_GGUF_URI"), "{texto}");
-        assert!(texto.contains("bórralo"), "{texto}");
+        let (r, lineas) = bajar_contra(&con_espejo(1), &c, &oficial_de_prueba(&esperado));
+        // Sigue: quien actualiza con su modelo de siempre no se queda sin preparar.
+        assert_eq!(r.unwrap().1, Resultado::YaPresente);
+        let a = avisos(&lineas);
+        assert_eq!(a.len(), 1, "{lineas:?}");
+        assert!(a[0].contains("ENGRAM_RERANKER_GGUF_URI"), "{}", a[0]);
+        assert!(a[0].contains("bórralo"), "{}", a[0]);
+        assert!(a[0].contains("almacen reindexar"), "{}", a[0]);
         assert_eq!(std::fs::read(&destino).unwrap(), ajeno, "no se toca");
-        assert!(!ruta_sello(&destino).exists());
     }
+}
+
+#[test]
+fn un_fichero_distinto_avisa_en_cada_pasada_pero_no_se_relee() {
+    let c = Carpeta::nueva();
+    let esperado = cuerpo(2500);
+    let destino = destino_por_defecto(&c);
+    std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+    let ajeno: Vec<u8> = esperado.iter().map(|b| b ^ 0x33).collect();
+    std::fs::write(&destino, &ajeno).unwrap();
+    let oficial = oficial_de_prueba(&esperado);
+    let (_, primera) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert!(
+        primera.iter().any(|l| l.contains("Comprobando")),
+        "{primera:?}"
+    );
+    assert_eq!(avisos(&primera).len(), 1);
+    let (r, segunda) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert_eq!(r.unwrap().1, Resultado::YaPresente);
+    assert!(
+        !segunda.iter().any(|l| l.contains("Comprobando")),
+        "con «no coincide» sellado no se relee: {segunda:?}"
+    );
+    assert_eq!(avisos(&segunda).len(), 1, "{segunda:?}");
+}
+
+#[test]
+fn si_el_fichero_distinto_cambia_se_recalcula() {
+    let c = Carpeta::nueva();
+    let esperado = cuerpo(2500);
+    let destino = destino_por_defecto(&c);
+    std::fs::create_dir_all(destino.parent().unwrap()).unwrap();
+    let ajeno: Vec<u8> = esperado.iter().map(|b| b ^ 0x33).collect();
+    std::fs::write(&destino, &ajeno).unwrap();
+    let oficial = oficial_de_prueba(&esperado);
+    bajar_contra(&con_espejo(1), &c, &oficial).0.unwrap();
+    // El usuario pone el oficial (mismo tamaño que el ajeno): el sello viejo no puede valer.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(&destino, &esperado).unwrap();
+    let (r, lineas) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert_eq!(r.unwrap().1, Resultado::YaPresente);
+    assert!(
+        lineas.iter().any(|l| l.contains("Comprobando")),
+        "{lineas:?}"
+    );
+    assert!(avisos(&lineas).is_empty(), "{lineas:?}");
+    // Y ahora queda sellado como verificado: la siguiente pasada calla y no relee.
+    let (_, otra) = bajar_contra(&con_espejo(1), &c, &oficial);
+    assert!(otra.is_empty(), "{otra:?}");
 }
 
 #[test]

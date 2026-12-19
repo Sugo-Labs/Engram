@@ -12,9 +12,9 @@
 //! Qué garantiza (por delegación en `red::descarga`):
 //! - Un modelo ya presente NO se descarga ni se toca (`skipExisting` de Node): la red no se abre.
 //! - El destino nunca queda a medias y un corte se REANUDA con un rango.
-//! - El modelo por defecto se verifica contra su huella y tamaño oficiales ([`crate::modelos::oficial`]),
-//!   al descargarlo y, una vez, si lo puso el usuario a mano; un origen propio no se verifica y se
-//!   dice. Node no verificaba nada (D-251, D-258).
+//! - El modelo por defecto se verifica contra su huella y tamaño oficiales ([`crate::modelos::oficial`]):
+//!   al descargarlo, si no cuadra, es fallo y se descarta; si lo puso el usuario a mano, se comprueba
+//!   una vez y, si no cuadra, solo se avisa y sigue. Un origen propio no se verifica y se dice.
 //! - Un fallo de conexión con un proxy en el entorno se explica (no se usa proxy): [`ErrorDescarga::Proxy`].
 //! - La URL sale de la URI `hf:<usuario>/<repo>/<fichero>[#rama]` con las reglas de
 //!   `node-llama-cpp` ([`url_de_uri`]); el servidor base lo cambian `MODEL_ENDPOINT` o
@@ -53,18 +53,6 @@ pub enum ErrorDescarga {
         /// Huella de lo descargado.
         obtenida: Huella,
     },
-    /// Hay un fichero en el sitio del modelo por defecto que no es el oficial. No se toca: puede
-    /// ser otro modelo que el usuario puso a propósito.
-    FicheroPuestoDistinto {
-        /// Fichero encontrado.
-        ruta: PathBuf,
-        /// Variable donde declarar un origen propio.
-        variable_uri: &'static str,
-        /// Qué se esperaba (huella y tamaño).
-        esperado: String,
-        /// Qué se encontró (tamaño o huella).
-        hallado: String,
-    },
     /// La descarga falló por conexión y hay un proxy en el entorno, que Engram no usa.
     Proxy {
         /// El fallo original.
@@ -84,16 +72,6 @@ impl fmt::Display for ErrorDescarga {
             Self::DescargaDistinta { esperada, obtenida } => write!(
                 f,
                 "el fichero descargado no es el esperado (huella {obtenida} en lugar de {esperada}); se ha descartado. Vuelve a intentarlo y, si se repite, revisa la red o el espejo que usas"
-            ),
-            Self::FicheroPuestoDistinto {
-                ruta,
-                variable_uri,
-                esperado,
-                hallado,
-            } => write!(
-                f,
-                "el fichero {} no es el modelo oficial esperado ({esperado}; hallado {hallado}). No lo he tocado por si es otro modelo tuyo. Para seguir: bórralo y Engram descargará el oficial, o declara su origen propio en {variable_uri}",
-                ruta.display()
             ),
             Self::Proxy {
                 fuente,
@@ -285,12 +263,15 @@ fn es_fallo_de_conexion(e: &descarga::ErrorDescarga) -> bool {
     )
 }
 
-/// Comprueba por primera vez un fichero presente que no descargó Engram contra el oficial, o se
-/// fía del sello si ya se comprobó. Un fichero que no cuadra NO se borra: puede ser otro modelo
-/// que el usuario puso a propósito.
+/// Comprueba un fichero presente que no descargó Engram contra el oficial, o se fía del sello si
+/// ya se comprobó. Nunca falla por «no coincide» y nunca lo borra: quien actualiza (de la 5.0.0 o
+/// de la 4.x con los modelos copiados) tiene vectores calculados con ESE fichero; bloquearle la
+/// preparación rompería una instalación que funcionaba y cambiárselo dejaría el corpus incoherente
+/// con el modelo. Solo se AVISA, en cada pasada, y el aviso dice cómo cambiar de modelo o callarlo.
 ///
 /// El tamaño se compara antes de leer: un GGUF de otro modelo casi nunca mide lo mismo y así no se
-/// lee en vano medio gigabyte. Por eso también el «hallado» de ese caso es el tamaño.
+/// lee en vano medio gigabyte. Por eso el «hallado» de ese caso es el tamaño y no se sella (no
+/// cuesta nada repetirlo).
 fn comprobar_a_mano(
     destino: &Path,
     oficial: &Oficial,
@@ -305,37 +286,68 @@ fn comprobar_a_mano(
         })
     };
     let meta = std::fs::metadata(destino).map_err(disco)?;
-    if sello::vigente(destino, &meta, esperada) {
-        return Ok(());
-    }
-    let distinto = |hallado: String| ErrorDescarga::FicheroPuestoDistinto {
-        ruta: destino.to_path_buf(),
-        variable_uri,
-        esperado: format!("huella {esperada}, {} bytes", oficial.bytes),
-        hallado,
+    let distinto = |hallado: &str, linea: &mut dyn FnMut(&str)| {
+        linea(&format!(
+            "  ⚠️  El modelo que hay en {} no es el oficial que Engram espera ({}; hallado {hallado}). Engram seguirá usándolo. Si no lo pusiste tú a propósito, bórralo y vuelve a lanzar `engram preparar` para bajar el oficial (si después el recall empeora, ejecuta `engram almacen reindexar`). Si es tuyo, declara su origen en {variable_uri} y dejará de avisar.",
+            destino.display(),
+            esperado(esperada, oficial)
+        ));
     };
+    match sello::vigente(destino, &meta, esperada) {
+        Some(sello::Resultado::Verificado) => return Ok(()),
+        Some(sello::Resultado::Distinto { hallado }) => {
+            distinto(&hallado, linea);
+            return Ok(());
+        }
+        None => {}
+    }
     if meta.len() != oficial.bytes {
-        return Err(distinto(format!("{} bytes", meta.len())));
+        distinto(&format!("{} bytes", meta.len()), linea);
+        return Ok(());
     }
     linea(&format!(
         "  Comprobando la huella de {} (solo esta vez)…",
         destino.display()
     ));
     let obtenida = Huella::de_fichero(destino).map_err(disco)?;
-    if &obtenida != esperada {
-        return Err(distinto(format!("huella {obtenida}")));
+    if &obtenida == esperada {
+        sellar(
+            destino,
+            &meta,
+            esperada,
+            &sello::Resultado::Verificado,
+            linea,
+        );
+    } else {
+        let hallado = format!("huella {obtenida}");
+        distinto(&hallado, linea);
+        sellar(
+            destino,
+            &meta,
+            esperada,
+            &sello::Resultado::Distinto { hallado },
+            linea,
+        );
     }
-    sellar(destino, esperada, linea);
     Ok(())
 }
 
-/// Sella `destino` como comprobado con `huella`. Un sello que no se puede escribir (carpeta de
-/// solo lectura) no invalida el modelo: solo se volverá a comprobar la próxima vez, y se dice.
-fn sellar(destino: &Path, huella: &Huella, linea: &mut dyn FnMut(&str)) {
-    let Ok(meta) = std::fs::metadata(destino) else {
-        return;
-    };
-    if let Err(e) = sello::grabar(destino, &meta, huella) {
+/// Lo que se espera del oficial, para los avisos.
+fn esperado(huella: &Huella, oficial: &Oficial) -> String {
+    format!("huella {huella}, {} bytes", oficial.bytes)
+}
+
+/// Sella `destino` con el `resultado` de compararlo con la huella oficial. Un sello que no se puede
+/// escribir (carpeta de solo lectura) no invalida el modelo: solo se volverá a comprobar la próxima
+/// vez, y se dice.
+fn sellar(
+    destino: &Path,
+    meta: &std::fs::Metadata,
+    esperada: &Huella,
+    resultado: &sello::Resultado,
+    linea: &mut dyn FnMut(&str),
+) {
+    if let Err(e) = sello::grabar(destino, meta, esperada, resultado) {
         linea(&format!(
             "  (no se pudo guardar el sello de verificación: {e})"
         ));
@@ -356,11 +368,11 @@ fn sellar(destino: &Path, huella: &Huella, linea: &mut dyn FnMut(&str)) {
 /// su tamaño exacto, también con un espejo (`MODEL_ENDPOINT`/`HF_ENDPOINT`): el fichero debe ser el
 /// mismo y un espejo que sirva otra cosa es justo lo que hay que detectar. Con una URI propia no se
 /// verifica y se dice. Un fichero ya presente en el sitio por defecto se comprueba UNA vez
-/// ([`sello`]); si el usuario fijó la ruta con la variable de ruta, el fichero es elección suya y
-/// no se juzga.
+/// ([`sello`]) y, si no es el oficial, solo se AVISA (sigue en uso: su corpus se calculó con él); si
+/// el usuario fijó la ruta con la variable de ruta, el fichero es elección suya y no se juzga.
 ///
 /// # Errors
-/// [`ErrorDescarga`]: URI inválida, red, disco, huella, fichero presente distinto del oficial, o
+/// [`ErrorDescarga`]: URI inválida, red, disco, huella de lo descargado, o
 /// fallo de conexión con un proxy en el entorno (que se explica).
 pub fn asegurar(
     modelo: Modelo,
@@ -433,7 +445,11 @@ pub(crate) fn asegurar_contra(
         ));
         match &huella {
             // La huella ya se comprobó al bajar: se sella para que la siguiente pasada no relea.
-            Some(h) => sellar(&destino, h, linea),
+            Some(h) => {
+                if let Ok(meta) = std::fs::metadata(&destino) {
+                    sellar(&destino, &meta, h, &sello::Resultado::Verificado, linea);
+                }
+            }
             None => linea("  Sin verificar: origen elegido por ti."),
         }
     }
