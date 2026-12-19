@@ -14,7 +14,7 @@ use crate::herramientas::consulta::reparar_corpus;
 use crate::instalador::consola::Consola;
 use crate::json::Valor;
 use crate::rutas::Rutas;
-use crate::salud::{diagnosticar, Estado, HechosCorpus, Mundo};
+use crate::salud::{diagnosticar, Estado, HechosCorpus, Informe, Mundo};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -161,8 +161,8 @@ pub fn validar(p: &Preparacion, numeracion: &mut Numeracion, consola: &mut Conso
                 consola.linea(&format!("  {icono} {}", c.etiqueta));
             }
             consola.linea(&format!("\n  {}", informe.resumen()));
-            if !informe.ok() {
-                consola.linea("  Pega la config de arriba, reinicia el cliente y re-ejecuta `engram preparar` para confirmar verde.");
+            for texto in lineas_de_cierre(&informe) {
+                consola.linea(&format!("  {texto}"));
             }
         }
         Err(e) => consola.linea(&format!("  No se pudo validar (¿BD/modelo?): {e}")),
@@ -171,6 +171,20 @@ pub fn validar(p: &Preparacion, numeracion: &mut Numeracion, consola: &mut Conso
         "\n  Más chequeos: `engram doctor` (entorno) · `engram almacen estadisticas` (corpus).",
     );
     consola.linea("  Reinicia el cliente MCP: las tools y los hooks se cargan al ARRANCAR.");
+}
+
+/// Lo que `preparar` dice cuando una validación queda rota (a mano, con los bloques de config
+/// pegables más arriba): es la frase de Node y la que fija la prueba de paridad.
+const ROJO_AL_PREPARAR: &str = "Pega la config de arriba, reinicia el cliente y re-ejecuta `engram preparar` para confirmar verde.";
+
+/// Las líneas de cierre de la validación: las decide el dueño de la regla (el cierre del
+/// instalador) para que cada clase de rojo diga lo mismo aquí que allí; este paso solo aporta su
+/// frase de «repite» y imprime sin iconos de nivel.
+fn lineas_de_cierre(informe: &Informe) -> Vec<&'static str> {
+    crate::instalador::presentacion::cierre_de_validacion(informe, ROJO_AL_PREPARAR)
+        .into_iter()
+        .map(|(_, texto)| texto)
+        .collect()
 }
 
 /// `--checkpoint`: consolida el WAL antes de copiar la base a otra máquina.
@@ -188,4 +202,39 @@ pub fn checkpoint(p: &Preparacion, consola: &mut Consola) -> Result<(), String> 
     consola
         .linea("  Ahora puedes copiar data/memories.db como archivo único (el -wal queda vacío).");
     Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn informe(por_hacer: bool, validacion_rota: bool) -> Informe {
+        let mut i = Informe::default();
+        i.anadir("bd", "Base", Estado::Ok, "ok".into(), None);
+        if por_hacer {
+            i.anadir_por_hacer("clientes_en_node", "Clientes en Node", "x".into(), None);
+        }
+        if validacion_rota {
+            i.anadir("hook_stop", "Hook Stop", Estado::Fallo, "x".into(), None);
+        }
+        i
+    }
+
+    /// Causa raíz: todo rojo mandaba «re-ejecuta `engram preparar`», también cuando lo único rojo
+    /// es «por hacer a mano» (clientes que siguen en la 4.x), que repetir no arregla. Es el gemelo
+    /// del cierre del instalador, y ahora lo decide el mismo dueño.
+    #[test]
+    fn lo_que_queda_por_hacer_no_manda_repetir_preparar() {
+        let texto = |i: &Informe| lineas_de_cierre(i).join("\n");
+        assert_eq!(texto(&informe(false, false)), "");
+        let por_hacer = texto(&informe(true, false));
+        assert!(por_hacer.contains("QUEDA ESTO POR HACER"), "{por_hacer}");
+        assert!(!por_hacer.contains("engram preparar"), "{por_hacer}");
+        assert_eq!(texto(&informe(false, true)), ROJO_AL_PREPARAR);
+        let ambas = texto(&informe(true, true));
+        assert!(
+            ambas.contains(ROJO_AL_PREPARAR) && ambas.contains("QUEDA ESTO POR HACER"),
+            "{ambas}"
+        );
+    }
 }

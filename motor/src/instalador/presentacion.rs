@@ -4,7 +4,8 @@
 //! quien automatiza la instalación lee esta salida. La verificación posterior corre el mismo
 //! autodiagnóstico de salud que `engram verificar` (dueño: [`crate::salud`]).
 //!
-//! Puerta pública: [`imprimir_plan`], [`verificar`], [`Veredicto`], [`cableado_manual`].
+//! Puerta pública: [`imprimir_plan`], [`verificar`], [`Veredicto`], [`cableado_manual`],
+//! [`cierre_de_validacion`].
 
 use super::accion::{Plan, Tipo};
 use super::consola::{Consola, Nivel};
@@ -99,17 +100,23 @@ fn veredicto_de(v: Validacion, quedan: &[Pendiente]) -> Veredicto {
     }
 }
 
+/// Frase del instalador para una validación rota.
+const ROJO_AL_INSTALAR: &str =
+    "Algo quedó en rojo. Reinicia el cliente MCP y re-ejecuta este instalador (es idempotente).";
+
 /// Lo que el cierre de la validación dice de cada clase de rojo (las dos, si hay las dos). La clase
-/// la declara la comprobación, no se deduce de su texto.
-fn cierre_de_validacion(informe: &Informe) -> Vec<(Nivel, &'static str)> {
+/// la declara la comprobación, no se deduce de su texto. Dueño ÚNICO de esa decisión: lo piden el
+/// instalador y `engram preparar`, y cada uno aporta solo su frase de «repite» (`si_rota`), porque
+/// la orden a repetir es distinta.
+pub fn cierre_de_validacion(
+    informe: &Informe,
+    si_rota: &'static str,
+) -> Vec<(Nivel, &'static str)> {
     let mut lineas = Vec::new();
     // Causa raíz: todo rojo se leía como «repite el instalador», y un cliente que sigue en la 4.x
     // no se arregla repitiéndolo (a mano, o solo los sitios que el propio detalle dice que sí).
     if !informe.fallos_de_validacion().is_empty() {
-        lineas.push((
-            Nivel::Info,
-            "Algo quedó en rojo. Reinicia el cliente MCP y re-ejecuta este instalador (es idempotente).",
-        ));
+        lineas.push((Nivel::Info, si_rota));
     }
     if !informe.por_hacer().is_empty() {
         lineas.push((
@@ -186,7 +193,7 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> Validacion {
         Nivel::Error
     };
     consola.log(nivel, &informe.resumen());
-    for (nivel, texto) in cierre_de_validacion(&informe) {
+    for (nivel, texto) in cierre_de_validacion(&informe, ROJO_AL_INSTALAR) {
         consola.log(nivel, texto);
     }
     // Tras instalar, el grafo suele estar sin tejer hasta el primer mantenimiento: no es un fallo,
@@ -310,7 +317,7 @@ mod pruebas {
     #[test]
     fn el_cierre_dice_cada_clase_de_rojo_con_su_frase() {
         let texto = |i: &Informe| {
-            cierre_de_validacion(i)
+            cierre_de_validacion(i, ROJO_AL_INSTALAR)
                 .into_iter()
                 .map(|(_, t)| t)
                 .collect::<Vec<_>>()
