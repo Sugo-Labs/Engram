@@ -21,7 +21,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Si la descarga de un modelo falla por la conexión y hay un proxy en tu entorno, el mensaje explica que Engram no usa proxy y te da dos salidas: un espejo propio o descargar el fichero a mano.
 - `engram desinstalar --apply --borrar-datos` enseña antes qué se pierde (carpeta de datos, memorias activas y `.env`) y pide escribir «borrar»; sin terminal exige `--confirmo-borrar-datos`.
 - Al desinstalar, Engram avisa de las sesiones abiertas y no deja que un cliente relance el demonio a mitad; `engram servicio stop` también avisa de que las sesiones abiertas lo volverán a arrancar.
-- `engram salud` avisa en Windows si falta el componente de guiones (`wscript.exe`) y el arranque automático del demonio no puede funcionar; Engram sigue arrancando cuando un cliente lo usa.
+- `engram verificar` avisa en Windows si falta el componente de guiones (`wscript.exe`) y el arranque automático del demonio no puede funcionar; Engram sigue arrancando cuando un cliente lo usa.
 - El instalador reconoce Antigravity IDE, así que le pone la extensión nueva y le quita la antigua.
 
 ### Cambiado
@@ -53,7 +53,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - `engram actualizar` lee el `.env` de la instalación, así que un ajuste puesto solo ahí, como desactivar la comprobación de versión, se respeta, y al copiar el ejecutable nuevo le retira la marca de «descargado de internet» para que el sistema no lo bloquee.
 - Si el arranque del demonio se deniega por mantenimiento, el mensaje dice «actualización, traslado o desinstalación» en vez de afirmar siempre que hay una actualización.
 - `engram doctor` calcula la cobertura de vectores de lesson sobre las memorias que pueden llevarlo, así que un corpus completo marca 100 % y no pasa de ahí; su informe en JSON añade ese recuento.
-- El grafo ya no pierde enlaces semánticos de las memorias muy corregidas: las versiones sustituidas se descartan antes de elegir las vecinas más cercanas (se nota al retejer el grafo, al cerrar el demonio o con `engram repair`).
+- El grafo ya no pierde enlaces semánticos de las memorias muy corregidas: las versiones sustituidas se descartan antes de elegir las vecinas más cercanas (se nota al retejer el grafo, al cerrar el demonio o con `engram almacen reparar`).
 - Las contradicciones y la reflexión dejan de perder pares y grupos por culpa de una versión sustituida: los pares de un mismo tema y los grupos de memorias parecidas ahora salen completos.
 - Reparar ya no reescribe en cada pasada los relevos de sesión ni los límites de pendientes, y al quitar el despertar a una pendiente su huella queda ya bien calculada.
 - En Linux, dos carpetas que solo difieren en mayúsculas ya no se confunden al instalar.
