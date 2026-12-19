@@ -1,0 +1,9 @@
+# Configuración de clippy del pintor. Tiene que existir: clippy toma el primer clippy.toml que
+# encuentra subiendo carpetas, y sin este heredaría el de la raíz del repositorio, que veta las
+# funciones trascendentes de f32 por la regla de determinismo del MOTOR (D-43). Aquí no aplica: el
+# pintor no calcula modelos, y las cuentas de aspecto que importan se hacen en la GPU.
+# Los tests pueden hacer unwrap/expect/panic e indexar: un pánico ES el fallo de la prueba.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true

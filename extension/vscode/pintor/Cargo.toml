@@ -1,0 +1,74 @@
+# Pintor con GPU del mapa del corpus (spec 5.1.0, apartado 17). Rust para wasm32-unknown-unknown
+# con wgpu en su vía solo WebGPU; lo carga la vista de la extensión de VS Code.
+#
+# ESPACIO DE TRABAJO PROPIO, con su Cargo.lock: sus dependencias (wgpu y compañía) no entran en el
+# árbol del motor ni en `cargo test --workspace` de la raíz. Por eso los lints no se heredan de la
+# raíz (cargo no hereda entre espacios de trabajo): son una copia adaptada de los de
+# `Cargo.toml` raíz, con el mismo porqué, y se mantienen a la par a mano.
+[package]
+name = "engram-pintor"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+description = "Pintor con GPU (WebGPU) del mapa del corpus de SUGO Engram"
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+bytemuck = { version = "1.25.2", features = ["derive"] }
+
+# Solo para el navegador. En nativo el crate compila sin ellas: así las pruebas de preparación de
+# datos, ajustes y sombreadores corren con `cargo test` sin navegador ni GPU.
+# Solo WebGPU (sin la característica `webgl`): con el respaldo WebGL2 de wgpu el módulo pasa de
+# 133 KB a 1,9 MB (spec, apartado 16); el respaldo es el lienzo 2D propio de la vista.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = ["webgpu", "wgsl"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = { version = "0.3.107", features = ["HtmlCanvasElement", "console"] }
+js-sys = "0.3.107"
+
+# naga, la misma versión que usa wgpu 31: valida los sombreadores WGSL en una prueba nativa,
+# sin navegador (criterio 43). No entra en el módulo compilado.
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+naga = { version = "31.0.1", features = ["wgsl-in"] }
+
+[lints.clippy]
+# unwrap/expect fuera de pruebas son un pánico latente; en wasm, además, un pánico mata el módulo
+# entero y la vista pierde el mapa. Todo lo que puede fallar devuelve un error tipado.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+indexing_slicing = "deny"
+# Toda excepción a un lint es `#[expect(lint, reason = "...")]`, nunca `#[allow]` (rust.md B.2).
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_errors_doc = "warn"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+
+[profile.release]
+# Optimizado a tamaño: el módulo viaja dentro de la VSIX y el verificador limita su peso (criterio 42).
+opt-level = "z"
+lto = true
+codegen-units = 1
+# En wasm no hay desenrollado: un pánico es una trampa que tumba el módulo. JS la ve como excepción
+# y cae al pintor 2D (contrato de la puerta).
+panic = "abort"
+# Solo la depuración: `strip = true` borra también la sección `target_features`, y sin ella
+# wasm-bindgen no sabe qué extensiones de wasm usa el módulo. Los nombres de símbolo los quita
+# wasm-bindgen (`--remove-name-section` en scripts/construir-pintor.js): mismo tamaño, sin aviso.
+strip = "debuginfo"
+# Misma política que el motor: un desbordamiento entero silencioso en un índice o una longitud
+# corrompería el dibujo sin rastro; mejor una trampa visible. Coste medido: unos 4 KB del módulo.
+overflow-checks = true

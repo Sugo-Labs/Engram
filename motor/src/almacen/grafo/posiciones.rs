@@ -2,8 +2,9 @@
 //!
 //! Dueño del FORMATO, la VALIDACIÓN, la HUELLA y la lectura y escritura de la clave
 //! `mapa_posiciones` de `corpus_meta` (que se toca solo a través de `almacen::meta`: aquí no hay
-//! SQL). Valor guardado: `{"v":1,"huella":"<hex>","p":[[id,x,y],...]}`, ordenado por id y con las
-//! coordenadas redondeadas a milésimas.
+//! SQL). Valor guardado: `{"v":2,"huella":"<hex>","p":[[id,x,y,z],...]}`, ordenado por id y con
+//! las tres coordenadas redondeadas a milésimas. Un valor de otra versión (el `v:1` del mapa
+//! plano incluido) es desconocido: se descarta y el mapa se coloca en frío, sin migración.
 //!
 //! Por qué una sola clave y no una tabla: las posiciones son un dato derivado que se recalcula
 //! entero cuando falta o no vale; así no hay migración y un motor anterior sigue abriendo la base.
@@ -28,14 +29,16 @@ use crate::almacen::transaccion::{Lectura, Transaccion};
 use crate::cifra::Huella;
 use crate::error::ErrorAlmacen;
 use crate::json::{self, Valor};
+use crate::mapa::colocacion::Punto;
 
 /// Clave de `corpus_meta` donde viven las posiciones.
 pub const CLAVE: &str = "mapa_posiciones";
 
 /// Versión del formato guardado. Subirla hace que un valor viejo se descarte y se coloque en frío.
-pub const VERSION: u32 = 1;
+/// La 2 es la del mapa en el espacio (tres coordenadas); la 1, la del plano, ya no se lee.
+pub const VERSION: u32 = 2;
 
-/// Tamaño máximo del valor leído (reglas B.9): un corpus de 20.000 nodos ocupa ~0,6 MiB, así que
+/// Tamaño máximo del valor leído (reglas B.9): un corpus de 20.000 nodos ocupa ~0,8 MiB, así que
 /// 8 MiB cubre con holgura y corta un valor hinchado antes de parsearlo.
 pub const TOPE_BYTES: usize = 8 * 1024 * 1024;
 
@@ -124,10 +127,8 @@ pub fn calcular_huella(nodos: &[NodoDeHuella<'_>], pares: &[ParDeHuella]) -> Hue
 pub struct Posicion {
     /// Spark al que pertenece.
     pub id: IdMemoria,
-    /// Coordenada horizontal.
-    pub x: f64,
-    /// Coordenada vertical.
-    pub y: f64,
+    /// Dónde está.
+    pub punto: Punto,
 }
 
 /// Por qué se descartó un valor guardado.
@@ -227,26 +228,28 @@ fn validar(texto: &str) -> Result<(Huella, Vec<Posicion>), MotivoDescarte> {
         .ok_or(MotivoDescarte::Forma)?;
     let mut posiciones: Vec<Posicion> = Vec::with_capacity(lista.len());
     for entrada in lista {
-        let trio = entrada.como_lista().ok_or(MotivoDescarte::Forma)?;
-        let [id, x, y] = trio else {
+        let fila = entrada.como_lista().ok_or(MotivoDescarte::Forma)?;
+        let [id, x, y, z] = fila else {
             return Err(MotivoDescarte::Forma);
         };
         let numero = |v: &Valor| v.como_numero().ok_or(MotivoDescarte::Forma);
         let id = IdMemoria::desde_js(numero(id)?).map_err(|_| MotivoDescarte::IdInvalido)?;
-        let (x, y) = (numero(x)?, numero(y)?);
-        if !coordenada_valida(x) || !coordenada_valida(y) {
+        let punto = Punto::nuevo(numero(x)?, numero(y)?, numero(z)?);
+        if !punto_valido(punto) {
             return Err(MotivoDescarte::Coordenada);
         }
         if posiciones.last().is_some_and(|p| p.id >= id) {
             return Err(MotivoDescarte::IdsNoAscendentes);
         }
-        posiciones.push(Posicion { id, x, y });
+        posiciones.push(Posicion { id, punto });
     }
     Ok((huella, posiciones))
 }
 
-fn coordenada_valida(x: f64) -> bool {
-    x.is_finite() && x.abs() <= COORDENADA_MAXIMA
+fn punto_valido(p: Punto) -> bool {
+    p.coordenadas()
+        .iter()
+        .all(|c| c.is_finite() && c.abs() <= COORDENADA_MAXIMA)
 }
 
 /// Guarda las posiciones (redondeadas a milésimas) con su huella, dentro de la transacción dada.
@@ -267,7 +270,7 @@ pub fn guardar_posiciones(
     let mut filas = Vec::with_capacity(posiciones.len());
     let mut previo: Option<IdMemoria> = None;
     for p in posiciones {
-        if !coordenada_valida(p.x) || !coordenada_valida(p.y) {
+        if !punto_valido(p.punto) {
             return Err(regla(format!(
                 "mapa: la posición del Spark {} no es finita o está fuera de rango",
                 p.id
@@ -279,11 +282,13 @@ pub fn guardar_posiciones(
             ));
         }
         previo = Some(p.id);
-        filas.push(Valor::Lista(vec![
-            p.id.a_json(),
-            Valor::Numero(redondear_milesimas(p.x)),
-            Valor::Numero(redondear_milesimas(p.y)),
-        ]));
+        let mut fila = vec![p.id.a_json()];
+        fila.extend(
+            p.punto
+                .coordenadas()
+                .map(|c| Valor::Numero(redondear_milesimas(c))),
+        );
+        filas.push(Valor::Lista(fila));
     }
     let valor = json::objeto([
         ("v", Valor::Numero(f64::from(VERSION))),
@@ -310,8 +315,11 @@ mod pruebas {
         IdMemoria::nuevo(n).unwrap()
     }
 
-    fn pos(n: i64, x: f64, y: f64) -> Posicion {
-        Posicion { id: id(n), x, y }
+    fn pos(n: i64, x: f64, y: f64, z: f64) -> Posicion {
+        Posicion {
+            id: id(n),
+            punto: Punto::nuevo(x, y, z),
+        }
     }
 
     fn huella_de_prueba() -> Huella {
@@ -319,25 +327,42 @@ mod pruebas {
     }
 
     fn valor_con(huella: &str, p: &str) -> String {
-        format!("{{\"v\":1,\"huella\":\"{huella}\",\"p\":{p}}}")
+        format!("{{\"v\":2,\"huella\":\"{huella}\",\"p\":{p}}}")
     }
 
     #[test]
-    fn guardar_y_leer_devuelve_lo_mismo_redondeado() {
+    fn criterio_13_guardar_y_leer_devuelve_lo_mismo_redondeado() {
         let c = Carpeta::nueva();
         let mut a = abrir(&c);
         let h = huella_de_prueba();
-        let entrada = [pos(2, 1.23456, -7.8901), pos(9, 0.0004, 123.4999)];
+        let entrada = [
+            pos(2, 1.23456, -7.8901, 55.5555),
+            pos(9, 0.0004, 123.4999, -0.0006),
+        ];
         a.escribir(|t| guardar_posiciones(t, &h, &entrada)).unwrap();
+        let texto = a.leer(|l| meta::leer(l, CLAVE)).unwrap().unwrap();
+        assert!(texto.contains("\"v\":2"), "{texto}");
         let leido = a.leer(leer_posiciones).unwrap();
         assert_eq!(
             leido,
             PosicionesGuardadas::Valida {
                 huella: h,
-                posiciones: vec![pos(2, 1.235, -7.89), pos(9, 0.0, 123.5)],
+                posiciones: vec![pos(2, 1.235, -7.89, 55.556), pos(9, 0.0, 123.5, -0.001)],
             }
         );
         assert_eq!(redondear_milesimas(1.23456), 1.235);
+    }
+
+    #[test]
+    fn criterio_46_un_valor_del_mapa_plano_es_version_desconocida() {
+        // El formato `v:1` (dos coordenadas por nodo) que guardaba el mapa plano: se descarta por
+        // versión, no se interpreta ni se migra.
+        let h = huella_de_prueba().to_string();
+        let plano = format!("{{\"v\":1,\"huella\":\"{h}\",\"p\":[[1,2.5,-3.25],[4,0,1]]}}");
+        assert_eq!(
+            interpretar(&plano),
+            PosicionesGuardadas::Descartada(MotivoDescarte::Version)
+        );
     }
 
     #[test]
@@ -356,11 +381,16 @@ mod pruebas {
         let mut a = abrir(&c);
         let h = huella_de_prueba();
         for malo in [f64::NAN, f64::INFINITY, 2.0e6] {
-            let r =
-                a.escribir(|t| guardar_posiciones(t, &h, &[pos(1, 0.0, 0.0), pos(2, malo, 1.0)]));
-            assert!(matches!(r, Err(ErrorAlmacen::Regla { .. })), "{malo}");
+            for punto in [(malo, 1.0, 1.0), (1.0, malo, 1.0), (1.0, 1.0, malo)] {
+                let malo_ahi = pos(2, punto.0, punto.1, punto.2);
+                let r =
+                    a.escribir(|t| guardar_posiciones(t, &h, &[pos(1, 0.0, 0.0, 0.0), malo_ahi]));
+                assert!(matches!(r, Err(ErrorAlmacen::Regla { .. })), "{punto:?}");
+            }
         }
-        let r = a.escribir(|t| guardar_posiciones(t, &h, &[pos(3, 0.0, 0.0), pos(3, 1.0, 1.0)]));
+        let r = a.escribir(|t| {
+            guardar_posiciones(t, &h, &[pos(3, 0.0, 0.0, 0.0), pos(3, 1.0, 1.0, 1.0)])
+        });
         assert!(r.is_err());
         assert_eq!(
             a.leer(leer_posiciones).unwrap(),
@@ -379,41 +409,53 @@ mod pruebas {
         assert_eq!(caso("[1,2,3]"), MotivoDescarte::Forma);
         assert_eq!(caso("{\"v\":1}"), MotivoDescarte::Forma);
         assert_eq!(
-            caso(&format!("{{\"v\":1,\"huella\":\"{h}\",\"p\":[],\"x\":1}}")),
+            caso(&format!("{{\"v\":2,\"huella\":\"{h}\",\"p\":[],\"x\":1}}")),
             MotivoDescarte::Forma
         );
-        assert_eq!(
-            caso(&format!("{{\"v\":2,\"huella\":\"{h}\",\"p\":[]}}")),
-            MotivoDescarte::Version
-        );
+        for v in [0, 1, 3, 99] {
+            assert_eq!(
+                caso(&format!("{{\"v\":{v},\"huella\":\"{h}\",\"p\":[]}}")),
+                MotivoDescarte::Version
+            );
+        }
         assert_eq!(caso(&valor_con("ABC", "[]")), MotivoDescarte::Forma);
         assert_eq!(caso(&valor_con(&h, "{}")), MotivoDescarte::Forma);
         assert_eq!(caso(&valor_con(&h, "[[1,2]]")), MotivoDescarte::Forma);
-        assert_eq!(caso(&valor_con(&h, "[[1,\"a\",2]]")), MotivoDescarte::Forma);
+        // Tres números por fila son el formato plano: con `v:2` es forma equivocada.
+        assert_eq!(caso(&valor_con(&h, "[[1,2,3]]")), MotivoDescarte::Forma);
+        assert_eq!(caso(&valor_con(&h, "[[1,2,3,4,5]]")), MotivoDescarte::Forma);
         assert_eq!(
-            caso(&valor_con(&h, "[[0,1,1]]")),
+            caso(&valor_con(&h, "[[1,2,\"a\",3]]")),
+            MotivoDescarte::Forma
+        );
+        assert_eq!(
+            caso(&valor_con(&h, "[[0,1,1,1]]")),
             MotivoDescarte::IdInvalido
         );
         assert_eq!(
-            caso(&valor_con(&h, "[[1.5,1,1]]")),
+            caso(&valor_con(&h, "[[1.5,1,1,1]]")),
             MotivoDescarte::IdInvalido
         );
         assert_eq!(
-            caso(&valor_con(&h, "[[3,1,1],[3,2,2]]")),
+            caso(&valor_con(&h, "[[3,1,1,1],[3,2,2,2]]")),
             MotivoDescarte::IdsNoAscendentes
         );
         assert_eq!(
-            caso(&valor_con(&h, "[[4,1,1],[3,2,2]]")),
+            caso(&valor_con(&h, "[[4,1,1,1],[3,2,2,2]]")),
             MotivoDescarte::IdsNoAscendentes
         );
-        assert_eq!(
-            caso(&valor_con(&h, "[[1,1e999,1]]")),
-            MotivoDescarte::Coordenada
-        );
-        assert_eq!(
-            caso(&valor_con(&h, "[[1,5e9,1]]")),
-            MotivoDescarte::Coordenada
-        );
+        for malo in [
+            "[[1,1e999,1,1]]",
+            "[[1,1,5e9,1]]",
+            "[[1,1,1,-1e999]]",
+            "[[1,1,1,5e9]]",
+        ] {
+            assert_eq!(
+                caso(&valor_con(&h, malo)),
+                MotivoDescarte::Coordenada,
+                "{malo}"
+            );
+        }
         let enorme = valor_con(&h, &format!("[{}]", " ".repeat(TOPE_BYTES)));
         assert_eq!(caso(&enorme), MotivoDescarte::Grande);
     }

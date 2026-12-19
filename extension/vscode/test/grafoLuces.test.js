@@ -50,7 +50,11 @@ test('sin nodos no falla', () => {
   assert.equal(calcularNiveles([], { proyectos: [], sinProyecto: false }, []).length, 0);
 });
 
-test('una línea toma la luz de su extremo más apagado', () => {
-  assert.equal(nivelDeLinea(PLENA, TENUE), TENUE);
-  assert.equal(nivelDeLinea(MEDIA, PLENA), MEDIA);
+// Cambia la spec original (apartado 10, «el más apagado»): aprobado por Javi sobre capturas del pintor
+// GPU, que ya hace esto, y el 2D de respaldo debe verse igual.
+test('una línea toma la luz de su extremo MÁS encendido', () => {
+  assert.equal(nivelDeLinea(PLENA, TENUE), PLENA);
+  assert.equal(nivelDeLinea(MEDIA, PLENA), PLENA);
+  assert.equal(nivelDeLinea(TENUE, MEDIA), MEDIA);
+  assert.equal(nivelDeLinea(TENUE, TENUE), TENUE);
 });

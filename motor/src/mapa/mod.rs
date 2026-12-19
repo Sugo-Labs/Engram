@@ -101,7 +101,7 @@ pub fn obtener_mapa_medido<B: Base>(
         let posiciones: Vec<Posicion> = ids
             .iter()
             .zip(&puntos)
-            .map(|(&id, p)| Posicion { id, x: p.x, y: p.y })
+            .map(|(&id, &punto)| Posicion { id, punto })
             .collect();
         let guardado =
             base.con(|a| a.escribir(|t| guardar_posiciones(t, preparado.huella(), &posiciones)));
@@ -128,10 +128,7 @@ pub fn obtener_mapa_medido<B: Base>(
     // de guardarlo (guardar redondea igual) y la caja se calcula sobre lo que se sirve.
     let servidos: Vec<Punto> = puntos
         .iter()
-        .map(|p| Punto {
-            x: redondear_milesimas(p.x),
-            y: redondear_milesimas(p.y),
-        })
+        .map(|p| p.con_cada(redondear_milesimas))
         .collect();
     let t = Cronometro::nuevo();
     let mapa = respuesta::mapa(

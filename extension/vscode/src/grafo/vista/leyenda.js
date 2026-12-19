@@ -79,7 +79,8 @@
             listaProyectos.textContent = '';
             modelo.proyectos.forEach(function (p, i) {
                 var on = modelo.encendido.proyectos[i] === true;
-                listaProyectos.appendChild(fila(on ? estilo.colorDeProyecto(tema, i) : tema.neutro, p.nombre,
+                // El color de la muestra es el que el modelo (paleta.js) dio al proyecto al encenderlo.
+                listaProyectos.appendChild(fila(on ? estilo.colorDeProyecto(tema, modelo.paletaDe(i)) : tema.neutro, p.nombre,
                     String(p.n), on, function () { acciones.alternarProyecto(i); }));
             });
             var sin = 0;

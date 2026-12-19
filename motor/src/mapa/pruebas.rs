@@ -1,5 +1,5 @@
-//! Pruebas de la puerta del mapa sobre una base real de prueba (criterios 14, 15, 16, 20, 21 y 23
-//! de la especificación y las propiedades de tibio, frío y encendido).
+//! Pruebas de la puerta del mapa sobre una base real de prueba (criterios 14, 15, 16, 20, 21, 23,
+//! 45 y 46 de la especificación y las propiedades de tibio, frío y encendido).
 //!
 //! Los contadores de `incidencias` son del proceso y las pruebas corren en paralelo: se comprueba
 //! que SUBEN (`>`), nunca su valor exacto, y las comparaciones de respuestas descartan esa clave.
@@ -151,7 +151,7 @@ fn una_base_vacia_da_un_mapa_vacio_sin_fallar() {
     assert!(lista(&m, "textos").is_empty());
     assert!(lista(&m, "proyectos").is_empty());
     assert_eq!(m.campo("recortado"), Some(&Valor::Booleano(false)));
-    assert_eq!(lista(&m, "caja").len(), 4);
+    assert_eq!(lista(&m, "caja").len(), 6);
     let e = pares_entidad(&c.base, &texto(&m, "revision")).unwrap();
     assert!(lista(&e, "entidad").is_empty());
 }
@@ -168,8 +168,10 @@ fn criterio_20_la_respuesta_tiene_la_forma_del_apartado_7_1() {
     let ids: Vec<f64> = nodos.iter().map(|n| num(n, 0)).collect();
     assert!(ids.windows(2).all(|w| w[0] < w[1]), "ordenado por id");
     for n in nodos {
-        assert_eq!(n.como_lista().unwrap().len(), 5);
-        let p = num(n, 4);
+        // `[id, x, y, z, importancia, proyecto]`.
+        assert_eq!(n.como_lista().unwrap().len(), 6);
+        assert_eq!(num(n, 4), 0.5, "importancia");
+        let p = num(n, 5);
         assert!(p == -1.0 || (0.0..proyectos.len() as f64).contains(&p));
     }
     let [Valor::Texto(trigger), tema] = textos[3].como_lista().unwrap() else {
@@ -197,22 +199,25 @@ fn criterio_20_la_respuesta_tiene_la_forma_del_apartado_7_1() {
         }
     }
     assert!(rel.campo("entidad").is_none(), "la entidad va aparte");
-    let [x0, y0, x1, y1] = lista(&m, "caja") else {
-        panic!("caja")
+    // Criterio 45: tres coordenadas finitas por nodo y una caja de seis números que las contiene.
+    let caja: Vec<f64> = lista(&m, "caja")
+        .iter()
+        .map(|v| v.como_numero().unwrap())
+        .collect();
+    let [x0, y0, z0, x1, y1, z1] = caja[..] else {
+        panic!("caja de seis números")
     };
-    let (x0, y0, x1, y1) = (
-        x0.como_numero().unwrap(),
-        y0.como_numero().unwrap(),
-        x1.como_numero().unwrap(),
-        y1.como_numero().unwrap(),
-    );
+    let mut profundidades = BTreeSet::new();
     for n in nodos {
-        let (x, y) = (num(n, 1), num(n, 2));
+        let (x, y, z) = (num(n, 1), num(n, 2), num(n, 3));
+        assert!(x.is_finite() && y.is_finite() && z.is_finite());
         assert!(
-            (x0..=x1).contains(&x) && (y0..=y1).contains(&y),
+            (x0..=x1).contains(&x) && (y0..=y1).contains(&y) && (z0..=z1).contains(&z),
             "dentro de la caja"
         );
+        profundidades.insert(z.to_bits());
     }
+    assert!(profundidades.len() > 1, "el mapa usa la profundidad");
     let inc = m.campo("incidencias").unwrap();
     for clave in [
         "posiciones_descartadas",
@@ -244,8 +249,7 @@ fn criterio_14_con_la_huella_sin_cambios_no_coloca_ni_escribe() {
         .iter()
         .map(|p| crate::almacen::grafo::Posicion {
             id: p.id,
-            x: p.x + 500.0,
-            y: p.y - 250.0,
+            punto: p.punto + Punto::nuevo(500.0, -250.0, 125.0),
         })
         .collect();
     c.base
@@ -256,6 +260,7 @@ fn criterio_14_con_la_huella_sin_cambios_no_coloca_ni_escribe() {
     assert_eq!(guardado(&c.base), antes, "la base queda idéntica");
     let (n0, n1) = (lista(&primera, "nodos"), lista(&segunda, "nodos"));
     assert_eq!(num(&n1[0], 1), num(&n0[0], 1) + 500.0, "sirve lo guardado");
+    assert_eq!(num(&n1[0], 3), num(&n0[0], 3) + 125.0, "con su profundidad");
     let tercera = mapa_de(&c.base);
     assert_eq!(sin_incidencias(&tercera), sin_incidencias(&segunda));
     assert_eq!(texto(&segunda, "revision"), texto(&primera, "revision"));
@@ -295,6 +300,38 @@ fn criterio_15_un_valor_guardado_malo_se_descarta_se_cuenta_y_se_recoloca_en_fri
 }
 
 #[test]
+fn criterio_46_un_mapa_plano_guardado_se_descarta_y_se_vuelve_a_guardar_en_3d() {
+    let c = corpus(30);
+    let base_buena = mapa_de(&c.base);
+    // Lo que guardaba el mapa plano: misma huella vigente, `v:1` y dos coordenadas por nodo.
+    let revision = texto(&base_buena, "revision");
+    let filas: Vec<String> = (1..=30).map(|i| format!("[{i},{i}.5,-{i}]")).collect();
+    let plano = format!(
+        "{{\"v\":1,\"huella\":\"{revision}\",\"p\":[{}]}}",
+        filas.join(",")
+    );
+    fijar_guardado(&c.base, &plano);
+    let antes = incidencias().posiciones_descartadas;
+    let m = mapa_de(&c.base);
+    assert!(incidencias().posiciones_descartadas > antes, "se cuenta");
+    assert_eq!(
+        sin_incidencias(&m),
+        sin_incidencias(&base_buena),
+        "se coloca en frío"
+    );
+    let nuevo = guardado(&c.base).unwrap();
+    assert!(nuevo.starts_with("{\"v\":2,"), "{nuevo:.40}");
+    // El siguiente arranque ya lee `v:2` y lo reutiliza tal cual, sin reescribirlo.
+    assert!(matches!(
+        c.base.con(|a| a.leer(leer_posiciones)).unwrap(),
+        PosicionesGuardadas::Valida { .. }
+    ));
+    let otra = mapa_de(&c.base);
+    assert_eq!(guardado(&c.base), Some(nuevo), "no reescribe lo leído");
+    assert_eq!(sin_incidencias(&otra), sin_incidencias(&m));
+}
+
+#[test]
 fn criterio_16_borrar_la_clave_no_rompe_nada_y_se_regenera() {
     let c = corpus(30);
     let primera = mapa_de(&c.base);
@@ -318,13 +355,14 @@ fn anadir_un_spark_cambia_la_huella_y_coloca_en_tibio_sin_mover_el_resto() {
     assert_ne!(texto(&antes, "revision"), texto(&despues, "revision"));
     let (n0, n1) = (lista(&antes, "nodos"), lista(&despues, "nodos"));
     assert_eq!(n1.len(), 31);
-    let caja = lista(&antes, "caja");
-    let diagonal = (num(&Valor::Lista(caja.to_vec()), 2) - num(&Valor::Lista(caja.to_vec()), 0))
-        .hypot(num(&Valor::Lista(caja.to_vec()), 3) - num(&Valor::Lista(caja.to_vec()), 1));
+    let caja = Valor::Lista(lista(&antes, "caja").to_vec());
+    let esquina = |k: usize| Punto::nuevo(num(&caja, k), num(&caja, k + 1), num(&caja, k + 2));
+    let diagonal = esquina(0).distancia(esquina(3));
+    let punto = |n: &Valor| Punto::nuevo(num(n, 1), num(n, 2), num(n, 3));
     let mut moves: Vec<f64> = n0
         .iter()
         .zip(n1)
-        .map(|(a, b)| (num(a, 1) - num(b, 1)).hypot(num(a, 2) - num(b, 2)))
+        .map(|(a, b)| punto(a).distancia(punto(b)))
         .collect();
     moves.sort_by(f64::total_cmp);
     let mediana = moves[moves.len() / 2];
@@ -364,8 +402,7 @@ fn la_decision_sigue_la_politica_de_huella_y_proporcion() {
     );
     let pos = |n: i64| crate::almacen::grafo::Posicion {
         id: id(n),
-        x: n as f64,
-        y: 0.0,
+        punto: Punto::nuevo(n as f64, 0.0, -(n as f64)),
     };
     let valida = |huella, hasta: i64| PosicionesGuardadas::Valida {
         huella,
@@ -538,9 +575,12 @@ fn criterio_23_las_respuestas_del_tamano_real_caben_en_el_tope_de_la_tuberia() {
     assert!(!p.grafo().recortado());
     // Posiciones con la anchura de dígitos de un mapa real (miles, tres decimales).
     let puntos: Vec<Punto> = (0..N)
-        .map(|i| Punto {
-            x: -1234.567 + i as f64 * 1.001,
-            y: 987.654 - i as f64 * 0.999,
+        .map(|i| {
+            Punto::nuevo(
+                -1234.567 + i as f64 * 1.001,
+                987.654 - i as f64 * 0.999,
+                -567.891 + i as f64 * 0.503,
+            )
         })
         .collect();
     let encendidos: BTreeSet<String> = BTreeSet::new();

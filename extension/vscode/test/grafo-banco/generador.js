@@ -46,7 +46,8 @@
         for (var z = 0; z < zonas; z++) {
             var ang = z * 2.399963; // ángulo áureo: reparto sin solaparse
             var rad = 40 * Math.sqrt(z + 1);
-            centros.push([Math.cos(ang) * rad, Math.sin(ang) * rad]);
+            // La tercera coordenada reparte las zonas en profundidad en cinco capas.
+            centros.push([Math.cos(ang) * rad, Math.sin(ang) * rad, ((z % 5) - 2) * 30]);
         }
         var pesos = [];
         var suma = 0;
@@ -56,6 +57,7 @@
         var zona = new Array(n);
         var x = new Array(n);
         var y = new Array(n);
+        var zc = new Array(n);
         var miembros = [];
         for (var q = 0; q < zonas; q++) miembros.push([]);
         for (var i = 0; i < n; i++) {
@@ -71,6 +73,7 @@
             var c = centros[zona[i]];
             x[i] = +(c[0] + ((r() + r() + r()) / 3 - 0.5) * 70).toFixed(3);
             y[i] = +(c[1] + ((r() + r() + r()) / 3 - 0.5) * 70).toFixed(3);
+            zc[i] = +(c[2] + ((r() + r() + r()) / 3 - 0.5) * 70).toFixed(3);
             miembros[zona[i]].push(i);
         }
 
@@ -90,7 +93,7 @@
         for (var j = 0; j < n; j++) {
             id += 1 + Math.floor(r() * 3);
             var pj = proyecto[j] >= 0 ? nuevo[proyecto[j]] : -1;
-            nodos.push([id, x[j], y[j], +(r() * r()).toFixed(2), pj]);
+            nodos.push([id, x[j], y[j], zc[j], +(r() * r()).toFixed(2), pj]);
             textos.push(['Disparador de ejemplo número ' + id, pj >= 0 ? 'tema-' + (pj % 5) : 'tema-suelto']);
         }
 
@@ -125,17 +128,18 @@
         var juntas = pares(o.juntas === undefined ? 650 : o.juntas).map(function (p4) { return [p4[0], p4[1], 2 + Math.floor(r() * 4)]; });
         var entidad = pares(o.entidad === undefined ? 26000 : o.entidad).map(function (p5) { return [p5[0], p5[1], +(r() * 0.25).toFixed(2)]; });
 
-        var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        var minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
         for (var u = 0; u < n; u++) {
             minX = Math.min(minX, x[u]); maxX = Math.max(maxX, x[u]);
             minY = Math.min(minY, y[u]); maxY = Math.max(maxY, y[u]);
+            minZ = Math.min(minZ, zc[u]); maxZ = Math.max(maxZ, zc[u]);
         }
         var revision = 'banco-' + n + '-' + (o.semilla || 1);
         return {
             grafo: {
                 revision: revision, nodos: nodos, textos: textos, proyectos: proyectos,
                 relaciones: { parecido: parecido, hermanas: hermanas, juntas: juntas },
-                caja: [minX, minY, maxX, maxY], recortado: false
+                caja: [minX, minY, minZ, maxX, maxY, maxZ], recortado: false
             },
             entidad: { revision: revision, entidad: entidad }
         };

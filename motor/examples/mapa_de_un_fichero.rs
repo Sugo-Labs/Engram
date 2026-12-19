@@ -18,8 +18,9 @@
 //!   recibe la colocación y mide, con la colocación pública: el frío; el tibio sin ningún cambio;
 //!   el tibio tras olvidar tres posiciones; y la DERIVA de veinte recolocaciones en tibio seguidas
 //!   (cada una olvida tres posiciones distintas y parte de lo guardado por la anterior). Cada
-//!   movimiento se descompone en traslación, escala, giro y residuo. `--ajuste=campo=valor`
-//!   cambia un ajuste de colocación para comparar.
+//!   movimiento se descompone en traslación, escala y residuo (lo que queda al quitar las dos; el
+//!   giro de conjunto ya lo quita la propia colocación en tibio). `--ajuste=campo=valor` cambia un
+//!   ajuste de colocación para comparar.
 //!
 //! SEGURIDAD: la base se abre con permiso de escritura (el mapa guarda sus posiciones en ella),
 //! así que se usa SIEMPRE sobre una copia. Por eso SE NIEGA si junto al fichero existe
@@ -329,8 +330,8 @@ fn informar(mapa: &Valor, entidad: &Valor) {
     }
 }
 
-/// `(id, x, y)` de cada nodo de la respuesta del mapa.
-fn posiciones_de(mapa: &Valor) -> Vec<(f64, f64, f64)> {
+/// `(id, punto)` de cada nodo de la respuesta del mapa (`[id, x, y, z, ...]`).
+fn posiciones_de(mapa: &Valor) -> Vec<(f64, Punto)> {
     mapa.campo("nodos")
         .and_then(Valor::como_lista)
         .unwrap_or(&[])
@@ -339,8 +340,11 @@ fn posiciones_de(mapa: &Valor) -> Vec<(f64, f64, f64)> {
             let f = n.como_lista()?;
             Some((
                 f.first()?.como_numero()?,
-                f.get(1)?.como_numero()?,
-                f.get(2)?.como_numero()?,
+                Punto::nuevo(
+                    f.get(1)?.como_numero()?,
+                    f.get(2)?.como_numero()?,
+                    f.get(3)?.como_numero()?,
+                ),
             ))
         })
         .collect()
@@ -381,22 +385,22 @@ fn medir_tibio(
         .iter()
         .filter_map(Valor::como_numero)
         .collect();
-    let [x0, y0, x1, y1] = caja[..] else {
+    let [x0, y0, z0, x1, y1, z1] = caja[..] else {
         return Err("caja inesperada".into());
     };
-    let diagonal = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+    let diagonal = Punto::nuevo(x0, y0, z0).distancia(Punto::nuevo(x1, y1, z1));
     let previas = posiciones_de(antes);
     let nuevas = posiciones_de(&despues);
     let mut movimientos: Vec<f64> = Vec::new();
-    for (id, x, y) in &nuevas {
+    for (id, p) in &nuevas {
         if quitadas
             .iter()
             .any(|q| q.id.a_json().como_numero() == Some(*id))
         {
             continue;
         }
-        if let Some((_, px, py)) = previas.iter().find(|(pid, _, _)| pid == id) {
-            movimientos.push(((x - px).powi(2) + (y - py).powi(2)).sqrt() / diagonal * 100.0);
+        if let Some((_, previa)) = previas.iter().find(|(pid, _)| pid == id) {
+            movimientos.push(p.distancia(*previa) / diagonal * 100.0);
         }
     }
     if movimientos.is_empty() {
@@ -442,10 +446,7 @@ fn fijar_ajuste(a: &mut Ajustes, par: &str) -> Result<(), String> {
 fn redondear(puntos: &[Punto]) -> Vec<Punto> {
     puntos
         .iter()
-        .map(|p| Punto {
-            x: redondear_milesimas(p.x),
-            y: redondear_milesimas(p.y),
-        })
+        .map(|p| p.con_cada(redondear_milesimas))
         .collect()
 }
 
@@ -462,14 +463,15 @@ fn previas_sin(grafo: &GrafoAcotado, puntos: &[Punto], olvidar: &[usize]) -> Vec
 }
 
 fn diagonal_de(puntos: &[Punto]) -> f64 {
-    let [x0, y0, x1, y1] = caja(puntos);
-    ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt()
+    let [x0, y0, z0, x1, y1, z1] = caja(puntos);
+    Punto::nuevo(x0, y0, z0).distancia(Punto::nuevo(x1, y1, z1))
 }
 
 /// Descompone el movimiento de `antes` a `despues` (solo los índices que no están en `excluir`):
 /// cuánto se mueve cada nodo, la traslación común (desplazamiento medio), el cambio de escala
-/// (radio cuadrático medio respecto al centroide), el giro de mejor ajuste y el residuo que queda
-/// tras quitar traslación, escala y giro. Todo en % de `diagonal` salvo escala (%) y giro (grados).
+/// (radio cuadrático medio respecto al centroide) y el residuo que queda tras quitar traslación y
+/// escala. Todo en % de `diagonal` salvo la escala (%). El giro de conjunto no se mide: la
+/// colocación en tibio ya lo devuelve al marco del mapa previo.
 fn descomponer(antes: &[Punto], despues: &[Punto], excluir: &[usize], diagonal: f64) -> String {
     let pares: Vec<(Punto, Punto)> = antes
         .iter()
@@ -480,55 +482,30 @@ fn descomponer(antes: &[Punto], despues: &[Punto], excluir: &[usize], diagonal: 
         .collect();
     let n = pares.len() as f64;
     let pct = |d: f64| d / diagonal * 100.0;
-    let mut mov: Vec<f64> = pares
-        .iter()
-        .map(|(a, b)| pct(((b.x - a.x).powi(2) + (b.y - a.y).powi(2)).sqrt()))
-        .collect();
-    let (ca_x, ca_y) = (
-        pares.iter().map(|(a, _)| a.x).sum::<f64>() / n,
-        pares.iter().map(|(a, _)| a.y).sum::<f64>() / n,
-    );
-    let (cb_x, cb_y) = (
-        pares.iter().map(|(_, b)| b.x).sum::<f64>() / n,
-        pares.iter().map(|(_, b)| b.y).sum::<f64>() / n,
-    );
+    let mut mov: Vec<f64> = pares.iter().map(|(a, b)| pct(a.distancia(*b))).collect();
+    let centro =
+        |puntos: &mut dyn Iterator<Item = Punto>| puntos.fold(Punto::ORIGEN, |s, p| s + p) / n;
+    let ca = centro(&mut pares.iter().map(|(a, _)| *a));
+    let cb = centro(&mut pares.iter().map(|(_, b)| *b));
     // Radio cuadrático medio respecto a su centroide, de los puntos de antes y de los de después.
-    let rms = |puntos: &mut dyn Iterator<Item = Punto>, cx: f64, cy: f64| {
-        (puntos
-            .map(|p| (p.x - cx).powi(2) + (p.y - cy).powi(2))
-            .sum::<f64>()
-            / n)
-            .sqrt()
+    let rms = |puntos: &mut dyn Iterator<Item = Punto>, c: Punto| {
+        (puntos.map(|p| (p - c).norma2()).sum::<f64>() / n).sqrt()
     };
-    let ra = rms(&mut pares.iter().map(|(a, _)| *a), ca_x, ca_y);
-    let rb = rms(&mut pares.iter().map(|(_, b)| *b), cb_x, cb_y);
+    let ra = rms(&mut pares.iter().map(|(a, _)| *a), ca);
+    let rb = rms(&mut pares.iter().map(|(_, b)| *b), cb);
     let escala = rb / ra;
-    let (mut cruz, mut punto) = (0.0, 0.0);
-    for (a, b) in &pares {
-        let (ax, ay, bx, by) = (a.x - ca_x, a.y - ca_y, b.x - cb_x, b.y - cb_y);
-        cruz += ax * by - ay * bx;
-        punto += ax * bx + ay * by;
-    }
-    let giro = cruz.atan2(punto);
-    let (s, c) = giro.sin_cos();
     let mut residuo: Vec<f64> = pares
         .iter()
-        .map(|(a, b)| {
-            let (ax, ay) = (a.x - ca_x, a.y - ca_y);
-            let px = cb_x + escala * (c * ax - s * ay);
-            let py = cb_y + escala * (s * ax + c * ay);
-            pct(((b.x - px).powi(2) + (b.y - py).powi(2)).sqrt())
-        })
+        .map(|(a, b)| pct(b.distancia(cb + (*a - ca) * escala)))
         .collect();
     let maximo = mov.iter().copied().fold(0.0, f64::max);
     format!(
-        "mov mediana {:.3} p90 {:.3} max {:.3} | traslacion {:.3} | escala {:+.3} % | giro {:+.4} grados | residuo mediana {:.3} p90 {:.3}",
+        "mov mediana {:.3} p90 {:.3} max {:.3} | traslacion {:.3} | escala {:+.3} % | residuo mediana {:.3} p90 {:.3}",
         percentil(&mut mov, 0.5),
         percentil(&mut mov, 0.9),
         maximo,
-        pct(((cb_x - ca_x).powi(2) + (cb_y - ca_y).powi(2)).sqrt()),
+        pct(ca.distancia(cb)),
         (escala - 1.0) * 100.0,
-        giro.to_degrees(),
         percentil(&mut residuo, 0.5),
         percentil(&mut residuo, 0.9),
     )
@@ -633,9 +610,7 @@ fn prefijo(grafo: &GrafoAcotado, m: usize) -> Result<GrafoAcotado, String> {
 /// Calidad de un mapa: distancia media de los pares fuertes (peso >= 0,5) y de los débiles,
 /// relativas a la de parejas al azar (más bajo, mejor agrupado).
 fn calidad(grafo: &GrafoAcotado, puntos: &[Punto]) -> (f64, f64) {
-    let d = |i: usize, j: usize| {
-        ((puntos[i].x - puntos[j].x).powi(2) + (puntos[i].y - puntos[j].y).powi(2)).sqrt()
-    };
+    let d = |i: usize, j: usize| puntos[i].distancia(puntos[j]);
     let media = |v: Vec<f64>| v.iter().sum::<f64>() / v.len().max(1) as f64;
     let fuertes = media(
         grafo
@@ -697,7 +672,7 @@ fn crecer(grafo: &GrafoAcotado, ajustes: &Ajustes, rondas: usize) -> Result<(), 
 
 /// Los cinco nodos que más se mueven de `antes` a `despues`: cuánto (% de la diagonal), su grado,
 /// la suma de pesos de sus pares, si tiene proyecto, su radio y la distancia a su vecino más
-/// cercano en el plano (solo cifras, ningún id ni texto).
+/// cercano en el mapa (solo cifras, ningún id ni texto).
 fn mayores_movimientos(grafo: &GrafoAcotado, antes: &[Punto], despues: &[Punto], diagonal: f64) {
     let n = antes.len();
     let mut grado = vec![0usize; n];
@@ -708,7 +683,7 @@ fn mayores_movimientos(grafo: &GrafoAcotado, antes: &[Punto], despues: &[Punto],
         suma[p.i] += p.peso;
         suma[p.j] += p.peso;
     }
-    let d = |a: Punto, b: Punto| ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt();
+    let d = |a: Punto, b: Punto| a.distancia(b);
     let mut orden: Vec<usize> = (0..n).collect();
     orden.sort_by(|&a, &b| d(antes[b], despues[b]).total_cmp(&d(antes[a], despues[a])));
     for &k in orden.iter().take(5) {
@@ -717,12 +692,12 @@ fn mayores_movimientos(grafo: &GrafoAcotado, antes: &[Punto], despues: &[Punto],
             .map(|j| d(antes[k], antes[j]))
             .fold(f64::INFINITY, f64::min);
         println!(
-            "    se mueve {:.3} %: grado {}, suma de pesos {:.2}, proyecto {}, radio {:.1}, vecino en el plano a {:.2}",
+            "    se mueve {:.3} %: grado {}, suma de pesos {:.2}, proyecto {}, radio {:.1}, vecino más cercano a {:.2}",
             d(antes[k], despues[k]) / diagonal * 100.0,
             grado[k],
             suma[k],
             grafo.nodos()[k].proyecto.is_some(),
-            (antes[k].x.powi(2) + antes[k].y.powi(2)).sqrt(),
+            antes[k].norma(),
             cercano
         );
     }

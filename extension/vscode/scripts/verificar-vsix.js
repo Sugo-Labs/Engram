@@ -5,6 +5,8 @@
 //  2. lleva el motor (`extension/motor/engram[.exe]`) y es BYTE A BYTE el ejecutable dado;
 //  3. lleva dist-core/ y NO lleva test/ ni scripts/;
 //  3b. lleva la vista del mapa (grafoPanel, apertura, mapa.css y todos los scripts de la vista);
+//  3c. lleva el módulo del pintor con GPU (su JS de enlace y el .wasm, este de menos de 300 KB) y NO
+//      lleva el crate (pintor/, con su carpeta de compilación);
 //  4. la versión del package.json empaquetado == la del ejecutable == la del nombre.
 // Uso: node scripts/verificar-vsix.js <vsix> --exe <ejecutable>
 const fs = require('fs');
@@ -13,6 +15,11 @@ const { listar, leer } = require('./lib/zip');
 const { versionDelEjecutable, nombresDeRust } = require('./lib/motor');
 // Carga sin VS Code: grafoPanel solo pide `vscode` dentro de `show`.
 const { SCRIPTS_VISTA, ESTILOS_VISTA } = require('../src/grafo/grafoPanel');
+const { NOMBRE: NOMBRE_PINTOR } = require('./construir-pintor');
+
+/** Tope del .wasm del pintor (spec 5.1.0, criterio 42): 300 KB, sin comprimir. */
+const PINTOR_MAX_BYTES = 300 * 1024;
+const CARPETA_PINTOR = 'extension/src/grafo/vista/pintor/';
 
 /**
  * Comprueba una VSIX ya leída. Pura: no toca disco ni lanza procesos (así se prueba con un zip
@@ -48,6 +55,21 @@ function verificarVsix({ zip, nombreFichero, ejecutable, version, nombres }) {
     .concat(ESTILOS_VISTA.concat(SCRIPTS_VISTA).map((f) => 'extension/src/grafo/vista/' + f));
   for (const f of vista) if (!porNombre.has(f)) fallos.push('falta ' + f + ' (vista del mapa)');
 
+  // Causa: el módulo no se versiona (lo genera scripts/construir-pintor.js): si el empaquetado se hace
+  // sin compilarlo, la VSIX pasaría todo lo demás y el mapa caería siempre al lienzo 2D sin que nadie
+  // lo note. El tope evita que una dependencia nueva infle la descarga sin que se decida a propósito.
+  const jsPintor = CARPETA_PINTOR + NOMBRE_PINTOR + '.js';
+  const wasmPintor = CARPETA_PINTOR + NOMBRE_PINTOR + '_bg.wasm';
+  if (!porNombre.has(jsPintor)) fallos.push('falta ' + jsPintor + ' (pintor con GPU)');
+  const eWasm = porNombre.get(wasmPintor);
+  if (!eWasm) fallos.push('falta ' + wasmPintor + ' (pintor con GPU)');
+  else if (eWasm.tamReal >= PINTOR_MAX_BYTES) {
+    fallos.push(wasmPintor + ' pesa ' + eWasm.tamReal + ' bytes y el tope es ' + PINTOR_MAX_BYTES);
+  }
+  for (const n of porNombre.keys()) {
+    if (n.startsWith('extension/pintor/')) fallos.push('no debería llevar ' + n + ' (el crate no viaja)');
+  }
+
   const ePkg = porNombre.get('extension/package.json');
   if (!ePkg) fallos.push('falta extension/package.json');
   else {
@@ -57,7 +79,7 @@ function verificarVsix({ zip, nombreFichero, ejecutable, version, nombres }) {
   return fallos;
 }
 
-module.exports = { verificarVsix };
+module.exports = { verificarVsix, PINTOR_MAX_BYTES };
 
 if (require.main === module) {
   const [vsix] = process.argv.slice(2);

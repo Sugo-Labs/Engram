@@ -259,20 +259,12 @@ fn por_grupos(grupos: usize, tam: usize, p: f64, cruces: usize) -> (Vec<Nodo>, V
 // ---------------------------------------------------------------------------------------------
 
 fn dist(a: Punto, b: Punto) -> f64 {
-    ((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)).sqrt()
+    a.distancia(b)
 }
 
-fn diagonal(caja: [f64; 4]) -> f64 {
-    dist(
-        Punto {
-            x: caja[0],
-            y: caja[1],
-        },
-        Punto {
-            x: caja[2],
-            y: caja[3],
-        },
-    )
+/// Diagonal de la caja en el espacio (la del criterio 8 en 3D).
+fn diagonal([x0, y0, z0, x1, y1, z1]: [f64; 6]) -> f64 {
+    dist(Punto::nuevo(x0, y0, z0), Punto::nuevo(x1, y1, z1))
 }
 
 fn mediana(mut v: Vec<f64>) -> f64 {
@@ -288,20 +280,62 @@ fn grafo(nodos: Vec<Nodo>, pares: Vec<Par>) -> GrafoAcotado {
     GrafoAcotado::nuevo(nodos, pares).unwrap()
 }
 
+/// Las tres coordenadas como bits (para comparar posiciones exactas).
+fn bits(p: &Punto) -> [u64; 3] {
+    p.coordenadas().map(f64::to_bits)
+}
+
 /// Criterio 5: finitas, sin dos en el mismo punto y dentro de la caja.
 fn comprobar_salida(c: &Colocacion, n: usize) {
     assert_eq!(c.posiciones.len(), n);
-    let [x0, y0, x1, y1] = c.caja;
+    let [x0, y0, z0, x1, y1, z1] = c.caja;
     for p in &c.posiciones {
-        assert!(p.x.is_finite() && p.y.is_finite());
-        assert!(x0 <= p.x && p.x <= x1 && y0 <= p.y && p.y <= y1);
+        assert!(p.coordenadas().iter().all(|v| v.is_finite()));
+        assert!(x0 <= p.x && p.x <= x1 && y0 <= p.y && p.y <= y1 && z0 <= p.z && p.z <= z1);
     }
-    let distintos: HashSet<(u64, u64)> = c
-        .posiciones
-        .iter()
-        .map(|p| (p.x.to_bits(), p.y.to_bits()))
-        .collect();
+    let distintos: HashSet<[u64; 3]> = c.posiciones.iter().map(bits).collect();
     assert_eq!(distintos.len(), n, "dos nodos en el mismo punto");
+}
+
+/// Separación de los proyectos en volumen: distancia media de un nodo al centro de su proyecto
+/// entre la distancia media entre los centros de los proyectos de al menos `minimo` nodos. Sobre
+/// una bola uniforme los centros caen todos cerca del origen y el cociente pasa de 1; cuanto más
+/// bajo, mejor se distinguen las zonas.
+fn separacion(pos: &[Punto], nodos: &[Nodo], minimo: usize) -> f64 {
+    let n_proyectos = nodos
+        .iter()
+        .filter_map(|n| n.proyecto)
+        .max()
+        .map_or(0, |m| m + 1);
+    let mut sumas = vec![(Punto::ORIGEN, 0usize); n_proyectos];
+    for (p, n) in pos.iter().zip(nodos) {
+        if let Some(k) = n.proyecto {
+            sumas[k].0 += *p;
+            sumas[k].1 += 1;
+        }
+    }
+    let centro: Vec<Option<Punto>> = sumas
+        .iter()
+        .map(|&(s, c)| (c > 0).then(|| s / c as f64))
+        .collect();
+    let al_centro: Vec<f64> = pos
+        .iter()
+        .zip(nodos)
+        .filter_map(|(p, n)| Some(p.distancia(centro[n.proyecto?]?)))
+        .collect();
+    let grandes: Vec<Punto> = sumas
+        .iter()
+        .zip(&centro)
+        .filter(|((_, c), _)| *c >= minimo)
+        .filter_map(|(_, c)| *c)
+        .collect();
+    let mut entre = Vec::new();
+    for (k, a) in grandes.iter().enumerate() {
+        for b in &grandes[k + 1..] {
+            entre.push(a.distancia(*b));
+        }
+    }
+    media(&al_centro) / media(&entre)
 }
 
 /// Media de la distancia entre nodos relacionados y entre nodos sin relación (todas las parejas).
@@ -394,17 +428,10 @@ fn estabilidad(nodos: &[Nodo], pares: &[Par], ajustes: &Ajustes) -> Estabilidad 
     let inicio = Instant::now();
     let previa = colocar_en_frio(&g_viejo, ajustes).unwrap();
     let t_frio = inicio.elapsed().as_secs_f64();
-    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
     let previas: Vec<PosicionPrevia> = viejos
         .iter()
-        .zip(&previa.posiciones)
-        .map(|(nodo, p)| PosicionPrevia {
-            id: nodo.id,
-            punto: Punto {
-                x: r3(p.x),
-                y: r3(p.y),
-            },
-        })
+        .zip(redondear(&previa.posiciones))
+        .map(|(nodo, punto)| PosicionPrevia { id: nodo.id, punto })
         .collect();
 
     let g = grafo(nodos.to_vec(), pares.to_vec());
@@ -464,13 +491,8 @@ fn criterio_4_dos_colocaciones_en_frio_son_identicas_bit_a_bit() {
     let g = grafo(nodos, pares);
     let a = colocar_en_frio(&g, &Ajustes::default()).unwrap();
     let b = colocar_en_frio(&g, &Ajustes::default()).unwrap();
-    let bits = |c: &Colocacion| -> Vec<(u64, u64)> {
-        c.posiciones
-            .iter()
-            .map(|p| (p.x.to_bits(), p.y.to_bits()))
-            .collect()
-    };
-    assert_eq!(bits(&a), bits(&b));
+    let todos = |c: &Colocacion| -> Vec<[u64; 3]> { c.posiciones.iter().map(bits).collect() };
+    assert_eq!(todos(&a), todos(&b));
     assert_eq!(a.caja.map(f64::to_bits), b.caja.map(f64::to_bits));
 }
 
@@ -541,6 +563,22 @@ fn criterio_7_la_cohesion_junta_los_proyectos() {
 }
 
 #[test]
+fn en_volumen_los_proyectos_forman_zonas_y_no_una_bola_uniforme() {
+    let (nodos, pares) = realista_medio();
+    let c = colocar_en_frio(&grafo(nodos.clone(), pares), &Ajustes::default()).unwrap();
+    let s = separacion(&c.posiciones, &nodos, 20);
+    eprintln!("separación (al centro del proyecto / entre centros de proyectos >= 20): {s:.3}");
+    // En una bola uniforme los centros de proyecto caen juntos cerca del origen y el cociente
+    // pasa de 1; en el plano con cohesión 0,05 rondaba 0,23 con el grafo del tamaño real.
+    assert!(s < 0.5, "separación {s}");
+    // Y el mapa ocupa las tres dimensiones: la caja no es plana.
+    let [x0, y0, z0, x1, y1, z1] = c.caja;
+    let lados = [x1 - x0, y1 - y0, z1 - z0];
+    let mayor = lados.iter().copied().fold(0.0, f64::max);
+    assert!(lados.iter().all(|&l| l > 0.3 * mayor), "lados {lados:?}");
+}
+
+#[test]
 fn criterios_8_y_9_estabilidad_y_nodos_nuevos_en_grafo_medio() {
     let (nodos, pares) = realista_medio();
     let e = estabilidad(&nodos, &pares, &Ajustes::default());
@@ -567,15 +605,11 @@ fn criterios_8_y_9_estabilidad_y_nodos_nuevos_en_grafo_medio() {
 /// tarda minutos).
 const NODOS_COMO_EL_CORPUS: usize = 600;
 
-/// Las posiciones como se guardan: redondeadas a milésimas.
+/// Las posiciones como se guardan: redondeadas a milésimas (con el redondeo de su dueño).
 fn redondear(puntos: &[Punto]) -> Vec<Punto> {
-    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
     puntos
         .iter()
-        .map(|p| Punto {
-            x: r3(p.x),
-            y: r3(p.y),
-        })
+        .map(|p| p.con_cada(crate::almacen::grafo::redondear_milesimas))
         .collect()
 }
 
@@ -790,7 +824,7 @@ fn criterio_11_sin_panico_con_cero_uno_y_sin_relaciones() {
         comprobar_salida(&solo_tibio, n);
     }
     let vacio = colocar_en_frio(&grafo(Vec::new(), Vec::new()), &ajustes).unwrap();
-    assert_eq!(vacio.caja, [0.0; 4]);
+    assert_eq!(vacio.caja, [0.0; 6]);
 }
 
 #[test]
@@ -860,15 +894,15 @@ fn en_tibio_se_ignoran_ids_ajenos_y_se_cuentan_las_previas_no_finitas() {
         peso: 1.0,
     }];
     let g = grafo(nodos, pares);
-    let previa = |id, x, y| PosicionPrevia {
+    let previa = |id, x, y, z| PosicionPrevia {
         id: idm(id),
-        punto: Punto { x, y },
+        punto: Punto::nuevo(x, y, z),
     };
     let previas = [
-        previa(1, 10.0, 10.0),
-        previa(2, f64::NAN, 0.0),
-        previa(3, 1e12, 0.0),
-        previa(99, 5.0, 5.0),
+        previa(1, 10.0, 10.0, 10.0),
+        previa(2, 0.0, 0.0, f64::NAN),
+        previa(3, 0.0, 0.0, 1e12),
+        previa(99, 5.0, 5.0, 5.0),
     ];
     let c = colocar_en_tibio(
         &g,
@@ -883,7 +917,7 @@ fn en_tibio_se_ignoran_ids_ajenos_y_se_cuentan_las_previas_no_finitas() {
     // Los ids 2, 3 y 4 entran como nuevos: el 4 junto a su vecino (id 1) y los otros dos en el
     // centro de su proyecto, que es el mismo punto; el desvío por id los separa.
     assert_eq!(c.contadores.nuevos, 3);
-    assert_eq!(c.posiciones[0], Punto { x: 10.0, y: 10.0 });
+    assert_eq!(c.posiciones[0], Punto::nuevo(10.0, 10.0, 10.0));
     for k in 1..4 {
         assert!(dist(c.posiciones[k], c.posiciones[0]) < 3.0);
     }
@@ -900,7 +934,7 @@ fn dos_previas_en_el_mismo_punto_se_separan() {
         })
         .collect();
     let g = grafo(nodos, vec![]);
-    let punto = Punto { x: 3.0, y: 4.0 };
+    let punto = Punto::nuevo(3.0, 4.0, 5.0);
     let previas = [
         PosicionPrevia { id: idm(1), punto },
         PosicionPrevia { id: idm(2), punto },
@@ -914,7 +948,13 @@ fn la_posicion_de_partida_depende_solo_del_id() {
     let p = arranque::partida(idm(1234), 100.0);
     assert_eq!(p, arranque::partida(idm(1234), 100.0));
     assert_ne!(p, arranque::partida(idm(1235), 100.0));
-    assert!(p.x.abs() <= 100.0 && p.y.abs() <= 100.0);
+    assert!(p.coordenadas().iter().all(|v| v.abs() <= 100.0));
+    // Las tres coordenadas se usan: el arranque llena el cubo, no un plano.
+    assert!(p.z != 0.0);
+    let zs: Vec<f64> = (1..=200)
+        .map(|id| arranque::partida(idm(id), 100.0).z)
+        .collect();
+    assert!(zs.iter().any(|&z| z > 50.0) && zs.iter().any(|&z| z < -50.0));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -967,13 +1007,13 @@ fn criterio_10_medidas_con_el_tamano_del_corpus_real() {
 
     // Calidad del dibujo sobre el mapa completo (tibio).
     let pos = &e.tibia.posiciones;
-    let radios: Vec<f64> = pos.iter().map(|p| (p.x * p.x + p.y * p.y).sqrt()).collect();
+    let radios: Vec<f64> = pos.iter().map(|p| p.norma()).collect();
     let mut ordenados = radios.clone();
     ordenados.sort_by(f64::total_cmp);
     let rmax = ordenados[n - 1];
     let pct = |q: usize| ordenados[n * q / 100] / rmax;
     eprintln!(
-        "dibujo: radio/rmax p10 {:.2}, p50 {:.2}, p90 {:.2} (disco uniforme: 0,32, 0,71, 0,95)",
+        "dibujo: radio/rmax p10 {:.2}, p50 {:.2}, p90 {:.2} (bola uniforme: 0,46, 0,79, 0,97)",
         pct(10),
         pct(50),
         pct(90)
@@ -991,16 +1031,23 @@ fn criterio_10_medidas_con_el_tamano_del_corpus_real() {
         media(&muy),
         media(&resto)
     );
-    let [x0, y0, x1, y1] = e.tibia.caja;
+    let [x0, y0, z0, x1, y1, z1] = e.tibia.caja;
     let mut ocupadas = HashSet::new();
     for p in pos {
-        let cx = (((p.x - x0) / (x1 - x0)) * 20.0).min(19.0) as usize;
-        let cy = (((p.y - y0) / (y1 - y0)) * 20.0).min(19.0) as usize;
-        ocupadas.insert((cx, cy));
+        let casilla = |v: f64, a: f64, b: f64| (((v - a) / (b - a)) * 10.0).min(9.0) as usize;
+        ocupadas.insert((
+            casilla(p.x, x0, x1),
+            casilla(p.y, y0, y1),
+            casilla(p.z, z0, z1),
+        ));
     }
     eprintln!(
-        "dibujo: ocupación de la caja en rejilla 20x20: {} de 400 casillas",
+        "dibujo: ocupación de la caja en rejilla 10x10x10: {} de 1000 casillas",
         ocupadas.len()
+    );
+    eprintln!(
+        "dibujo: separación (al centro del proyecto / entre centros de proyectos >= 50) {:.3}",
+        separacion(pos, &nodos, 50)
     );
     let mut azar = Azar::nuevo(3);
     let sin_relacion: Vec<f64> = (0..20_000)

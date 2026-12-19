@@ -7,13 +7,16 @@
      anfitrión. Parámetros de la URL: ?tema=claro|oscuro  ?datos=ruta.json  ?datosJs=ruta.js (script que deja
      {grafo, entidad} en self.DATOS_MAPA, vale sobre file://)  ?clases=parecido,hermanas,juntas,entidad
      (las que arrancan puestas; solo esas)  ?auto=1 (mide y deja el
-     resultado en #resultado y en el título). -->
+     resultado en #resultado y en el título)  ?pintor=auto|gpu|2d (qué pintor; el de GPU necesita servir la
+     página por http o abrir el navegador con --allow-file-access-from-files, porque importa el módulo wasm)
+     ?animacion=0 (sin animación). -->
 <link rel="stylesheet" href="../../src/grafo/vista/mapa.css">
 <link rel="stylesheet" href="banco.css">
 </head>
 <body>
 <div id="banco-barra">
   <label>Tema <select id="banco-tema"><option value="oscuro">Oscuro</option><option value="claro">Claro</option></select></label>
+  <label>Pintor <select id="banco-pintor"><option value="auto">Automático</option><option value="gpu">GPU</option><option value="2d">2D</option></select></label>
   <button id="banco-generar" type="button">Generar tamaño real</button>
   <label>JSON <input id="banco-fichero" type="file" accept=".json,application/json"></label>
   <button id="banco-medir-fuertes" type="button">Medir (3 clases fuertes)</button>
@@ -25,11 +28,16 @@
 <script src="doble-vscode.js"></script>
 <script src="../../src/grafo/vista/puente.js"></script>
 <script src="../../src/grafo/vista/estilo.js"></script>
+<script src="../../src/grafo/vista/paleta.js"></script>
 <script src="../../src/grafo/vista/luces.js"></script>
+<script src="../../src/grafo/vista/camara.js"></script>
 <script src="../../src/grafo/vista/geometria.js"></script>
 <script src="../../src/grafo/vista/modelo.js"></script>
 <script src="../../src/grafo/vista/dibujo.js"></script>
+<script src="../../src/grafo/vista/pintorGpu.js"></script>
+<script src="../../src/grafo/vista/pintor.js"></script>
 <script src="../../src/grafo/vista/leyenda.js"></script>
+<script src="../../src/grafo/vista/etiqueta.js"></script>
 <script src="../../src/grafo/vista/interaccion.js"></script>
 <script src="../../src/grafo/vista/mapa.js"></script>
 <script src="generador.js"></script>

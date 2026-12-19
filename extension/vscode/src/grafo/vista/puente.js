@@ -7,6 +7,7 @@
  *
  * Protocolo de mensajes (vista <-> panel), formas exactas:
  *   panel -> vista: {type:'cargando'}
+ *                   {type:'ajustes', animacion:boolean}   ajustes del usuario que cambian la vista (se manda antes de los datos y al cambiar el ajuste)
  *                   {type:'datos', datos:<respuesta de admin.grafo>, clases:{parecido,hermanas,juntas,entidad: boolean}}
  *                   {type:'entidad', revision:string, entidad:[[i,j,peso],...]}
  *                   {type:'error', mensaje:string}
