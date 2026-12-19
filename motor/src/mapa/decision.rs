@@ -45,13 +45,7 @@ pub(super) fn decidir(
     let previas: Vec<Option<Posicion>> = ids.iter().map(|id| por_id.get(id).copied()).collect();
     let sin_previa = previas.iter().filter(|p| p.is_none()).count();
     if sin_previa == 0 && huella_guardada == *huella {
-        return Decision::Reutilizar(
-            previas
-                .iter()
-                .flatten()
-                .map(|p| Punto { x: p.x, y: p.y })
-                .collect(),
-        );
+        return Decision::Reutilizar(previas.iter().flatten().map(|p| p.punto).collect());
     }
     if sin_previa.saturating_mul(100) > ids.len().saturating_mul(PORCENTAJE_NUEVOS_PARA_FRIO) {
         return Decision::Frio(None);
@@ -62,7 +56,7 @@ pub(super) fn decidir(
             .flatten()
             .map(|p| PosicionPrevia {
                 id: p.id,
-                punto: Punto { x: p.x, y: p.y },
+                punto: p.punto,
             })
             .collect(),
     )
