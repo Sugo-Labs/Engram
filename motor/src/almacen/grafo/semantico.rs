@@ -19,8 +19,9 @@
 //!   memoria (y las vivas que la rodean) se quedaba con menos de `max_per_node` aristas de las que
 //!   le tocaban. Ahora el índice solo ofrece los nodos de esta pasada (activas con vector): cada
 //!   memoria recibe hasta `max_per_node` vecinas VIVAS por encima del umbral. Ni `k` ni el umbral
-//!   cambian. El resto de búsquedas de vecinos (recall, contradicciones, reflexión) conserva el
-//!   corte de Node: DA-8 sigue pendiente para ellas.
+//!   cambian. La regla («vivas antes del corte») vive en `almacen::vivas`, que comparten los
+//!   candidatos del recall, las contradicciones y la reflexión. Los demás filtros (topic, sector,
+//!   fechas, etc.) siguen cayendo DESPUÉS del corte, como en Node.
 //!
 //! Puerta pública: [`reconstruir_aristas_semanticas`], [`ResumenAristas`],
 //! [`vecinos_semanticos`] y [`VecinoSemantico`].

@@ -14,8 +14,9 @@
 //! Qué cambia frente a Node (catálogo DA de la especificación §9.2): DA-4 (F-2), el borrado en
 //! cascada es atómico ([`cadena::borrar_arbol`]); DA-2 en la similitud de las hermanas; DA-1 en
 //! los desempates de vecinos; DA-12, la reflexión solo considera memorias con vector de trigger
-//! (`reflexion`). Las contradicciones NO son un arreglo: reproducen el fallo F-10 de Node (DA-8,
-//! pendiente).
+//! (`reflexion`). DA-8a (5.1.0): las supersedidas se excluyen ANTES del corte de los `k` vecinos en
+//! las contradicciones y en la reflexión (dueño: [`crate::almacen::vivas`]); el filtro de topic de las
+//! contradicciones sigue DESPUÉS (F-10, a propósito).
 //!
 //! Puerta pública: todo lo que reexportan los submódulos.
 

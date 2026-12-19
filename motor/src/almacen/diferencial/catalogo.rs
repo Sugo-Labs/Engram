@@ -24,9 +24,10 @@ pub(super) enum Divergencia {
     Da6,
     Da7,
     Da8,
-    /// La parte de DA-8 que sí se aplica (5.1.0, aprobada por el dueño): las aristas semánticas
-    /// descartan las memorias supersedidas ANTES del corte de los `k` vecinos, no después. El resto
-    /// de DA-8 (recall, contradicciones, reflexión) sigue pendiente de la paridad.
+    /// La parte de DA-8 que sí se aplica (5.1.0, aprobada por el dueño): las supersedidas se
+    /// excluyen ANTES del corte de los `k` vecinos, no después, en las aristas semánticas, las
+    /// contradicciones y la reflexión (`almacen::vivas`). El resto de DA-8 (el recall, los demás
+    /// filtros antes del corte y sin topes) sigue pendiente de la paridad.
     Da8a,
     Da9,
     Da10,
@@ -114,7 +115,7 @@ impl Divergencia {
             Divergencia::Da6 => "cambiar el vector de una memoria embebible sin vector lo crea (F-6)",
             Divergencia::Da7 => "las transacciones de escritura empiezan con IMMEDIATE",
             Divergencia::Da8 => "filtrar antes de buscar vecinos y sin topes (tras la paridad)",
-            Divergencia::Da8a => "aristas semánticas: las memorias supersedidas se descartan antes del corte de los k vecinos y cada memoria recibe sus vecinas vivas completas (5.1.0; el resto de DA-8 sigue pendiente)",
+            Divergencia::Da8a => "las memorias supersedidas se descartan antes del corte de los k vecinos y cada memoria recibe sus vecinas vivas completas (5.1.0; aristas semánticas, contradicciones y reflexión; el resto de DA-8, el recall incluido, sigue pendiente)",
             Divergencia::Da9 => "arreglos de datos una vez (migración) y no en cada apertura (F-8)",
             Divergencia::Da10 => "se niega a abrir un fichero ajeno o de esquema futuro",
             Divergencia::Da11 => "disparador de FTS5 limitado a trigger y lesson (opcional, decisión 11)",

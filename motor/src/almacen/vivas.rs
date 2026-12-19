@@ -6,9 +6,9 @@
 //! idénticas que ocupan los primeros puestos del corte; ya tiradas, quedaban menos de `k` (o
 //! ninguna) vecinas vivas aunque hubiera cupo. Aquí el conjunto de admitidas se pasa a la búsqueda
 //! (`admitidos` del índice): los puestos los ocupan solo memorias vivas. Quien necesite vecinas
-//! (aristas semánticas, candidatos del recall, contradicciones, reflexión) se las pide a este
+//! (aristas semánticas, contradicciones, reflexión; el recall queda pendiente de decisión) se las pide a este
 //! módulo; ninguno recalcula «activas» ni decide su propio orden de corte y filtro. Las diferencias
-//! legítimas entran como parámetro (el modo auditoría del recall) y los demás filtros (topic,
+//! legítimas entrarán como parámetro y los demás filtros (topic,
 //! sector, fechas, `since`) siguen aplicándose DESPUÉS, sobre los `k`, como en Node.
 //!
 //! Puerta pública: [`Vivas`].
@@ -73,24 +73,5 @@ impl Vivas {
         k: usize,
     ) -> Result<Vec<Vecino>, ErrorAlmacen> {
         l.vecinos_de(Espacio::Trigger, id, k, Some(&self.miembros))
-    }
-
-    /// Los `k` vecinos más próximos de `consulta` en el espacio de trigger para el recall. Salvo en
-    /// modo auditoría (`incluir_supersedidas`, que DEBE seguir trayendo supersedidas) compiten solo
-    /// las vivas.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorAlmacen`] si la consulta no es un vector válido o falla la lectura en SQLite.
-    pub fn vecinos_de_consulta(
-        l: &Lectura<'_>,
-        consulta: &[f32],
-        k: usize,
-        incluir_supersedidas: bool,
-    ) -> Result<Vec<Vecino>, ErrorAlmacen> {
-        if incluir_supersedidas {
-            return l.vecinos(Espacio::Trigger, consulta, k, None);
-        }
-        l.vecinos(Espacio::Trigger, consulta, k, Some(&Self::de(l)?.miembros))
     }
 }
