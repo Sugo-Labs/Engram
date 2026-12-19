@@ -892,3 +892,46 @@ fn las_contradicciones_no_pierden_pares_vivos_por_gemelas_supersedidas() {
     // uno-dos y dos-tres: con la gemela en el corte solo salía dos-tres.
     assert_eq!(r.total_pares_detectados, 2, "{:?}", r.pares.len());
 }
+
+/// DA-8 (5.1.0): las supersedidas se excluyen ANTES del corte de los `neighbors_per_node` vecinos
+/// de la reflexión. Una gemela supersedida casi idéntica ocupaba el puesto de la vecina viva y el
+/// cluster de las tres vivas no se formaba aunque hubiera cupo.
+#[test]
+fn la_reflexion_no_pierde_clusters_vivos_por_gemelas_supersedidas() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let cercana = |a: &mut Almacen, trigger: &str, desvio: f32| {
+        let mut m = memoria(trigger, 5);
+        m.vector[0] += desvio;
+        a.escribir(|t| alta(t, &m)).unwrap().id
+    };
+    let vivas = [
+        cercana(&mut a, "uno", 0.0),
+        cercana(&mut a, "dos", 0.1),
+        cercana(&mut a, "tres", 0.2),
+    ];
+    let gemela = cercana(&mut a, "gemela", 0.01);
+    let lejana = a.escribir(|t| alta(t, &memoria("lejana", 99))).unwrap().id;
+    a.escribir(|t| {
+        superseder(
+            t,
+            gemela.valor() as f64,
+            lejana.valor() as f64,
+            None,
+            "manual",
+        )
+    })
+    .unwrap();
+    // `vecinos_por_nodo = 2`: el propio nodo y UN vecino. Con la gemela en el corte, `uno` y `dos`
+    // solo veían a la supersedida y `uno` quedaba aislado: no había cluster de tres.
+    let o = OpcionesReflexion {
+        umbral: 0.9,
+        vecinos_por_nodo: 2,
+        ..OpcionesReflexion::default()
+    };
+    let r = a.leer(|l| reflexionar(l, &o)).unwrap();
+    assert_eq!(r.clusters.len(), 1, "{:?}", r.clusters.len());
+    let mut ids = r.clusters[0].ids.clone();
+    ids.sort_unstable();
+    assert_eq!(ids, vivas.to_vec());
+}

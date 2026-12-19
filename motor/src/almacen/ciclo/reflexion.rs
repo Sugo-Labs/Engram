@@ -10,9 +10,12 @@
 //! sqlite-vec lanza [`MENSAJE_SIN_VECTOR`] y en un corpus real la reflexión de Node falla SIEMPRE.
 //! Con todas las candidatas con vector el resultado es idéntico al de Node.
 //!
-//! Paridad de vecinos (decisión 7 a del dueño): se piden `neighbors_per_node` vecinos del vector
-//! guardado (que incluyen al propio nodo) y el filtrado va DESPUÉS: se descarta el propio nodo, lo
-//! que no es candidata y lo que queda por debajo del umbral. El orden de inserción de las
+//! Vecinos (decisión 7 a del dueño, con DA-8 desde la 5.1.0): se piden `neighbors_per_node`
+//! vecinos del vector guardado (que incluyen al propio nodo) ENTRE LAS VIVAS: las supersedidas ya no
+//! ocupan puestos del corte (Node cortaba primero y las tiraba después, y un cluster podía no
+//! formarse por una gemela supersedida). El resto del filtrado sigue DESPUÉS, como en Node: se
+//! descarta el propio nodo, lo que no es candidata (p. ej. fuera de `since`) y lo que queda por
+//! debajo del umbral. El orden de inserción de las
 //! adyacencias y el de la cola de la búsqueda en anchura se replican porque deciden el desempate
 //! del topic dominante.
 //!
@@ -25,6 +28,7 @@ use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::definir_fila;
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::Lectura;
+use crate::almacen::vivas::Vivas;
 use crate::almacen::Espacio;
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
@@ -233,10 +237,12 @@ pub fn reflexionar(
         .iter()
         .map(|c| (c.id, ConjuntoOrdenado::default()))
         .collect();
+    let vivas = Vivas::de(l)?;
     for c in &candidatas {
-        for n in l.vecinos_de(Espacio::Trigger, c.id, o.vecinos_por_nodo, None)? {
-            // El propio nodo y lo inactivo salen del `JOIN` de Node; lo inactivo no está en
-            // `es_candidata`, que es un subconjunto de las activas.
+        for n in vivas.vecinos_de(l, c.id, o.vecinos_por_nodo)? {
+            // Las supersedidas ya no ocupan puestos del corte (DA-8, `Vivas`). El propio nodo sale
+            // del `JOIN` de Node y lo que no es candidata (p. ej. fuera de `since`) cae DESPUÉS de
+            // los `k`, como en Node.
             if n.id == c.id {
                 continue;
             }
