@@ -65,11 +65,11 @@ pub struct PlanArranque {
 /// pasar: una consulta rota no debe dejar al usuario sin demonio.
 ///
 /// # Errors
-/// [`ErrorTuberia::SinDaemon`] con el motivo «actualización en curso».
+/// [`ErrorTuberia::SinDaemon`] con el motivo «Engram está en mantenimiento (actualización, traslado o desinstalación)». Un solo texto veraz para los tres usos del cerrojo: el fichero no lleva el motivo (su contenido no importa y un `LockFileEx` exclusivo impide leerlo en Windows), así que quien consulta no puede distinguirlos.
 pub fn permiso_de_arranque(raiz: &Path) -> Result<(), ErrorTuberia> {
     match cerrojo::ocupado(&Rutas::desde_raiz(raiz).datos()) {
         Ok(true) => Err(ErrorTuberia::SinDaemon(
-            "actualización en curso: no se lanza el demonio hasta que termine".to_string(),
+            "Engram está en mantenimiento (actualización, traslado o desinstalación): no se lanza el demonio hasta que termine".to_string(),
         )),
         Ok(false) | Err(_) => Ok(()),
     }
@@ -334,7 +334,7 @@ mod pruebas {
         let testigo = cerrojo::tomar(&Rutas::desde_raiz(&raiz).datos()).unwrap();
         let e = lanzar_demonio(&plan_centinela(&raiz, &marca, false)).unwrap_err();
         assert_eq!(e.codigo(), "sin_daemon");
-        assert!(e.to_string().contains("actualización en curso"), "{e}");
+        assert!(e.to_string().contains("en mantenimiento"), "{e}");
         std::thread::sleep(Duration::from_millis(300));
         assert!(!marca.exists(), "no debía lanzarse nada");
         // La vía del actualizador salta la consulta aunque el cerrojo esté tomado (por él mismo).
