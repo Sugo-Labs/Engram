@@ -83,7 +83,9 @@ Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpe
 
 **La orden `engram` queda en tu PATH.** Al instalar, `engram` se puede llamar por su nombre. **Windows:** el instalador añade `<carpeta>\bin` al final del PATH de tu usuario (nunca al de la máquina, y sin tocar el resto de entradas): abre una terminal nueva para que lo vea. **Linux y macOS:** crea un enlace `engram` en `~/.local/bin`, solo si esa carpeta existe y está en tu PATH; no edita ningún fichero de perfil (`.bashrc`, `.zshrc`…) y no pisa un `engram` tuyo. Si no puede (esa carpeta no está en el PATH, el PATH de Windows quedaría demasiado largo o falla la escritura), la instalación no falla: al terminar te avisa y te da la orden con la ruta completa (`<carpeta>/bin/engram`, `engram.exe` en Windows); puedes añadir esa carpeta al PATH a mano. `engram desinstalar` retira solo lo que puso, y solo si apunta a esta instalación. Los clientes que cablea el instalador apuntan siempre a la ruta completa, así que no dependen del PATH.
 
-Para comprobar el resultado: `engram verificar` (veredicto verde o rojo) y `engram doctor` (versión, modelos, GPU y estado del corpus). La guía paso a paso, cliente por cliente, está en [docs/QUICKSTART.md](docs/QUICKSTART.md); para deshacerlo, `engram desinstalar` (nunca borra tus datos salvo con `--borrar-datos`).
+Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale con error si algún cliente sigue arrancando la 4.x, porque su memoria iría a la base vieja) y `engram doctor` (versión, modelos, GPU y estado del corpus). Si lo único pendiente es algo que te toca hacer a mano (clientes que siguen en la 4.x), el instalador y `engram preparar` dicen que Engram está instalado y qué falta, sin mandarte repetir la instalación. La guía paso a paso, cliente por cliente, está en [docs/QUICKSTART.md](docs/QUICKSTART.md); para deshacerlo, `engram desinstalar` (nunca borra tus datos salvo con `--borrar-datos`).
+
+El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
 ### Requisitos
 
@@ -132,11 +134,11 @@ Solo cambia las entradas que apuntaban a la 4.x trasladada, y deja una copia `.b
 - **Solo los detecta** y te da el fragmento exacto para pegar: Claude Desktop, Windsurf, VS Code (el fichero `mcp.json` de usuario) y Codex.
 - **Claude Code de ámbito local** (una entrada solo de esa carpeta) no se toca: se quita con `claude mcp remove engram --scope local`, ejecutado en esa carpeta.
 
-Si al terminar queda algún cliente usando la 4.x, el traslado lo lista y sale con código 1. Arréglalo como indica y repite `engram relevo --apply` para comprobarlo. Después del traslado, `engram verificar` y `engram doctor` te avisan si algún cliente sigue arrancando la 4.x o si se han guardado memorias en ella.
+Si al terminar queda algún cliente usando la 4.x, el traslado lo lista y sale con código 1. Arréglalo como indica y repite `engram relevo --apply` para comprobarlo. Después del traslado, `engram verificar` (que sale con error en ese caso) y `engram doctor` te avisan si algún cliente sigue arrancando la 4.x o si se han guardado memorias en ella.
 
 ### La extensión de VS Code
 
-El instalador la pone o la sustituye sola en los editores de la familia VS Code que tengan orden de consola. La de la 4.x (0.9.x) nunca se queda: si no puede sustituirla, la desinstala, y si ni eso puede, el traslado termina con un error que dice cómo quitarla a mano. Después, recarga la ventana del editor. `engram instalar-extension [--vsix <fichero>]` repite solo este paso (`--vsix` sirve sin conexión).
+El instalador la pone o la sustituye sola en los editores de la familia VS Code que tengan orden de consola. La de la 4.x (0.9.x) nunca se queda: si no puede sustituirla, la desinstala, y si ni eso puede, el traslado termina con un error que dice cómo quitarla a mano. Después, recarga la ventana del editor. `engram instalar-extension [--vsix <fichero>]` repite solo este paso (`--vsix` sirve sin conexión: lee antes la versión de la VSIX, no instala una ilegible ni una de la 4.x y no retrocede la extensión de un editor salvo con `--permitir-retroceso`). Sale con 0 si todos los editores con orden de consola quedan al día; un editor que solo carece de orden de consola (como el servidor remoto de VS Code) es un aviso con el camino manual, «Instalar desde VSIX…» con la carpeta de la VSIX, no un error. Sale con 1 si un editor con orden se queda sin la extensión o con una más vieja, o sigue viva una de la 4.x, y con 2 si la orden está mal escrita.
 
 ### Si se corta o hay que repetir
 
@@ -160,7 +162,7 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 - **La base de la instalación nueva dentro de la 4.x.** Si el `.env` de la 5.0 apunta a la base de la 4.x o a algo dentro de su carpeta, el traslado se detiene (código 3) sin tocar nada: pon allí una ruta fuera de la 4.x.
 - **Una 4.x sin base.** Si no hay ninguna base donde dice el `.env` de la 4.x, el plan y el final del traslado lo avisan: la 5.0 empezará vacía. Si tus memorias estaban en otro sitio, anota esa ruta en el `.env` de la 4.x y repite antes de usar la 5.0.
 - **Colmena.** La 5.0 necesita el bróker 0.8.0 o posterior y solo intercambia memorias con nodos 5.x: un equipo mixto no comparte hasta que todos pasen a la 5.
-- **Antigravity y carpetas con espacios.** Antigravity no admite rutas con espacios en sus avisos. Si la carpeta de instalación los lleva (por ejemplo, por el nombre de tu usuario de Windows), instala en otra: `engram instalar --en C:\Engram --apply`.
+- **Antigravity y carpetas con espacios.** Antigravity no admite rutas con espacios en sus avisos. En Windows, si la carpeta de instalación los lleva (por ejemplo, por el nombre de tu usuario), los avisos se cablean con la ruta corta del ejecutable y funciona con la carpeta por defecto. Si el sistema no da ruta corta, Engram avisa una sola vez y conviene instalar en otra carpeta: `engram instalar --en C:\Engram --apply`.
 
 ---
 
@@ -168,7 +170,7 @@ Repetir es seguro. `engram relevo --apply` sin indicar carpeta repasa un traslad
 
 Se puede, y está probado. Lo que guardes en la 5.0 **no** vuelve a la 4.x: la 4.x conserva las memorias que tenía en el momento del traslado.
 
-1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión 5.0 de VS Code, y conserva tus datos salvo que añadas `--borrar-datos` (que pide confirmación: escribir «borrar», o `--confirmo-borrar-datos` si no hay terminal). Si no puede descablear algún cliente, se detiene antes de borrar el motor. Los clientes que Engram no edita (Claude Desktop, Windsurf, el `mcp.json` de usuario de VS Code y Codex) los lista si siguen apuntando a la 5.0, con el fichero y la entrada que tienes que quitar a mano.
+1. Desinstala la 5.0: `engram desinstalar --apply`. Retira sus avisos, sus servidores MCP, el arranque automático y la extensión 5.0 de VS Code, y conserva tus datos salvo que añadas `--borrar-datos` (que pide confirmación: escribir «borrar», o `--confirmo-borrar-datos` si no hay terminal). Si no puede descablear algún cliente, se detiene antes de borrar el motor. También limpia las carpetas de proyecto donde se instaló, aunque Claude Code no las conozca. Avisa de las sesiones abiertas y toma el cerrojo de la instalación antes de parar el demonio, para que ningún cliente lo relance a mitad. Los clientes que Engram no edita (Claude Desktop, Windsurf, el `mcp.json` de usuario de VS Code y Codex) los lista si siguen apuntando a la 5.0, con el fichero y la entrada que tienes que quitar a mano.
 2. En la carpeta de la 4.x, ejecuta `node bin/init-engram.js --apply`: vuelve a cablear tus clientes a Node.
 3. Si quieres la extensión de VS Code de la 4.x, instálala a mano: la desinstalación de la 5.0 no la repone.
 
@@ -222,10 +224,10 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 
 | Para qué | Orden |
 |---|---|
-| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, arranque automático y extensión; conserva tus datos salvo con `--borrar-datos`, que pide confirmación), `almacen reparar` |
+| Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión, `--permitir-retroceso` para instalar una más vieja), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, arranque automático y extensión; conserva tus datos salvo con `--borrar-datos`, que pide confirmación: «borrar», o `--confirmo-borrar-datos` sin terminal), `almacen reparar` |
 | Buscar e importar | `buscar`, `importar` |
 | Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
-| Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) |
+| Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`; `stop`, `start` y `restart` esperan a que el demonio cierre y a que el nuevo responda, y `stop` avisa de que las sesiones abiertas lo volverán a arrancar) |
 | Panel local | `panel` |
 | Actualizar | `actualizar` (`--comprobar`, `--volver`, `--recuperar`) |
 | Venir de una 4.x | `relevo` (`--apply`, `--desde`, `--en`, `--hallar`, `--sin-modelo`, `--sin-arranque`, `--cerrar-clientes`, `--dejar-atras`) |

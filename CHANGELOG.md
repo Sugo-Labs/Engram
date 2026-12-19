@@ -13,6 +13,16 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Freno de escritura: antes de editar un fichero cuya capa no se ha leído en la sesión, Engram pide cargarla. Se apaga con `ENGRAM_FRENO_CAPAS=0`.
 - Historial de preferencias con restauración de cualquier estado anterior.
 - `get_preferences` admite `capa`, `repaso` e `historial`; `engram salud` muestra el estado del freno y avisa si una capa se acerca al tope de 40.000 caracteres.
+- Tras instalar, `engram` se puede llamar por su nombre: en Windows se añade su carpeta al PATH de tu usuario y en Linux y macOS se crea un enlace en `~/.local/bin` si esa carpeta ya está en el PATH. Si no se puede, la instalación avisa y sigue, y `desinstalar` deshace solo lo que puso.
+- Las órdenes que sugiere el instalador (`engram doctor`, `instalar`, `relevo`, `preparar`, `desinstalar`) salen con el nombre a secas si `engram` está en tu PATH y con la ruta completa si no, y en Windows sin comillas cuando el sistema da una ruta corta.
+- La skill de minado de experiencia (`SLE-minar`) va incluida en el ejecutable: se instala y se enlaza en `~/.claude/skills`, reapunta el enlace que dejó la 4.x o uno roto sin tocar nada tuyo, te dice cuál cambia y `desinstalar` la retira.
+- `engram instalar-extension --vsix` lee la versión de la VSIX antes de instalarla, rechaza una ilegible o de la 4.x y no retrocede la extensión de un editor salvo con `--permitir-retroceso`.
+- Los modelos por defecto se comprueban contra su huella y tamaño oficiales al descargarlos; un modelo que ya estaba en su sitio se comprueba una sola vez y, si no cuadra, Engram avisa, lo sigue usando y te dice cómo cambiarlo, sin borrarlo ni detener la preparación.
+- Si la descarga de un modelo falla por la conexión y hay un proxy en tu entorno, el mensaje explica que Engram no usa proxy y te da dos salidas: un espejo propio o descargar el fichero a mano.
+- `engram desinstalar --apply --borrar-datos` enseña antes qué se pierde (carpeta de datos, memorias activas y `.env`) y pide escribir «borrar»; sin terminal exige `--confirmo-borrar-datos`.
+- Al desinstalar, Engram avisa de las sesiones abiertas y no deja que un cliente relance el demonio a mitad; `engram servicio stop` también avisa de que las sesiones abiertas lo volverán a arrancar.
+- `engram salud` avisa en Windows si falta el componente de guiones (`wscript.exe`) y el arranque automático del demonio no puede funcionar; Engram sigue arrancando cuando un cliente lo usa.
+- El instalador reconoce Antigravity IDE, así que le pone la extensión nueva y le quita la antigua.
 
 ### Cambiado
 - Guardar preferencias pasa a ser proponer y confirmar: `set_preference` recibe un plan, enseña el antes y el después y se confirma con un token válido 24 horas.
@@ -22,6 +32,32 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Tus preferencias siguen igual tras actualizar: quedan todas en la capa base y funcionan como hasta ahora. Para aprovechar las capas conviene que las repases y las reorganices por temas con ayuda de un agente de gama alta.
 - En Windows, desinstalar el servicio es más fiable: el lanzador solo se borra cuando se ha comprobado que la entrada de arranque ya no existe.
 - Si alguna vez queda una entrada de arranque rota, Engram la retira por sí solo al iniciarse, instalarse o actualizarse y te dice cómo volver a registrarla.
+- `engram verificar` sale con error si un cliente sigue arrancando la 4.x, porque su memoria iría a la base vieja, y lo dice con su remedio.
+- `engram instalar-extension` ya no sale con error cuando un editor solo carece de orden de consola (es un aviso con el camino de «Instalar desde VSIX…»); falla si un editor con orden se queda sin la extensión o sigue viva una de la 4.x.
+- Si queda algo por hacer a mano (clientes que siguen en la 4.x), el instalador y `engram preparar` lo dicen en llano: Engram está instalado y esto es lo que falta, sin mandarte repetir el instalador.
+- La primera instalación valida una sola vez y ya no enseña el bloque de «pega estos bloques», que el instalador ya cablea; el resumen de la validación sale con un solo icono y el paso del servidor MCP de Claude Code cierra con aviso si no pudo registrarse.
+- `engram servicio restart`, `stop` y `start` esperan a que el demonio viejo termine de cerrar y a que el nuevo responda, y si no fallan con un mensaje claro sin matar nada.
+- Las llamadas MCP que guardan esperan hasta 120 s al demonio y, si se corta la conexión, el aviso dice que la operación pudo completarse y si reintentar es seguro.
+- Una herramienta MCP rechaza con un error claro un parámetro que no declara, con el nombre parecido y la lista de los válidos; `pending add` y `pending edit` enseñan el detalle que quedó guardado.
+- La llamada antigua de `set_preference` (disparador, lección y tema) recibe el procedimiento nuevo en vez de un error de parámetro desconocido.
+- El plan del traslado desde la 4.x dice con exactitud qué se copia y qué no (un modelo o fichero que ya está en la instalación nueva, o que no se copia porque hay uno distinto, se dice con su motivo) y qué le pasa a la instalación de Node: sus datos quedan intactos, pero se cierra su demonio y sus clientes y arranque pasan a la nueva.
+- `engram instalar --trasladar` sin `--apply` enseña el plan del relevo sin tocar nada, y la cifra «registros en total» se rotula aparte para no parecer contradecir el total de la validación.
+- El relevo encuentra la 4.x de origen también por el sello del destino, un relevo ya hecho dice «ya se hizo el día tal» y, sin `--en`, el destino es la 5.0 desde la que ejecutas.
+- Al listar los clientes abiertos de la 4.x, el relevo nombra la aplicación que hay que cerrar (por ejemplo «dentro de VS Code») y avisa si tu terminal cuelga de ella.
+- En macOS el relevo reconoce los procesos de la 4.x instalada en una carpeta con espacios o lanzada por un enlace; en Windows los busca en milisegundos aunque PowerShell no arranque.
+- El relevo reintenta copiar un modelo o fichero cuando un antivirus lo tiene abierto, y en Linux sin bus de usuario de systemd se cierra como hecho con aviso (código 1) y dice qué falta y cómo arrancar el demonio a mano.
+- `engram desinstalar` limpia también las carpetas de proyecto donde se instaló, aunque Claude Code no las conozca y se lance desde otra carpeta.
+- En Windows, Antigravity funciona con la carpeta de instalación por defecto aunque tu nombre de usuario lleve espacios, porque sus avisos usan la ruta corta; si el sistema no la da, sigue habiendo un único aviso que nombra el ejecutable real.
+- El aviso de la extensión de VS Code de un editor sin orden de consola (como el servidor remoto) ya no aconseja repetir `engram instalar-extension`: da el camino de «Instalar desde VSIX…» con la carpeta de la VSIX.
+- El aviso de traslado de la extensión dice lo mismo que el motor y ya no afirma que la carpeta de la 4.x «no se modifica».
+- `engram actualizar` lee el `.env` de la instalación, así que un ajuste puesto solo ahí, como desactivar la comprobación de versión, se respeta, y al copiar el ejecutable nuevo le retira la marca de «descargado de internet» para que el sistema no lo bloquee.
+- Si el arranque del demonio se deniega por mantenimiento, el mensaje dice «actualización, traslado o desinstalación» en vez de afirmar siempre que hay una actualización.
+- `engram doctor` calcula la cobertura de vectores de lesson sobre las memorias que pueden llevarlo, así que un corpus completo marca 100 % y no pasa de ahí; su informe en JSON añade ese recuento.
+- El grafo ya no pierde enlaces semánticos de las memorias muy corregidas: las versiones sustituidas se descartan antes de elegir las vecinas más cercanas (se nota al retejer el grafo, al cerrar el demonio o con `engram repair`).
+- Las contradicciones y la reflexión dejan de perder pares y grupos por culpa de una versión sustituida: los pares de un mismo tema y los grupos de memorias parecidas ahora salen completos.
+- Reparar ya no reescribe en cada pasada los relevos de sesión ni los límites de pendientes, y al quitar el despertar a una pendiente su huella queda ya bien calculada.
+- En Linux, dos carpetas que solo difieren en mayúsculas ya no se confunden al instalar.
+- Con `engram` en el PATH, si solo falla el aviso a las ventanas abiertas la instalación dice que sí quedó y que las terminales abiertas pueden no verlo; al desinstalar, un PATH ilegible se avisa para revisar a mano y un `engram` ajeno anterior en el PATH ya no se da por el nuestro.
 
 ### Retirado
 - `edit_preference` y `delete_preference`: sus funciones pasan al plan de `set_preference` (el catálogo queda en 17 herramientas).

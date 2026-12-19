@@ -64,7 +64,7 @@ No hace falta bloque `env`: Engram no necesita secretos.
 ## Paso 3: comprobar que funciona
 
 ```bash
-engram verificar     # autodiagnóstico de la instalación: veredicto verde o rojo
+engram verificar     # autodiagnóstico: veredicto verde o rojo (sale con error si un cliente sigue arrancando la 4.x)
 engram doctor        # versión, modelo, GPU, dispositivo y estado del corpus
 ```
 
