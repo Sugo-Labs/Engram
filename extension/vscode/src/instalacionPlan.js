@@ -81,7 +81,7 @@ function textosTraslado(nodo) {
   const donde = 'He encontrado tu Engram 4.x en ' + nodo.raiz + ' (versión ' + nodo.version + ').';
   return {
     mensaje: donde + ' ¿Traslado tus memorias, modelos y configuración a la instalación nueva?',
-    detalle: 'Las memorias, los modelos y los ficheros de tu 4.x no se borran ni se cambian: se copian. Lo que sí se le hace: si su demonio está en marcha se le pide un cierre limpio, y sus clientes y su arranque automático pasan a la instalación nueva.',
+    detalle: 'Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes y su arranque automático (si lo tenía) pasan a usar la instalación nueva.',
   };
 }
 

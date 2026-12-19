@@ -5,6 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const {
   CODIGO_SIN_MODELO, OPCION_TRASLADAR, OPCION_SIN_TRASLADAR, argumentosInstalar, leerHallazgo, textosTraslado,
@@ -125,11 +126,23 @@ test('textosTraslado: pregunta con el mismo sentido que el motor, también para 
   // arranque de la 4.x sí se les hace algo; no puede decir que la carpeta «no se modifica».
   assert.match(ok.detalle, /no se borran ni se cambian: se copian/);
   assert.match(ok.detalle, /su demonio está en marcha se le pide un cierre limpio/);
-  assert.match(ok.detalle, /pasan a la instalación nueva/);
+  assert.match(ok.detalle, /pasan a usar la instalación nueva/);
   assert.doesNotMatch(ok.detalle, /no se modifica/);
   const vieja = textosTraslado({ raiz: '/n/b', version: '4.22.0' });
   assert.equal(vieja.detalle, ok.detalle);
   assert.match(vieja.mensaje, /\/n\/b \(versión 4\.22\.0\)\. ¿Traslado tus memorias/);
+});
+
+// Causa raíz: la frase de lo que se le hace a la 4.x estaba escrita dos veces (Rust y JS) y la copia de
+// JS se quedó corta (sin los procesos a la escucha ni la marca temporal). Su única redacción es el
+// macro `la_4x_queda!` del motor; esta prueba la lee del fuente y falla si el modal dice otra cosa.
+test('textosTraslado: el detalle es EXACTAMENTE la frase LA_4X_QUEDA del motor', () => {
+  const fuente = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'motor', 'src', 'relevo', 'mod.rs'), 'utf8');
+  const m = /macro_rules! la_4x_queda \{\s*\(\) => \{\s*"((?:[^"\\]|\\.)*)"/.exec(fuente);
+  assert.ok(m, 'no se encuentra el macro la_4x_queda! en motor/src/relevo/mod.rs');
+  // El literal de Rust no lleva escapes en esta frase; si algún día los lleva, hay que decodificarlos aquí.
+  assert.ok(!m[1].includes('\\'), 'la frase de Rust lleva escapes: decodificarlos antes de comparar');
+  assert.equal(textosTraslado({ raiz: '/n/a', version: '4.23.0' }).detalle, m[1]);
 });
 
 test('elementosDelSelector: cada raíz con su versión y, al final, instalar sin trasladar', () => {
