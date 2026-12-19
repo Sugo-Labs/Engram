@@ -1,16 +1,17 @@
 // =====================================================================================
 // cuerpo.wgsl: cada Spark es un CUERPO BLANDO, no un disco.
 //
-// Una instancia = un nodo; un cuadrilátero que cubre cuerpo + halo. Todo se dibuja en el
-// fragmento a partir de la distancia polar al centro:
-//   - Contorno irregular: radio(ángulo) = 1 + ruido angular (suma de senos con fase por id)
-//     + lóbulos hacia las 4 raíces del nodo (mismo ángulo que usan las fibras).
+// Una instancia = un nodo, como IMPOSTOR orientado a la cámara: el centro se proyecta con la
+// cámara y el cuadrilátero se extiende en PIXELES, con el radio escalado por la distancia
+// (`esc_d`) y la luz por la profundidad (`atenua`). Todo se dibuja en el fragmento a partir de la
+// distancia polar al centro:
+//   - Contorno irregular: radio(ángulo) = 1 + ruido angular (suma de senos con fase por id).
 //   - Núcleo: mancha brillante desplazada del centro (determinista por id), gradiente interior
 //     y un aro de membrana.
 //   - Halo: caída gaussiana en torno al contorno. Los de un proyecto encendido «laten»: el
 //     radio del halo respira con fase repartida por id para que no latan todos a la vez.
-//   - Mezcla premultiplicada: rgb va sumado; alfa > 0 solo en el cuerpo, que así TAPA un poco
-//     las fibras de debajo (la fibra se hunde en el cuerpo) y el halo (alfa 0) suma luz.
+//   - Mezcla premultiplicada: rgb va sumado; el alfa (CUE_OPACIDAD, casi 0) apenas tapa lo de
+//     debajo: sin búfer de profundidad no se puede tapar bien lo lejano, así que se suma luz.
 //   - A plena luz: vivos y de su color. El resto, tenue, con la ganancia de su nivel de luz.
 // =====================================================================================
 
@@ -36,19 +37,21 @@ fn vs_cuerpo(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
   let c = q[vi];
   let n = nodos[ii];
   let es_vivo = vivo(ii);
-  let r = radio_cuerpo(n.importancia, es_vivo);
+  let clip = proyectar(pos_de(n));
+  var o: VSal;
+  // Detrás de la cámara (o encima): el cuerpo no se pinta.
+  if (clip.w < PROF_W_MIN) { o.pos = FUERA; return o; }
+  let r = radio_cuerpo(n.importancia, es_vivo, clip.w);
   let latido = 1.0 + select(0.0, LAT_AMPLITUD, es_vivo) * sin(V.tiempo * LAT_FRECUENCIA + h01(n.id * 31u + 5u) * TAU);
   let hr = CUE_HALO_RADIO * latido;
-  // Los lóbulos pueden sobrepasar el radio base: se reserva margen.
-  let medio = r * max(hr, CUE_MARGEN_LOBULOS) + CUE_MARGEN_PX;
-  var o: VSal;
+  let medio = r * max(hr, CUE_MARGEN_CUERPO) + CUE_MARGEN_PX;
   o.p = c * medio;
-  o.pos = vec4<f32>(a_clip(a_px(n.pos) + o.p), 0.0, 1.0);
+  o.pos = px_a_clip(clip_a_px(clip) + o.p);
   o.radio = r;
   o.id = n.id;
   o.vivo = select(0u, 1u, es_vivo);
   o.halo_r = hr;
-  o.color = vec4<f32>(color_nodo(ii), ganancia_luz(luz(ii)));
+  o.color = vec4<f32>(color_nodo(ii), ganancia_luz(luz(ii)) * atenua(clip.w));
   return o;
 }
 
@@ -65,8 +68,7 @@ fn fs_cuerpo(i: VSal) -> @location(0) vec4<f32> {
   let f2 = h01(i.id * 13u + 2u) * TAU;
   let f3 = h01(i.id * 13u + 3u) * TAU;
   let ruido = sin(2.0 * a + f1) * 0.5 + sin(3.0 * a + f2) * 0.3 + sin(5.0 * a + f3) * 0.2;
-  let lobulo = pow(max(0.0, cos(4.0 * (a - angulo_nodo(i.id)))), CUE_LOBULOS_AGUDEZA);
-  let rc = i.radio * (1.0 + CUE_IRREGULARIDAD * ruido + CUE_LOBULOS * lobulo);
+  let rc = i.radio * (1.0 + CUE_IRREGULARIDAD * ruido);
   let rho = r / max(rc, 0.5);
 
   // ---- Cuerpo ----
@@ -93,6 +95,6 @@ fn fs_cuerpo(i: VSal) -> @location(0) vec4<f32> {
   let halo = exp(-rho * rho * CUE_HALO_CAIDA) * corte * CUE_HALO_GANANCIA;
 
   let rgb = (cuerpo_rgb * cuerpo + col * halo) * i.color.a;
-  let alfa = cuerpo * select(CUE_OPACIDAD_APAGADO, CUE_OPACIDAD_VIVO, es_vivo);
+  let alfa = cuerpo * CUE_OPACIDAD;
   return vec4<f32>(rgb, alfa);
 }

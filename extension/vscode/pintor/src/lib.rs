@@ -1,14 +1,15 @@
 //! Pintor con GPU del mapa del corpus de SUGO Engram (spec 5.1.0, parte 3).
 //!
-//! Pinta con WebGPU (wgpu, vía solo WebGPU) el mapa que la vista de la extensión ya tiene
-//! calculado: fibras curvas que brillan, cuerpos blandos con halo e impulsos de luz por las fibras
-//! de los proyectos encendidos, en alto rango y comprimido al final.
+//! Pinta con WebGPU (wgpu, vía solo WebGPU) el mapa en 3D que la vista de la extensión ya tiene
+//! calculado: fibras curvas en el espacio que brillan, cuerpos blandos con halo orientados a la
+//! cámara e impulsos de luz por las fibras de los proyectos encendidos, en alto rango y comprimido
+//! al final. La cámara (órbita, giro, zoom) es de JS: aquí solo llega su matriz.
 //!
 //! # Dueños
 //! - [`ajustes`]: TODOS los números del aspecto. Los sombreadores solo los leen.
 //! - [`escena`]: validación de lo que llega de JS y formato de los búferes de GPU.
 //! - [`colores`]: los colores que manda JS (el pintor no decide ninguno).
-//! - [`vista`]: lienzo, transformación mapa→pantalla (la de `geometria.js`) y reloj (el de JS).
+//! - [`vista`]: lienzo, cámara (la matriz de `camara.js`, sin recalcular la perspectiva) y reloj (el de JS).
 //! - [`sombreadores`]: fuentes WGSL y su composición.
 //! - `gpu` (solo wasm): dispositivo, recursos y una pasada por módulo.
 //! - `puerta` (solo wasm): la API de `wasm-bindgen` que usa la vista. Su documentación es el

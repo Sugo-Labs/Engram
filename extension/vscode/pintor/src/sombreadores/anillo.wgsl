@@ -20,14 +20,16 @@ fn vs_anillo(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -
   var q = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
   let idx = anillos[ii];
   let n = nodos[idx];
+  var o: VSal;
+  let clip = proyectar(pos_de(n));
+  if (clip.w < PROF_W_MIN) { o.pos = FUERA; return o; }
   let es_senalado = ii == 0u;
   let separacion = select(ANI_SEPARACION_PX, ANI_SENALADO_SEPARACION_PX, es_senalado);
   let grosor = select(ANI_GROSOR_PX, ANI_SENALADO_GROSOR_PX, es_senalado);
-  let radio = radio_cuerpo(n.importancia, vivo(idx)) + separacion;
+  let radio = radio_cuerpo(n.importancia, vivo(idx), clip.w) + separacion;
   let medio = radio + grosor * 3.0 + 1.0;
-  var o: VSal;
   o.p = q[vi] * medio;
-  o.pos = vec4<f32>(a_clip(a_px(n.pos) + o.p), 0.0, 1.0);
+  o.pos = px_a_clip(clip_a_px(clip) + o.p);
   o.radio = radio;
   o.grosor = grosor;
   return o;

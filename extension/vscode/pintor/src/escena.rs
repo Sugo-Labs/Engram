@@ -111,12 +111,13 @@ impl Mascara {
     }
 }
 
-/// Nodo tal cual lo lee el sombreador (`struct Nodo` de `comun.wgsl`). 16 bytes.
+/// Nodo tal cual lo lee el sombreador (`struct Nodo` de `comun.wgsl`). 20 bytes: el sombreador lo
+/// declara con tres `f32` sueltos y no con un `vec3` (que se alinearía a 16 y costaría relleno).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct NodoGpu {
-    /// Posición en coordenadas del mapa.
-    pub pos: [f32; 2],
+    /// Posición en coordenadas del mapa (x, y, z).
+    pub pos: [f32; 3],
     /// Importancia 0..1 (tamaño del cuerpo).
     pub importancia: f32,
     /// Id real del Spark: semilla del azar determinista (comba, contorno, fase).
@@ -171,6 +172,8 @@ pub struct NodosJs<'a> {
     pub xs: &'a [f32],
     /// Posición y en el mapa.
     pub ys: &'a [f32],
+    /// Posición z en el mapa.
+    pub zs: &'a [f32],
     /// Importancia 0..1.
     pub importancias: &'a [f32],
 }
@@ -212,19 +215,20 @@ impl Escena {
             &[
                 ("xs", g.xs.len()),
                 ("ys", g.ys.len()),
+                ("zs", g.zs.len()),
                 ("importancias", g.importancias.len()),
             ],
         )?;
         let (estado, max_color) = preparar_estado(n, luces, num_colores)?;
         let mut nodos = Vec::with_capacity(n);
-        for (i, ((&id, (&x, &y)), &imp)) in g
+        for (i, ((&id, (&x, (&y, &z))), &imp)) in g
             .ids
             .iter()
-            .zip(g.xs.iter().zip(g.ys))
+            .zip(g.xs.iter().zip(g.ys.iter().zip(g.zs)))
             .zip(g.importancias)
             .enumerate()
         {
-            for (campo, v) in [("xs", x), ("ys", y)] {
+            for (campo, v) in [("xs", x), ("ys", y), ("zs", z)] {
                 if !(v.is_finite() && v.abs() <= COORD_MAX) {
                     return Err(ErrorPintor::dato(
                         campo,
@@ -239,7 +243,7 @@ impl Escena {
                 ));
             }
             nodos.push(NodoGpu {
-                pos: [x, y],
+                pos: [x, y, z],
                 importancia: imp,
                 id,
             });
@@ -465,6 +469,7 @@ mod pruebas {
         ids: &[u32],
         xs: &[f32],
         ys: &[f32],
+        zs: &[f32],
         imp: &[f32],
         niveles: &[u8],
         colores: &[u8],
@@ -475,6 +480,7 @@ mod pruebas {
                 ids,
                 xs,
                 ys,
+                zs,
                 importancias: imp,
             },
             LucesJs { niveles, colores },
@@ -490,6 +496,7 @@ mod pruebas {
             &[10, 11, 12, 13],
             &[0.0, 1.0, 2.0, 3.0],
             &[0.0, -1.0, 5.5, 2.0],
+            &[0.5, 0.0, -3.0, 4.0],
             &[0.9, 0.5, 0.0, 1.0],
             &[3, 2, 1, 1],
             &[1, 0, 0, 0],
@@ -505,13 +512,13 @@ mod pruebas {
         assert_eq!(
             e.nodos()[2],
             NodoGpu {
-                pos: [2.0, 5.5],
+                pos: [2.0, 5.5, -3.0],
                 importancia: 0.0,
                 id: 12
             }
         );
         assert_eq!(e.estado(), &[3 | (1 << 8), 2, 1, 1]);
-        assert_eq!(bytemuck::cast_slice::<NodoGpu, u8>(e.nodos()).len(), 4 * 16);
+        assert_eq!(bytemuck::cast_slice::<NodoGpu, u8>(e.nodos()).len(), 4 * 20);
     }
 
     #[test]
@@ -558,18 +565,20 @@ mod pruebas {
         let ids = [1u32, 2];
         let bien = [0.5f32, 0.5];
         type Caso<'a> = (&'a [f32], &'a [f32], &'a [f32], &'a [u8], &'a [u8]);
-        let casos: [Caso<'_>; 7] = [
+        // (x, z, importancias, luces, colores) con y siempre buena: cada caso rompe una sola cosa.
+        let casos: [Caso<'_>; 8] = [
             (&[0.0], &bien, &bien, &[1, 1], &[0, 0]),
             (&[f32::NAN, 0.0], &bien, &bien, &[1, 1], &[0, 0]),
             (&[2.0e6, 0.0], &bien, &bien, &[1, 1], &[0, 0]),
+            (&bien, &[0.0, f32::INFINITY], &bien, &[1, 1], &[0, 0]),
             (&bien, &bien, &[0.5, 1.5], &[1, 1], &[0, 0]),
             (&bien, &bien, &bien, &[1, 4], &[0, 0]),
             (&bien, &bien, &bien, &[0, 1], &[0, 0]),
             (&bien, &bien, &bien, &[1, 1], &[0, 2]),
         ];
-        for (xs, ys, imp, luces, colores) in casos {
+        for (xs, zs, imp, luces, colores) in casos {
             assert!(matches!(
-                cargar(&mut e, &ids, xs, ys, imp, luces, colores, 2),
+                cargar(&mut e, &ids, xs, &bien, zs, imp, luces, colores, 2),
                 Err(ErrorPintor::DatoInvalido { .. })
             ));
             assert_eq!(e.nodos().len(), 4, "la escena anterior sigue");
@@ -605,6 +614,7 @@ mod pruebas {
             &vec![0.0; n],
             &vec![0.0; n],
             &vec![0.0; n],
+            &vec![0.0; n],
             &vec![1; n],
             &vec![0; n],
             1,
@@ -616,6 +626,7 @@ mod pruebas {
         cargar(
             &mut e,
             &ids,
+            &vec![0.0; n],
             &vec![0.0; n],
             &vec![0.0; n],
             &vec![0.0; n],
@@ -705,6 +716,7 @@ mod pruebas {
         cargar(
             &mut e,
             &[1, 2],
+            &[0.0; 2],
             &[0.0; 2],
             &[0.0; 2],
             &[0.0; 2],

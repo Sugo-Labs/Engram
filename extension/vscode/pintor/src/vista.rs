@@ -1,35 +1,40 @@
-//! Lienzo (tamaño y densidad), transformación mapa→pantalla y reloj, validados y empaquetados en
-//! el uniforme `Vista` de los sombreadores.
+//! Lienzo (tamaño y densidad), cámara y reloj, validados y empaquetados en el uniforme `Vista` de
+//! los sombreadores.
 //!
-//! La transformación es la de `vista/geometria.js` (su dueño), sin recalcularla: pantalla =
-//! mapa * escala + (ox, oy), en px CSS. JS manda además la escala de encaje (la que muestra el
-//! mapa entero) para que el factor de tamaño de cuerpos y fibras no dependa de la caja del mapa:
-//! el encaje es de `geometria.js`, aquí solo se lee.
+//! La cámara es la de `vista/camara.js` (su dueño, el ÚNICO sitio que sabe de perspectiva en JS):
+//! aquí solo se recibe su matriz vista-proyección ya hecha, con la distancia al centro de la escena
+//! y el radio de esta, y se valida. La proyección no se recalcula en Rust, así que los dos pintores
+//! y el toque del ratón no pueden discrepar.
 
 use bytemuck::{Pod, Zeroable};
 
-use crate::ajustes::{POS_BLOOM_DIVISOR, ZOOM_EXPONENTE, ZOOM_RELATIVO_MIN};
+use crate::ajustes::POS_BLOOM_DIVISOR;
 use crate::error::{ErrorPintor, Resultado};
 
 /// Densidad de píxeles máxima admitida: por encima no hay pantallas y sería un dato roto.
 pub const DPR_MAX: f32 = 8.0;
 
-/// Uniforme `Vista` tal cual lo ve el sombreador (`comun.wgsl`). 32 bytes.
+/// Uniforme `Vista` tal cual lo ve el sombreador (`comun.wgsl`). 96 bytes.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct UniformeVista {
+    /// Matriz vista-proyección de la cámara, por columnas.
+    pub vp: [f32; 16],
     /// Tamaño del lienzo, px CSS.
     pub res: [f32; 2],
-    /// Desplazamiento (ox, oy), px CSS.
-    pub desplaz: [f32; 2],
-    /// px CSS por unidad de mapa.
-    pub escala: f32,
-    /// Factor de tamaño con la ampliación (ver [`factor_ampliacion`]).
-    pub zf: f32,
     /// Segundos que pone JS.
     pub tiempo: f32,
-    /// Relleno hasta múltiplo de 16 bytes.
-    pub relleno: f32,
+    /// Distancia de la cámara al centro de la escena (referencia de tamaño y de luz por profundidad).
+    pub dist: f32,
+    /// Radio de la escena: el ancho del volumen sobre el que se reparte la luz por profundidad.
+    pub radio: f32,
+    /// Relleno hasta múltiplo de 16 bytes. Son tres `f32` y no un arreglo porque en un uniforme
+    /// WGSL un arreglo de `f32` se separa de 16 en 16.
+    pub relleno0: f32,
+    /// Relleno (ver `relleno0`).
+    pub relleno1: f32,
+    /// Relleno (ver `relleno0`).
+    pub relleno2: f32,
 }
 
 /// Tamaño del lienzo en píxeles de dispositivo y su densidad. Invariante: lados de 1 al máximo
@@ -92,64 +97,64 @@ impl Lienzo {
     }
 }
 
-/// Transformación mapa→pantalla validada: escalas positivas y todo finito en f32.
+/// Cámara validada: matriz finita, distancia y radio positivos y finitos.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Transformacion {
-    escala: f32,
-    ox: f32,
-    oy: f32,
-    escala_encaje: f32,
+pub struct Camara {
+    matriz: [f32; 16],
+    dist: f32,
+    radio: f32,
 }
 
-impl Default for Transformacion {
-    /// Identidad (un px por unidad de mapa), hasta que JS mande la suya.
+impl Default for Camara {
+    /// Identidad a distancia y radio 1, hasta que JS mande la suya.
     fn default() -> Self {
+        let mut matriz = [0.0; 16];
+        for i in 0..4 {
+            if let Some(c) = matriz.get_mut(i * 5) {
+                *c = 1.0;
+            }
+        }
         Self {
-            escala: 1.0,
-            ox: 0.0,
-            oy: 0.0,
-            escala_encaje: 1.0,
+            matriz,
+            dist: 1.0,
+            radio: 1.0,
         }
     }
 }
 
-impl Transformacion {
-    /// Valida la transformación que manda JS (en f64, como la guarda `geometria.js`).
+impl Camara {
+    /// Valida la cámara que manda JS.
     ///
     /// # Errors
-    /// [`ErrorPintor::DatoInvalido`] si algún valor no es finito en f32 o alguna escala no es positiva.
-    pub fn nueva(escala: f64, ox: f64, oy: f64, escala_encaje: f64) -> Resultado<Self> {
-        let finito = |campo: &'static str, v: f64| -> Resultado<f32> {
-            let f = v as f32;
-            if f.is_finite() {
-                Ok(f)
-            } else {
-                Err(ErrorPintor::dato(campo, format!("{v} no es finito en f32")))
+    /// [`ErrorPintor::DatoInvalido`] si la matriz no tiene 16 números finitos o si `dist` o `radio`
+    /// no son finitos y positivos (una división entre ellos en el sombreador daría NaN).
+    pub fn nueva(matriz: &[f32], dist: f32, radio: f32) -> Resultado<Self> {
+        let matriz: [f32; 16] = matriz.try_into().map_err(|_| {
+            ErrorPintor::dato(
+                "matriz",
+                format!("longitud {}, se esperaban 16", matriz.len()),
+            )
+        })?;
+        if let Some((i, v)) = matriz.iter().enumerate().find(|(_, v)| !v.is_finite()) {
+            return Err(ErrorPintor::dato(
+                "matriz",
+                format!("elemento {i}: {v} no es finito"),
+            ));
+        }
+        for (campo, v) in [("dist", dist), ("radio", radio)] {
+            if !(v.is_finite() && v > 0.0) {
+                return Err(ErrorPintor::dato(
+                    campo,
+                    format!("{v} no es positivo y finito"),
+                ));
             }
-        };
-        let positivo = |campo: &'static str, v: f64| -> Resultado<f32> {
-            let f = finito(campo, v)?;
-            if f > 0.0 {
-                Ok(f)
-            } else {
-                Err(ErrorPintor::dato(campo, format!("{v} no es positiva")))
-            }
-        };
+        }
         Ok(Self {
-            escala: positivo("escala", escala)?,
-            ox: finito("ox", ox)?,
-            oy: finito("oy", oy)?,
-            escala_encaje: positivo("escalaEncaje", escala_encaje)?,
+            matriz,
+            dist,
+            radio,
         })
     }
-}
-
-/// Factor de tamaño de cuerpos y fibras: crece con la potencia [`ZOOM_EXPONENTE`] de la escala
-/// relativa al encaje (1 con el mapa entero).
-pub fn factor_ampliacion(t: &Transformacion) -> f32 {
-    let relativa =
-        (f64::from(t.escala) / f64::from(t.escala_encaje)).max(f64::from(ZOOM_RELATIVO_MIN));
-    relativa.powf(f64::from(ZOOM_EXPONENTE)) as f32
 }
 
 /// Valida el instante que pone JS, en segundos.
@@ -172,14 +177,16 @@ pub fn tiempo(segundos: f64) -> Resultado<f32> {
 }
 
 /// Empaqueta el uniforme de un fotograma.
-pub fn uniforme(lienzo: &Lienzo, t: &Transformacion, tiempo: f32) -> UniformeVista {
+pub fn uniforme(lienzo: &Lienzo, c: &Camara, tiempo: f32) -> UniformeVista {
     UniformeVista {
+        vp: c.matriz,
         res: lienzo.css(),
-        desplaz: [t.ox, t.oy],
-        escala: t.escala,
-        zf: factor_ampliacion(t),
         tiempo,
-        relleno: 0.0,
+        dist: c.dist,
+        radio: c.radio,
+        relleno0: 0.0,
+        relleno1: 0.0,
+        relleno2: 0.0,
     }
 }
 
@@ -218,19 +225,31 @@ mod pruebas {
     }
 
     #[test]
-    fn transformacion_y_factor() {
-        let t = Transformacion::nueva(4.0, 10.0, -5.0, 0.5).unwrap();
-        // 8 veces el encaje -> 8^0,6.
-        assert!((factor_ampliacion(&t) - 8f32.powf(0.6)).abs() < 1e-5);
-        let encaje = Transformacion::nueva(0.5, 0.0, 0.0, 0.5).unwrap();
-        assert_eq!(factor_ampliacion(&encaje), 1.0);
-        for (e, ox, enc) in [
-            (0.0, 0.0, 1.0),
-            (1.0, f64::NAN, 1.0),
-            (1.0, 0.0, -1.0),
-            (1e300, 0.0, 1.0),
+    fn camara_valida_matriz_distancia_y_radio() {
+        let mut m = [0.0f32; 16];
+        m[0] = 1.0;
+        assert!(Camara::nueva(&m, 500.0, 120.0).is_ok());
+        assert!(Camara::nueva(&m[..15], 500.0, 120.0).is_err(), "longitud");
+        let mut nan = m;
+        nan[7] = f32::NAN;
+        assert!(Camara::nueva(&nan, 500.0, 120.0).is_err());
+        for (d, r) in [
+            (0.0, 1.0),
+            (1.0, 0.0),
+            (-1.0, 1.0),
+            (f32::INFINITY, 1.0),
+            (1.0, f32::NAN),
         ] {
-            assert!(Transformacion::nueva(e, ox, 0.0, enc).is_err());
+            assert!(Camara::nueva(&m, d, r).is_err(), "{d} {r}");
+        }
+    }
+
+    #[test]
+    fn la_camara_por_defecto_es_la_identidad() {
+        let c = Camara::default();
+        let u = uniforme(&Lienzo::nuevo(10, 10, 1.0, 64).unwrap(), &c, 0.0);
+        for (i, v) in u.vp.iter().enumerate() {
+            assert_eq!(*v, if i % 5 == 0 { 1.0 } else { 0.0 }, "{i}");
         }
     }
 
@@ -245,9 +264,11 @@ mod pruebas {
     #[test]
     fn uniforme_en_px_css() {
         let l = Lienzo::nuevo(3200, 2000, 2.0, 8192).unwrap();
-        let u = uniforme(&l, &Transformacion::default(), 1.5);
+        let c = Camara::nueva(&Camara::default().matriz, 800.0, 90.0).unwrap();
+        let u = uniforme(&l, &c, 1.5);
         assert_eq!(u.res, [1600.0, 1000.0]);
         assert_eq!(u.tiempo, 1.5);
-        assert_eq!(std::mem::size_of::<UniformeVista>(), 32);
+        assert_eq!((u.dist, u.radio), (800.0, 90.0));
+        assert_eq!(std::mem::size_of::<UniformeVista>(), 96);
     }
 }

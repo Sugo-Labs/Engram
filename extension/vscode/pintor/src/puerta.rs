@@ -10,10 +10,10 @@
 //! catch (e) { /* e.name: SinWebGpu | SinAdaptador | SinDispositivo | Superficie -> pintor 2D, e.message a la vista */ }
 //! p.perdida().then((info) => { /* info.reason, info.message -> pasar al 2D sin recargar */ });
 //! p.fijarColores(clases12, fondo3, neutro3, coloresDeNodo3k);
-//! p.cargarNodos(ids, xs, ys, importancias, luces, indicesDeColor);
+//! p.cargarNodos(ids, xs, ys, zs, importancias, luces, indicesDeColor);
 //! p.cargarPares(0, a, b, pesos); p.cargarPares(1, ...); p.cargarPares(2, ...);
 //! p.fijarClases(0b0111);
-//! p.fijarVista(vista.escala, vista.ox, vista.oy, escalaDeEncaje);
+//! p.fijarCamara(proy.m, proy.dist, proy.radio);   // la de vista/camara.js, ya calculada
 //! p.pintar(segundos);                       // un fotograma; true si se pintó
 //! // más tarde: p.cargarPares(3, ...) (entidad), p.actualizarLuces(...), p.fijarSenalado(i), ...
 //! p.liberar();
@@ -21,11 +21,13 @@
 //!
 //! # Reglas del contrato
 //! - **Quién decide qué.** El pintor solo pinta. Posiciones, niveles de luz (`luces.js`), índice
-//!   de color de cada nodo y colores (`estilo.js`), transformación y encaje (`geometria.js`),
-//!   qué hay bajo el cursor y qué clases pinta la leyenda llegan de JS ya decididos.
-//! - **Unidades.** Coordenadas del mapa tal cual; transformación en px CSS (pantalla = mapa *
-//!   escala + (ox, oy)); tamaño del lienzo en px de dispositivo más la densidad. El pintor fija
-//!   `canvas.width/height` (px de dispositivo); JS solo pone el tamaño CSS del elemento.
+//!   de color de cada nodo y colores (`estilo.js`), la cámara (`camara.js`: matriz vista-proyección,
+//!   distancia y radio de la escena), qué hay bajo el cursor (`geometria.js`) y qué clases pinta la
+//!   leyenda llegan de JS ya decididos.
+//! - **Unidades.** Coordenadas del mapa en 3D tal cual; la matriz lleva un punto del mapa a clip
+//!   (columnas, `w` = profundidad de vista) para un lienzo del tamaño CSS vigente; tamaño del lienzo
+//!   en px de dispositivo más la densidad. El pintor fija `canvas.width/height` (px de dispositivo);
+//!   JS solo pone el tamaño CSS del elemento.
 //! - **Colores.** RGB 0..1 sin gamma (componentes CSS / 255), en arreglos planos.
 //! - **Clases.** Código 0 parecido, 1 hermanas, 2 juntas, 3 entidad (el orden de
 //!   `estilo.CLASES`); la máscara de `fijarClases` lleva el bit `1 << código`.
@@ -44,7 +46,7 @@ use crate::colores::Paleta;
 use crate::error::ErrorPintor;
 use crate::escena::{Clase, Escena, LucesJs, Mascara, NodosJs, TOPE_NODOS, TOPE_PARES};
 use crate::gpu::Gpu;
-use crate::vista::{self, Lienzo, Transformacion};
+use crate::vista::{self, Camara, Lienzo};
 
 impl From<ErrorPintor> for JsValue {
     fn from(e: ErrorPintor) -> Self {
@@ -63,7 +65,7 @@ pub struct Pintor {
     gpu: Gpu,
     escena: Escena,
     paleta: Option<Paleta>,
-    transformacion: Transformacion,
+    camara: Camara,
     mascara: Mascara,
     senalado: Option<u32>,
 }
@@ -87,7 +89,7 @@ impl Pintor {
             gpu,
             escena: Escena::default(),
             paleta: None,
-            transformacion: Transformacion::default(),
+            camara: Camara::default(),
             mascara: Mascara::FUERTES,
             senalado: None,
         })
@@ -126,18 +128,23 @@ impl Pintor {
     }
 
     /// Carga los nodos (un elemento por nodo en cada arreglo): `ids` (id del Spark, semilla del
-    /// aspecto), `xs` e `ys` (posición), `importancias` (0..1), `luces` (1, 2 o 3) y
+    /// aspecto), `xs`, `ys` y `zs` (posición), `importancias` (0..1), `luces` (1, 2 o 3) y
     /// `indicesColor` (posición en los colores de nodo). Vacía los pares y el punto señalado: hay
     /// que volver a cargar los pares de cada clase.
     ///
     /// # Errors
     /// `FaltaDato` sin colores fijados; `TopeSuperado` con más de 20.000 nodos; `DatoInvalido`.
     #[wasm_bindgen(js_name = cargarNodos)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "refleja uno a uno los arreglos de la puerta con JS (un arreglo por columna del nodo)"
+    )]
     pub fn cargar_nodos(
         &mut self,
         ids: &[u32],
         xs: &[f32],
         ys: &[f32],
+        zs: &[f32],
         importancias: &[f32],
         luces: &[u8],
         indices_color: &[u8],
@@ -148,6 +155,7 @@ impl Pintor {
                 ids,
                 xs,
                 ys,
+                zs,
                 importancias,
             },
             LucesJs {
@@ -228,15 +236,15 @@ impl Pintor {
         Ok(())
     }
 
-    /// Transformación mapa→pantalla (la vista de `geometria.js`: px = mapa * escala + (ox, oy),
-    /// en px CSS) y la escala que encaja el mapa entero (referencia del tamaño de cuerpos y
-    /// fibras al ampliar).
+    /// Cámara de este fotograma: la matriz vista-proyección de `camara.js` (16 números, por
+    /// columnas), la distancia de la cámara al centro de la escena y el radio de esta (referencias
+    /// del tamaño y la luz por profundidad). Se manda antes de cada `pintar` que cambie la cámara.
     ///
     /// # Errors
-    /// `DatoInvalido` si algún valor no es finito o alguna escala no es positiva.
-    #[wasm_bindgen(js_name = fijarVista)]
-    pub fn fijar_vista(&mut self, escala: f64, ox: f64, oy: f64, escala_encaje: f64) -> R<()> {
-        self.transformacion = Transformacion::nueva(escala, ox, oy, escala_encaje)?;
+    /// `DatoInvalido` si la matriz no son 16 números finitos o si `dist` o `radio` no son positivos.
+    #[wasm_bindgen(js_name = fijarCamara)]
+    pub fn fijar_camara(&mut self, matriz: &[f32], dist: f32, radio: f32) -> R<()> {
+        self.camara = Camara::nueva(matriz, dist, radio)?;
         Ok(())
     }
 
@@ -251,7 +259,7 @@ impl Pintor {
             return Err(ErrorPintor::FaltaDato("colores (fijarColores)").into());
         }
         let t = vista::tiempo(segundos)?;
-        let u = vista::uniforme(self.gpu.lienzo(), &self.transformacion, t);
+        let u = vista::uniforme(self.gpu.lienzo(), &self.camara, t);
         Ok(self.gpu.pintar(&u, self.mascara)?)
     }
 

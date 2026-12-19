@@ -170,24 +170,22 @@ ajustes! {
     LAT_FRECUENCIA: f32 = 1.3;
 
     // ---------------------------------------------------------------- Cuerpos
-    /// Radio del cuerpo de importancia 0, px CSS (con el mapa entero a la vista).
-    CUE_RADIO_BASE_PX: f32 = 3.0;
+    /// Radio del cuerpo de importancia 0, px CSS, a la distancia del centro de la escena (más cerca
+    /// crece y más lejos mengua: ver `PROF_ESC_*`). Algo menor que en plano: en 3D hay más solape.
+    CUE_RADIO_BASE_PX: f32 = 2.4;
     /// Radio que añade la importancia (cuadrática), px CSS.
-    CUE_RADIO_IMPORTANCIA_PX: f32 = 5.5;
+    CUE_RADIO_IMPORTANCIA_PX: f32 = 4.4;
     /// Radio relativo de los nodos que no están a plena luz.
     CUE_RADIO_APAGADO: f32 = 0.72;
-    /// Amplitud del contorno irregular.
-    CUE_IRREGULARIDAD: f32 = 0.16;
-    /// Cuánto sobresalen los lóbulos hacia las raíces de las fibras.
-    CUE_LOBULOS: f32 = 0.16;
-    /// Agudeza de los lóbulos (más alto, más estrechos).
-    CUE_LOBULOS_AGUDEZA: f32 = 6.0;
-    /// Margen del cuadrilátero en radios de cuerpo, para que quepan lóbulos y halo.
-    CUE_MARGEN_LOBULOS: f32 = 1.7;
+    /// Amplitud del contorno irregular. Sin lóbulos hacia las raíces: en 3D las fibras no nacen en
+    /// direcciones de pantalla y el cuerpo se orienta siempre a la cámara.
+    CUE_IRREGULARIDAD: f32 = 0.10;
+    /// Margen mínimo del cuadrilátero en radios de cuerpo (el halo suele pedir más).
+    CUE_MARGEN_CUERPO: f32 = 1.7;
     /// Margen fijo del cuadrilátero, px CSS.
     CUE_MARGEN_PX: f32 = 2.0;
     /// Radio del halo, en radios de cuerpo.
-    CUE_HALO_RADIO: f32 = 3.2;
+    CUE_HALO_RADIO: f32 = 3.0;
     /// Luz del halo.
     CUE_HALO_GANANCIA: f32 = 0.5;
     /// Caída gaussiana del halo.
@@ -230,10 +228,10 @@ ajustes! {
     CUE_GANANCIA_MEDIA: f32 = 0.60;
     /// Luz del cuerpo a plena luz (nivel 3).
     CUE_GANANCIA_PLENA: f32 = 1.0;
-    /// Cuánto tapa el cuerpo a plena luz las fibras de debajo.
-    CUE_OPACIDAD_VIVO: f32 = 0.92;
-    /// Cuánto tapa el cuerpo de los demás.
-    CUE_OPACIDAD_APAGADO: f32 = 0.75;
+    /// Cuánto tapa un cuerpo lo que tiene detrás. Casi nada, a propósito (primera toma del 3D,
+    /// revisable): sin búfer de profundidad no se puede tapar bien lo lejano, y con la luz sumándose
+    /// un cuerpo no esconde las fibras ni los Sparks que quedan detrás.
+    CUE_OPACIDAD: f32 = 0.065;
 
     // ---------------------------------------------------------------- Exposición y resplandor
     /// Exposición del mapeo de tonos: 1 - exp(-luz * exposición).
@@ -263,12 +261,22 @@ ajustes! {
     /// Cuánto oscurece la viñeta el fondo (el «oscurecimiento suave hacia los bordes»).
     POS_VINETA_FONDO: f32 = 0.8;
 
-    // ---------------------------------------------------------------- Ampliación
-    /// Exponente del factor de tamaño con la ampliación: al acercar, cuerpos y fibras engordan
-    /// mucho menos que el mapa (se ve más detalle, no una ampliación).
-    ZOOM_EXPONENTE: f32 = 0.6;
-    /// Escala relativa mínima con la que se calcula ese factor.
-    ZOOM_RELATIVO_MIN: f32 = 0.01;
+    // ---------------------------------------------------------------- Profundidad (cámara en 3D)
+    /// Plano cercano en unidades de vista: por debajo de esta profundidad (`w` de clip) un punto se
+    /// descarta (detrás de la cámara o encima de ella) y las divisiones por `w` se acotan con él.
+    PROF_W_MIN: f32 = 1.0;
+    /// Escala mínima del tamaño de cuerpos y grosores por distancia (lo más lejano).
+    PROF_ESC_MIN: f32 = 0.40;
+    /// Escala máxima del tamaño por distancia (lo más cercano).
+    PROF_ESC_MAX: f32 = 2.4;
+    /// Luz de lo más cercano del volumen de la escena. Mayor que 1: lo que queda delante luce más.
+    PROF_ATEN_CERCA: f32 = 1.35;
+    /// Luz de lo más lejano del volumen de la escena. Sin niebla de color: solo se escala la luz.
+    PROF_ATEN_LEJOS: f32 = 0.30;
+    /// Exponente con el que el grosor de las fibras sigue a la escala por distancia.
+    FIB_EXPONENTE_PROF: f32 = 0.8;
+    /// Paso (en fracción de la derivada de la curva) con el que se estima la tangente en pantalla.
+    FIB_PASO_TANGENTE: f32 = 0.01;
 
     // ---------------------------------------------------------------- Punto señalado
     /// Luz extra de las líneas del punto señalado (multiplica la de su fibra).

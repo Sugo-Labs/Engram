@@ -138,12 +138,14 @@ mod pruebas {
             (
                 "Vista",
                 vec![
+                    ("vp", o(offset_of!(UniformeVista, vp))),
                     ("res", o(offset_of!(UniformeVista, res))),
-                    ("desplaz", o(offset_of!(UniformeVista, desplaz))),
-                    ("escala", o(offset_of!(UniformeVista, escala))),
-                    ("zf", o(offset_of!(UniformeVista, zf))),
                     ("tiempo", o(offset_of!(UniformeVista, tiempo))),
-                    ("relleno", o(offset_of!(UniformeVista, relleno))),
+                    ("dist", o(offset_of!(UniformeVista, dist))),
+                    ("radio", o(offset_of!(UniformeVista, radio))),
+                    ("relleno0", o(offset_of!(UniformeVista, relleno0))),
+                    ("relleno1", o(offset_of!(UniformeVista, relleno1))),
+                    ("relleno2", o(offset_of!(UniformeVista, relleno2))),
                 ],
                 size_of::<UniformeVista>(),
             ),
@@ -160,7 +162,10 @@ mod pruebas {
             (
                 "Nodo",
                 vec![
-                    ("pos", o(offset_of!(NodoGpu, pos))),
+                    // El sombreador declara x, y, z sueltos; en Rust son los tres de `pos`.
+                    ("x", o(offset_of!(NodoGpu, pos))),
+                    ("y", o(offset_of!(NodoGpu, pos) + 4)),
+                    ("z", o(offset_of!(NodoGpu, pos) + 8)),
                     ("importancia", o(offset_of!(NodoGpu, importancia))),
                     ("id", o(offset_of!(NodoGpu, id))),
                 ],
@@ -188,13 +193,8 @@ mod pruebas {
 
     #[test]
     fn todos_los_ajustes_se_usan() {
-        // Los que solo usa Rust (teselado por tubería y factor de ampliación, que se calcula en CPU).
-        const SOLO_RUST: [&str; 4] = [
-            "FIB_SEGMENTOS_FUERTES",
-            "FIB_SEGMENTOS_ENTIDAD",
-            "ZOOM_EXPONENTE",
-            "ZOOM_RELATIVO_MIN",
-        ];
+        // Los que solo usa Rust (teselado por tubería).
+        const SOLO_RUST: [&str; 2] = ["FIB_SEGMENTOS_FUERTES", "FIB_SEGMENTOS_ENTIDAD"];
         // Solo código: un nombre citado en un comentario no cuenta como uso.
         let wgsl: String = [COMUN, FIBRA, CUERPO, ANILLO, POST]
             .iter()
@@ -216,8 +216,9 @@ mod pruebas {
     fn los_sombreadores_no_traen_numeros_de_aspecto_propios() {
         // Regla del apartado 17: los números del aspecto viven en ajustes.rs. Se vigilan los
         // literales con decimales fuera de los permitidos (estructurales: medios, unos, ceros,
-        // constantes del hash y de 2π, épsilon y los pesos fijos de la forma del contorno).
-        const PERMITIDOS: [&str; 17] = [
+        // constantes del hash y de 2π, épsilon, los pesos fijos de la forma del contorno y el umbral 0,8
+        // con que se elige un eje no paralelo a un vector unitario).
+        const PERMITIDOS: [&str; 18] = [
             "6.0",
             "0.0",
             "1.0",
@@ -226,6 +227,7 @@ mod pruebas {
             "4.0",
             "5.0",
             "0.5",
+            "0.8",
             "0.3",
             "0.2",
             "-1.0",
