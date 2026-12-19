@@ -19,7 +19,7 @@
 //! objeto nuevo; aquí detiene la acción con un error y queda intacto.
 //!
 //! Puerta pública: [`HOOKS_ANTIGRAVITY`], [`CLAVE_BLOQUE`], [`bloque_bootloader`],
-//! [`estado_de`], [`EstadoHook`], [`ruta_admite_cableado`], [`bin_para_antigravity`],
+//! [`estado_de`], [`EstadoHook`], [`bin_para_antigravity`],
 //! [`BinAntigravity`], [`planificar`],
 //! [`aplicar`], [`planificar_retirada`], [`aplicar_retirada`].
 
@@ -28,7 +28,7 @@ use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::nombre_corto;
+use super::nombre_corto::{self, ruta_admite_cableado};
 use super::ordenes_propias::{
     es_orden_de_la_instalacion, orden_de_script, reconocer_hook_propio, Forma,
 };
@@ -36,7 +36,6 @@ use super::respaldo::{
     aplicar_retirada_json, calcular_retirada, escribir_json_con_formato, examinar_json,
     leer_objeto_json, Calculo, Examen,
 };
-use crate::compat_js::es_espacio_js;
 use crate::json::{Objeto, Valor};
 use std::path::Path;
 
@@ -90,14 +89,6 @@ pub fn timeout_antigravity(evento: &str) -> u32 {
         .iter()
         .find(|h| h.evento == evento)
         .map_or(8, |h| h.timeout)
-}
-
-/// ¿Admite el host de Antigravity esta ruta en un comando? No: tokeniza por espacios y pasa las
-/// comillas literales al programa, así que una ruta con espacios parte el ejecutable en dos.
-/// Dueño ÚNICO de la regla: el que escribe el bloque (para avisar) y el que lo verifica
-/// ([`estado_de`]) se la preguntan aquí.
-pub fn ruta_admite_cableado(ruta: &str) -> bool {
-    !ruta.chars().any(es_espacio_js)
 }
 
 /// La carpeta `bin/` de la instalación TAL COMO se le da a Antigravity en la orden de un hook.

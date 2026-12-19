@@ -8,11 +8,20 @@
 //!
 //! Fuera de Windows no existe el concepto: siempre `None`.
 //!
-//! Puerta pública: [`NombreCorto`], [`del_sistema`], [`sin_espacios`].
+//! Puerta pública: [`NombreCorto`], [`del_sistema`], [`sin_espacios`], [`ruta_admite_cableado`].
 
 use super::entorno::Entorno;
-use super::hooks_antigravity::ruta_admite_cableado;
+use crate::compat_js::es_espacio_js;
 use crate::tuberia::Plataforma;
+
+/// ¿Admite una orden cableada esta ruta? No si lleva espacios: el host de Antigravity tokeniza por
+/// espacios y pasa las comillas literales al programa, y una orden con comillas pegada en
+/// PowerShell no se ejecuta sin `&`. Dueño ÚNICO de la regla «ruta sin espacios»: el que escribe el
+/// bloque de hooks, el que lo verifica y [`sin_espacios`] se la preguntan aquí. Vive en este módulo
+/// (y no en `hooks_antigravity`) para que la dependencia vaya en un solo sentido.
+pub fn ruta_admite_cableado(ruta: &str) -> bool {
+    !ruta.chars().any(es_espacio_js)
+}
 
 /// Resuelve el nombre corto de una ruta existente; `None` si no hay (volumen sin nombres cortos,
 /// ruta inexistente, fallo de la llamada). Sin la causa a propósito: quien llama solo decide entre
