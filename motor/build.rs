@@ -41,10 +41,38 @@ const OPCIONES: &[(&str, &str)] = &[
     ("SQLITE_ENABLE_API_ARMOR", ""),
 ];
 
+/// Ficheros del módulo del pintor con tarjeta gráfica, relativos a la raíz del repositorio. No se
+/// guardan en git: los genera `extension/vscode/scripts/construir-pintor.js` y compilarlos exige
+/// herramientas (objetivo wasm, wasm-bindgen) que no tiene todo el que compila el motor.
+const PINTOR: [&str; 2] = [
+    "../extension/vscode/src/grafo/vista/pintor/engram_pintor.js",
+    "../extension/vscode/src/grafo/vista/pintor/engram_pintor_bg.wasm",
+];
+
 fn main() {
+    marcar_pintor();
     if let Err(mensaje) = compilar() {
         eprintln!("error: no se pudo compilar la SQLite adoptada: {mensaje}");
         process::exit(1);
+    }
+}
+
+/// Emite la marca `pintor_incrustado` si los dos ficheros del pintor existen ahora.
+///
+/// Por qué una marca y no un `include_bytes!` incondicional: sin el pintor el motor debe compilar
+/// igual (la integración continua de verificación no lo construye) y el mapa del panel cae a 2D.
+/// Los ficheros se declaran como motivo de recompilación AUNQUE falten: cargo reconstruye el motor
+/// en cuanto aparecen, para que un ejecutable no se quede sin pintor por una caché vieja.
+fn marcar_pintor() {
+    println!("cargo:rustc-check-cfg=cfg(pintor_incrustado)");
+    let Some(raiz) = variable("CARGO_MANIFEST_DIR").map(PathBuf::from) else {
+        return;
+    };
+    for f in PINTOR {
+        println!("cargo:rerun-if-changed={}", raiz.join(f).display());
+    }
+    if PINTOR.iter().all(|f| raiz.join(f).is_file()) {
+        println!("cargo:rustc-cfg=pintor_incrustado");
     }
 }
 

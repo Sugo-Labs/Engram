@@ -790,3 +790,142 @@ Connection: close
     sin.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
     assert_eq!(sondear_demonio(&sin.bd, &sin.config), Sondeo::SinPanel);
 }
+
+/// Los scripts de la vista del mapa se sirven sin llave bajo `/panel/mapa/`, con su tipo y los
+/// mismos bytes que su único dueño (la carpeta de la vista de la extensión): la tabla no es una copia.
+#[test]
+fn la_vista_del_mapa_se_sirve_sin_llave_con_su_tipo() {
+    let a = demonio("rest-vista-mapa");
+    let s = servir(&a);
+    let vista = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../extension/vscode/src/grafo/vista");
+    for (fichero, tipo) in [
+        ("puente.js", "text/javascript; charset=utf-8"),
+        ("arranque.js", "text/javascript; charset=utf-8"),
+        ("mapa.css", "text/css; charset=utf-8"),
+    ] {
+        let r = pedir_sin_llave(&s, "GET", &format!("/panel/mapa/{fichero}"), "", None);
+        assert_eq!(r.estado, 200, "{fichero}");
+        assert_eq!(r.cabecera("content-type"), Some(tipo), "{fichero}");
+        assert_eq!(r.cuerpo, std::fs::read(vista.join(fichero)).unwrap());
+    }
+}
+
+/// El recorrido de directorios no escapa por las rutas nuevas: ni hacia fuera del panel ni hacia
+/// carpetas hermanas de la vista que la tabla no incrusta.
+#[test]
+fn el_recorrido_de_directorios_no_escapa_por_la_vista_del_mapa() {
+    let a = demonio("rest-traversal-mapa");
+    let s = servir(&a);
+    for ruta in [
+        "/panel/mapa/../../Cargo.toml",
+        "/panel/mapa/%2e%2e/%2e%2e/.env",
+        "/panel/mapa/..%2f..%2fCargo.toml",
+        "/panel/mapa/pintor/../../x",
+        "/panel/mapa/../../extension/vscode/package.json",
+        "/panel/mapa/nada.js",
+        "/panel/mapa/pintor/../../../Cargo.toml",
+    ] {
+        let r = pedir(&s, "GET", ruta, "", None);
+        assert_eq!(r.estado, 404, "{ruta}");
+        assert!(!r.texto().contains("[package]"), "{ruta}");
+    }
+}
+
+/// `POST /api/mapa` y `/api/mapa/entidad` exigen la llave como el resto de la API.
+#[test]
+fn las_rutas_del_mapa_exigen_la_llave() {
+    let a = demonio("rest-mapa-llave");
+    let s = servir(&a);
+    for ruta in ["/api/mapa", "/api/mapa/entidad"] {
+        let r = pedir_sin_llave(&s, "POST", ruta, "", Some("{}"));
+        assert_eq!(r.estado, 401, "{ruta}");
+        assert_eq!(r.cabecera("www-authenticate"), Some("Bearer"), "{ruta}");
+        let mala = format!("Authorization: Bearer {}\r\n", "0".repeat(64));
+        assert_eq!(
+            pedir_sin_llave(&s, "POST", ruta, &mala, Some("{}")).estado,
+            401
+        );
+    }
+}
+
+/// El resultado de un método de la tubería (`admin.*`), sin el sobre.
+fn resultado_de_la_tuberia(a: &Armado, metodo: &str, params: Valor) -> Valor {
+    let mut c = a.cruda_autenticada();
+    let m = c.llamar(1.0, metodo, params);
+    assert!(m.campo("result").is_some(), "{metodo} falló: {m:?}");
+    m.campo("result").cloned().unwrap_or(Valor::Nulo)
+}
+
+/// El REST devuelve EXACTAMENTE lo que `admin.grafo` para la misma base y las mismas carpetas
+/// (los dos llaman al mismo núcleo), y las carpetas mal formadas se ignoran como allí.
+#[test]
+fn el_mapa_por_rest_es_el_de_admin_grafo() {
+    let a = demonio("rest-mapa");
+    guardar_sparks(
+        &a,
+        &[
+            ("riego por goteo", "huerto"),
+            ("poda de invierno", "huerto"),
+            ("abono", "suelo"),
+        ],
+    );
+    let s = servir(&a);
+    let carpeta = a.dir.to_string_lossy().replace('\\', "\\\\");
+    for cuerpo_rest in [
+        "{}".to_string(),
+        String::new(),
+        format!(r#"{{"carpetas":["{carpeta}"]}}"#),
+        // Mal formadas: no es lista / elementos que no son texto. Se ignoran, no fallan.
+        r#"{"carpetas":"no es lista"}"#.to_string(),
+        r#"{"carpetas":[1,null,{"a":2}]}"#.to_string(),
+        "esto no es json".to_string(),
+    ] {
+        let r = pedir(&s, "POST", "/api/mapa", "", Some(&cuerpo_rest));
+        assert_eq!(r.estado, 200, "{cuerpo_rest}: {}", r.texto());
+        assert_eq!(r.cabecera("content-type"), Some("application/json"));
+        let rest = cuerpo(&r);
+        // Un cuerpo vacío o no JSON equivale a `{}` en el REST; en la tubería, a sin parámetros.
+        let params = if cuerpo_rest.starts_with('{') {
+            json(&cuerpo_rest)
+        } else {
+            Valor::Nulo
+        };
+        let tuberia = resultado_de_la_tuberia(&a, "admin.grafo", params);
+        assert_eq!(rest, tuberia, "{cuerpo_rest}");
+        assert_eq!(
+            rest.campo("nodos")
+                .and_then(Valor::como_lista)
+                .map(<[_]>::len),
+            Some(3)
+        );
+    }
+}
+
+/// `POST /api/mapa/entidad`: los pares de la revisión vigente y `{"caducado": true}` para una vieja
+/// o ausente, igual que `admin.grafoEntidad`.
+#[test]
+fn la_entidad_por_rest_es_la_de_admin_grafo_entidad() {
+    let a = demonio("rest-mapa-entidad");
+    guardar_sparks(&a, &[("riego por goteo", "huerto"), ("poda", "huerto")]);
+    let s = servir(&a);
+    let mapa = cuerpo(&pedir(&s, "POST", "/api/mapa", "", Some("{}")));
+    let revision = mapa.campo("revision").and_then(Valor::como_texto).unwrap();
+    let vigente = format!(r#"{{"revision":"{revision}"}}"#);
+    let r = pedir(&s, "POST", "/api/mapa/entidad", "", Some(&vigente));
+    assert_eq!(r.estado, 200, "{}", r.texto());
+    let rest = cuerpo(&r);
+    assert!(rest.campo("entidad").is_some(), "{}", r.texto());
+    assert_eq!(
+        rest,
+        resultado_de_la_tuberia(&a, "admin.grafoEntidad", json(&vigente))
+    );
+    for vieja in [r#"{"revision":"vieja"}"#, "{}", r#"{"revision":7}"#] {
+        let r = pedir(&s, "POST", "/api/mapa/entidad", "", Some(vieja));
+        assert_eq!(r.estado, 200, "{vieja}");
+        assert_eq!(cuerpo(&r).campo("caducado"), Some(&Valor::Booleano(true)));
+    }
+    // Solo `POST`: la lectura de la ruta no existe.
+    assert_eq!(pedir(&s, "GET", "/api/mapa", "", None).estado, 404);
+    assert_eq!(pedir(&s, "GET", "/api/mapa/entidad", "", None).estado, 404);
+}
