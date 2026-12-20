@@ -103,6 +103,8 @@ function mostrarOk(msg) {
 var LLAVE_SS = 'engram-llave';
 var MENSAJE_SIN_LLAVE = 'Falta la llave del panel o ya no vale (el demonio se reinició). '
     + 'Abre el panel con `engram panel`.';
+/** true si ESTA carga trajo la llave en la dirección (apertura nueva): para el bloqueo es actividad nueva. */
+var aperturaNueva = false;
 var llavePanel = recogerLlave();
 
 /** sessionStorage de esta pestaña, o null si el navegador lo bloquea (acceder ya puede lanzar). */
@@ -121,6 +123,7 @@ function recogerLlave() {
         history.replaceState(null, '', location.pathname + location.search);
         EngramPanelMapa.fijarCarpetas(almacenSesion(), f.carpetas);
         if (f.llave) {
+            aperturaNueva = true;
             try { window.sessionStorage.setItem(LLAVE_SS, f.llave); } catch (e) { /* solo en memoria */ }
             return f.llave;
         }
@@ -1852,6 +1855,13 @@ function cablear() {
 // ── Arranque ───────────────────────────────────────────────────────────────────
 cablear();
 if (!llavePanel) mostrarError(MENSAJE_SIN_LLAVE); // sin llave ninguna carga puede ir bien
-else bloqueo = EngramPanelBloqueo.iniciar({ ventana: window, documento: document, olvidar: olvidarSesion });
-cargarEstadoColmena();               // chip de cabecera (todas las pestañas)
-mostrarPestana(pestanaActual());     // enruta a la pestaña del hash (default #mapa); cada una carga lo suyo
+else bloqueo = EngramPanelBloqueo.iniciar({
+    ventana: window, documento: document, olvidar: olvidarSesion,
+    almacen: almacenSesion, aperturaNueva: aperturaNueva
+});
+// Pestaña restaurada con el plazo ya vencido: iniciar() la bloquea ANTES de este punto, y no se pide
+// ni se pinta nada del corpus (el DOM ya es el aviso y la llave se olvidó).
+if (!(bloqueo && bloqueo.bloqueado())) {
+    cargarEstadoColmena();           // chip de cabecera (todas las pestañas)
+    mostrarPestana(pestanaActual()); // enruta a la pestaña del hash (default #mapa); cada una carga lo suyo
+}

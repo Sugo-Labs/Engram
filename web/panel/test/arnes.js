@@ -12,6 +12,9 @@ const vm = require('node:vm');
 
 const RAIZ_PANEL = path.join(__dirname, '..');
 
+/** Hora (ms) con la que arranca el reloj controlado: las pruebas fabrican con ella marcas pasadas o futuras. */
+const RELOJ_INICIAL = 1700000000000;
+
 /** Elemento doble: lo justo que panel.js lee y escribe; todo lo demás es inerte. */
 class Elemento {
   constructor(id, etiqueta) {
@@ -69,8 +72,8 @@ class Elemento {
  * sin disparar nada: es una pestaña en segundo plano o un equipo suspendido, cuyo temporizador no
  * corrió aunque pasara el tiempo.
  */
-function crearReloj() {
-  const reloj = { t: 1700000000000, pendientes: [], siguiente: 1 };
+function crearReloj(inicial) {
+  const reloj = { t: inicial === undefined ? RELOJ_INICIAL : inicial, pendientes: [], siguiente: 1 };
   reloj.setTimeout = (f, ms) => {
     const id = reloj.siguiente++;
     reloj.pendientes.push({ id, f, en: reloj.t + (ms || 0) });
@@ -111,6 +114,7 @@ function almacen(inicial) {
  * @param {string} [opciones.hash] Fragmento inicial de la dirección (con o sin `#`).
  * @param {Object} [opciones.session] Contenido inicial de `sessionStorage`.
  * @param {Object} [opciones.local] Contenido inicial de `localStorage`.
+ * @param {number} [opciones.hora] Hora (ms) con la que arranca el reloj; por defecto RELOJ_INICIAL.
  * @param {(url: string, opts: Object) => {status?: number, json?: *}} [opciones.responder] Respuesta
  *        de la API doble; por defecto `{}` con 200 y, para list_memories, un corpus vacío.
  * @returns {Object} Entorno: `ctx` (globales de panel.js), `elemento(id)`, `fetches`, `reemplazos`...
@@ -127,7 +131,7 @@ function cargarPanel(opciones) {
   const creados = [];
   const oyentesVentana = {};
   const oyentesDocumento = {};
-  const reloj = crearReloj();
+  const reloj = crearReloj(o.hora);
   const recargas = [];
   const cuerpoDoc = new Elemento('', 'body');
   const session = almacen(o.session);
@@ -221,4 +225,13 @@ function cargarPanel(opciones) {
   };
 }
 
-module.exports = { cargarPanel, crearReloj, Elemento, RAIZ_PANEL };
+/**
+ * sessionStorage de una pestaña ya abierta con llave y actividad reciente (marca = la hora de
+ * arranque del reloj). Sin la marca el bloqueo trata la pestaña como restaurada de un origen
+ * dudoso y la bloquea, así que las pruebas que parten de una sesión con llave la necesitan.
+ */
+function sesionAbierta(llave) {
+  return { 'engram-llave': llave, 'engram-ultima-actividad': String(RELOJ_INICIAL) };
+}
+
+module.exports = { cargarPanel, crearReloj, sesionAbierta, Elemento, RAIZ_PANEL, RELOJ_INICIAL };

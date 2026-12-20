@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { cargarPanel, RAIZ_PANEL } = require('./arnes');
+const { cargarPanel, sesionAbierta, RAIZ_PANEL } = require('./arnes');
 
 const PESTANAS = ['mapa', 'sparks', 'preferencias', 'config', 'estado'];
 
@@ -52,7 +52,7 @@ test('criterio 7: cambiar el hash en caliente cambia de pestaña', async () => {
 });
 
 test('criterio 8: al arrancar en el mapa no se pide list_memories; se pide al entrar en Sparks', async () => {
-  const p = cargarPanel({ hash: '', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   assert.equal(p.peticionesListado().length, 0);
   p.ubicacion.hash = '#sparks';
@@ -66,7 +66,7 @@ test('criterio 8: al arrancar en el mapa no se pide list_memories; se pide al en
 });
 
 test('criterio 8: un enlace directo a #sparks carga el listado una sola vez', async () => {
-  const p = cargarPanel({ hash: '#sparks', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '#sparks', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   assert.equal(p.peticionesListado().length, 1);
   assert.equal(p.ctx.sparks.length, 2); // la preferencia no entra en el listado
@@ -76,7 +76,7 @@ test('criterio 8: si la carga del listado falla, se avisa y entrar de nuevo la r
   let falla = true;
   const p = cargarPanel({
     hash: '#sparks',
-    session: { 'engram-llave': 'k' },
+    session: sesionAbierta('k'),
     responder: (url) => (url.indexOf('/mcp/list_memories') === 0 ? (falla ? { status: 500, json: { error: 'roto' } } : { json: { memories: CORPUS } }) : { json: {} })
   });
   await p.reposo();
@@ -89,7 +89,7 @@ test('criterio 8: si la carga del listado falla, se avisa y entrar de nuevo la r
 });
 
 test('el marco del mapa se crea al entrar por primera vez y se conserva al cambiar de pestaña', async () => {
-  const p = cargarPanel({ hash: '#config', session: { 'engram-llave': 'k' } });
+  const p = cargarPanel({ hash: '#config', session: sesionAbierta('k') });
   await p.reposo();
   const marcos = () => p.creados.filter((e) => e.tagName === 'IFRAME');
   assert.equal(marcos().length, 0, 'no se crea mientras no se entra en Mapa');
@@ -103,7 +103,7 @@ test('el marco del mapa se crea al entrar por primera vez y se conserva al cambi
 });
 
 test('criterio 10: pulsar un punto lleva a Sparks con ese número localizado y un enlace para volver', async () => {
-  const p = cargarPanel({ hash: '', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   p.ctx.EngramPanelApi.abrirSpark(42);
   await p.reposo();
@@ -119,7 +119,7 @@ test('criterio 10: pulsar un punto lleva a Sparks con ese número localizado y u
 });
 
 test('criterio 10: volver al mapa regresa sin recrear el marco; el localizado se quita con «Ver todos»', async () => {
-  const p = cargarPanel({ hash: '', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   const marcos = () => p.creados.filter((e) => e.tagName === 'IFRAME');
   const marco = marcos()[0];
@@ -138,7 +138,7 @@ test('criterio 10: volver al mapa regresa sin recrear el marco; el localizado se
 });
 
 test('criterio 10: escribir en un filtro suelta el Spark localizado', async () => {
-  const p = cargarPanel({ hash: '', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   p.ctx.EngramPanelApi.abrirSpark(42);
   await p.reposo();
@@ -149,7 +149,7 @@ test('criterio 10: escribir en un filtro suelta el Spark localizado', async () =
 });
 
 test('criterio 10: un Spark que no está en el listado se dice, no se deja la pestaña vacía en silencio', async () => {
-  const p = cargarPanel({ hash: '', session: { 'engram-llave': 'k' }, responder: conCorpus });
+  const p = cargarPanel({ hash: '', session: sesionAbierta('k'), responder: conCorpus });
   await p.reposo();
   p.ctx.EngramPanelApi.abrirSpark(99); // es una preferencia: no está en el listado de Sparks
   await p.reposo();

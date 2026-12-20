@@ -148,6 +148,8 @@ test('abrir de nuevo el panel con una dirección con llave lo desbloquea con nor
   const ultima = q.fetches[q.fetches.length - 1];
   assert.equal(ultima.opts.headers.Authorization, 'Bearer k2');
   assert.ok(!bloqueado(q));
+  q.reloj.avanzar(25 * MIN - 1000);
+  assert.ok(!bloqueado(q), 'el plazo cuenta desde la actividad guardada, no desde la carga');
 });
 
 test('en la misma pestaña bloqueada, una dirección con llave recarga la página para desbloquearla', async () => {
@@ -167,4 +169,93 @@ test('sin llave no se arma ningún bloqueo', async () => {
 
 test('Elemento del arnés: cuerpo disponible', () => {
   assert.ok(new Elemento('x') instanceof Elemento);
+});
+
+// ── Pestaña restaurada: el plazo cuenta desde la última actividad REAL guardada en sessionStorage ──
+// Causa: el navegador restaura la sesión con el sessionStorage (llave incluida) y el reloj en
+// memoria arrancaba de cero, así que una pestaña abandonada días antes volvía desbloqueada.
+
+const { RELOJ_INICIAL } = require('./arnes');
+const MARCA = 'engram-ultima-actividad';
+
+/** Pestaña restaurada: sin fragmento, con la llave y la marca de actividad que guardó la vida anterior. */
+const restaurada = (marca) => {
+  const sesion = { 'engram-llave': 'k1', 'engram-carpetas': '/uno' };
+  if (marca !== undefined) sesion[MARCA] = String(marca);
+  return cargarPanel({ hash: '', session: sesion, responder: conCorpus });
+};
+
+test('restaurada con el plazo vencido: se bloquea al cargar, sin pedir datos y sin llave ni carpetas', async () => {
+  const p = restaurada(RELOJ_INICIAL - PLAZO - 1);
+  await p.reposo();
+  assert.ok(bloqueado(p));
+  assert.equal(p.fetches.length, 0, 'ni una petición a la API');
+  assert.deepEqual([...p.session.datos.keys()], [], 'ni llave, ni carpetas, ni la marca');
+  assert.equal(p.ctx.EngramPanelApi.carpetas().length, 0);
+});
+
+test('restaurada dentro del plazo: sigue abierta y el plazo cuenta desde la última actividad real', async () => {
+  const p = restaurada(RELOJ_INICIAL - 20 * MIN);
+  await p.reposo();
+  assert.ok(!bloqueado(p));
+  assert.equal(p.session.getItem('engram-llave'), 'k1');
+  p.reloj.avanzar(10 * MIN - 1000);
+  assert.ok(!bloqueado(p), 'faltaban 10 minutos, no 30');
+  p.reloj.avanzar(1000);
+  assert.ok(bloqueado(p));
+});
+
+test('restaurada justo en el límite del plazo: bloqueada', async () => {
+  const p = restaurada(RELOJ_INICIAL - PLAZO);
+  await p.reposo();
+  assert.ok(bloqueado(p));
+});
+
+test('apertura nueva con llave en la dirección: actividad nueva aunque quedara una marca vieja', async () => {
+  const p = cargarPanel({ hash: '#llave=k2', session: { [MARCA]: String(RELOJ_INICIAL - 5 * PLAZO) }, responder: conCorpus });
+  await p.reposo();
+  assert.ok(!bloqueado(p));
+  assert.equal(p.session.getItem(MARCA), String(RELOJ_INICIAL));
+  p.reloj.avanzar(PLAZO - 1000);
+  assert.ok(!bloqueado(p));
+  p.reloj.avanzar(1000);
+  assert.ok(bloqueado(p));
+});
+
+test('marca ausente, ilegible o en el futuro: se bloquea (no se puede probar que el plazo no venció)', async () => {
+  const casos = [undefined, '', 'ayer', 'NaN', 'Infinity', '-1e999', '12abc', RELOJ_INICIAL + 1, RELOJ_INICIAL + 10 * 365 * 24 * 60 * MIN];
+  for (const marca of casos) {
+    const p = restaurada(marca);
+    await p.reposo();
+    assert.ok(bloqueado(p), 'marca ' + String(marca) + ' debía bloquear');
+    assert.equal(p.fetches.length, 0);
+    assert.equal(p.session.getItem('engram-llave'), null);
+  }
+});
+
+test('la marca se guarda con la actividad, pero como mucho una vez por intervalo', async () => {
+  const p = await panelAbierto();
+  const escrituras = [];
+  const setItem = p.session.setItem;
+  p.session.setItem = (k, v) => { if (k === MARCA) escrituras.push(v); setItem(k, v); };
+  for (let i = 0; i < 200; i++) p.dispararVentana('pointermove'); // arrastrar el mapa
+  assert.equal(escrituras.length, 0, 'dentro del intervalo no se reescribe');
+  p.reloj.avanzar(11 * 1000);
+  p.dispararVentana('pointermove');
+  p.dispararVentana('pointermove');
+  assert.equal(escrituras.length, 1);
+  assert.equal(p.session.getItem(MARCA), String(RELOJ_INICIAL + 11 * 1000));
+});
+
+test('pestaña con actividad reciente guardada y recargada: el plazo cuenta desde esa actividad', async () => {
+  const p = await panelAbierto();
+  p.reloj.avanzar(20 * MIN);
+  p.dispararVentana('keydown'); // escribe la marca (pasó más que el intervalo)
+  const guardada = p.session.getItem(MARCA);
+  assert.equal(guardada, String(RELOJ_INICIAL + 20 * MIN));
+  const q = cargarPanel({ hash: '', hora: RELOJ_INICIAL + 25 * MIN, session: { 'engram-llave': 'k1', [MARCA]: guardada }, responder: conCorpus });
+  await q.reposo();
+  assert.ok(!bloqueado(q));
+  q.reloj.avanzar(25 * MIN - 1000);
+  assert.ok(!bloqueado(q), 'el plazo cuenta desde la actividad guardada, no desde la carga');
 });

@@ -46,6 +46,22 @@
     var PREFIJO_APERTURA = '#llave=';
 
     /**
+     * Clave de sessionStorage con la hora (ms epoch) de la última actividad. Misma vida que la llave
+     * (la pestaña): PORQUÉ, el navegador restaura la sesión con el sessionStorage entero, así que
+     * una pestaña abandonada días antes recuperaba su llave y, con el reloj en memoria a cero,
+     * volvía desbloqueada. Con la marca, la página recién cargada sabe cuánto lleva realmente quieta.
+     */
+    var CLAVE_ULTIMA_ACTIVIDAD = 'engram-ultima-actividad';
+
+    /**
+     * Cada cuánto como máximo se reescribe la marca. pointermove dispara decenas de veces por
+     * segundo al arrastrar el mapa: escribir en cada evento sería trabajo síncrono inútil. El
+     * desfase (la marca guardada va hasta este intervalo por detrás) solo hace el bloqueo al
+     * restaurar algo más estricto, nunca más laxo.
+     */
+    var INTERVALO_GUARDADO_MS = 10 * 1000;
+
+    /**
      * Arma el bloqueo en la página.
      *
      * @param {Object} deps
@@ -53,6 +69,12 @@
      * @param {Document} deps.documento Su documento (cuerpo que se vacía y evento de visibilidad).
      * @param {() => void} deps.olvidar Pide al dueño de las credenciales que las olvide (memoria y
      *        sessionStorage, llave y carpetas) y descarte el marco del mapa.
+     * @param {() => (Storage|null)} deps.almacen sessionStorage de la pestaña, o null si el
+     *        navegador lo bloquea (entonces la llave solo vive en memoria: no hay nada que restaurar
+     *        y el plazo arranca al cargar).
+     * @param {boolean} deps.aperturaNueva true si esta carga trae una llave en la dirección (la
+     *        abrió engram panel o la extensión ahora mismo): es actividad nueva y se ignora toda
+     *        marca anterior. false = recarga o sesión restaurada, donde manda la marca guardada.
      * @returns {{vigilar: (ventana: Window) => void, bloqueado: () => boolean}}
      *          vigilar engancha otra ventana del mismo origen (el marco del mapa).
      */
@@ -60,8 +82,52 @@
         var ventana = deps.ventana;
         var documento = deps.documento;
         var ultimaActividad = ventana.Date.now();
+        var ultimoGuardado = null;
         var temporizador = null;
         var estaBloqueado = false;
+
+        /** sessionStorage de la pestaña o null; acceder a él ya puede lanzar (iframe de terceros). */
+        function almacenSeguro() {
+            try { return deps.almacen(); } catch (e) { return null; }
+        }
+
+        /**
+         * Guarda la marca de actividad. Con force siempre; sin él, como mucho una vez por
+         * INTERVALO_GUARDADO_MS. Si la hora retrocedió respecto a la última escritura también se
+         * escribe, o la marca se quedaría en el futuro y el siguiente arranque la rechazaría.
+         */
+        function guardar(ahora, force) {
+            if (!force && ultimoGuardado !== null && ahora >= ultimoGuardado
+                && ahora - ultimoGuardado < INTERVALO_GUARDADO_MS) return;
+            var almacen = almacenSeguro();
+            if (!almacen) return;
+            try {
+                almacen.setItem(CLAVE_ULTIMA_ACTIVIDAD, String(ahora));
+                ultimoGuardado = ahora;
+            } catch (e) { /* cuota o almacén cerrado: queda el reloj en memoria */ }
+        }
+
+        /**
+         * Hora de la última actividad con la que arranca esta carga, o null si el plazo ya venció
+         * o no se puede demostrar que no.
+         *
+         * Decisión de seguridad: una marca ausente, ilegible o en el futuro BLOQUEA. Con la llave
+         * viva en la pestaña y sin poder probar cuánto lleva quieta, perdonar dejaría el panel
+         * abierto indefinidamente (justo el hueco que esto cierra); bloquear solo cuesta reabrirlo
+         * con «engram panel». Number() y no parseInt: «12abc» debe contar como ilegible. Sin
+         * almacén no hay nada restaurado, así que arranca limpia.
+         */
+        function inicioDeLaCarga(ahora) {
+            if (deps.aperturaNueva) return ahora;
+            var almacen = almacenSeguro();
+            if (!almacen) return ahora;
+            var texto = null;
+            try { texto = almacen.getItem(CLAVE_ULTIMA_ACTIVIDAD); } catch (e) { return null; }
+            if (texto === null || texto === '') return null;
+            var marca = Number(texto);
+            if (!isFinite(marca) || marca > ahora || ahora - marca >= PLAZO_INACTIVIDAD_MS) return null;
+            return marca;
+        }
 
         /**
          * Anota la actividad. Solo guarda la hora: el temporizador ya vigila el plazo. Si el plazo
@@ -76,6 +142,7 @@
                 return;
             }
             ultimaActividad = ahora;
+            guardar(ahora, false);
         }
 
         /**
@@ -89,6 +156,7 @@
             if (transcurrido < 0) {
                 // Reloj retrocedido: mejor empezar de cero que no bloquear nunca.
                 ultimaActividad = ahora;
+                guardar(ahora, true);
                 transcurrido = 0;
             }
             if (transcurrido >= PLAZO_INACTIVIDAD_MS) {
@@ -114,6 +182,11 @@
             if (temporizador !== null) ventana.clearTimeout(temporizador);
             temporizador = null;
             deps.olvidar();
+            // La marca es de este módulo: sin llave que proteger no debe quedar rastro suyo.
+            var almacen = almacenSeguro();
+            if (almacen) {
+                try { almacen.removeItem(CLAVE_ULTIMA_ACTIVIDAD); } catch (e) { /* nada guardado */ }
+            }
             var cuerpo = documento.body;
             cuerpo.textContent = '';
             cuerpo.appendChild(construirAviso(documento));
@@ -140,7 +213,17 @@
                 ventana.location.reload();
             }
         });
-        programar(PLAZO_INACTIVIDAD_MS);
+
+        // Decisión inicial DESPUÉS de enganchar los oyentes (una pestaña bloqueada al cargar debe
+        // poder recargarse con una dirección con llave) y ANTES de que el llamador pinte datos.
+        var inicio = inicioDeLaCarga(ultimaActividad);
+        if (inicio === null) {
+            bloquear();
+        } else {
+            ultimaActividad = inicio;
+            if (deps.aperturaNueva) guardar(inicio, true);
+            comprobar();
+        }
 
         return { vigilar: vigilar, bloqueado: function () { return estaBloqueado; } };
     }
