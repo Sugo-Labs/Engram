@@ -14,7 +14,7 @@
 //! las memorias ACTIVAS embebibles (no las supersedidas ni los tipos fuera del espacio de
 //! similitud). Las pendientes reciben solo el vector de trigger: su lesson no lleva vector
 //! (`modelo::lleva_vector`) y el reindexado retira el que arrastrasen de antes. Node sí reembebe la
-//! lesson de las pendientes (`reembedAll`): divergencia por decisión del dueño.
+//! lesson de las pendientes (`reembedAll`): divergencia DA-14 del catálogo diferencial.
 //!
 //! Códigos de salida: 0 hecho (también con el corpus vacío), 1 falló el reindexado, 2 error de uso,
 //! 3 la base no existe.

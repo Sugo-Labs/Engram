@@ -645,8 +645,8 @@ fn lleva_en(a: &mut Almacen, id: i64, e: Espacio) -> bool {
 }
 
 /// El oráculo es lo que copia la migración de `sqlite-vec`, que incluye el vector de lesson de las
-/// pendientes; el índice, en cambio, deja fuera lo que `lleva_vector` no admite (decisión del
-/// dueño: las pendientes no llevan lesson), así que el esperado se filtra con la misma regla.
+/// pendientes; el índice, en cambio, deja fuera lo que `lleva_vector` no admite (DA-14: las
+/// pendientes no llevan lesson), así que el esperado se filtra con la misma regla.
 fn comprobar_indice_contra_oraculo(a: &mut Almacen, caso: &Json, nombre: &str) {
     for (e, clave) in [(Espacio::Trigger, "trigger"), (Espacio::Lesson, "lesson")] {
         let omitido = caso
@@ -739,8 +739,8 @@ fn el_informe_de_la_carga_desde_vec0_cuenta_los_descartes_de_la_migracion() {
     drop(construir(&dir, caso));
     let (mut a, informe) = Almacen::abrir(en_modo(&dir, ModoAlmacen::SoloLectura)).unwrap();
     for (e, clave) in [(Espacio::Trigger, "trigger"), (Espacio::Lesson, "lesson")] {
-        // Lo que el oráculo copia pero la regla de tipos deja fuera del índice (en el lesson, las
-        // pendientes): se cuenta como ajeno en lugar de cargado.
+        // Lo que el oráculo copia pero la regla de tipos deja fuera del índice (DA-14: en el
+        // lesson, las pendientes): se cuenta como ajeno en lugar de cargado.
         let fuera = esperados(caso, clave)
             .iter()
             .filter(|(id, _)| !lleva_en(&mut a, *id, e))

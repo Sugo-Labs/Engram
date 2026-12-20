@@ -465,7 +465,7 @@ fn pasar_vectores(
     declaradas: &[(Espacio, String)],
 ) -> Result<InformeVectores, ErrorAlmacen> {
     let perfil_incompatible = meta::diferencias_de_perfil(c, perfil)?;
-    // La migración copia lo que trae `vec0` de Node con la regla del trigger en los dos espacios:
+    // DA-14: la migración copia lo que trae `vec0` de Node con la regla del trigger en los dos espacios:
     // es el oráculo contra `sqlite-vec` y no se toca. El vector de lesson de una pendiente que
     // venga de Node queda en la tabla, el índice lo deja fuera al cargar (`CARGAR_LESSON`) y
     // `reparar` lo retira, que es el mismo camino que cualquier otro vector ajeno.

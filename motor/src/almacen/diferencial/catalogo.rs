@@ -40,6 +40,13 @@ pub(super) enum Divergencia {
     /// usa la exponencial propia (`exp_f64`, D-43) y no la de V8, porque D-82 no adopta más
     /// funciones de JavaScript.
     Da13,
+    /// Firmada por el dueño el 20/12/2026: las pendientes (`type = 'prospective'`) no llevan vector
+    /// de lesson. Node (`reembedAll`) se lo da al reindexar y la migración desde `vec0` lo copia;
+    /// Rust no se lo pone ni en el alta, ni en el reindexado ni en la escritura
+    /// (`modelo::lleva_vector`), el índice de lesson las deja fuera al cargar y `reparar` retira el
+    /// heredado. Una pendiente es un cue: su lesson es la acción a cumplir, no conocimiento
+    /// recuperable por similitud.
+    Da14,
     /// No es una DA del §9.2: es lo que la migración 2 cambia por diseño (decisión 3 del dueño):
     /// `user_version` pasa de 1 a 2 y las `vec0` y sus sombras se sustituyen por las dos tablas
     /// de vectores.
@@ -63,7 +70,7 @@ pub(super) enum Observable {
 
 impl Divergencia {
     /// Todas, en orden del catálogo.
-    pub(super) const TODAS: [Divergencia; 16] = [
+    pub(super) const TODAS: [Divergencia; 17] = [
         Divergencia::Da1,
         Divergencia::Da2,
         Divergencia::Da3,
@@ -78,6 +85,7 @@ impl Divergencia {
         Divergencia::Da11,
         Divergencia::Da12,
         Divergencia::Da13,
+        Divergencia::Da14,
         Divergencia::Mig2,
         Divergencia::Mig3,
     ];
@@ -99,6 +107,7 @@ impl Divergencia {
             Divergencia::Da11 => "DA-11",
             Divergencia::Da12 => "DA-12",
             Divergencia::Da13 => "DA-13",
+            Divergencia::Da14 => "DA-14",
             Divergencia::Mig2 => "MIG-2",
             Divergencia::Mig3 => "MIG-3",
         }
@@ -121,6 +130,7 @@ impl Divergencia {
             Divergencia::Da11 => "disparador de FTS5 limitado a trigger y lesson (opcional, decisión 11)",
             Divergencia::Da12 => "la reflexión solo considera memorias con vector de trigger; Node tomaba todas las activas y fallaba con las que no lo tienen (F-12, aprobada el 29/11/2026)",
             Divergencia::Da13 => "z-sigmoide dual del recall con la exponencial propia: cota medida de 4 ulp en la puntuación y el mismo orden final (D-88, aceptada el 05/12/2026)",
+            Divergencia::Da14 => "las pendientes no llevan vector de lesson: Node se lo da al reindexar y la migración desde vec0 lo copia; Rust no se lo pone, el índice lo deja fuera y reparar retira el heredado (firmada el 20/12/2026)",
             Divergencia::Mig2 => "migración 2: user_version 2 y tablas de vectores propias en lugar de las vec0",
             Divergencia::Mig3 => "migración 3: tablas de capas y marcas de hook, y las columnas capa y orden de memories, que Node no tiene",
         }
@@ -153,6 +163,9 @@ impl Divergencia {
             ),
             Divergencia::Da11 => Observable::NoComparable(
                 "no adoptada (decisión 11 a): el disparador de FTS5 queda como el de Node",
+            ),
+            Divergencia::Da14 => Observable::NoComparable(
+                "ninguna operación de la diferencial devuelve un resultado distinto por esta regla: la cubren las pruebas propias de almacen::pruebas_sin_lesson, las del oráculo vec0 (almacen/pruebas.rs, que filtran el esperado con lleva_vector) y las del doctor",
             ),
             Divergencia::Da13 => Observable::NoComparable(
                 "no pasa por el almacén: la exige motor/tests/recall_puntuacion_diferencial.rs (bits iguales salvo la puntuación con z-sigmoide, que admite como mucho 4 ulp, y orden final idéntico en los 216 recalls)",

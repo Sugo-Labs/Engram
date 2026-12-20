@@ -35,7 +35,7 @@ fn el_catalogo_tiene_las_once_da_del_9_2_y_lo_previsto_por_la_migracion() {
         ids,
         [
             "DA-1", "DA-2", "DA-3", "DA-4", "DA-5", "DA-6", "DA-7", "DA-8", "DA-8a", "DA-9",
-            "DA-10", "DA-11", "DA-12", "DA-13", "MIG-2", "MIG-3"
+            "DA-10", "DA-11", "DA-12", "DA-13", "DA-14", "MIG-2", "MIG-3"
         ]
     );
     for d in Divergencia::TODAS {
