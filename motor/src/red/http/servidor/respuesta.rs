@@ -67,6 +67,11 @@ impl RespuestaHttp {
                 texto.push_str("\r\n");
             }
         }
+        // `nosniff` en TODA respuesta, también en los rechazos que da el propio servidor: sin él un
+        // navegador puede reinterpretar un cuerpo por su contenido y no por su `Content-Type` (un
+        // JSON o un texto que pasa por script o por HTML). Se emite aquí, único punto por el que
+        // sale cada respuesta, y no en cada constructor, para que ninguna ruta nueva lo olvide.
+        texto.push_str("X-Content-Type-Options: nosniff\r\n");
         // 204 y 304 no llevan `Content-Length` (RFC 9110 §8.6).
         if self.estado != 204 && self.estado != 304 {
             texto.push_str(&format!("Content-Length: {}\r\n", self.cuerpo.len()));

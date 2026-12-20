@@ -120,10 +120,10 @@ impl ManejadorRest {
     /// real), y la `403` no lleva cabeceras CORS.
     fn enrutar(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
         if !perimetro::permitida(conexion, peticion) {
-            return error_json(
+            return sin_almacenar(error_json(
                 403,
                 "Origen u Host no permitido: el panel local solo acepta peticiones same-origin (127.0.0.1/localhost).",
-            );
+            ));
         }
         let respuesta = if peticion.metodo == MetodoHttp::Options {
             RespuestaHttp::vacia(204)
@@ -143,6 +143,11 @@ impl ManejadorRest {
                 return estatica;
             }
         }
+        sin_almacenar(self.api(peticion))
+    }
+
+    /// La API (y lo desconocido), tras la llave.
+    fn api(&self, peticion: &PeticionHttp) -> RespuestaHttp {
         if !perimetro::con_llave(peticion, self.estado.testigo().valor()) {
             return sin_llave();
         }
@@ -158,6 +163,15 @@ impl ManejadorRest {
             ),
         )
     }
+}
+
+/// Marca una respuesta de la API como no almacenable.
+///
+/// PORQUÉ: lleva datos del corpus y de la configuración; sin `no-store` el navegador (o un proxy
+/// del equipo) puede dejarlos en su caché y servirlos de nuevo con el panel ya cerrado o bloqueado.
+/// Lo estático NO lo lleva: es la interfaz incrustada, sin datos, y cachearla es lo deseable.
+fn sin_almacenar(respuesta: RespuestaHttp) -> RespuestaHttp {
+    respuesta.con_cabecera("Cache-Control", "no-store")
 }
 
 /// La `401` de una petición sin la llave o con una que no es la de este demonio. El mensaje es fijo

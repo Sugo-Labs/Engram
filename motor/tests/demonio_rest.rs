@@ -91,6 +91,46 @@ fn la_api_exige_la_llave_del_demonio() {
     assert!(!a.log().contains(&s.llave));
 }
 
+/// Cabeceras de endurecimiento: `nosniff` en TODA respuesta (estático, API y rechazos) y
+/// `no-store` solo en la API (lo estático se puede cachear: no lleva datos del corpus).
+#[test]
+fn las_respuestas_llevan_nosniff_y_la_api_ademas_no_store() {
+    let a = demonio("rest-cabeceras");
+    let s = servir(&a);
+    for fichero in ["/", "/panel/panel.js", "/panel/nada-de-esto"] {
+        let r = pedir_sin_llave(&s, "GET", fichero, "", None);
+        assert_eq!(
+            r.cabecera("x-content-type-options"),
+            Some("nosniff"),
+            "{fichero}"
+        );
+        assert_eq!(r.cabecera("cache-control"), None, "{fichero}");
+    }
+    let sin_llave = pedir_sin_llave(&s, "GET", "/mcp/health", "", None);
+    let buena = pedir(&s, "GET", "/mcp/health", "", None);
+    let desconocida = pedir(&s, "GET", "/nada", "", None);
+    let ajena = pedir(
+        &s,
+        "GET",
+        "/mcp/health",
+        "Origin: http://evil.example\r\n",
+        None,
+    );
+    for (nombre, r) in [
+        ("401", sin_llave),
+        ("200", buena),
+        ("404", desconocida),
+        ("403", ajena),
+    ] {
+        assert_eq!(
+            r.cabecera("x-content-type-options"),
+            Some("nosniff"),
+            "{nombre}"
+        );
+        assert_eq!(r.cabecera("cache-control"), Some("no-store"), "{nombre}");
+    }
+}
+
 #[test]
 fn el_recorrido_de_directorios_no_escapa() {
     let a = demonio("rest-traversal");
