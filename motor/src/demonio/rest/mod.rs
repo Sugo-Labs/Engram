@@ -24,7 +24,7 @@ mod perimetro;
 mod respuesta;
 mod rutas;
 
-use crate::almacen::memorias::cobertura_leccion;
+use crate::consola::doctor::diagnostico::Corpus;
 use crate::consola::doctor::diagnostico_del_proceso;
 use crate::demonio::estado::Estado;
 use crate::json::Valor;
@@ -229,7 +229,7 @@ impl Manejador for ManejadorRest {
 fn diagnostico_del_estado(estado: &Estado) -> Result<Valor, String> {
     let corpus = estado
         .base
-        .con(|a| a.leer(cobertura_leccion))
+        .con(|a| a.leer(Corpus::leer))
         .map_err(|e| e.mensaje_cliente());
     Ok(diagnostico_del_proceso(&estado.opciones.config, corpus).a_json())
 }

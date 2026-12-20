@@ -1,7 +1,7 @@
 //! `engram almacen reindexar [--db ruta]`: re-embebe el corpus con el modelo cargado en este
 //! proceso (porte de `bin/reindex.js` y de la parte de reindexado de `bin/use-embedder.js`).
 //! No toca las memorias (contenido, fechas, `content_hash` ni contadores): sustituye los vectores
-//! de trigger y de lesson y vuelve a sellar el perfil del embebedor, porque el corpus acaba de pasar
+//! de trigger y de lesson (este, solo donde el tipo lo lleva) y vuelve a sellar el perfil del embebedor, porque el corpus acaba de pasar
 //! al espacio del modelo activo. Node reescribía `updated_at` y `content_hash` de cada memoria (su
 //! `updateMemory`) y el orden por `updated_at` de los listados dejaba de reflejar la última edición
 //! real; aquí no (D-729).
@@ -10,8 +10,11 @@
 //! de vectores es del almacén (`memorias::reembeber`) y el embebedor llega por el [`Entorno`]. Los
 //! lotes son de 50, como en Node: cada lote se embebe ANTES de abrir la transacción (embeber es
 //! lento y no debe retener la escritura) y se confirma entero, de modo que un fallo del embebedor
-//! deja lo anterior ya actualizado y volver a ejecutar la orden completa lo que quede. Se reindexan las memorias ACTIVAS embebibles (no las
-//! supersedidas ni los tipos fuera del espacio de similitud, `preference` y `handoff`).
+//! deja lo anterior ya actualizado y volver a ejecutar la orden completa lo que quede. Se reindexan
+//! las memorias ACTIVAS embebibles (no las supersedidas ni los tipos fuera del espacio de
+//! similitud). Las pendientes reciben solo el vector de trigger: su lesson no lleva vector
+//! (`modelo::lleva_vector`) y el reindexado retira el que arrastrasen de antes. Node sí reembebe la
+//! lesson de las pendientes (`reembedAll`): divergencia por decisión del dueño.
 //!
 //! Códigos de salida: 0 hecho (también con el corpus vacío), 1 falló el reindexado, 2 error de uso,
 //! 3 la base no existe.
@@ -23,7 +26,8 @@ use super::{abrir_en, resolver_ruta, Entorno};
 use crate::almacen::estadisticas::{estadisticas, listar_memorias, FiltrosListado};
 use crate::almacen::memorias::reembeber;
 use crate::almacen::meta::sellar_perfil;
-use crate::almacen::modelo::TIPOS_NO_EMBEBIBLES;
+use crate::almacen::modelo::lleva_vector;
+use crate::almacen::Espacio;
 use crate::almacen::{IdMemoria, ModoAlmacen};
 use crate::argumentos::{Gramatica, Leidos};
 use crate::compat_js::{a_fijo_js, rellenar_izq_js};
@@ -77,10 +81,15 @@ fn etiqueta_modelo(config: &crate::config::Config) -> String {
     format!("qwen-gguf · {modelo}")
 }
 
-/// Lo que se reembebe: las memorias activas embebibles, en el orden de `listMemories`.
+/// Una memoria a reembeber: su id, el texto de su trigger y el de su lesson, que es `None` si el
+/// tipo no lleva vector de lesson (las pendientes): ni se embebe ni se gasta inferencia en ella.
+pub(crate) type AReindexar = (IdMemoria, String, Option<String>);
+
+/// Lo que se reembebe: las memorias activas que llevan vector de trigger, en el orden de
+/// `listMemories`. Qué espacios lleva cada tipo lo decide `modelo::lleva_vector`.
 pub(crate) fn memorias_a_reindexar(
     almacen: &mut crate::almacen::Almacen,
-) -> Result<Vec<(IdMemoria, String, String)>, ErrorAlmacen> {
+) -> Result<Vec<AReindexar>, ErrorAlmacen> {
     let filas = almacen.leer(|l| {
         listar_memorias(
             l,
@@ -92,11 +101,12 @@ pub(crate) fn memorias_a_reindexar(
     })?;
     Ok(filas
         .into_iter()
-        .filter(|f| !TIPOS_NO_EMBEBIBLES.contains(&f.tipo.as_deref().unwrap_or("memory")))
+        .filter(|f| lleva_vector(f.tipo.as_deref(), Espacio::Trigger))
         .filter_map(|f| {
+            let con_lesson = lleva_vector(f.tipo.as_deref(), Espacio::Lesson);
             IdMemoria::nuevo(f.id)
                 .ok()
-                .map(|id| (id, f.trigger, f.lesson))
+                .map(|id| (id, f.trigger, con_lesson.then_some(f.lesson)))
         })
         .collect())
 }
@@ -211,7 +221,7 @@ pub(crate) fn reindexar_corpus(
 fn reembeber_lote(
     almacen: &mut crate::almacen::Almacen,
     documentos: &dyn FuenteDeDocumento,
-    lote: &[(IdMemoria, String, String)],
+    lote: &[AReindexar],
 ) -> Result<(), String> {
     let mut vectores = Vec::with_capacity(lote.len());
     // Primero todos los triggers y luego todas las lessons, como `embedDocumentBatch` x 2.
@@ -220,9 +230,14 @@ fn reembeber_lote(
         .map(|(_, t, _)| documentos.vector_de_documento(t))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+    // Solo se embeben las lessons de los tipos que las llevan: es inferencia que no se gasta.
     let lecciones = lote
         .iter()
-        .map(|(_, _, l)| documentos.vector_de_documento(l))
+        .map(|(_, _, l)| {
+            l.as_deref()
+                .map(|l| documentos.vector_de_documento(l))
+                .transpose()
+        })
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     for (t, l) in triggers.into_iter().zip(lecciones) {
@@ -231,7 +246,7 @@ fn reembeber_lote(
     almacen
         .escribir(|t| {
             for ((id, _, _), (vt, vl)) in lote.iter().zip(&vectores) {
-                reembeber(t, *id, vt, vl)?;
+                reembeber(t, *id, vt, vl.as_deref())?;
             }
             Ok(())
         })

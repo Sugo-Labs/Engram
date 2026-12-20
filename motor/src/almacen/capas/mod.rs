@@ -25,6 +25,7 @@ pub mod patron;
 pub use patron::{PatronDeFichero, RutaNormalizada};
 
 use crate::almacen::esquema::tiene_esquema_de_capas;
+use crate::almacen::modelo::tipo_preferencia;
 use crate::almacen::transaccion::{Lectura, Transaccion};
 use crate::error::{ErrorAlmacen, MotivoCapas};
 use crate::json::{self, Valor};
@@ -54,8 +55,11 @@ const INSERTAR: &str = "INSERT INTO capas (nombre, cuando, ficheros, creada_en, 
 /// `COALESCE` para que un cambio ausente conserve lo guardado SIN leer la fila antes: así se puede
 /// retocar (y por tanto reparar) una capa cuyo otro campo esté dañado.
 const RETOCAR: &str = "UPDATE capas SET cuando = COALESCE(?1, cuando), ficheros = COALESCE(?2, ficheros), actualizada_en = ?3 WHERE nombre = ?4";
-const PREFERENCIAS_EN_LA_CAPA: &str =
-    "SELECT COUNT(*) FROM memories WHERE type = 'preference' AND capa = ?1";
+const PREFERENCIAS_EN_LA_CAPA: &str = concat!(
+    "SELECT COUNT(*) FROM memories WHERE type = '",
+    tipo_preferencia!(),
+    "' AND capa = ?1"
+);
 const RETIRAR: &str = "DELETE FROM capas WHERE nombre = ?1";
 
 /// Envoltorio de un [`MotivoCapas`] en el error del almacén (único punto que lo construye).

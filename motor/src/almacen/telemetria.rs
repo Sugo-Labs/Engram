@@ -11,7 +11,7 @@
 use std::collections::HashMap;
 
 use super::id::IdMemoria;
-use super::modelo::definir_fila;
+use super::modelo::{definir_fila, tipo_preferencia};
 use super::sqlite::NumeroJs;
 use super::transaccion::Lectura;
 use crate::error::ErrorAlmacen;
@@ -21,7 +21,7 @@ use crate::error::ErrorAlmacen;
 const POR_ID: &str = "SELECT id, trigger, topic, importance, volatility, recall_count, last_recalled_at, last_useful_at, created_at, superseded_by FROM memories WHERE id = ?1";
 
 /// Memorias creadas desde un instante, sin las preferencias, y cuántas llevan ancla.
-const NUEVAS: &str = "SELECT COUNT(*), COALESCE(SUM(CASE WHEN anchor IS NOT NULL THEN 1 ELSE 0 END), 0) FROM memories WHERE created_at >= ?1 AND (type IS NULL OR type != 'preference')";
+const NUEVAS: &str = concat!("SELECT COUNT(*), COALESCE(SUM(CASE WHEN anchor IS NOT NULL THEN 1 ELSE 0 END), 0) FROM memories WHERE created_at >= ?1 AND (type IS NULL OR type != '", tipo_preferencia!(), "')");
 
 definir_fila! {
     /// Las columnas de uso de una memoria que cruza el canario.

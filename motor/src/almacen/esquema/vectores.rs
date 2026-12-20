@@ -42,7 +42,7 @@ use super::huella::huellas_de_tablas;
 use super::vec0::{self, Sombras, SOMBRAS_LESSON, SOMBRAS_TRIGGER};
 use super::{en_transaccion_inmediata, existe_tabla, InformeMigracion};
 use crate::almacen::meta;
-use crate::almacen::modelo::tipos_no_embebibles_sql;
+use crate::almacen::modelo::{tipos_no_embebibles_sql, tipos_sin_lesson_sql};
 use crate::almacen::sqlite::Conexion;
 use crate::cifra::Sha256;
 use crate::error::ErrorAlmacen;
@@ -179,12 +179,19 @@ const LEER_LESSON: &str =
 /// Tablas virtuales `vec0` declaradas con DDL (`rootpage = 0`). El `LIKE` es la misma condición
 /// que usa el borrado, para que lo que se lee sea exactamente lo que se retira.
 const VEC0_DECLARADAS: &str = "SELECT name, sql FROM sqlite_schema WHERE type = 'table' AND rootpage = 0 AND name IN ('memories_vec', 'memories_lesson_vec') AND sql LIKE 'CREATE VIRTUAL TABLE%USING vec0%' ORDER BY rowid";
-/// `1` si la memoria es embebible. `COALESCE` porque las filas previas a la columna `type`
-/// guardan NULL (= `'memory'`, embebible); los tipos no embebibles son `NON_EMBEDDED_TYPES` de
-/// Node (`embedding-helpers.js:41`): `preference` y `handoff` son carril PUSH y no entran al KNN.
-const EMBEBIBLES: &str = concat!(
+/// `1` si la memoria lleva vector en el espacio del trigger. `COALESCE` porque las filas previas a
+/// la columna `type` guardan NULL (= `'memory'`, embebible); los tipos que no lo llevan son
+/// `NON_EMBEDDED_TYPES` de Node (`embedding-helpers.js:41`): `preference` y `handoff` son carril
+/// PUSH y no entran al KNN.
+const EMBEBIBLES_TRIGGER: &str = concat!(
     "SELECT id, CASE WHEN COALESCE(type, 'memory') IN ",
     tipos_no_embebibles_sql!(),
+    " THEN 0 ELSE 1 END FROM memories"
+);
+/// Lo mismo para el espacio del lesson, que además excluye las pendientes (`modelo::TIPOS_SIN_LESSON`).
+const EMBEBIBLES_LESSON: &str = concat!(
+    "SELECT id, CASE WHEN COALESCE(type, 'memory') IN ",
+    tipos_sin_lesson_sql!(),
     " THEN 0 ELSE 1 END FROM memories"
 );
 /// Borra SOLO la tabla virtual de Engram de un espacio (`?1` es su nombre, de la lista fija de
@@ -458,7 +465,11 @@ fn pasar_vectores(
     declaradas: &[(Espacio, String)],
 ) -> Result<InformeVectores, ErrorAlmacen> {
     let perfil_incompatible = meta::diferencias_de_perfil(c, perfil)?;
-    let memorias = memorias_embebibles(c)?;
+    // La migración copia lo que trae `vec0` de Node con la regla del trigger en los dos espacios:
+    // es el oráculo contra `sqlite-vec` y no se toca. El vector de lesson de una pendiente que
+    // venga de Node queda en la tabla, el índice lo deja fuera al cargar (`CARGAR_LESSON`) y
+    // `reparar` lo retira, que es el mismo camino que cualquier otro vector ajeno.
+    let memorias = memorias_embebibles(c, Espacio::Trigger)?;
     let mut espacios = Vec::new();
     for espacio in Espacio::TODOS {
         let ddl = declaradas
@@ -494,10 +505,18 @@ fn declaradas(c: &Conexion) -> Result<Vec<(Espacio, String)>, ErrorAlmacen> {
         .collect())
 }
 
-/// Id de cada memoria y si es embebible.
-pub(crate) fn memorias_embebibles(c: &Conexion) -> Result<HashMap<i64, bool>, ErrorAlmacen> {
+/// Id de cada memoria y si lleva vector en ese espacio (la regla es de `modelo::lleva_vector`; el
+/// SQL, derivado de ella).
+pub(crate) fn memorias_embebibles(
+    c: &Conexion,
+    espacio: Espacio,
+) -> Result<HashMap<i64, bool>, ErrorAlmacen> {
+    let sql = match espacio {
+        Espacio::Trigger => EMBEBIBLES_TRIGGER,
+        Espacio::Lesson => EMBEBIBLES_LESSON,
+    };
     let filas = c
-        .preparar(EMBEBIBLES)?
+        .preparar(sql)?
         .filas(&[], |f| Ok((f.entero(0)?, f.entero(1)? == 1)))?;
     Ok(filas.into_iter().collect())
 }

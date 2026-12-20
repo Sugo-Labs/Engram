@@ -25,7 +25,7 @@ use super::esquema::{
 };
 use super::estadisticas::{estadisticas, memorias_sin_vector};
 use super::id::IdMemoria;
-use super::modelo::tipos_no_embebibles_sql;
+use super::modelo::{tipos_no_embebibles_sql, tipos_sin_lesson_sql};
 use super::sqlite::{Conexion, GuardaDeTransaccion, ModoApertura, Sincronizacion, TipoTransaccion};
 use super::vectores::{ids_malformados, InformeEspacioIndice, InformeIndice, OrigenCarga};
 use super::{cargar, Almacen, AvisoAlmacen, Espacio, Lectura, ModoAlmacen};
@@ -44,7 +44,7 @@ const AJENOS_TRIGGER: &str = concat!(
 );
 const AJENOS_LESSON: &str = concat!(
     "SELECT v.memory_id FROM memory_vectors_lesson v LEFT JOIN memories m ON m.id = v.memory_id WHERE m.id IS NULL OR COALESCE(m.type, 'memory') IN ",
-    tipos_no_embebibles_sql!(),
+    tipos_sin_lesson_sql!(),
     " ORDER BY v.memory_id"
 );
 

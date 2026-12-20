@@ -213,7 +213,8 @@ pub enum MotivoVector {
     NormaNula,
     /// La norma al cuadrado desborda `f32` (componentes enormes): la distancia daría `NaN`.
     NormaDesbordada,
-    /// La memoria es de un tipo que no entra al espacio de vecinos (`preference`, `handoff`).
+    /// La memoria es de un tipo que no lleva vector en ese espacio (`almacen::modelo::lleva_vector`):
+    /// preferencias y relevos en ninguno, pendientes en el de lesson.
     NoEmbebible,
     /// No existe la memoria a la que pertenecería el vector.
     SinMemoria,
@@ -229,7 +230,10 @@ impl fmt::Display for MotivoVector {
             MotivoVector::NoFinito => write!(f, "tiene un componente no finito"),
             MotivoVector::NormaNula => write!(f, "tiene norma cero"),
             MotivoVector::NormaDesbordada => write!(f, "su norma desborda f32"),
-            MotivoVector::NoEmbebible => write!(f, "la memoria es de un tipo no embebible"),
+            MotivoVector::NoEmbebible => write!(
+                f,
+                "la memoria es de un tipo que no lleva vector en ese espacio"
+            ),
             MotivoVector::SinMemoria => write!(f, "la memoria no existe"),
         }
     }

@@ -26,6 +26,7 @@
 //! [`construir_cabecera`], [`pie_de_pendiente`], [`linea_de_supersede`], [`icono_de_frescura`],
 //! [`huele_a_podrido`], [`detectar_pares_de_refinamiento`], [`desempate_por_fecha`].
 
+use crate::almacen::modelo::TIPO_PENDIENTE;
 use crate::almacen::IdMemoria;
 use crate::compat_js::{a_fijo_js, cortar_utf16, iso_desde_ms, longitud_utf16};
 use crate::config::Config;
@@ -573,7 +574,7 @@ pub fn construir_cabecera(
     let parte_de_marca = marca.map_or_else(String::new, |m| format!(" · {m}"));
     // Memoria prospectiva: una pendiente que aflora en recall no es un recuerdo de experiencia
     // sino una intención diferida; se marca 📋 PENDIENTE y, si vence en el pasado, ⏰ vencida.
-    let parte_de_pendiente = if s.tipo.as_deref() == Some("prospective") {
+    let parte_de_pendiente = if s.tipo.as_deref() == Some(TIPO_PENDIENTE) {
         let vencida = s.vence_en.is_some_and(|v| v <= ahora_ms);
         format!(
             " · 📋 PENDIENTE{}",
@@ -597,7 +598,7 @@ pub fn construir_cabecera(
 /// pendiente cumplida sin cerrar es un error de comisión: el siguiente agente la re-ejecuta).
 pub fn pie_de_pendiente(s: &Spark) -> Option<String> {
     match (s.tipo.as_deref(), s.id) {
-        (Some("prospective"), Some(id)) => Some(format!("→ al cumplirla: `pending done {id}`")),
+        (Some(TIPO_PENDIENTE), Some(id)) => Some(format!("→ al cumplirla: `pending done {id}`")),
         _ => None,
     }
 }

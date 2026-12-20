@@ -3,7 +3,7 @@
 //! mudaron en 5.1.0 a su dueño, [`super::preferencias`] (único que las escribe).
 //!
 //! - Pendiente (`type = 'prospective'`): intención diferida; SÍ lleva el vector del trigger, que
-//!   es su cue por similitud. Muere por `done`/`cancel`, nunca por tiempo.
+//!   es su cue por similitud; NO lleva el de la lesson (`modelo::lleva_vector`, su único dueño). Muere por `done`/`cancel`, nunca por tiempo.
 //! - Despertar: pendiente con hora y `wake_origin` no nulo; el reloj del demonio se arma contra la
 //!   menor `due_at`.
 //!
@@ -22,7 +22,7 @@ pub mod handoff;
 
 use super::id::IdMemoria;
 use super::memorias::{hash_de_contenido, id_por_hash, PONER_HASH};
-use super::modelo::{Despertar, LimiteDespertar, Pendiente, PendienteVencida};
+use super::modelo::{tipo_pendiente, Despertar, LimiteDespertar, Pendiente, PendienteVencida};
 use super::sqlite::NumeroJs;
 use super::transaccion::{Lectura, Transaccion};
 use super::Espacio;
@@ -38,22 +38,26 @@ pub(crate) const LESSON_MAX: usize = 500;
 /// Tocar una pendiente idéntica en vez de duplicarla (criterio de `insertMemory`).
 const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
 /// SparkStore.insertPendingSync (`SparkStore.js:543-548`).
-const INSERTAR_PENDIENTE: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, cue_kind, due_at, project_scope, sector, topic, wake_origin, wake_session, generated_by_model, generated_by_client, generated_by_version, generated_by_provider) VALUES (?1, ?2, 'prospective', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)";
+const INSERTAR_PENDIENTE: &str = concat!("INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, cue_kind, due_at, project_scope, sector, topic, wake_origin, wake_session, generated_by_model, generated_by_client, generated_by_version, generated_by_provider) VALUES (?1, ?2, '", tipo_pendiente!(), "', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)");
 /// Desempates por `id` (ver `memorias.rs`): el orden en empate de fecha no lo fija ningún motor.
 /// SparkStore.listPending (`SparkStore.js:579`): tres tramos (vencida, con plazo, por evento).
-const LISTAR_PENDIENTES: &str = "SELECT id, trigger, lesson, cue_kind, due_at, project_scope, created_at, updated_at, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL ORDER BY CASE WHEN due_at IS NOT NULL AND due_at <= ?1 THEN 0 WHEN due_at IS NOT NULL THEN 1 ELSE 2 END ASC, due_at ASC, updated_at DESC, id ASC";
+const LISTAR_PENDIENTES: &str = concat!("SELECT id, trigger, lesson, cue_kind, due_at, project_scope, created_at, updated_at, wake_origin, wake_session FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL ORDER BY CASE WHEN due_at IS NOT NULL AND due_at <= ?1 THEN 0 WHEN due_at IS NOT NULL THEN 1 ELSE 2 END ASC, due_at ASC, updated_at DESC, id ASC");
 /// SparkStore.duePending (`SparkStore.js:611`).
-const VENCIDAS: &str = "SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC";
+const VENCIDAS: &str = concat!("SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC");
 /// SparkStore.updatePending, lectura previa (`SparkStore.js:633`).
-const PENDIENTE_ACTUAL: &str = "SELECT trigger, lesson, cue_kind, due_at, wake_origin, wake_session FROM memories WHERE id = ?1 AND type = 'prospective'";
+const PENDIENTE_ACTUAL: &str = concat!("SELECT trigger, lesson, cue_kind, due_at, wake_origin, wake_session FROM memories WHERE id = ?1 AND type = '", tipo_pendiente!(), "'");
 /// SparkStore.updatePending, el UPDATE (`SparkStore.js:682`).
 const ACTUALIZAR_PENDIENTE: &str = "UPDATE memories SET trigger = ?1, lesson = ?2, cue_kind = ?3, due_at = ?4, wake_origin = ?5, content_hash = ?6, updated_at = ?7 WHERE id = ?8";
 /// SparkStore.nextWake (`SparkStore.js:747`). Node liga el mismo valor dos veces; `?1` lo reutiliza.
-const PROXIMO_DESPERTAR: &str = "SELECT id, due_at FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND (?1 IS NULL OR due_at > ?1) ORDER BY due_at ASC, id ASC LIMIT 1";
+const PROXIMO_DESPERTAR: &str = concat!("SELECT id, due_at FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND (?1 IS NULL OR due_at > ?1) ORDER BY due_at ASC, id ASC LIMIT 1");
 /// SparkStore.dueWakes (`SparkStore.js:762`).
-const DESPERTARES_VENCIDOS: &str = "SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC";
+const DESPERTARES_VENCIDOS: &str = concat!("SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL AND wake_origin IS NOT NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC");
 /// SparkStore.wakeLimiteDe (`SparkStore.js:779`).
-const LIMITE_DE_SESION: &str = "SELECT id, trigger FROM memories WHERE type = 'prospective' AND superseded_by IS NULL AND wake_origin = 'limite' AND wake_session = ?1";
+const LIMITE_DE_SESION: &str = concat!(
+    "SELECT id, trigger FROM memories WHERE type = '",
+    tipo_pendiente!(),
+    "' AND superseded_by IS NULL AND wake_origin = 'limite' AND wake_session = ?1"
+);
 /// SparkStore.upsertWakeLimite, fila ya viva (`SparkStore.js:805`).
 const MOVER_LIMITE: &str =
     "UPDATE memories SET due_at = ?1, lesson = ?2, content_hash = ?3, updated_at = ?4 WHERE id = ?5";

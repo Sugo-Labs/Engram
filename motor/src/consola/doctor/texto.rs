@@ -135,37 +135,31 @@ pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
     match &d.corpus {
         Err(e) => fila(&mut t, p, "  status", &format!("error: {e}"), p.red),
         Ok(c) => {
-            fila(
-                &mut t,
-                p,
-                "  total memorias",
-                &c.total_memorias.to_string(),
-                "",
-            );
-            // El denominador son las filas que pueden llevar vector (no las preferencias ni los
-            // relevos de sesión): con todas las filas la cifra daba «12/14» sobre un corpus completo.
-            let color = if c.porcentaje_embebible == 0.0 {
-                p.yellow
-            } else {
-                p.green
-            };
+            fila(&mut t, p, "  total memorias", &c.memorias.to_string(), "");
+            fila(&mut t, p, "  pendientes", &c.pendientes.to_string(), "");
+            let k = &c.cobertura;
+            // El denominador son las filas que deben llevar vector de lesson (no las preferencias,
+            // los relevos ni las pendientes): con todas las filas la cifra daba «12/14» sobre un
+            // corpus completo. Un hueco parcial también avisa: antes solo el 0 % lo hacía.
+            let incompleto = k.vectores_con_lesson < k.total_con_lesson;
+            let color = if incompleto { p.yellow } else { p.green };
             fila(
                 &mut t,
                 p,
                 "  vectores dual (lesson)",
                 &format!(
                     "{}/{} ({}%)",
-                    c.vectores_embebibles, c.total_embebibles, c.porcentaje_embebible
+                    k.vectores_con_lesson, k.total_con_lesson, k.porcentaje_con_lesson
                 ),
                 color,
             );
-            if c.porcentaje_embebible == 0.0 && c.total_embebibles > 0 {
+            if incompleto {
                 fila(
                     &mut t,
                     p,
                     "  ",
                     &format!(
-                        "{}⚠ Hay memorias sin vector de lesson: ejecuta `engram almacen reparar`{}",
+                        "{}⚠ Hay memorias sin vector de lesson: ejecuta `engram almacen reindexar`{}",
                         p.yellow, p.reset
                     ),
                     "",

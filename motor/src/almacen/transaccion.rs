@@ -26,7 +26,7 @@ use std::collections::HashSet;
 
 use super::esquema::Espacio;
 use super::id::IdMemoria;
-use super::modelo::TIPOS_NO_EMBEBIBLES;
+use super::modelo::lleva_vector;
 use super::sqlite::Conexion;
 use super::vectores::{validar, Cambio, IndiceVectorial, Vecino};
 use crate::error::{ErrorAlmacen, MotivoVector};
@@ -215,7 +215,9 @@ impl<'a> Transaccion<'a> {
             .una(&[&id], |f| f.texto(0).map(str::to_owned))?;
         match tipo {
             None => return Err(rechazo(MotivoVector::SinMemoria)),
-            Some(t) if TIPOS_NO_EMBEBIBLES.contains(&t.as_str()) => {
+            // El dueño de la regla es `modelo::lleva_vector`: por espacio, porque una pendiente lleva
+            // trigger pero no lesson.
+            Some(t) if !lleva_vector(Some(&t), e) => {
                 return Err(rechazo(MotivoVector::NoEmbebible))
             }
             Some(_) => {}

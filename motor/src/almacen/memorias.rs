@@ -26,7 +26,10 @@
 
 use super::grafo::poner_entidades;
 use super::id::IdMemoria;
-use super::modelo::{columnas_memoria, tipos_no_embebibles_sql, CampoFila, Memoria, MemoriaLigera};
+use super::modelo::{
+    columnas_memoria, tipos_sin_lesson_sql, CampoFila, Memoria, MemoriaLigera, TIPO_PENDIENTE,
+    TIPO_RELEVO,
+};
 use super::pendientes::handoff::hash_de_handoff;
 use super::pendientes::hash_de_pendiente;
 use super::sqlite::{Conexion, NumeroJs};
@@ -97,18 +100,19 @@ const TOTAL_MEMORIAS: &str = "SELECT COUNT(*) FROM memories";
 const CONTENIDO_Y_HASH: &str = "SELECT id, trigger, lesson, content_hash, type, project_scope, wake_origin, wake_session FROM memories";
 pub(super) const PONER_HASH: &str = "UPDATE memories SET content_hash = ?1 WHERE id = ?2";
 const TOTAL_VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
-/// Vectores de lesson cuya memoria es embebible: el numerador que casa con [`TOTAL_EMBEBIBLES`]. Se
-/// cruza con `memories` porque un vector puede colgar de una fila que no debería tenerlo (o de
+/// Vectores de lesson cuya memoria debe llevarlo: el numerador que casa con [`TOTAL_CON_LESSON`].
+/// Se cruza con `memories` porque un vector puede colgar de una fila que no debería tenerlo (o de
 /// ninguna, el huérfano de Node).
-const TOTAL_VECTORES_EMBEBIBLES: &str = concat!(
+const TOTAL_VECTORES_CON_LESSON: &str = concat!(
     "SELECT COUNT(*) FROM memory_vectors_lesson v JOIN memories m ON m.id = v.memory_id WHERE COALESCE(m.type, 'memory') NOT IN ",
-    tipos_no_embebibles_sql!()
+    tipos_sin_lesson_sql!()
 );
-/// Filas que SÍ llevan vector de lesson: todas menos los tipos que viven fuera del espacio de
-/// similitud (`TIPOS_NO_EMBEBIBLES` de `modelo`, su único dueño).
-const TOTAL_EMBEBIBLES: &str = concat!(
+/// Filas que DEBEN llevar vector de lesson: todas menos los tipos que no lo llevan
+/// (`TIPOS_SIN_LESSON` de `modelo`, su único dueño). Las pendientes llevan trigger pero no lesson:
+/// contarlas aquí hacía que el doctor las diera por «sin lesson» y no llegase nunca al 100 %.
+const TOTAL_CON_LESSON: &str = concat!(
     "SELECT COUNT(*) FROM memories WHERE COALESCE(type, 'memory') NOT IN ",
-    tipos_no_embebibles_sql!()
+    tipos_sin_lesson_sql!()
 );
 
 /// Id de la fila de `memories` con ese `content_hash`, si la hay: la búsqueda que decide si un
@@ -229,18 +233,19 @@ pub struct Cobertura {
     /// Filas de `memory_vectors_lesson` (todas, también las de filas no embebibles y las huérfanas: es lo que cuenta Node).
     pub vectores_lesson: i64,
     /// Entero entre 0 y 100 como `Math.round`; 0 con el corpus vacío. Sobre TODAS las filas, como
-    /// Node: es lo que compara la prueba diferencial; el doctor enseña [`Self::porcentaje_embebible`].
+    /// Node: es lo que compara la prueba diferencial; el doctor enseña [`Self::porcentaje_con_lesson`].
     pub porcentaje: f64,
-    /// De [`Self::vectores_lesson`], los que cuelgan de una fila embebible: el numerador que casa con
-    /// [`Self::total_embebibles`] (nunca lo supera). Una base heredada puede traer vectores de
-    /// preferencias o relevos, y contarlos sacaba la cifra del doctor de 100 %.
-    pub vectores_embebibles: i64,
-    /// Filas que pueden tener vector de lesson (todas salvo preferencias y relevos de sesión). Es el
-    /// denominador de la cifra «lesson N/M» del doctor: dividir por filas que nunca llevan vector
-    /// hacía parecer incompleta una cobertura que no lo está.
-    pub total_embebibles: i64,
-    /// Como [`Self::porcentaje`], pero sobre [`Self::total_embebibles`]; 0 si no hay ninguna.
-    pub porcentaje_embebible: f64,
+    /// De [`Self::vectores_lesson`], los que cuelgan de una fila que debe llevarlo: el numerador que
+    /// casa con [`Self::total_con_lesson`] (nunca lo supera). Una base heredada puede traer vectores
+    /// de preferencias, relevos o pendientes, y contarlos sacaba la cifra del doctor de 100 %.
+    pub vectores_con_lesson: i64,
+    /// Filas que deben tener vector de lesson (`modelo::TIPOS_SIN_LESSON` marca las que no:
+    /// preferencias, relevos y pendientes). Es el denominador de la cifra «lesson N/M» del doctor:
+    /// dividir por filas que nunca llevan vector hacía parecer incompleta una cobertura que no lo
+    /// está.
+    pub total_con_lesson: i64,
+    /// Como [`Self::porcentaje`], pero sobre [`Self::total_con_lesson`]; 0 si no hay ninguna.
+    pub porcentaje_con_lesson: f64,
 }
 
 /// Memoria por id, con todas las columnas (`getById`).
@@ -519,24 +524,29 @@ pub fn borrar(t: &mut Transaccion<'_>, id: IdMemoria) -> Result<bool, ErrorAlmac
     Ok(borradas > 0)
 }
 
-/// Sustituye los DOS vectores de una memoria (el de trigger y el de lesson) sin tocar su fila: ni
+/// Sustituye los vectores de una memoria (el de trigger y, si su tipo lo lleva, el de lesson) sin tocar su fila: ni
 /// fechas, ni `content_hash`, ni contadores. Es la escritura del reindexado, que cambia el espacio
 /// de vectores del corpus y no el contenido de ninguna memoria (D-729, ver la cabecera). Va en un
 /// punto de guardado: si el segundo vector falla, el primero no queda a medias.
 ///
 /// # Errors
 ///
-/// [`ErrorAlmacen`] si la memoria no existe o no es embebible, algún vector no cumple la dimensión
+/// [`ErrorAlmacen`] si la memoria no existe o no es embebible, `leccion` viene para un tipo que no la lleva, algún vector no cumple la dimensión
 /// o es no finito, o falla SQLite.
 pub fn reembeber(
     t: &mut Transaccion<'_>,
     id: IdMemoria,
     trigger: &[f32],
-    leccion: &[f32],
+    leccion: Option<&[f32]>,
 ) -> Result<(), ErrorAlmacen> {
     t.anidada(|t| {
         t.poner_vector(Espacio::Trigger, id, trigger)?;
-        t.poner_vector(Espacio::Lesson, id, leccion)
+        match leccion {
+            Some(l) => t.poner_vector(Espacio::Lesson, id, l),
+            // Sin vector que poner (tipo sin lesson): el heredado de un reindexado anterior se
+            // retira, porque el espacio de lesson no debe conservar lo que su regla excluye.
+            None => t.quitar_vector(Espacio::Lesson, id).map(|_| ()),
+        }
     })
 }
 
@@ -605,8 +615,8 @@ struct FormulaDeHash {
 /// fórmulas se reconstruyen solo con columnas guardadas, así que ninguna fila queda sin cubrir.
 fn hash_que_toca(trigger: &str, lesson: &str, f: &FormulaDeHash) -> String {
     match f.tipo.as_deref() {
-        Some("handoff") => hash_de_handoff(f.project_scope.as_deref(), trigger, lesson),
-        Some("prospective") => hash_de_pendiente(
+        Some(TIPO_RELEVO) => hash_de_handoff(f.project_scope.as_deref(), trigger, lesson),
+        Some(TIPO_PENDIENTE) => hash_de_pendiente(
             trigger,
             lesson,
             f.wake_origin.as_deref(),
@@ -708,14 +718,14 @@ pub fn cobertura_leccion(l: &Lectura<'_>) -> Result<Cobertura, ErrorAlmacen> {
         .preparar(TOTAL_VECTORES_LESSON)?
         .una(&[], |f| f.entero(0))?
         .unwrap_or(0);
-    let embebibles = l
+    let con_lesson = l
         .conexion()
-        .preparar(TOTAL_EMBEBIBLES)?
+        .preparar(TOTAL_CON_LESSON)?
         .una(&[], |f| f.entero(0))?
         .unwrap_or(0);
-    let vectores_embebibles = l
+    let vectores_con_lesson = l
         .conexion()
-        .preparar(TOTAL_VECTORES_EMBEBIBLES)?
+        .preparar(TOTAL_VECTORES_CON_LESSON)?
         .una(&[], |f| f.entero(0))?
         .unwrap_or(0);
     let sobre = |num: i64, den: i64| {
@@ -728,9 +738,9 @@ pub fn cobertura_leccion(l: &Lectura<'_>) -> Result<Cobertura, ErrorAlmacen> {
     Ok(Cobertura {
         total_memorias: total,
         vectores_lesson: con,
-        vectores_embebibles,
+        vectores_con_lesson,
         porcentaje: sobre(con, total),
-        total_embebibles: embebibles,
-        porcentaje_embebible: sobre(vectores_embebibles, embebibles),
+        total_con_lesson: con_lesson,
+        porcentaje_con_lesson: sobre(vectores_con_lesson, con_lesson),
     })
 }

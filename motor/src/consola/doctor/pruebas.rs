@@ -10,6 +10,8 @@ use std::path::Path;
 use super::diagnostico::{diagnosticar, Maquina};
 use super::ejecutar;
 use crate::almacen::consola::banco::{con_config_de_prueba, con_entorno_de_prueba, Banco};
+use crate::almacen::pruebas_comunes::Carpeta;
+use crate::almacen::pruebas_sin_lesson::{base_con_todos_los_tipos, total_de_estadisticas};
 use crate::config::Config;
 use crate::consola::instalacion::{config_de_consola, Instalacion};
 use crate::herramientas::SinEmbebedor;
@@ -72,11 +74,14 @@ fn bloque_corpus(texto: &str) -> String {
     resto[..fin].to_owned()
 }
 
-/// El bloque sin la línea de la cobertura de lesson, que difiere a propósito de la de Node (H3).
+/// El bloque sin la línea de la cobertura de lesson, que difiere a propósito de la de Node (H3), ni
+/// la de pendientes, que Node no tiene.
 fn sin_la_linea_de_lesson(bloque: &str) -> String {
     bloque
         .lines()
-        .filter(|l| !l.contains("vectores dual (lesson)"))
+        .filter(|l| {
+            !l.contains("vectores dual (lesson)") && !l.trim_start().starts_with("pendientes")
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -156,6 +161,51 @@ fn el_corpus_es_el_de_node() {
             assert!(node.contains("12/14 (86%)"), "{node}");
         }
     }
+}
+
+/// El texto del doctor sobre una base con todos los tipos de memoria.
+fn texto_de(con_lesson: usize, sin_lesson: usize) -> (String, i64) {
+    let dir = Carpeta::nueva();
+    let ruta = base_con_todos_los_tipos(&dir, con_lesson, sin_lesson);
+    // La cifra que debe repetir el doctor es la de `almacen estadisticas`, pedida a su dueño.
+    let total = total_de_estadisticas(&dir);
+    let (codigo, out, err) = correr(
+        &["--db", ruta.to_str().unwrap()],
+        Sondeo::default(),
+        &dir.fichero("raiz"),
+    );
+    assert_eq!((codigo, err.as_str()), (0, ""));
+    (bloque_corpus(&out), total)
+}
+
+/// Normales, preferencias, relevos y pendientes: con todas las normales con lesson el doctor da
+/// N/N al 100 %, su total es el de `almacen estadisticas` (sin pendientes ni relevos) y las
+/// pendientes salen aparte.
+#[test]
+fn el_doctor_da_cien_por_cien_y_el_mismo_total_que_las_estadisticas_con_todos_los_tipos() {
+    let (bloque, total) = texto_de(3, 0);
+    assert_eq!(
+        total,
+        3 + 2,
+        "normales y preferencias; sin relevo ni pendientes"
+    );
+    assert!(
+        bloque.contains(&format!("total memorias             {total}")),
+        "{bloque}"
+    );
+    assert!(bloque.contains("pendientes                 2"), "{bloque}");
+    assert!(bloque.contains("3/3 (100%)"), "{bloque}");
+    assert!(!bloque.contains("sin vector de lesson"), "{bloque}");
+}
+
+/// Una normal sin vector de lesson es un hueco visible (N-1/N), y el consejo nombra la orden que
+/// de verdad lo rellena: `reparar` solo retira vectores y rellena triggers.
+#[test]
+fn una_normal_sin_lesson_sale_como_hueco_con_el_consejo_de_reindexar() {
+    let (bloque, _) = texto_de(2, 1);
+    assert!(bloque.contains("2/3 (67%)"), "{bloque}");
+    assert!(bloque.contains("engram almacen reindexar"), "{bloque}");
+    assert!(!bloque.contains("almacen reparar"), "{bloque}");
 }
 
 #[test]

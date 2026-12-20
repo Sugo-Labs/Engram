@@ -19,6 +19,7 @@ use crate::almacen::id::IdMemoria;
 use crate::almacen::memorias::hash_de_contenido;
 #[cfg(test)]
 use crate::almacen::memorias::id_por_hash;
+use crate::almacen::modelo::tipo_preferencia;
 #[cfg(test)]
 use crate::almacen::pendientes::ResultadoCreacion;
 use crate::almacen::sqlite::NumeroJs;
@@ -34,9 +35,9 @@ const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
 /// Alta de una preferencia. `?1` NULL deja que `AUTOINCREMENT` dé el id; con valor, una
 /// restauración reinserta la entrada con SU id original. Las fechas van como `Number` de JS (REAL)
 /// porque así las ligaba Node y así las comparan las pruebas diferenciales.
-const INSERTAR: &str = "INSERT INTO memories (id, trigger, lesson, type, evidence, content_hash, created_at, updated_at, importance, volatility, recall_count, capa, orden) VALUES (?1, ?2, ?3, 'preference', ?4, ?5, ?6, ?7, 0.7, 0.1, 0, ?8, ?9)";
+const INSERTAR: &str = concat!("INSERT INTO memories (id, trigger, lesson, type, evidence, content_hash, created_at, updated_at, importance, volatility, recall_count, capa, orden) VALUES (?1, ?2, ?3, '", tipo_preferencia!(), "', ?4, ?5, ?6, ?7, 0.7, 0.1, 0, ?8, ?9)");
 /// Cambio en su sitio: el id no cambia nunca.
-const ACTUALIZAR: &str = "UPDATE memories SET trigger = ?1, lesson = ?2, content_hash = ?3, capa = ?4, orden = ?5, updated_at = ?6 WHERE id = ?7 AND type = 'preference'";
+const ACTUALIZAR: &str = concat!("UPDATE memories SET trigger = ?1, lesson = ?2, content_hash = ?3, capa = ?4, orden = ?5, updated_at = ?6 WHERE id = ?7 AND type = '", tipo_preferencia!(), "'");
 
 fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
     NumeroJs::from(t.lectura().ahora())

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use super::{ruta_adn, Adn};
 use crate::almacen::consola::abrir;
 use crate::almacen::memorias::listar_por_tipo_todas;
-use crate::almacen::modelo::Memoria;
+use crate::almacen::modelo::{Memoria, TIPO_PREFERENCIA};
 use crate::almacen::preferencias::{
     leer_conjunto, medida_de_capa, nombre_visible, Conjunto, TOPE_DE_CAPA,
 };
@@ -246,7 +246,7 @@ fn con_preferencias(
         abrir(&ruta, ModoAlmacen::SoloLectura, entorno.config).and_then(|(mut almacen, _)| {
             almacen.leer(|l| {
                 if a.json {
-                    listar_por_tipo_todas(l, "preference").map(Leidas::Crudas)
+                    listar_por_tipo_todas(l, TIPO_PREFERENCIA).map(Leidas::Crudas)
                 } else {
                     leer_conjunto(l).map(Leidas::Conjunto)
                 }

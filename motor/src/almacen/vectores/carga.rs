@@ -22,7 +22,7 @@ use std::time::Instant;
 use super::{validar, IndiceVectorial};
 use crate::almacen::esquema::{leer_de_vec0, memorias_embebibles, DeVec0, Espacio};
 use crate::almacen::id::IdMemoria;
-use crate::almacen::modelo::tipos_no_embebibles_sql;
+use crate::almacen::modelo::{tipos_no_embebibles_sql, tipos_sin_lesson_sql};
 use crate::almacen::sqlite::Conexion;
 use crate::error::ErrorAlmacen;
 
@@ -92,7 +92,7 @@ const CARGAR_TRIGGER: &str = concat!(
 );
 const CARGAR_LESSON: &str = concat!(
     "SELECT v.memory_id, v.embedding FROM memory_vectors_lesson v JOIN memories m ON m.id = v.memory_id WHERE COALESCE(m.type, 'memory') NOT IN ",
-    tipos_no_embebibles_sql!(),
+    tipos_sin_lesson_sql!(),
     " ORDER BY v.memory_id"
 );
 const CONTAR_TRIGGER: &str = "SELECT COUNT(*) FROM memory_vectors_trigger";
@@ -198,10 +198,12 @@ impl IndiceVectorial {
     ) -> Result<(IndiceVectorial, InformeIndice), ErrorAlmacen> {
         let inicio = Instant::now();
         let mut indice = IndiceVectorial::vacio(dimension);
-        let memorias = memorias_embebibles(c)?;
         let mut informes = Espacio::TODOS.map(InformeEspacioIndice::nuevo);
         for informe in &mut informes {
             let e = informe.espacio;
+            // Por espacio: el índice de una base sin migrar debe dejar fuera lo mismo que el de una
+            // ya migrada, y esa carga excluye del lesson a las pendientes.
+            let memorias = memorias_embebibles(c, e)?;
             let lectura = match leer_de_vec0(c, e)? {
                 DeVec0::NoDeclarada => {
                     informe.omitido = Some("no hay vec0 declarada".to_owned());

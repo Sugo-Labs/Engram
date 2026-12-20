@@ -25,14 +25,13 @@ use std::path::{Path, PathBuf};
 
 use crate::actualizador::Version;
 use crate::almacen::consola::{abrir_en, con_entorno_de_proceso, Entorno};
-use crate::almacen::memorias::{cobertura_leccion, Cobertura};
 use crate::almacen::{ModoAlmacen, OrigenCarga};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::config::Config;
 use crate::inferencia::dispositivo::Plataforma;
 use crate::json::escribir_sangrado;
 use crate::rutas::Rutas;
-use diagnostico::{diagnosticar, Maquina};
+use diagnostico::{diagnosticar, Corpus, Maquina};
 
 /// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda.
 pub static GRAMATICA: Gramatica = Gramatica::nueva(
@@ -59,7 +58,7 @@ fn argumentos(l: &Leidos) -> Argumentos {
 }
 
 /// Lee la cobertura del corpus en solo lectura; cualquier fallo es el texto del informe.
-fn leer_corpus(ruta: &Path, entorno: &Entorno<'_>) -> Result<Cobertura, String> {
+fn leer_corpus(ruta: &Path, entorno: &Entorno<'_>) -> Result<Corpus, String> {
     if !ruta.is_file() {
         return Err(format!("no existe la base {}", ruta.display()));
     }
@@ -71,9 +70,7 @@ fn leer_corpus(ruta: &Path, entorno: &Entorno<'_>) -> Result<Cobertura, String> 
     if almacen.origen() == OrigenCarga::Vec0 {
         return Err("base sin migrar: ejecuta `engram almacen migrar`".to_owned());
     }
-    almacen
-        .leer(cobertura_leccion)
-        .map_err(|e| e.mensaje_cliente())
+    almacen.leer(Corpus::leer).map_err(|e| e.mensaje_cliente())
 }
 
 /// Ejecuta la orden. `maquina` se pide DESPUÉS de analizar los argumentos: así `--ayuda` y un
@@ -146,7 +143,7 @@ fn maquina_del_proceso() -> Maquina {
 /// interfaz debe acotarlo y cachearlo.
 pub fn diagnostico_del_proceso(
     config: &Config,
-    corpus: Result<Cobertura, String>,
+    corpus: Result<Corpus, String>,
 ) -> diagnostico::Diagnostico {
     diagnosticar(config, &maquina_del_proceso(), corpus)
 }

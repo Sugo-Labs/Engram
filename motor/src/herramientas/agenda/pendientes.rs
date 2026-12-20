@@ -33,7 +33,7 @@ use super::super::argumentos::{debe_ser_numero, debe_ser_texto, id_obligatorio, 
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
 use crate::almacen::memorias::{borrar, por_id_ligera};
-use crate::almacen::modelo::Pendiente;
+use crate::almacen::modelo::{Pendiente, TIPO_PENDIENTE};
 use crate::almacen::pendientes::{
     actualizar_pendiente, insertar_pendiente, listar_pendientes, CambiosPendiente, NuevaPendiente,
 };
@@ -216,7 +216,7 @@ fn exigir_pendiente(
         return Err(no_es_pendiente());
     };
     match por_id_ligera(l, id)? {
-        Some(m) if m.tipo.as_deref() == Some("prospective") => Ok((id, m.trigger)),
+        Some(m) if m.tipo.as_deref() == Some(TIPO_PENDIENTE) => Ok((id, m.trigger)),
         _ => Err(no_es_pendiente()),
     }
 }

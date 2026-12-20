@@ -637,7 +637,17 @@ fn esperados(caso: &Json, espacio: &str) -> Vec<(i64, Vec<f32>)> {
         .collect()
 }
 
-fn comprobar_indice_contra_oraculo(a: &Almacen, caso: &Json, nombre: &str) {
+/// ¿Debe llevar esa memoria vector en ese espacio según `modelo::lleva_vector`?
+fn lleva_en(a: &mut Almacen, id: i64, e: Espacio) -> bool {
+    a.leer(|l| crate::almacen::memorias::por_id_ligera(l, idm(id)))
+        .unwrap()
+        .is_none_or(|m| crate::almacen::modelo::lleva_vector(m.tipo.as_deref(), e))
+}
+
+/// El oráculo es lo que copia la migración de `sqlite-vec`, que incluye el vector de lesson de las
+/// pendientes; el índice, en cambio, deja fuera lo que `lleva_vector` no admite (decisión del
+/// dueño: las pendientes no llevan lesson), así que el esperado se filtra con la misma regla.
+fn comprobar_indice_contra_oraculo(a: &mut Almacen, caso: &Json, nombre: &str) {
     for (e, clave) in [(Espacio::Trigger, "trigger"), (Espacio::Lesson, "lesson")] {
         let omitido = caso
             .campo("esperado")
@@ -650,7 +660,10 @@ fn comprobar_indice_contra_oraculo(a: &Almacen, caso: &Json, nombre: &str) {
             .unwrap()
             .como_booleano()
             .unwrap_or(false);
-        let esperados = esperados(caso, clave);
+        let esperados: Vec<_> = esperados(caso, clave)
+            .into_iter()
+            .filter(|(id, _)| lleva_en(a, *id, e))
+            .collect();
         if omitido {
             assert!(
                 a.indice().esta_vacio(e),
@@ -692,20 +705,20 @@ fn la_carga_de_solo_lectura_desde_vec0_es_la_misma_que_la_de_tras_migrar() {
         let por_defecto = |modo| en_modo(&dir, modo);
 
         // 1. Solo lectura sobre el fichero de Node tal cual (esquema 1, con sus `vec0`).
-        let (solo, informe_ro) = Almacen::abrir(por_defecto(ModoAlmacen::SoloLectura)).unwrap();
+        let (mut solo, informe_ro) = Almacen::abrir(por_defecto(ModoAlmacen::SoloLectura)).unwrap();
         assert_eq!(informe_ro.indice.origen, OrigenCarga::Vec0, "{nombre}");
         assert!(informe_ro.esquema.is_none());
         assert_eq!(solo.origen(), OrigenCarga::Vec0);
-        comprobar_indice_contra_oraculo(&solo, caso, nombre);
+        comprobar_indice_contra_oraculo(&mut solo, caso, nombre);
         // Y no ha escrito nada: sigue en la versión 1 con sus `vec0`.
         assert_eq!(leer_version(&solo.conexion).unwrap(), 1);
         assert!(hay_vec0_declaradas(&solo.conexion).unwrap());
 
         // 2. Se migra (copia previa incluida) y se carga desde las tablas nuevas.
-        let (migrado, informe_rw) = Almacen::abrir(por_defecto(ModoAlmacen::Demonio)).unwrap();
+        let (mut migrado, informe_rw) = Almacen::abrir(por_defecto(ModoAlmacen::Demonio)).unwrap();
         assert_eq!(informe_rw.indice.origen, OrigenCarga::Tablas);
         assert!(informe_rw.esquema.as_ref().unwrap().copia_previa.is_some());
-        comprobar_indice_contra_oraculo(&migrado, caso, nombre);
+        comprobar_indice_contra_oraculo(&mut migrado, caso, nombre);
         assert!(
             solo.indice().equivale(migrado.indice()),
             "{nombre}: vec0 en solo lectura != tras migrar"
@@ -724,8 +737,14 @@ fn el_informe_de_la_carga_desde_vec0_cuenta_los_descartes_de_la_migracion() {
     let caso = caso(&r, "basica");
     let dir = Carpeta::nueva();
     drop(construir(&dir, caso));
-    let (_, informe) = Almacen::abrir(en_modo(&dir, ModoAlmacen::SoloLectura)).unwrap();
+    let (mut a, informe) = Almacen::abrir(en_modo(&dir, ModoAlmacen::SoloLectura)).unwrap();
     for (e, clave) in [(Espacio::Trigger, "trigger"), (Espacio::Lesson, "lesson")] {
+        // Lo que el oráculo copia pero la regla de tipos deja fuera del índice (en el lesson, las
+        // pendientes): se cuenta como ajeno en lugar de cargado.
+        let fuera = esperados(caso, clave)
+            .iter()
+            .filter(|(id, _)| !lleva_en(&mut a, *id, e))
+            .count() as u64;
         let ex = caso
             .campo("esperado")
             .unwrap()
@@ -737,9 +756,13 @@ fn el_informe_de_la_carga_desde_vec0_cuenta_los_descartes_de_la_migracion() {
         let i = informe.indice.de(e);
         assert_eq!(
             i.cargados,
-            ex.campo("copiados").unwrap().como_lista().unwrap().len() as u64
+            ex.campo("copiados").unwrap().como_lista().unwrap().len() as u64 - fuera
         );
-        assert_eq!(i.ajenos, n("huerfanos") + n("no_embebibles"), "{clave}");
+        assert_eq!(
+            i.ajenos,
+            n("huerfanos") + n("no_embebibles") + fuera,
+            "{clave}"
+        );
         assert_eq!(i.malformados, n("invalidos"), "{clave}");
     }
 }
@@ -992,9 +1015,9 @@ fn la_cobertura_embebible_no_cuenta_vectores_de_filas_no_embebibles() {
     })
     .unwrap();
     let c = a.leer(crate::almacen::memorias::cobertura_leccion).unwrap();
-    assert_eq!(c.total_embebibles, 20);
-    assert_eq!(c.vectores_embebibles, 20);
-    assert_eq!(c.porcentaje_embebible, 100.0);
+    assert_eq!(c.total_con_lesson, 20);
+    assert_eq!(c.vectores_con_lesson, 20);
+    assert_eq!(c.porcentaje_con_lesson, 100.0);
     // Lo que compara la prueba diferencial con Node no cambia: cuenta todas las filas.
     assert_eq!(c.vectores_lesson, 22);
 }

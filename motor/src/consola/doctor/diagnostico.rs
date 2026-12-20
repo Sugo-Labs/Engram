@@ -15,14 +15,45 @@
 use std::path::PathBuf;
 
 use crate::actualizador::diario::Apertura;
-use crate::almacen::memorias::Cobertura;
+use crate::almacen::estadisticas::{contar_memorias, contar_pendientes};
+use crate::almacen::memorias::{cobertura_leccion, Cobertura};
+use crate::almacen::Lectura;
 use crate::config::Config;
+use crate::error::ErrorAlmacen;
 use crate::inferencia::dispositivo::{
     elegir, estado, preferencia, DispositivoCuda, Eleccion, EstadoDispositivo, Plataforma, Sondeo,
 };
 use crate::json::{objeto, Valor};
 use crate::recall::anclajes::backend_activo;
 use crate::rutas::Rutas;
+
+/// Lo que el doctor sabe del corpus: la cobertura de vectores y los recuentos de memorias y
+/// pendientes. Cada cifra la da su dueño (`almacen::memorias` la cobertura, `almacen::estadisticas`
+/// los recuentos, los mismos que enseñan `almacen estado` y `almacen estadisticas`): el doctor no
+/// decide qué tipos cuenta, así que sus números no pueden diverger de los de esas órdenes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Corpus {
+    /// Cobertura de vectores de lesson.
+    pub cobertura: Cobertura,
+    /// Memorias del corpus, sin pendientes ni relevos (el `total` de `almacen estadisticas`).
+    pub memorias: i64,
+    /// Pendientes activas, contadas aparte de las memorias.
+    pub pendientes: i64,
+}
+
+impl Corpus {
+    /// Lee las tres cifras en una sola lectura.
+    ///
+    /// # Errors
+    /// [`ErrorAlmacen`] si falla alguna lectura en SQLite.
+    pub fn leer(l: &Lectura<'_>) -> Result<Corpus, ErrorAlmacen> {
+        Ok(Corpus {
+            cobertura: cobertura_leccion(l)?,
+            memorias: contar_memorias(l)?,
+            pendientes: contar_pendientes(l)?,
+        })
+    }
+}
 
 /// Lo que la orden toma de la máquina: se rellena con lo real en el proceso y con datos
 /// inventados en las pruebas.
@@ -56,7 +87,7 @@ pub struct Diagnostico {
     /// Versión del controlador CUDA en texto.
     pub version_cuda_controlador: Option<String>,
     /// La cobertura del corpus o el motivo de no haberla podido leer.
-    pub corpus: Result<Cobertura, String>,
+    pub corpus: Result<Corpus, String>,
     /// Qué conviene hacer, ya redactado para el usuario.
     pub recomendaciones: Vec<String>,
     /// Gráficas que enumeró el controlador.
@@ -94,7 +125,7 @@ fn version_cuda(v: i32) -> String {
 pub fn diagnosticar(
     config: &Config,
     maquina: &Maquina,
-    corpus: Result<Cobertura, String>,
+    corpus: Result<Corpus, String>,
 ) -> Diagnostico {
     let gguf = maquina
         .rutas
@@ -195,18 +226,24 @@ impl Diagnostico {
         };
         let corpus = match &self.corpus {
             Ok(c) => objeto([
-                ("total_memories", Valor::Numero(c.total_memorias as f64)),
+                // El mismo recuento que `almacen estadisticas` (sin pendientes ni relevos), con las
+                // pendientes aparte en `pending_memories`.
+                ("total_memories", Valor::Numero(c.memorias as f64)),
+                ("pending_memories", Valor::Numero(c.pendientes as f64)),
                 (
                     "has_lesson_vectors",
-                    Valor::Numero(c.vectores_lesson as f64),
+                    Valor::Numero(c.cobertura.vectores_lesson as f64),
                 ),
-                // El porcentaje es sobre las filas embebibles (H3); `total_memories` sigue siendo
-                // el recuento de todas las filas y `embeddable_memories` el denominador.
+                // El porcentaje es sobre las filas que deben llevar lesson (H3). El nombre
+                // `embeddable_memories` se conserva por los lectores externos de este JSON.
                 (
                     "embeddable_memories",
-                    Valor::Numero(c.total_embebibles as f64),
+                    Valor::Numero(c.cobertura.total_con_lesson as f64),
                 ),
-                ("coverage_percent", Valor::Numero(c.porcentaje_embebible)),
+                (
+                    "coverage_percent",
+                    Valor::Numero(c.cobertura.porcentaje_con_lesson),
+                ),
             ]),
             Err(e) => objeto([("error", texto(e))]),
         };

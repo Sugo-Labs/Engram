@@ -21,7 +21,8 @@
 //! [`conteo_de_compartidas`], [`Compartidas`], [`memorias_sin_vector`], [`memorias_a_reembeber`],
 //! [`preferencias_con_vector`], [`contar_aristas`], y lo demás de `health`.
 
-use super::modelo::{definir_fila, CampoFila};
+use super::memorias::contar_filas;
+use super::modelo::{definir_fila, tipo_pendiente, tipo_preferencia, tipo_relevo, CampoFila};
 use super::sqlite::NumeroJs;
 use super::transaccion::Lectura;
 use super::IdMemoria;
@@ -36,7 +37,13 @@ use crate::vocabulario::normalizar_topic;
 /// excluyen de todos los agregados para no inflar «total de memorias».
 macro_rules! no_pendiente {
     () => {
-        "COALESCE(type,'memory') NOT IN ('prospective','handoff')"
+        concat!(
+            "COALESCE(type,'memory') NOT IN ('",
+            $crate::almacen::modelo::tipo_pendiente!(),
+            "','",
+            $crate::almacen::modelo::tipo_relevo!(),
+            "')"
+        )
     };
 }
 
@@ -66,9 +73,11 @@ const TOPICS_MAXIMOS: usize = 20;
 const LISTAR: &str = "SELECT id, project_scope, sector, topic, trigger, lesson, evidence, source_path, created_at, updated_at, visibility, type, superseded_by, superseded_at, supersede_reason FROM memories WHERE (?1 = 0 OR engram_match_key(sector) = engram_match_key(?2)) AND (?3 = 0 OR topic = ?4) AND (?5 = 0 OR engram_match_key(project_scope) = engram_match_key(?6)) AND (?7 = 0 OR COALESCE(visibility,'private') = ?8) AND (?9 = 0 OR COALESCE(type,'memory') = ?10) AND (CASE ?11 WHEN 1 THEN superseded_by IS NOT NULL WHEN 2 THEN superseded_by IS NULL ELSE 1 END) ORDER BY updated_at DESC, id ASC LIMIT ?12 OFFSET ?13";
 
 /// `Stats.getStats`, recuentos (`Stats.js:100-108`).
-/// Todas las filas de `memories`, de cualquier tipo y estado (el `total` del listado del panel).
-const TODAS_LAS_FILAS: &str = "SELECT COUNT(*) FROM memories";
-const PENDIENTES_ACTIVAS: &str = "SELECT COUNT(*) FROM memories WHERE COALESCE(type,'memory') = 'prospective' AND superseded_by IS NULL";
+const PENDIENTES_ACTIVAS: &str = concat!(
+    "SELECT COUNT(*) FROM memories WHERE COALESCE(type,'memory') = '",
+    tipo_pendiente!(),
+    "' AND superseded_by IS NULL"
+);
 const TOTAL: &str = concat!("SELECT COUNT(*) FROM memories WHERE ", no_pendiente!());
 const TOTAL_ACTIVAS: &str = concat!(
     "SELECT COUNT(*) FROM memories WHERE superseded_by IS NULL AND ",
@@ -113,7 +122,15 @@ const TELEMETRIA: &str = concat!(
 /// `Stats.getStats`, cobertura del grafo de entidades (`Stats.js:155`).
 const ENTIDADES: &str = "SELECT (SELECT COUNT(DISTINCT memory_id) FROM memory_entities WHERE memory_id IN (SELECT id FROM memories WHERE superseded_by IS NULL)) AS with_entities, (SELECT COUNT(*) FROM memory_entities) AS entity_links, (SELECT COUNT(DISTINCT entity) FROM memory_entities) AS distinct_entities";
 /// `Stats.getOriginUsefulness` (`Stats.js:184`): activas por procedencia y cuántas tienen uso real.
-const UTILIDAD_POR_ORIGEN: &str = "SELECT COALESCE(origin, '(sin origin)') AS origin, COUNT(*) AS n, SUM(CASE WHEN useful_sum > 0 THEN 1 ELSE 0 END) AS marked, ROUND(COALESCE(SUM(useful_sum), 0), 1) AS useful_sum FROM memories WHERE superseded_by IS NULL AND COALESCE(type,'memory') NOT IN ('preference', 'prospective', 'handoff') GROUP BY COALESCE(origin, '(sin origin)') ORDER BY n DESC, origin ASC";
+const UTILIDAD_POR_ORIGEN: &str = concat!(
+    "SELECT COALESCE(origin, '(sin origin)') AS origin, COUNT(*) AS n, SUM(CASE WHEN useful_sum > 0 THEN 1 ELSE 0 END) AS marked, ROUND(COALESCE(SUM(useful_sum), 0), 1) AS useful_sum FROM memories WHERE superseded_by IS NULL AND COALESCE(type,'memory') NOT IN ('",
+    tipo_preferencia!(),
+    "', '",
+    tipo_pendiente!(),
+    "', '",
+    tipo_relevo!(),
+    "') GROUP BY COALESCE(origin, '(sin origin)') ORDER BY n DESC, origin ASC"
+);
 /// `topics.topicCounts` (`topics.js:171`): dos formas, solo activas o todas. En Node es la misma
 /// cadena con un fragmento condicional; aquí son dos constantes.
 const TOPICS_ACTIVOS: &str = "SELECT topic, COUNT(*) AS n FROM memories WHERE topic IS NOT NULL AND topic != '' AND superseded_by IS NULL GROUP BY topic ORDER BY n DESC, topic ASC";
@@ -132,7 +149,11 @@ const SIN_VECTOR_FILAS: &str = concat!(
     " ORDER BY id"
 );
 /// `health.js:262`: preferencias activas CON vector (residuo que debería haber purgado la apertura).
-const PREFERENCIAS_CON_VECTOR: &str = "SELECT COUNT(*) FROM memories WHERE superseded_by IS NULL AND type='preference' AND id IN (SELECT memory_id FROM memory_vectors_trigger)";
+const PREFERENCIAS_CON_VECTOR: &str = concat!(
+    "SELECT COUNT(*) FROM memories WHERE superseded_by IS NULL AND type='",
+    tipo_preferencia!(),
+    "' AND id IN (SELECT memory_id FROM memory_vectors_trigger)"
+);
 /// `health.js:272-273`: aristas de los dos grafos.
 const ARISTAS_PMI: &str = "SELECT COUNT(*) FROM memory_edges";
 const ARISTAS_SEMANTICAS: &str = "SELECT COUNT(*) FROM memory_semantic_edges";
@@ -488,8 +509,8 @@ fn repartir(l: &Lectura<'_>, sql: &'static str) -> Result<Vec<Reparto>, ErrorAlm
 /// [`ErrorAlmacen`] si falla alguna de las consultas de recuento o reparto.
 pub fn estadisticas(l: &Lectura<'_>, verbose: bool) -> Result<Estadisticas, ErrorAlmacen> {
     let c = l.conexion();
-    let pending = contar(l, PENDIENTES_ACTIVAS)?;
-    let total = contar(l, TOTAL)?;
+    let pending = contar_pendientes(l)?;
+    let total = contar_memorias(l)?;
     let total_active = contar(l, TOTAL_ACTIVAS)?;
     let total_superseded = contar(l, TOTAL_SUPERSEDIDAS)?;
     let sectors = repartir(l, SECTORES)?;
@@ -686,6 +707,26 @@ pub fn conteo_de_compartidas(l: &Lectura<'_>) -> Result<Compartidas, ErrorAlmace
     })
 }
 
+/// Memorias del corpus (activas y supersedidas) SIN contar pendientes ni relevos: el `total` de
+/// `almacen estadisticas` y de `almacen estado`. Dueño único de esa cifra: quien la enseñe (el
+/// doctor incluido) la pide aquí en vez de volver a decidir qué tipos excluir.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn contar_memorias(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
+    contar(l, TOTAL)
+}
+
+/// Pendientes activas (`pending`): el recuento aparte de las memorias, el de `almacen estadisticas`.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn contar_pendientes(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
+    contar(l, PENDIENTES_ACTIVAS)
+}
+
 /// Filas de `memories` de CUALQUIER tipo y estado (supersedidas, preferencias, pendientes...): el
 /// `total` con el que el panel pagina su listado. No es el `total` de las estadísticas, que descuenta
 /// las pendientes.
@@ -694,7 +735,7 @@ pub fn conteo_de_compartidas(l: &Lectura<'_>) -> Result<Compartidas, ErrorAlmace
 ///
 /// [`ErrorAlmacen`] si falla la lectura en SQLite.
 pub fn contar_todas_las_filas(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
-    contar(l, TODAS_LAS_FILAS)
+    contar_filas(l)
 }
 
 /// Memorias activas embebibles sin vector de trigger (`health`).

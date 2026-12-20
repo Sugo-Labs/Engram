@@ -458,6 +458,13 @@ fn migrar_y_reparar_se_niegan_ante_un_fichero_ajeno_sin_tocarlo_dap10() {
 
 const VECTORES_TRIGGER: &str = "SELECT COUNT(*) FROM memory_vectors_trigger";
 const VECTORES_LESSON: &str = "SELECT COUNT(*) FROM memory_vectors_lesson";
+/// Vectores de lesson de pendientes: la migración los copia tal como vienen de Node y `reparar` los
+/// retira como ajenos, porque las pendientes no llevan lesson.
+const LESSON_DE_PENDIENTES: &str = concat!(
+    "SELECT COUNT(*) FROM memory_vectors_lesson v JOIN memories m ON m.id = v.memory_id WHERE m.type = '",
+    crate::almacen::modelo::tipo_pendiente!(),
+    "'"
+);
 
 /// Deja en la base migrada un vector sin memoria en cada espacio y un vector de longitud corta en
 /// una memoria real (lo que un visor externo sin claves ajenas o un fallo podrían dejar).
@@ -486,6 +493,10 @@ fn reparar_simula_sin_escribir_retira_y_es_idempotente() {
         contar(&ruta, VECTORES_TRIGGER),
         contar(&ruta, VECTORES_LESSON),
     );
+    // Los de pendientes que trae la base heredada también son ajenos: se suman a lo que ensucia la
+    // prueba.
+    let heredados = contar(&ruta, LESSON_DE_PENDIENTES);
+    assert!(heredados > 0, "la base de partida debe traer alguno");
     ensuciar(&ruta);
     let sucios = (
         contar(&ruta, VECTORES_TRIGGER),
@@ -499,10 +510,14 @@ fn reparar_simula_sin_escribir_retira_y_es_idempotente() {
     assert_eq!(r.codigo, 0, "{}", r.err);
     let v = json_de(&r);
     assert_eq!(v.campo("simulado").unwrap().como_booleano(), Some(true));
-    assert_eq!(campo_num(&v, "total_retirado"), 3.0);
+    let heredados = heredados as f64;
+    assert_eq!(campo_num(&v, "total_retirado"), 3.0 + heredados);
     assert_eq!(campo_num(v.campo("trigger").unwrap(), "ajenos"), 1.0);
     assert_eq!(campo_num(v.campo("trigger").unwrap(), "malformados"), 1.0);
-    assert_eq!(campo_num(v.campo("lesson").unwrap(), "ajenos"), 1.0);
+    assert_eq!(
+        campo_num(v.campo("lesson").unwrap(), "ajenos"),
+        1.0 + heredados
+    );
     // Las memorias que ya no tenían vector (la migración descartó uno nulo del volcado).
     let ya_sin_vector = campo_num(&v, "sin_vector");
     assert_eq!(
@@ -518,12 +533,16 @@ fn reparar_simula_sin_escribir_retira_y_es_idempotente() {
     assert_eq!(r.codigo, 0, "{}", r.err);
     let v = json_de(&r);
     assert_eq!(v.campo("simulado").unwrap().como_booleano(), Some(false));
-    assert_eq!(campo_num(&v, "total_retirado"), 3.0);
+    assert_eq!(campo_num(&v, "total_retirado"), 3.0 + heredados);
     // El malformado retirado pasa a «sin vector», igual que los que ya lo estaban: la fase del
     // corpus los re-embebe (con el embebedor del entorno) y el de trigger vuelve a tener uno por
     // cada memoria que lo lleva.
     assert_eq!(campo_num(&v, "sin_vector"), ya_sin_vector + 1.0);
-    assert_eq!(contar(&ruta, VECTORES_LESSON), limpios.1);
+    assert_eq!(
+        contar(&ruta, VECTORES_LESSON) as f64,
+        limpios.1 as f64 - heredados
+    );
+    assert_eq!(contar(&ruta, LESSON_DE_PENDIENTES), 0);
     assert_eq!(
         contar(&ruta, VECTORES_TRIGGER) as f64,
         limpios.0 as f64 - 1.0 + ya_sin_vector + 1.0

@@ -17,7 +17,7 @@
 use super::ResultadoCreacion;
 use crate::almacen::id::IdMemoria;
 use crate::almacen::memorias::{borrar, hash_de_contenido};
-use crate::almacen::modelo::{columnas_memoria, CampoFila, Memoria};
+use crate::almacen::modelo::{columnas_memoria, tipo_relevo, CampoFila, Memoria};
 use crate::almacen::poda::corte_de_poda;
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::{Lectura, Transaccion};
@@ -36,20 +36,28 @@ pub const DETALLE_MAX: usize = 1500;
 const LISTAR_ACTIVOS: &str = concat!(
     "SELECT ",
     columnas_memoria!(),
-    " FROM memories WHERE type = 'handoff' AND superseded_by IS NULL ORDER BY updated_at DESC, id ASC"
+    " FROM memories WHERE type = '",
+    tipo_relevo!(),
+    "' AND superseded_by IS NULL ORDER BY updated_at DESC, id ASC"
 );
 /// SparkStore.listHandoffs, todos (`activeOnly: false`).
 const LISTAR_TODOS: &str = concat!(
     "SELECT ",
     columnas_memoria!(),
-    " FROM memories WHERE type = 'handoff' ORDER BY updated_at DESC, id ASC"
+    " FROM memories WHERE type = '",
+    tipo_relevo!(),
+    "' ORDER BY updated_at DESC, id ASC"
 );
 /// SparkStore.upsertHandoff, pisar el slot en su sitio (`SparkStore.js:959`).
 const PISAR: &str = "UPDATE memories SET trigger = ?1, lesson = ?2, evidence = ?3, content_hash = ?4, updated_at = ?5 WHERE id = ?6";
 /// SparkStore.upsertHandoff, slot nuevo (`SparkStore.js:968`).
-const INSERTAR: &str = "INSERT INTO memories (trigger, lesson, type, evidence, content_hash, project_scope, created_at, updated_at, recall_count) VALUES (?1, ?2, 'handoff', ?3, ?4, ?5, ?6, ?7, 0)";
+const INSERTAR: &str = concat!("INSERT INTO memories (trigger, lesson, type, evidence, content_hash, project_scope, created_at, updated_at, recall_count) VALUES (?1, ?2, '", tipo_relevo!(), "', ?3, ?4, ?5, ?6, ?7, 0)");
 /// SparkStore.sweepStaleHandoffs (`SparkStore.js:1022`), en dos tiempos: ver [`barrer_handoffs`].
-const CADUCADOS: &str = "SELECT id FROM memories WHERE type = 'handoff' AND updated_at < ?1";
+const CADUCADOS: &str = concat!(
+    "SELECT id FROM memories WHERE type = '",
+    tipo_relevo!(),
+    "' AND updated_at < ?1"
+);
 
 /// Lo que devolvía `clearHandoff`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

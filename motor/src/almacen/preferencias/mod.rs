@@ -66,7 +66,7 @@ use std::fmt;
 use super::capas::{listar_capas, Capa, CuandoDeCapa, NombreDeCapa, PatronesDeCapa, CAPA_BASE};
 use super::esquema::tiene_esquema_de_capas;
 use super::id::IdMemoria;
-use super::modelo::CampoFila;
+use super::modelo::{tipo_preferencia, CampoFila};
 use super::transaccion::Lectura;
 use crate::error::{ErrorAlmacen, MotivoPreferencias};
 
@@ -82,12 +82,20 @@ pub const SOBRECOSTE_POR_ENTRADA: usize = 48;
 /// Preferencias vigentes con su capa y su orden. Las supersedidas no cuentan (mismo criterio que
 /// el espejo y `get_preferences`); el orden no va en el SQL porque su único dueño es
 /// [`comparar_entradas`].
-const LEER_ENTRADAS: &str = "SELECT id, capa, orden, trigger, lesson, created_at, updated_at FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
+const LEER_ENTRADAS: &str = concat!(
+    "SELECT id, capa, orden, trigger, lesson, created_at, updated_at FROM memories WHERE type = '",
+    tipo_preferencia!(),
+    "' AND superseded_by IS NULL"
+);
 
 /// Lo mismo para una base aún en esquema 2: sin las columnas `capa` y `orden`, que solo crea la
 /// migración 3 (todas las preferencias son de la base y sin orden propio). Mismas columnas y mismo
 /// orden que [`LEER_ENTRADAS`].
-const LEER_ENTRADAS_SIN_MIGRAR: &str = "SELECT id, NULL, NULL, trigger, lesson, created_at, updated_at FROM memories WHERE type = 'preference' AND superseded_by IS NULL";
+const LEER_ENTRADAS_SIN_MIGRAR: &str = concat!(
+    "SELECT id, NULL, NULL, trigger, lesson, created_at, updated_at FROM memories WHERE type = '",
+    tipo_preferencia!(),
+    "' AND superseded_by IS NULL"
+);
 
 /// Envoltorio de un [`MotivoPreferencias`] en el error del almacén (único punto que lo construye).
 pub(crate) fn error(motivo: MotivoPreferencias) -> ErrorAlmacen {

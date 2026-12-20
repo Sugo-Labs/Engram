@@ -16,6 +16,7 @@
 
 use crate::almacen::id::IdMemoria;
 use crate::almacen::sqlite::Fila;
+use crate::almacen::Espacio;
 use crate::error::ErrorSqlite;
 use crate::json::{Objeto, Valor as Json};
 
@@ -147,20 +148,89 @@ macro_rules! definir_fila {
 // una sola lectura por posición y un solo JSON de fila, en vez de una copia por dominio.
 pub(crate) use definir_fila;
 
-/// Tipos de memoria que viven fuera del espacio de similitud (`NON_EMBEDDED_TYPES` de Node,
-/// `embedding-helpers.js:41`): `preference` y `handoff` son carril PUSH y no entran al KNN. Es el
-/// ÚNICO dueño de la regla; el SQL la recibe por [`tipos_no_embebibles_sql`], que una prueba
-/// compara con este array para que no se desincronicen.
-pub(crate) const TIPOS_NO_EMBEBIBLES: [&str; 2] = ["preference", "handoff"];
+/// Nombre de cada tipo de memoria con comportamiento propio, UNA sola vez. Son macros y no solo
+/// constantes porque `concat!` (con el que se componen las sentencias SQL constantes) solo acepta
+/// literales; las constantes `TIPO_*` salen de ellas, así que no hay una segunda escritura.
+macro_rules! tipo_preferencia {
+    () => {
+        "preference"
+    };
+}
+macro_rules! tipo_relevo {
+    () => {
+        "handoff"
+    };
+}
+macro_rules! tipo_pendiente {
+    () => {
+        "prospective"
+    };
+}
+pub(crate) use {tipo_pendiente, tipo_preferencia, tipo_relevo};
 
-/// La misma lista como literal SQL (`('preference', 'handoff')`), para componer sentencias
-/// constantes con `concat!`: `preparar` solo acepta `&'static str`, así que no vale un `format!`.
+/// Tipo de las preferencias del usuario (carril PUSH: se inyectan, no se buscan).
+pub(crate) const TIPO_PREFERENCIA: &str = tipo_preferencia!();
+/// Tipo del relevo de sesión (memoria de trabajo efímera).
+pub(crate) const TIPO_RELEVO: &str = tipo_relevo!();
+/// Tipo de las pendientes (intención diferida).
+pub(crate) const TIPO_PENDIENTE: &str = tipo_pendiente!();
+
+/// Tipos de memoria que viven fuera del espacio de similitud (`NON_EMBEDDED_TYPES` de Node,
+/// `embedding-helpers.js:41`): `preference` y `handoff` son carril PUSH y no entran al KNN, ni
+/// por trigger ni por lesson. Es el dueño de la regla para el espacio del TRIGGER; el del lesson
+/// es [`TIPOS_SIN_LESSON`]. El SQL la recibe por [`tipos_no_embebibles_sql`], que una prueba
+/// compara con este array para que no se desincronicen.
+pub(crate) const TIPOS_NO_EMBEBIBLES: [&str; 2] = [TIPO_PREFERENCIA, TIPO_RELEVO];
+
+/// Tipos que no llevan vector de lesson: los no embebibles MÁS las pendientes. Una pendiente es
+/// un cue deliberado (su trigger decide cuándo vuelve a la vista) y su lesson es solo la acción a
+/// cumplir, no conocimiento que se recupere por similitud; dar vector a esa lesson metía las
+/// acciones en los vecinos del espacio dual y hacía que la cobertura de lesson no cuadrase nunca.
+/// Dueño de la regla para el espacio del LESSON; el SQL sale de [`tipos_sin_lesson_sql`].
+pub(crate) const TIPOS_SIN_LESSON: [&str; 3] = [TIPO_PREFERENCIA, TIPO_RELEVO, TIPO_PENDIENTE];
+
+/// ÚNICA respuesta a «¿lleva esta memoria vector en este espacio?». Quien escribe, carga, cuenta,
+/// repara o reindexa vectores pregunta aquí (o usa el literal SQL derivado), no decide por tipo.
+/// `tipo` es el de la fila (`None` = `memory`).
+pub(crate) fn lleva_vector(tipo: Option<&str>, espacio: Espacio) -> bool {
+    let tipo = tipo.unwrap_or("memory");
+    match espacio {
+        Espacio::Trigger => !TIPOS_NO_EMBEBIBLES.contains(&tipo),
+        Espacio::Lesson => !TIPOS_SIN_LESSON.contains(&tipo),
+    }
+}
+
+/// La lista de [`TIPOS_NO_EMBEBIBLES`] como literal SQL (`('preference', 'handoff')`), para
+/// componer sentencias constantes con `concat!`: `preparar` solo acepta `&'static str`, así que
+/// no vale un `format!`.
 macro_rules! tipos_no_embebibles_sql {
     () => {
-        "('preference', 'handoff')"
+        concat!(
+            "('",
+            $crate::almacen::modelo::tipo_preferencia!(),
+            "', '",
+            $crate::almacen::modelo::tipo_relevo!(),
+            "')"
+        )
     };
 }
 pub(crate) use tipos_no_embebibles_sql;
+
+/// La lista de [`TIPOS_SIN_LESSON`] como literal SQL, para las sentencias del espacio de lesson.
+macro_rules! tipos_sin_lesson_sql {
+    () => {
+        concat!(
+            "('",
+            $crate::almacen::modelo::tipo_preferencia!(),
+            "', '",
+            $crate::almacen::modelo::tipo_relevo!(),
+            "', '",
+            $crate::almacen::modelo::tipo_pendiente!(),
+            "')"
+        )
+    };
+}
+pub(crate) use tipos_sin_lesson_sql;
 
 /// La lista de las 38 columnas de `memories`, entregada a la macro que se le pase. Es la ÚNICA
 /// fuente: el struct, el SQL y el JSON salen de aquí.
@@ -394,5 +464,35 @@ mod pruebas {
                 .join(", ")
         );
         assert_eq!(tipos_no_embebibles_sql!(), esperado);
+    }
+
+    fn literal_sql(tipos: &[&str]) -> String {
+        format!(
+            "({})",
+            tipos
+                .iter()
+                .map(|t| format!("'{t}'"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    }
+
+    #[test]
+    fn el_literal_sql_de_tipos_sin_lesson_sale_del_mismo_array() {
+        assert_eq!(tipos_sin_lesson_sql!(), literal_sql(&TIPOS_SIN_LESSON));
+    }
+
+    #[test]
+    fn cada_tipo_lleva_los_espacios_que_le_tocan() {
+        use Espacio::{Lesson, Trigger};
+        for normal in [None, Some("memory")] {
+            assert!(lleva_vector(normal, Trigger) && lleva_vector(normal, Lesson));
+        }
+        for sin_nada in [TIPO_PREFERENCIA, TIPO_RELEVO] {
+            assert!(!lleva_vector(Some(sin_nada), Trigger));
+            assert!(!lleva_vector(Some(sin_nada), Lesson));
+        }
+        assert!(lleva_vector(Some(TIPO_PENDIENTE), Trigger));
+        assert!(!lleva_vector(Some(TIPO_PENDIENTE), Lesson));
     }
 }
