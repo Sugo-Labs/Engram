@@ -135,6 +135,20 @@ function olvidarLlave() {
 }
 
 /**
+ * Bloqueo por inactividad (dueño del plazo y de la pantalla: panel-bloqueo.js; null si no hay llave
+ * que proteger). Aquí solo vive lo que es de panel.js: olvidar la llave y, con ella, todo el estado
+ * de la sesión (las carpetas y el marco del mapa, que guarda panel-mapa.js). Desde ese momento
+ * fetchJSON rechaza sin tocar la red, así que ninguna petición posterior manda la llave.
+ */
+var bloqueo = null;
+
+/** Olvida la sesión entera de esta pestaña: llave, carpetas y marco del mapa. */
+function olvidarSesion() {
+    olvidarLlave();
+    EngramPanelMapa.olvidarCarpetas(almacenSesion());
+}
+
+/**
  * fetch JSON con manejo de error unificado: lanza si la respuesta no es OK o si el
  * cuerpo trae {isError:true} (convención de los endpoints /mcp/*). Toda petición lleva la
  * llave del demonio; sin llave, o con un 401, lanza MENSAJE_SIN_LLAVE sin más.
@@ -535,7 +549,12 @@ window.EngramPanelApi = {
     /** Carpetas de trabajo con las que se abrió el panel (vacío si se abrió a mano). */
     carpetas: function () { return EngramPanelMapa.carpetas(almacenSesion()); },
     /** Lleva a la pestaña Sparks con ese número localizado y su detalle abierto. */
-    abrirSpark: abrirSpark
+    abrirSpark: abrirSpark,
+    /**
+     * Engancha al bloqueo por inactividad la ventana de la página del mapa: los eventos de dentro
+     * de un marco no suben a la página, así que el marco avisa por aquí de que hay un usuario.
+     */
+    vigilarActividad: function (ventana) { if (bloqueo) bloqueo.vigilar(ventana); }
 };
 
 /**
@@ -1833,5 +1852,6 @@ function cablear() {
 // ── Arranque ───────────────────────────────────────────────────────────────────
 cablear();
 if (!llavePanel) mostrarError(MENSAJE_SIN_LLAVE); // sin llave ninguna carga puede ir bien
+else bloqueo = EngramPanelBloqueo.iniciar({ ventana: window, documento: document, olvidar: olvidarSesion });
 cargarEstadoColmena();               // chip de cabecera (todas las pestañas)
 mostrarPestana(pestanaActual());     // enruta a la pestaña del hash (default #mapa); cada una carga lo suyo

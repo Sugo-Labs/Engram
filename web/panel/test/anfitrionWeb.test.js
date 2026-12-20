@@ -201,3 +201,29 @@ test('criterio 11: un almacén bloqueado o con basura no tumba el mapa (se queda
   const roto = { getItem: () => '{no es json', setItem() {} };
   assert.equal(almacenDeClases(roto).leer(), undefined);
 });
+
+test('instalar: la página del mapa pide al panel que vigile su actividad (contrato marco-página)', () => {
+  const { instalar } = require(path.join(RAIZ_PANEL, 'mapa', 'anfitrion-web.js'));
+  const vigiladas = [];
+  const panel = {
+    fetchJSON: () => Promise.resolve({}),
+    carpetas: () => [],
+    abrirSpark: () => {},
+    vigilarActividad: (v) => { vigiladas.push(v); }
+  };
+  const ventana = { parent: { EngramPanelApi: panel }, localStorage: null };
+  ventana.parent.parent = ventana.parent;
+  instalar(ventana);
+  assert.deepEqual(vigiladas, [ventana]);
+  assert.equal(typeof ventana.acquireVsCodeApi, 'function');
+});
+
+test('instalar: un panel sin vigilarActividad (página suelta o panel antiguo) no rompe el anfitrión', () => {
+  const { instalar } = require(path.join(RAIZ_PANEL, 'mapa', 'anfitrion-web.js'));
+  const ventana = { parent: null, localStorage: null };
+  instalar(ventana);
+  assert.equal(typeof ventana.acquireVsCodeApi, 'function');
+  const conPanelViejo = { parent: { EngramPanelApi: { fetchJSON() {}, carpetas: () => [], abrirSpark() {} } }, localStorage: null };
+  instalar(conPanelViejo);
+  assert.equal(typeof conPanelViejo.acquireVsCodeApi, 'function');
+});

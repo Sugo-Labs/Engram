@@ -192,6 +192,10 @@
         var almacen = null;
         try { almacen = ventana.localStorage; } catch (e) { /* bloqueado */ }
         var clases = almacenDeClases(almacen);
+        // Contrato marco-página: los eventos de este marco no suben a la página, así que se le
+        // entrega la ventana para que el bloqueo por inactividad cuente aquí la actividad del
+        // usuario (un panel sin la función, o una página suelta, simplemente no la vigila).
+        if (panel && typeof panel.vigilarActividad === 'function') panel.vigilarActividad(ventana);
         var anfitrion = crearAnfitrion({
             pedir: panel ? function (ruta, cuerpo) {
                 return panel.fetchJSON(ruta, {
@@ -216,6 +220,7 @@
     var api = {
         crearAnfitrion: crearAnfitrion,
         almacenDeClases: almacenDeClases,
+        instalar: instalar,
         TIPOS_ATENDIDOS: TIPOS_ATENDIDOS,
         CLAVE_CLASES_WEB: CLAVE_CLASES_WEB
     };

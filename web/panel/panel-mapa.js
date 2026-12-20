@@ -29,6 +29,7 @@
     // las carpetas viven mientras viva la página, como la llave en memoria.
     var enMemoria = [];
     var marco = null;
+    var contenedorDelMarco = null;
 
     /**
      * Parte el fragmento de la dirección en llave y carpetas.
@@ -107,7 +108,25 @@
         marco.title = 'Mapa del corpus';
         marco.src = URL_MARCO;
         contenedor.appendChild(marco);
+        contenedorDelMarco = contenedor;
         return marco;
+    }
+
+    /**
+     * Olvida TODO lo que esta pestaña sabe del mapa: las carpetas (memoria y almacén) y el marco.
+     * Lo llama el bloqueo por inactividad (a través de panel.js, dueño de la sesión): las carpetas
+     * son rutas del equipo del usuario y el marco tiene el corpus pintado y la llave a mano en su
+     * anfitrión. Tras esto asegurarMarco crearía uno nuevo, no reutilizaría el descartado.
+     * @param {Storage|null} almacen sessionStorage (o null si no hay).
+     */
+    function olvidarCarpetas(almacen) {
+        enMemoria = [];
+        if (almacen) {
+            try { almacen.removeItem(CLAVE_CARPETAS); } catch (e) { /* nada guardado */ }
+        }
+        if (marco && contenedorDelMarco) contenedorDelMarco.removeChild(marco);
+        marco = null;
+        contenedorDelMarco = null;
     }
 
     var api = {
@@ -115,6 +134,7 @@
         leerFragmento: leerFragmento,
         fijarCarpetas: fijarCarpetas,
         carpetas: carpetas,
+        olvidarCarpetas: olvidarCarpetas,
         asegurarMarco: asegurarMarco
     };
     raiz.EngramPanelMapa = api;

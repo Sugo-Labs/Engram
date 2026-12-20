@@ -62,6 +62,37 @@ class Elemento {
   textoCompleto() { return this._texto + this.children.map((h) => h.textoCompleto()).join(' '); }
 }
 
+/**
+ * Reloj y temporizadores CONTROLADOS: el bloqueo por inactividad depende de la hora real y de
+ * temporizadores de 30 minutos, que una prueba no puede esperar. `avanzar` mueve la hora y dispara
+ * los temporizadores vencidos EN ORDEN (como un navegador despierto); `saltar` mueve solo la hora,
+ * sin disparar nada: es una pestaña en segundo plano o un equipo suspendido, cuyo temporizador no
+ * corrió aunque pasara el tiempo.
+ */
+function crearReloj() {
+  const reloj = { t: 1700000000000, pendientes: [], siguiente: 1 };
+  reloj.setTimeout = (f, ms) => {
+    const id = reloj.siguiente++;
+    reloj.pendientes.push({ id, f, en: reloj.t + (ms || 0) });
+    return id;
+  };
+  reloj.clearTimeout = (id) => { reloj.pendientes = reloj.pendientes.filter((p) => p.id !== id); };
+  reloj.saltar = (ms) => { reloj.t += ms; };
+  reloj.avanzar = (ms) => {
+    const meta = reloj.t + ms;
+    for (;;) {
+      reloj.pendientes.sort((a, b) => a.en - b.en);
+      const p = reloj.pendientes[0];
+      if (!p || p.en > meta) break;
+      reloj.pendientes.shift();
+      reloj.t = Math.max(reloj.t, p.en);
+      p.f();
+    }
+    reloj.t = meta;
+  };
+  return reloj;
+}
+
 /** Almacén tipo `Storage` en memoria. */
 function almacen(inicial) {
   const datos = new Map(Object.entries(inicial || {}));
@@ -95,6 +126,10 @@ function cargarPanel(opciones) {
   const reemplazos = [];
   const creados = [];
   const oyentesVentana = {};
+  const oyentesDocumento = {};
+  const reloj = crearReloj();
+  const recargas = [];
+  const cuerpoDoc = new Elemento('', 'body');
   const session = almacen(o.session);
   const local = almacen(o.local);
 
@@ -103,6 +138,7 @@ function cargarPanel(opciones) {
     search: '',
     _hash: o.hash ? (o.hash[0] === '#' ? o.hash : '#' + o.hash) : '',
     get hash() { return this._hash; },
+    reload() { recargas.push(this._hash); },
     set hash(v) {
       const nuevo = v[0] === '#' ? v : '#' + v;
       if (nuevo === this._hash) return;
@@ -116,7 +152,8 @@ function cargarPanel(opciones) {
     createElement: (etiqueta) => { const e = new Elemento('', etiqueta); creados.push(e); return e; },
     querySelector: () => null,
     querySelectorAll: () => [],
-    addEventListener() {}
+    body: cuerpoDoc,
+    addEventListener: (tipo, f) => { (oyentesDocumento[tipo] = oyentesDocumento[tipo] || []).push(f); }
   };
 
   const respuestaPorDefecto = (url) => {
@@ -144,20 +181,33 @@ function cargarPanel(opciones) {
     localStorage: local,
     fetch: fetchDoble,
     confirm: () => true,
-    setTimeout, clearTimeout, console, Promise, Object, Array, JSON, Set, Map, Math, String, Number,
+    Date: { now: () => reloj.t },
+    setTimeout: reloj.setTimeout,
+    clearTimeout: reloj.clearTimeout,
+    console, Promise, Object, Array, JSON, Set, Map, Math, String, Number,
     encodeURIComponent, decodeURIComponent, URLSearchParams
   };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   sandbox.addEventListener = (tipo, f) => { (oyentesVentana[tipo] = oyentesVentana[tipo] || []).push(f); };
   vm.createContext(sandbox);
-  for (const fichero of ['paginacion.js', 'panel-mapa.js', 'panel.js']) {
+  for (const fichero of ['paginacion.js', 'panel-mapa.js', 'panel-bloqueo.js', 'panel.js']) {
     vm.runInContext(fs.readFileSync(path.join(RAIZ_PANEL, fichero), 'utf8'), sandbox, { filename: fichero });
   }
 
   return {
     ctx: sandbox,
     elemento,
+    elementos,
+    reloj,
+    recargas,
+    /** `document.body` doble: lo que el bloqueo vacía. */
+    cuerpo: cuerpoDoc,
+    oyentesVentana,
+    oyentesDocumento,
+    /** Dispara un evento de la ventana (lo que haría el usuario en la página). */
+    dispararVentana: (tipo) => (oyentesVentana[tipo] || []).forEach((f) => f({ type: tipo })),
+    dispararDocumento: (tipo) => (oyentesDocumento[tipo] || []).forEach((f) => f({ type: tipo })),
     fetches,
     reemplazos,
     creados,
@@ -171,4 +221,4 @@ function cargarPanel(opciones) {
   };
 }
 
-module.exports = { cargarPanel, Elemento, RAIZ_PANEL };
+module.exports = { cargarPanel, crearReloj, Elemento, RAIZ_PANEL };

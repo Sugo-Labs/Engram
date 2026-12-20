@@ -553,3 +553,16 @@ body {
 }
 .localizado[hidden] { display: none; }
 .localizado a.boton { text-decoration: none; }
+
+/* ── Pantalla de bloqueo por inactividad (panel-bloqueo.js): sustituye a todo el panel ── */
+.bloqueo {
+    max-width: 520px;
+    margin: 18vh auto 0;
+    padding: 28px 32px;
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    text-align: center;
+}
+.bloqueo h1 { margin: 0 0 12px; font-size: 20px; color: var(--acento); }
+.bloqueo p { margin: 8px 0 0; color: var(--texto-tenue); }
