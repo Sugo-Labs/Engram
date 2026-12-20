@@ -80,6 +80,12 @@ runs:
       shell: bash
       run: node extension/vscode/test/smoke.js
 
+    - name: Pruebas del panel web
+      # Anfitrión web del mapa y pestañas del panel (JavaScript puro, con dobles: sin navegador ni
+      # demonio). Sin este paso sus `*.test.js` no los ejecutaba nadie.
+      shell: bash
+      run: node --test web/panel/test/*.test.js
+
     - name: Pruebas unitarias de la extensión de VS Code
       # Las partes puras de la extensión (sin `vscode`) se prueban aparte del smoke; sin este paso
       # sus `*.test.js` no los ejecutaba nadie. `bash`: el glob lo expande igual en los tres sistemas.

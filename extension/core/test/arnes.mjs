@@ -179,8 +179,11 @@ export function crearInstalacion() {
             mkdirSync(dir, { recursive: true });
             return join(dir, 'memories.db');
         },
-        /** Entorno AISLADO desde cero para un demonio sobre `db`. */
-        entornoDe(db) {
+        /**
+         * Entorno AISLADO desde cero para un demonio sobre `db`. `extra` pisa lo base (p. ej. activar
+         * el REST en un puerto efímero): una sola construcción del entorno aislado, sin gemelos.
+         */
+        entornoDe(db, extra = {}) {
             if (!db.startsWith(raiz)) throw new Error(`la base ${db} no está dentro de la instalación temporal`);
             const env = {};
             for (const k of HEREDADAS) if (process.env[k] !== undefined) env[k] = process.env[k];
@@ -197,6 +200,7 @@ export function crearInstalacion() {
                 ENGRAM_UNLOAD_IDLE: '0',
                 ENGRAM_DEBUG_CONNECTION: '0',
             });
+            Object.assign(env, extra);
             // Llavero sin claves: `actualizar` cierra con «no es de confianza» antes de abrir la red.
             if (conPuertaDePruebas) env.ENGRAM_LLAVERO_PRUEBAS = 'vacio';
             return env;
@@ -231,11 +235,12 @@ function recogerCola(flujo) {
  * Lanza `engram demonio` aislado sobre `db` y espera a que conteste `admin.status`.
  * @param {ReturnType<typeof crearInstalacion>} inst Instalación temporal.
  * @param {string} db Ruta de la base (de `inst.dbNueva()`).
+ * @param {Object<string,string>} [extra] Variables que pisan el entorno aislado (ver `entornoDe`).
  * @returns {Promise<{apagar: () => Promise<void>}>} Manejador: `apagar` lo cierra por `admin.shutdown`
  *          y, si no obedece, lo mata.
  */
-export async function lanzarDemonio(inst, db) {
-    const env = inst.entornoDe(db);
+export async function lanzarDemonio(inst, db, extra = {}) {
+    const env = inst.entornoDe(db, extra);
     const exe = rutaEjecutable(inst.raiz);
     const hijo = spawn(exe, ['demonio'], { env, cwd: inst.raiz, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     const errorEstandar = recogerCola(hijo.stderr);
