@@ -205,8 +205,9 @@ test('coloresGpu: 4 colores de clase en el orden de CLASES, fondo, neutro y nodo
 test('mapa.css define fondo y tejido del pintor GPU en los cuatro tipos de tema, con los valores aprobados', () => {
   const css = require('node:fs').readFileSync(path.join(vista, 'mapa.css'), 'utf8');
   const t = estilo.leerTema({ getPropertyValue: () => '' });
+  // La regla oscura comparte selector con la clase neutra del Panel local (engram-oscuro): una sola regla.
   for (const tipo of ['vscode-dark', 'vscode-light', 'vscode-high-contrast', 'vscode-high-contrast-light']) {
-    const bloque = new RegExp('body\\.' + tipo + ' \\{([^}]*)\\}').exec(css);
+    const bloque = new RegExp('body\\.' + tipo + '(?:, body\\.engram-oscuro)? \\{([^}]*)\\}').exec(css);
     assert.ok(bloque, tipo);
     assert.ok(bloque[1].includes('--engram-fondo-gpu: ' + t.fondoGpu), tipo + ' fondo');
     assert.ok(bloque[1].includes('--engram-tejido-gpu: ' + t.tejidoGpu), tipo + ' tejido');

@@ -44,9 +44,11 @@ body { background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode
  * dice «tema oscuro» al elegir pintor (pintor.js). `--engram-fondo-gpu` y `--engram-tejido-gpu` son
  * los dos colores que solo usa el pintor con GPU: el fondo liso casi negro del mapa y el neutro del
  * tejido (azul grisáceo) de lo que no es de un proyecto encendido; solo los temas oscuros los usan,
- * pero se definen en los cuatro para que el pintor no dependa del tipo de tema.
+ * pero se definen en los cuatro para que el pintor no dependa del tipo de tema. `engram-oscuro` es
+ * la clase neutra de los anfitriones que no son VS Code (el Panel local, que es oscuro fijo): comparte
+ * la regla de `vscode-dark` en lugar de duplicarla, de modo que la gama tiene un solo dueño.
  */
-body.vscode-dark { --engram-linea-parecido: #2fd3ff; --engram-linea-hermanas: #4d7cff; --engram-linea-juntas: #b06cff; --engram-linea-entidad: #5a6a8a; --engram-luz-sumada: 1; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
+body.vscode-dark, body.engram-oscuro { --engram-linea-parecido: #2fd3ff; --engram-linea-hermanas: #4d7cff; --engram-linea-juntas: #b06cff; --engram-linea-entidad: #5a6a8a; --engram-luz-sumada: 1; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
 body.vscode-light { --engram-linea-parecido: #0091c2; --engram-linea-hermanas: #2b4fd6; --engram-linea-juntas: #7a35c9; --engram-linea-entidad: #7a8499; --engram-luz-sumada: 0; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
 body.vscode-high-contrast { --engram-linea-parecido: #5fe0ff; --engram-linea-hermanas: #7d9dff; --engram-linea-juntas: #c794ff; --engram-linea-entidad: #8b9bbb; --engram-luz-sumada: 1; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }
 body.vscode-high-contrast-light { --engram-linea-parecido: #006a8e; --engram-linea-hermanas: #1c36a0; --engram-linea-juntas: #5a1fa0; --engram-linea-entidad: #4a5468; --engram-luz-sumada: 0; --engram-fondo-gpu: #090a11; --engram-tejido-gpu: #667094; }

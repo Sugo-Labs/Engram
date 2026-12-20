@@ -1,0 +1,174 @@
+'use strict';
+// Arnés de pruebas del Panel local SIN navegador ni dependencias: carga los scripts reales de
+// `web/panel` (paginacion.js, panel-mapa.js, panel.js) en un contexto aislado de `vm` con un DOM
+// de dobles mínimos. Existe porque panel.js es un script plano de navegador con efectos al cargar
+// (cablea el DOM, pide a la API): la única forma de probar su enrutado y su carga perezosa sin
+// jsdom es darle un `document` y un `fetch` que graban lo que se les hace. No simula layout ni
+// eventos reales: solo lo que panel.js toca.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const RAIZ_PANEL = path.join(__dirname, '..');
+
+/** Elemento doble: lo justo que panel.js lee y escribe; todo lo demás es inerte. */
+class Elemento {
+  constructor(id, etiqueta) {
+    this.id = id || '';
+    this.tagName = (etiqueta || 'div').toUpperCase();
+    this.hidden = false;
+    this.value = '';
+    this.checked = false;
+    this.disabled = false;
+    this.className = '';
+    this.title = '';
+    this.href = '';
+    this.src = '';
+    this.style = {};
+    this.dataset = {};
+    this.children = [];
+    this.oyentes = {};
+    this.atributos = {};
+    this._texto = '';
+    const clases = new Set();
+    this.classList = {
+      add: (c) => { clases.add(c); },
+      remove: (c) => { clases.delete(c); },
+      contains: (c) => clases.has(c),
+      toggle: (c, f) => { if (f === undefined ? !clases.has(c) : f) clases.add(c); else clases.delete(c); }
+    };
+  }
+
+  get textContent() { return this._texto; }
+  set textContent(v) { this._texto = String(v); this.children = []; }
+  set innerHTML(v) { this._texto = String(v); this.children = []; }
+  get innerHTML() { return this._texto; }
+
+  appendChild(hijo) { this.children.push(hijo); return hijo; }
+  removeChild(hijo) { this.children = this.children.filter((h) => h !== hijo); return hijo; }
+  addEventListener(tipo, f) { (this.oyentes[tipo] = this.oyentes[tipo] || []).push(f); }
+  setAttribute(k, v) { this.atributos[k] = String(v); }
+  getAttribute(k) { return k in this.atributos ? this.atributos[k] : null; }
+  focus() {}
+  scrollIntoView() {}
+  querySelector() { return null; }
+  querySelectorAll() { return []; }
+
+  /** Dispara los oyentes de un evento (lo que el navegador haría al pulsar). */
+  disparar(tipo, ev) { (this.oyentes[tipo] || []).forEach((f) => f(ev || { target: this, preventDefault() {} })); }
+
+  /** Texto de todo el subárbol, para comprobar lo que el usuario leería. */
+  textoCompleto() { return this._texto + this.children.map((h) => h.textoCompleto()).join(' '); }
+}
+
+/** Almacén tipo `Storage` en memoria. */
+function almacen(inicial) {
+  const datos = new Map(Object.entries(inicial || {}));
+  return {
+    getItem: (k) => (datos.has(k) ? datos.get(k) : null),
+    setItem: (k, v) => { datos.set(k, String(v)); },
+    removeItem: (k) => { datos.delete(k); },
+    datos
+  };
+}
+
+/**
+ * Crea el entorno y carga los scripts del panel.
+ *
+ * @param {Object} [opciones]
+ * @param {string} [opciones.hash] Fragmento inicial de la dirección (con o sin `#`).
+ * @param {Object} [opciones.session] Contenido inicial de `sessionStorage`.
+ * @param {Object} [opciones.local] Contenido inicial de `localStorage`.
+ * @param {(url: string, opts: Object) => {status?: number, json?: *}} [opciones.responder] Respuesta
+ *        de la API doble; por defecto `{}` con 200 y, para list_memories, un corpus vacío.
+ * @returns {Object} Entorno: `ctx` (globales de panel.js), `elemento(id)`, `fetches`, `reemplazos`...
+ */
+function cargarPanel(opciones) {
+  const o = opciones || {};
+  const elementos = new Map();
+  const elemento = (id) => {
+    if (!elementos.has(id)) elementos.set(id, new Elemento(id));
+    return elementos.get(id);
+  };
+  const fetches = [];
+  const reemplazos = [];
+  const creados = [];
+  const oyentesVentana = {};
+  const session = almacen(o.session);
+  const local = almacen(o.local);
+
+  const ubicacion = {
+    pathname: '/',
+    search: '',
+    _hash: o.hash ? (o.hash[0] === '#' ? o.hash : '#' + o.hash) : '',
+    get hash() { return this._hash; },
+    set hash(v) {
+      const nuevo = v[0] === '#' ? v : '#' + v;
+      if (nuevo === this._hash) return;
+      this._hash = nuevo;
+      (oyentesVentana.hashchange || []).forEach((f) => f({}));
+    }
+  };
+
+  const documento = {
+    getElementById: elemento,
+    createElement: (etiqueta) => { const e = new Elemento('', etiqueta); creados.push(e); return e; },
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    addEventListener() {}
+  };
+
+  const respuestaPorDefecto = (url) => {
+    if (url.indexOf('/mcp/list_memories') === 0) return { json: { memories: [] } };
+    return { json: {} };
+  };
+  const fetchDoble = (url, opts) => {
+    fetches.push({ url, opts: opts || {} });
+    const r = (o.responder || respuestaPorDefecto)(url, opts || {}) || respuestaPorDefecto(url);
+    const estado = r.status || 200;
+    return Promise.resolve({ ok: estado >= 200 && estado < 300, status: estado, json: () => Promise.resolve(r.json) });
+  };
+
+  const sandbox = {
+    document: documento,
+    location: ubicacion,
+    history: {
+      replaceState: (_a, _b, url) => {
+        reemplazos.push(url);
+        // Como el navegador: una dirección sin fragmento lo borra de la barra.
+        if (url.indexOf('#') === -1) ubicacion._hash = '';
+      }
+    },
+    sessionStorage: session,
+    localStorage: local,
+    fetch: fetchDoble,
+    confirm: () => true,
+    setTimeout, clearTimeout, console, Promise, Object, Array, JSON, Set, Map, Math, String, Number,
+    encodeURIComponent, decodeURIComponent, URLSearchParams
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.addEventListener = (tipo, f) => { (oyentesVentana[tipo] = oyentesVentana[tipo] || []).push(f); };
+  vm.createContext(sandbox);
+  for (const fichero of ['paginacion.js', 'panel-mapa.js', 'panel.js']) {
+    vm.runInContext(fs.readFileSync(path.join(RAIZ_PANEL, fichero), 'utf8'), sandbox, { filename: fichero });
+  }
+
+  return {
+    ctx: sandbox,
+    elemento,
+    fetches,
+    reemplazos,
+    creados,
+    session,
+    local,
+    ubicacion,
+    /** Espera a que se vacíen las promesas pendientes (las cargas perezosas son asíncronas). */
+    reposo: () => new Promise((r) => setImmediate(r)),
+    /** Las llamadas a la API que pidieron el listado de Sparks. */
+    peticionesListado: () => fetches.filter((f) => f.url.indexOf('/mcp/list_memories') === 0)
+  };
+}
+
+module.exports = { cargarPanel, Elemento, RAIZ_PANEL };

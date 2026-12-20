@@ -83,6 +83,14 @@ pub(super) const FICHEROS: &[Fichero] = &[
     panel!("panel.css", CSS),
     panel!("panel.js", JS),
     panel!("paginacion.js", JS),
+    panel!("panel-mapa.js", JS),
+    // La página del mapa y su anfitrión web son de web/panel/mapa; el resto de `mapa/` es la vista.
+    fichero!("mapa/index.html", HTML, "web/panel/mapa/index.html"),
+    fichero!(
+        "mapa/anfitrion-web.js",
+        JS,
+        "web/panel/mapa/anfitrion-web.js"
+    ),
     vista!("arranque.js", JS),
     vista!("camara.js", JS),
     vista!("dibujo.js", JS),
@@ -131,7 +139,7 @@ mod pruebas {
     /// la vista (cada una con lo suyo), más el módulo del pintor solo si está compilado.
     #[test]
     fn la_tabla_coincide_con_las_carpetas() {
-        for carpeta in ["web/panel", ORIGEN_VISTA] {
+        for carpeta in ["web/panel", "web/panel/mapa", ORIGEN_VISTA] {
             let en_tabla = |f: &&Fichero| Path::new(f.origen).parent() == Some(Path::new(carpeta));
             let mut esperados: Vec<String> = FICHEROS
                 .iter()
@@ -162,7 +170,7 @@ mod pruebas {
     }
 
     /// Cada URL de la tabla es única y cuelga de su sitio: lo de `web/panel` en la raíz del panel,
-    /// la vista y el pintor bajo `mapa/`.
+    /// la página y el anfitrión del mapa, la vista y el pintor bajo `mapa/`.
     #[test]
     fn las_rutas_son_unicas_y_siguen_a_su_origen() {
         let mut vistas = std::collections::HashSet::new();

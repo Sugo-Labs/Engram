@@ -809,6 +809,28 @@ fn la_vista_del_mapa_se_sirve_sin_llave_con_su_tipo() {
         assert_eq!(r.cabecera("content-type"), Some(tipo), "{fichero}");
         assert_eq!(r.cuerpo, std::fs::read(vista.join(fichero)).unwrap());
     }
+    // La página del mapa y su anfitrión web (de `web/panel/mapa`, no de la vista) también van sin
+    // llave: el marco del panel los pide antes de que nadie lea la llave; `/panel/mapa/` sin
+    // nombre sirve la página.
+    let panel_mapa = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/panel/mapa");
+    for (ruta, origen, tipo) in [
+        ("/panel/mapa/", "index.html", "text/html; charset=utf-8"),
+        (
+            "/panel/mapa/index.html",
+            "index.html",
+            "text/html; charset=utf-8",
+        ),
+        (
+            "/panel/mapa/anfitrion-web.js",
+            "anfitrion-web.js",
+            "text/javascript; charset=utf-8",
+        ),
+    ] {
+        let r = pedir_sin_llave(&s, "GET", ruta, "", None);
+        assert_eq!(r.estado, 200, "{ruta}");
+        assert_eq!(r.cabecera("content-type"), Some(tipo), "{ruta}");
+        assert_eq!(r.cuerpo, std::fs::read(panel_mapa.join(origen)).unwrap());
+    }
 }
 
 /// El recorrido de directorios no escapa por las rutas nuevas: ni hacia fuera del panel ni hacia

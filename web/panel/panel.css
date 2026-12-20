@@ -526,3 +526,30 @@ body {
     .cfg-campo { width: 100%; }
     .cfg-input { width: 100%; }
 }
+
+/* ── Pestaña Mapa: el marco ocupa lo que queda de la ventana (la vista pinta en su propio lienzo) ── */
+.mapa-contenedor { margin: 16px 0; }
+.mapa-marco {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 230px);
+    min-height: 420px;
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    background: var(--fondo);
+}
+
+/* ── Spark localizado desde el mapa (aviso con enlace de vuelta) ── */
+.localizado {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--acento-tenue);
+    border: 1px solid var(--acento);
+    border-radius: var(--radio);
+    padding: 10px 16px;
+    margin: 16px 0 0;
+}
+.localizado[hidden] { display: none; }
+.localizado a.boton { text-decoration: none; }

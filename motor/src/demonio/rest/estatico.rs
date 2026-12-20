@@ -31,7 +31,7 @@ pub(super) fn servir(ruta_url: &str) -> Option<RespuestaHttp> {
     }
     let pedida = ruta_url.strip_prefix(PREFIJO)?;
     Some(match relativa(pedida) {
-        Some(limpia) => respuesta_de(&limpia),
+        Some(limpia) => respuesta_o_indice(&limpia, pedida.ends_with('/')),
         None => no_encontrado(),
     })
 }
@@ -62,6 +62,18 @@ fn relativa(pedida: &str) -> Option<String> {
         }
     }
     Some(tramos.join("/"))
+}
+
+/// Como [`respuesta_de`], pero una carpeta pedida con barra final sirve su `index.html` si no hay un
+/// fichero con ese nombre (`/panel/mapa/`: el marco del panel apunta ahí para que las rutas
+/// relativas de la página queden bajo `mapa/`). El fichero va primero porque Node ignora la barra
+/// final de un fichero (`/panel/panel.css/` sirve la hoja) y el diferencial lo exige. La raíz del
+/// panel (`/panel/`) no tiene página propia: `/` ya sirve la suya y sigue siendo 404.
+fn respuesta_o_indice(limpia: &str, con_barra_final: bool) -> RespuestaHttp {
+    if limpia.is_empty() || !con_barra_final || FICHEROS.iter().any(|f| f.ruta == limpia) {
+        return respuesta_de(limpia);
+    }
+    respuesta_de(&format!("{limpia}/{INDICE}"))
 }
 
 /// La respuesta de una ruta de la tabla (o el `404` si no está).
@@ -108,8 +120,18 @@ mod pruebas {
         assert_eq!(js.cabeceras[0].1, "text/javascript; charset=utf-8");
         let css = servir("/panel/mapa/mapa.css").unwrap();
         assert_eq!(css.cabeceras[0].1, "text/css; charset=utf-8");
-        // Una carpeta no es un fichero, y el panel no ve los de la vista sin su prefijo.
-        assert_eq!(servir("/panel/mapa/").unwrap().estado, 404);
+        // La carpeta del mapa sirve su página (criterio 1); la raíz del panel, que no tiene
+        // página, y una carpeta sin página siguen en 404.
+        let pagina = servir("/panel/mapa/").unwrap();
+        assert_eq!(pagina.estado, 200);
+        assert_eq!(pagina.cabeceras[0].1, "text/html; charset=utf-8");
+        assert_eq!(servir("/panel/").unwrap().estado, 404);
+        assert_eq!(servir("/panel/nada/").unwrap().estado, 404);
+        // Un fichero con barra final se sirve como en Node (el diferencial lo exige).
+        assert_eq!(servir("/panel/panel.css/").unwrap().estado, 200);
+        // El anfitrión web es de web/panel/mapa, no de la vista: cuelga del mismo prefijo.
+        assert_eq!(servir("/panel/mapa/anfitrion-web.js").unwrap().estado, 200);
+        // El panel no ve los de la vista sin su prefijo.
         assert_eq!(servir("/panel/puente.js").unwrap().estado, 404);
     }
 

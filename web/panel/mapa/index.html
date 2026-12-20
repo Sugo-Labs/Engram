@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--
+  Página del mapa del Panel local: la MISMA vista de la extensión de VS Code (sus ficheros los
+  incrusta el demonio desde la carpeta de la vista, su único dueño; aquí no se copia nada) en su
+  propia página, que el panel enseña en un marco del mismo origen. Va aparte porque la vista es
+  dueña de su página (sus estilos tocan html y body) y pisaría los del panel.
+
+  El ORDEN de los scripts es el de SCRIPTS_VISTA (grafoPanel.js, su dueño) y lo vigila una prueba:
+  si cambia allí, esta lista se actualiza con él. anfitrion-web.js va el PRIMERO porque define
+  acquireVsCodeApi, que puente.js llama nada más cargar.
+
+  La vista pregunta por el tema de VS Code con variables --vscode-* (con respaldo oscuro). Aquí se
+  fijan a la paleta del panel, que es oscuro fijo; la clase engram-oscuro activa en mapa.css la
+  misma gama de líneas que vscode-dark. El estilo va en línea porque el servidor del panel no
+  declara política de contenido (hueco anterior, fuera de esta pieza); los scripts, en cambio, son
+  todos ficheros, sin manejadores en línea, por si esa política llega.
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Mapa del corpus</title>
+<link rel="stylesheet" href="/panel/mapa/mapa.css">
+<style>
+body.engram-oscuro {
+    --vscode-editor-background: #14161a;
+    --vscode-foreground: #e6e8ec;
+    --vscode-descriptionForeground: #9aa0ab;
+    --vscode-panel-border: #2a2e37;
+    --vscode-editorWarning-foreground: #f0b429;
+    --vscode-button-secondaryBackground: #1e2128;
+    --vscode-button-secondaryForeground: #e6e8ec;
+    --vscode-button-secondaryHoverBackground: #2a2e37;
+    --vscode-editorHoverWidget-background: #1e2128;
+    --vscode-editorHoverWidget-foreground: #e6e8ec;
+    --vscode-editorHoverWidget-border: #2a2e37;
+    --vscode-list-hoverBackground: #2a2e37;
+    --vscode-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --vscode-font-size: 13px;
+}
+</style>
+</head>
+<body class="engram-oscuro">
+<div id="grafo"></div>
+<script src="/panel/mapa/anfitrion-web.js"></script>
+<script src="/panel/mapa/puente.js"></script>
+<script src="/panel/mapa/estilo.js"></script>
+<script src="/panel/mapa/paleta.js"></script>
+<script src="/panel/mapa/luces.js"></script>
+<script src="/panel/mapa/camara.js"></script>
+<script src="/panel/mapa/geometria.js"></script>
+<script src="/panel/mapa/modelo.js"></script>
+<script src="/panel/mapa/dibujo.js"></script>
+<script src="/panel/mapa/pintorGpu.js"></script>
+<script src="/panel/mapa/pintor.js"></script>
+<script src="/panel/mapa/leyenda.js"></script>
+<script src="/panel/mapa/etiqueta.js"></script>
+<script src="/panel/mapa/interaccion.js"></script>
+<script src="/panel/mapa/mapa.js"></script>
+<script src="/panel/mapa/arranque.js"></script>
+</body>
+</html>
