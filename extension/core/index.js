@@ -545,6 +545,13 @@ export class EngramCore extends EventEmitter {
      * es ÉL quien las pone en el fragmento: la forma de la dirección (orden, codificación con %) tiene
      * un solo dueño en el motor y aquí no se recompone. Sin ellas el ejecutable usaría NUESTRO
      * directorio de trabajo (la raíz de la instalación), que no es el proyecto que el usuario tiene abierto.
+     * Compatibilidad con motores anteriores: uno que no conoce `--carpeta` rechaza la orden entera
+     * (código de uso y «opción desconocida «--carpeta»» por stderr) y, sin remedio, una extensión
+     * nueva instalada sobre él no podría abrir el panel. Solo en ESE fallo concreto se repite la
+     * petición sin carpetas (los proyectos salen apagados, que era el comportamiento anterior). Un
+     * demonio caído u otro error NO reintenta: duplicaría la espera de arranque y taparía la causa.
+     * La detección es por el texto del rechazo porque el motor no expone sus capacidades por
+     * otra vía que esta orden usase ya.
      * @param {string[]} [carpetas=[]] Rutas absolutas de las carpetas abiertas en el editor.
      * @returns {Promise<string>} La URL con la llave (y las carpetas) en el fragmento.
      * @throws {Error} Si el demonio no sirve el panel o la salida no trae la URL (con lo que dijo
@@ -552,7 +559,11 @@ export class EngramCore extends EventEmitter {
      */
     async urlPanel(carpetas = []) {
         await this.init();
-        const { stdout, stderr, code } = await ejecutarOrden(this.#ejecutable, ['panel', '--json', ...carpetas.flatMap((c) => ['--carpeta', c])], { cwd: this.#projectRoot, env: this.#entorno() });
+        const pedir = (rutas) => ejecutarOrden(this.#ejecutable, ['panel', '--json', ...rutas.flatMap((c) => ['--carpeta', c])], { cwd: this.#projectRoot, env: this.#entorno() });
+        let resultado = await pedir(carpetas);
+        const rechazaCarpeta = (r) => r.code !== 0 && /--carpeta/.test(r.stderr || '') && /desconocid|unknown/i.test(r.stderr || '');
+        if (carpetas.length > 0 && rechazaCarpeta(resultado)) resultado = await pedir([]);
+        const { stdout, stderr, code } = resultado;
         let url = null;
         try { url = JSON.parse(stdout).url; } catch { /* salida no JSON: se informa abajo */ }
         if (code !== 0 || typeof url !== 'string' || !url) {
