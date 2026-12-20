@@ -540,13 +540,19 @@ export class EngramCore extends EventEmitter {
      * PORQUÉ el ejecutable y no componerla aquí: la API del panel exige la llave del demonio, y
      * dónde está y cómo se lee (`daemon.token`) tiene un solo dueño en el motor; la extensión
      * no la lee por su cuenta. La URL lleva la llave: no debe ir a un registro.
-     * @returns {Promise<string>} La URL con la llave en el fragmento.
+     *
+     * Las carpetas de trabajo se las damos al ejecutable (`--carpeta`, una por ruta, sin codificar) y
+     * es ÉL quien las pone en el fragmento: la forma de la dirección (orden, codificación con %) tiene
+     * un solo dueño en el motor y aquí no se recompone. Sin ellas el ejecutable usaría NUESTRO
+     * directorio de trabajo (la raíz de la instalación), que no es el proyecto que el usuario tiene abierto.
+     * @param {string[]} [carpetas=[]] Rutas absolutas de las carpetas abiertas en el editor.
+     * @returns {Promise<string>} La URL con la llave (y las carpetas) en el fragmento.
      * @throws {Error} Si el demonio no sirve el panel o la salida no trae la URL (con lo que dijo
      *         el ejecutable por stderr).
      */
-    async urlPanel() {
+    async urlPanel(carpetas = []) {
         await this.init();
-        const { stdout, stderr, code } = await ejecutarOrden(this.#ejecutable, ['panel', '--json'], { cwd: this.#projectRoot, env: this.#entorno() });
+        const { stdout, stderr, code } = await ejecutarOrden(this.#ejecutable, ['panel', '--json', ...carpetas.flatMap((c) => ['--carpeta', c])], { cwd: this.#projectRoot, env: this.#entorno() });
         let url = null;
         try { url = JSON.parse(stdout).url; } catch { /* salida no JSON: se informa abajo */ }
         if (code !== 0 || typeof url !== 'string' || !url) {

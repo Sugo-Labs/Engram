@@ -233,6 +233,22 @@ test('urlPanel() pide la URL a engram panel --json; sin panel activo rechaza con
     await assert.rejects(core.urlPanel(), /ENGRAM_HTTP=1/);
 });
 
+test('urlPanel(carpetas) pasa una --carpeta por ruta, tal cual, y sin carpetas no pasa ninguna', async () => {
+    // Ejecutable falso: `panel` devuelve como «url» los argumentos que recibió, para verlos exactos.
+    const raiz = raizFalsa();
+    try {
+        writeFileSync(join(raiz, 'panel'), "console.log(JSON.stringify({ url: JSON.stringify(process.argv.slice(2)) }));\n");
+        const core = new EngramCore({ projectRoot: raiz });
+        const rutas = ['C:\\Mis Proyectos\\a&b', '/x/ñ'];
+        assert.deepEqual(JSON.parse(await core.urlPanel(rutas)),
+            ['--json', '--carpeta', rutas[0], '--carpeta', rutas[1]]);
+        assert.deepEqual(JSON.parse(await core.urlPanel()), ['--json']);
+        assert.deepEqual(JSON.parse(await core.urlPanel([])), ['--json']);
+    } finally {
+        borrarCarpetaTemporal(raiz);
+    }
+});
+
 test('comprobarMotor() pregunta al ejecutable y nunca rechaza', { skip: motivoSinPuerta }, async () => {
     // Raíz temporal con el ejecutable real y el llavero vacío de pruebas (ver `arnes.mjs`): contesta
     // «no se pudo» (cerrado) SIN abrir la red; la prueba no sale a Internet.

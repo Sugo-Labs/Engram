@@ -7,7 +7,10 @@
 //! visible tal cual la escribe quien llama (los clientes codifican sus segmentos). El fragmento
 //! (`#...`) se descarta: no viaja nunca al servidor.
 //!
-//! Puerta pública: [`Url`], [`Esquema`], [`ErrorUrl`].
+//! También es el dueño de CODIFICAR un componente con `%` ([`codificar_componente`]): una sola regla
+//! para el segmento de una ruta, el identificador de un nodo y la carpeta de un fragmento.
+//!
+//! Puerta pública: [`Url`], [`Esquema`], [`ErrorUrl`], [`codificar_componente`].
 
 use std::fmt;
 
@@ -241,6 +244,22 @@ impl Url {
     }
 }
 
+/// `encodeURIComponent`: deja tal cual las letras y cifras ASCII y `-_.!~*'()`, y el resto va en
+/// `%XX` (mayúsculas) de sus bytes UTF-8. Un solo dueño porque lo leen con `decodeURIComponent` el
+/// panel web y los servidores: si dos copias divergieran en un byte, una ruta con caracteres raros
+/// dejaría de coincidir en un lado y no en el otro.
+pub fn codificar_componente(texto: &str) -> String {
+    let mut fuera = String::with_capacity(texto.len());
+    for b in texto.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+            fuera.push(char::from(b));
+        } else {
+            fuera.push_str(&format!("%{b:02X}"));
+        }
+    }
+    fuera
+}
+
 impl fmt::Display for Url {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -375,6 +394,15 @@ fn quitar_puntos(ruta_y_consulta: &str) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn codifica_como_encode_uri_component() {
+        assert_eq!(codificar_componente("nodo-1_a.b~c"), "nodo-1_a.b~c");
+        assert_eq!(codificar_componente("a/b c?d"), "a%2Fb%20c%3Fd");
+        assert_eq!(codificar_componente("ñ"), "%C3%B1");
+        assert_eq!(codificar_componente("!*'()"), "!*'()");
+        assert_eq!(codificar_componente("a&b#c%"), "a%26b%23c%25");
+    }
 
     #[test]
     fn lee_las_formas_habituales() {

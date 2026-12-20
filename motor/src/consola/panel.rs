@@ -11,6 +11,11 @@
 //! ahí al cargar y la quita de la barra de direcciones. La llave la lee [`Cliente::llave`], el
 //! dueño de cómo se lee `daemon.token`; aquí solo se compone la URL ([`url`], dueño único).
 //!
+//! Las carpetas de trabajo (para que el mapa del panel encienda sus proyectos) viajan en ese mismo
+//! fragmento, `&carpetas=<ruta con %>` repetido: son rutas del equipo y por eso van donde la llave
+//! (no en la petición ni en registros). Salen de `--carpeta` (la extensión pasa las del espacio de
+//! trabajo abierto) o, sin ella, del directorio actual desde el que se lanza la orden.
+//!
 //! Casos, tras sondear SIN arrancar nada (consultar no debe resucitar un demonio parado):
 //! - demonio vivo con panel: imprime la URL (y abre el navegador salvo `--no-open`);
 //! - demonio vivo sin panel: dice cómo activarlo y sale con 1 (no hay URL que dar; reiniciarlo por
@@ -35,6 +40,7 @@ use crate::error::ErrorTuberia;
 use crate::json::Valor;
 use crate::json::{escribir, objeto};
 use crate::plazos::limite_tras;
+use crate::red::codificar_componente;
 use crate::rutas::Rutas;
 use crate::tuberia::arranque::lanzar_desligado;
 use crate::tuberia::sesion::TipoCliente;
@@ -72,6 +78,9 @@ pub struct Mundo<'a> {
     pub lanzar: &'a dyn Fn() -> Result<(), String>,
     /// Abre la URL en el navegador del sistema.
     pub abrir: &'a dyn Fn(&str),
+    /// Directorio desde el que se lanzó la orden: la carpeta que se enciende cuando no hay
+    /// `--carpeta`. Inyectado para probar sin depender del directorio real del proceso.
+    pub directorio_actual: &'a dyn Fn() -> Option<String>,
     /// Espera máxima al arranque de un demonio lanzado.
     pub espera_arranque: Duration,
     /// Pausa entre sondeos (las pruebas la acortan).
@@ -89,6 +98,11 @@ que esté en marcha, imprime la URL y abre el navegador.",
 )
 .con_opciones(&[
     Opcion::bandera("no-open", "No abre el navegador: solo imprime la URL."),
+    Opcion::valor(
+        "carpeta",
+        "ruta",
+        "Carpeta de trabajo cuyo proyecto se enciende en el mapa (repetible). Sin ella, el directorio actual.",
+    ),
     Opcion::bandera(
         "json",
         "Solo imprime {\"url\": …} en una línea (para la extensión); no abre el navegador.",
@@ -97,9 +111,17 @@ que esté en marcha, imprime la URL y abre el navegador.",
 
 /// URL del panel de un demonio que escucha en `puerto`, con su llave en el fragmento (ver la
 /// cabecera del módulo). Dueño único de la forma: el panel (`web/panel/panel.js`) lee `#llave=`.
-/// La llave es hexadecimal (la genera el demonio), así que no necesita codificarse.
-pub fn url(puerto: u16, llave: &LlaveDemonio) -> String {
-    format!("http://127.0.0.1:{puerto}/#llave={}", llave.texto())
+/// La llave es hexadecimal (la genera el demonio), así que no necesita codificarse; cada carpeta
+/// sí, con [`codificar_componente`], para que un `&`, un `#` o un espacio de su nombre no rompan el
+/// fragmento. Una ruta por parámetro (formato que lee `web/panel/panel-mapa.js`); sin carpetas, la
+/// forma antigua `#llave=<llave>`.
+pub fn url(puerto: u16, llave: &LlaveDemonio, carpetas: &[String]) -> String {
+    let mut direccion = format!("http://127.0.0.1:{puerto}/#llave={}", llave.texto());
+    for carpeta in carpetas {
+        direccion.push_str("&carpetas=");
+        direccion.push_str(&codificar_componente(carpeta));
+    }
+    direccion
 }
 
 /// Espera, hasta `espera`, a que el demonio recién lanzado conteste con panel o con un veredicto
@@ -143,7 +165,16 @@ pub fn ejecutar(
     }
     match sondeo {
         Sondeo::ConPanel { puerto, llave } => {
-            let direccion = url(puerto, &llave);
+            // `--carpeta` manda; sin ella, el directorio actual. Una ruta vacía no enciende nada.
+            let mut carpetas: Vec<String> = a
+                .valores("carpeta")
+                .filter(|c| !c.is_empty())
+                .map(str::to_string)
+                .collect();
+            if carpetas.is_empty() {
+                carpetas.extend((mundo.directorio_actual)().filter(|c| !c.is_empty()));
+            }
+            let direccion = url(puerto, &llave, &carpetas);
             if json {
                 return match escribir(&objeto([("url", Valor::Texto(direccion))])) {
                     Ok(linea) => {
@@ -194,7 +225,8 @@ pub fn ejecutar(
 /// Con panel hace falta la `llave` que abre su API; sin ella (el `daemon.token` desapareció entre
 /// la respuesta y la lectura) no hay URL útil que dar y es un fallo. También lo es una llave que no
 /// sea hexadecimal (el demonio solo las genera así): la URL acaba en la línea de órdenes de
-/// `cmd /c start`, donde un `&` o un `|` de un fichero manipulado se ejecutaría como orden.
+/// la orden que abre el navegador (en macOS y Linux, sin intérprete), donde un `&` o un `|` de un
+/// fichero manipulado se ejecutaría como orden si algún día volviera a pasar por una consola.
 fn sondeo_de_estado(estado: &Valor, llave: Option<LlaveDemonio>) -> Sondeo {
     let http = estado.campo("http");
     let activo = http.and_then(|h| h.campo("enabled")) == Some(&Valor::Booleano(true));
@@ -261,11 +293,13 @@ fn lanzar_real(ruta_bd: &Path) -> Result<(), String> {
 /// El programa y los argumentos que abren `url` en el navegador del sistema.
 fn orden_de_abrir(url: &str) -> (&'static str, Vec<String>) {
     if cfg!(windows) {
-        // `start` es una orden interna de cmd; el primer argumento vacío es el título de la ventana
-        // (obligatorio cuando la URL va entre comillas).
+        // Sin intérprete de órdenes a propósito: el fragmento lleva `&` (separa las carpetas) y `%`
+        // (las codifica), que `cmd` leería como separador de órdenes y como variable de entorno.
+        // `FileProtocolHandler` recibe la URL como argumento suelto y la abre con el navegador
+        // predeterminado.
         (
-            "cmd",
-            vec!["/c".into(), "start".into(), String::new(), url.into()],
+            "rundll32",
+            vec!["url.dll,FileProtocolHandler".into(), url.into()],
         )
     } else if cfg!(target_os = "macos") {
         ("open", vec![url.into()])
@@ -290,6 +324,11 @@ fn abrir_real(url: &str) {
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
     // El panel debe hablar con el mismo demonio y base que el resto: misma config de consola.
     let config = config_de_consola_del_proceso();
+    let directorio = || {
+        std::env::current_dir()
+            .ok()
+            .map(|d| d.to_string_lossy().into_owned())
+    };
     let ruta_bd: PathBuf = match Rutas::base_de_la_instalacion(&config) {
         Ok(r) => r,
         Err(e) => {
@@ -303,6 +342,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
         sondear: &sondear,
         lanzar: &lanzar,
         abrir: &abrir_real,
+        directorio_actual: &directorio,
         espera_arranque: ESPERA_ARRANQUE,
         pausa: PAUSA_SONDEO,
     };
@@ -328,6 +368,7 @@ mod pruebas {
         lanzados: Cell<usize>,
         abiertos: RefCell<Vec<String>>,
         lanzar_falla: bool,
+        directorio: Option<String>,
     }
 
     impl Falso {
@@ -337,6 +378,7 @@ mod pruebas {
                 lanzados: Cell::new(0),
                 abiertos: RefCell::new(Vec::new()),
                 lanzar_falla: false,
+                directorio: None,
             }
         }
 
@@ -358,10 +400,12 @@ mod pruebas {
                 }
             };
             let abrir = |u: &str| self.abiertos.borrow_mut().push(u.to_string());
+            let directorio = || self.directorio.clone();
             let mundo = Mundo {
                 sondear: &sondear,
                 lanzar: &lanzar,
                 abrir: &abrir,
+                directorio_actual: &directorio,
                 espera_arranque: Duration::from_millis(200),
                 pausa: Duration::from_millis(1),
             };
@@ -418,6 +462,51 @@ mod pruebas {
         assert_eq!(out, "{\"url\":\"http://127.0.0.1:4242/#llave=ab12\"}\n");
         assert!(err.contains("lo lanzo"), "el aviso va a la salida de error");
         assert!(f.abiertos.borrow().is_empty());
+    }
+
+    /// Criterio 15 (consola): las carpetas viajan en el fragmento, una por parámetro y con %,
+    /// tal como las lee `web/panel/panel-mapa.js`; sin carpetas la forma antigua no cambia.
+    #[test]
+    fn la_url_lleva_las_carpetas_codificadas_una_por_parametro() {
+        let llave = LlaveDemonio::de_prueba("ab12");
+        assert_eq!(url(3001, &llave, &[]), "http://127.0.0.1:3001/#llave=ab12");
+        let carpetas = vec!["C:\\Mis Proyectos\\a&b#c".to_string(), "/x/ñ".to_string()];
+        assert_eq!(
+            url(3001, &llave, &carpetas),
+            "http://127.0.0.1:3001/#llave=ab12&carpetas=C%3A%5CMis%20Proyectos%5Ca%26b%23c&carpetas=%2Fx%2F%C3%B1"
+        );
+    }
+
+    #[test]
+    fn las_carpetas_de_la_orden_entran_en_la_url_y_sustituyen_al_directorio_actual() {
+        let mut f = Falso::con(vec![con_panel(3001)]);
+        f.directorio = Some("/aqui".to_string());
+        let (c, out, _) = f.correr(&["--no-open", "--carpeta", "/a b", "--carpeta", "/c"]);
+        assert_eq!(c, 0);
+        assert!(
+            out.contains("#llave=ab12&carpetas=%2Fa%20b&carpetas=%2Fc"),
+            "{out}"
+        );
+        assert!(!out.contains("aqui"), "{out}");
+    }
+
+    #[test]
+    fn sin_carpetas_en_la_orden_se_usa_el_directorio_actual() {
+        let mut f = Falso::con(vec![con_panel(3001)]);
+        f.directorio = Some("/aqui".to_string());
+        let (c, out, _) = f.correr(&["--json"]);
+        assert_eq!(c, 0);
+        assert_eq!(
+            out,
+            "{\"url\":\"http://127.0.0.1:3001/#llave=ab12&carpetas=%2Faqui\"}\n"
+        );
+    }
+
+    #[test]
+    fn abrir_el_navegador_no_pasa_por_un_interprete_de_ordenes() {
+        // El fragmento lleva `&` y `%`: cmd los leería como separador y como variable.
+        let (programa, _) = orden_de_abrir("http://127.0.0.1:1/#llave=ab&carpetas=%25x%25");
+        assert_ne!(programa, "cmd");
     }
 
     #[test]

@@ -649,7 +649,7 @@ export class EngramCore extends EventEmitter {
   async doctor() { throw new Error('sin datos'); }
   async comprobarMotor() { llamadas.push(['comprobarMotor']); return globalThis.__veredicto || { estado: 'al_dia', instalada: '5.0.0', nueva: null, motivo: null }; }
   async serviceStatus() { throw new Error('sin datos'); }
-  async urlPanel() { llamadas.push(['urlPanel']); return 'http://127.0.0.1:' + globalThis.__puerto + '/#llave=abc'; }
+  async urlPanel(carpetas) { llamadas.push(['urlPanel', carpetas]); return 'http://127.0.0.1:' + globalThis.__puerto + '/#llave=abc'; }
 }
 `);
     // Servidor local mínimo: el panel sondea el REST con http.get hasta ver un 200.
@@ -1054,6 +1054,8 @@ export class EngramCore extends EventEmitter {
     }
 
     // (2) Activar el REST desde el panel: .env por admin.envSet, luego reinicio del demonio.
+    // Criterio 15: el panel se abre con las carpetas del espacio de trabajo abierto.
+    vscodeStub.workspace.workspaceFolders = [{ uri: { fsPath: path.join(tmp, 'proyecto-a') } }, { uri: { fsPath: path.join(tmp, 'proyecto b') } }];
     await cmd('sugoEngram.abrirPanel')();
     await new Promise((r) => setTimeout(r, 200));
     const panel = registered.webviewPanels[registered.webviewPanels.length - 1];
@@ -1072,6 +1074,10 @@ export class EngramCore extends EventEmitter {
     while (!/<iframe/.test(panel.webview.html || '') && Date.now() < limiteIframe) await new Promise((r) => setTimeout(r, 50));
     assert(llamadas.some((l) => l[0] === 'urlPanel') && /<iframe src="http:\/\/127\.0\.0\.1:\d+\/#llave=abc"/.test(panel.webview.html || ''),
       'el panel embebido carga la URL con la llave del demonio');
+    const pedida = llamadas.find((l) => l[0] === 'urlPanel');
+    assert(pedida && JSON.stringify(pedida[1]) === JSON.stringify([path.join(tmp, 'proyecto-a'), path.join(tmp, 'proyecto b')]),
+      'la URL del panel se pide con las carpetas del espacio de trabajo abierto');
+    vscodeStub.workspace.workspaceFolders = undefined;
     vscodeStub.window.showWarningMessage = origWarn;
     servidor.close();
 

@@ -644,10 +644,18 @@ function registrarComandos(context) {
 // `engram panel --json`). PORQUÉ: la API del panel exige la llave (Authorization: Bearer) y el
 // panel la lee del fragmento de su URL; quien la compone es el motor, dueño de dónde está y cómo
 // se lee `daemon.token`. Sin panel activo no hay nada que pedir. La URL lleva la llave: no se
-// registra en el canal de salida.
+// registra en el canal de salida. Las carpetas abiertas se le dan al motor para que las ponga en el
+// fragmento junto a la llave (así el mapa del panel enciende los proyectos del espacio de trabajo,
+// igual que la pestaña suelta); la forma de la dirección sigue teniendo un solo dueño, el motor.
 async function conUrlDelPanel(http) {
   if (!http || !http.enabled) return http;
-  return Object.assign({}, http, { url: await core.urlPanel() });
+  return Object.assign({}, http, { url: await core.urlPanel(carpetasAbiertas()) });
+}
+
+// Rutas absolutas de las carpetas del espacio de trabajo abierto: única fuente de «qué proyectos
+// están abiertos», común al mapa de la pestaña suelta y al del panel (ambos deben encender los mismos).
+function carpetasAbiertas() {
+  return (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
 }
 
 async function esperarHttpDaemon(intentos, pausaMs) {
@@ -1097,7 +1105,7 @@ function abrirGrafo(context) {
   GrafoPanel.show({
     context,
     admin: (m, p) => { requireCore(); return core.admin(m, p); },
-    carpetas: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+    carpetas: carpetasAbiertas,
     abrirDetalle: (id) => abrirDetalleSpark({ id }),
     log,
   });
