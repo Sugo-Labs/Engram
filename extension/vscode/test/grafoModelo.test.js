@@ -122,6 +122,42 @@ test('estilo: el tema manda y, si no define la variable, se usa el respaldo', ()
   assert.equal(estilo.colorDeProyecto(t, 7), t.paleta[2]);
 });
 
+// Causa raíz: con tres proyectos encendidos coincidían el naranja y el amarillo (el amarillo del tema
+// oscuro es un ámbar casi igual). Orden nuevo: el amarillo va el último y sale de una variable propia
+// del mapa (mapa.css, por tipo de tema), no de --vscode-charts-yellow.
+test('estilo: orden de la paleta (naranja, verde, rojo, magenta, amarillo) y amarillo propio del mapa', () => {
+  const pedidas = [];
+  const t = estilo.leerTema({ getPropertyValue: (v) => { pedidas.push(v); return ''; } });
+  assert.deepEqual(t.paleta, ['#d18616', '#89d185', '#f14c4c', '#bc3fbc', '#f2e05a']);
+  assert.ok(pedidas.includes('--engram-amarillo-mapa'));
+  assert.ok(!pedidas.includes('--vscode-charts-yellow'), 'ya no depende del amarillo del tema de VS Code');
+  const orden = pedidas.filter((v) => /charts-(orange|green|red)|ansiMagenta|amarillo-mapa/.test(v));
+  assert.deepEqual(orden, ['--vscode-charts-orange', '--vscode-charts-green', '--vscode-charts-red',
+    '--vscode-terminal-ansiMagenta', '--engram-amarillo-mapa']);
+});
+
+test('mapa.css define el amarillo del mapa en los cuatro tipos de tema y el oscuro coincide con el respaldo', () => {
+  const css = require('node:fs').readFileSync(path.join(vista, 'mapa.css'), 'utf8');
+  const t = estilo.leerTema({ getPropertyValue: () => '' });
+  const valores = {};
+  for (const tipo of ['vscode-dark', 'vscode-light', 'vscode-high-contrast', 'vscode-high-contrast-light']) {
+    const bloque = new RegExp('body\\.' + tipo + '(?:, body\\.engram-oscuro)? \\{([^}]*)\\}').exec(css);
+    assert.ok(bloque, tipo);
+    const m = /--engram-amarillo-mapa: (#[0-9a-f]{6});/.exec(bloque[1]);
+    assert.ok(m, tipo + ' define el amarillo');
+    valores[tipo] = m[1];
+  }
+  assert.equal(valores['vscode-dark'], t.paleta[4], 'el oscuro es el respaldo de estilo.js');
+  // En los temas claros tampoco puede parecerse al naranja: distinto matiz (más verdoso) que #d18616 (~37 grados).
+  for (const tipo of ['vscode-light', 'vscode-high-contrast-light']) {
+    const [r, g, b] = estilo.aRgb(valores[tipo]);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const matiz = 60 * ((g - b) / (max - min)) + (r === max ? 0 : 0);
+    assert.ok(matiz >= 50 && matiz <= 70, tipo + ' amarillo limón (matiz ' + matiz.toFixed(0) + ')');
+    assert.ok(0.2126 * r + 0.7152 * g + 0.0722 * b < 0.7, tipo + ' se lee sobre fondo claro');
+  }
+});
+
 // Causa raíz del ajuste visual: líneas y proyectos compartían variables del tema (Hermanas y un
 // proyecto verde salían iguales). Las líneas llevan su gama propia y ningún proyecto puede usarla.
 test('estilo: ninguna variable de las clases de línea aparece en la paleta de proyectos', () => {
@@ -133,7 +169,9 @@ test('estilo: ninguna variable de las clases de línea aparece en la paleta de p
   assert.equal(new Set(colores).size, colores.length, 'ningún color de respaldo se repite entre líneas y proyectos');
   const paleta = new Set(); // variables de PALETA = las leídas que no son de clase ni el neutro
   // Las --engram-fondo-gpu y --engram-tejido-gpu son del pintor GPU (ni líneas ni proyectos).
-  vistas.forEach((v) => { if (!delasClases.has(v) && v !== '--vscode-descriptionForeground' && !v.startsWith('--engram-')) paleta.add(v); });
+  // El amarillo del mapa (--engram-amarillo-mapa) SÍ es de la paleta aunque sea una variable propia.
+  const delGpu = ['--engram-fondo-gpu', '--engram-tejido-gpu', '--engram-luz-sumada'];
+  vistas.forEach((v) => { if (!delasClases.has(v) && v !== '--vscode-descriptionForeground' && !delGpu.includes(v)) paleta.add(v); });
   assert.equal(paleta.size, t.paleta.length);
   delasClases.forEach((v) => assert.ok(!paleta.has(v), v + ' está en la paleta'));
 });

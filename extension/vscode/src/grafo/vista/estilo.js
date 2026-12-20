@@ -41,15 +41,22 @@
     ];
 
     /**
-     * Variables (con respaldo) de la paleta de proyectos encendidos (cinco colores CÁLIDOS del tema,
-     * sin ningún tono de la gama de líneas: el violeta es ahora de línea), y del neutro del resto.
+     * Variables (con respaldo) de la paleta de proyectos encendidos, en orden de reparto: naranja,
+     * verde, rojo, magenta y amarillo (cinco colores, sin ningún tono de la gama de líneas: el violeta
+     * es de línea), y del neutro del resto.
+     *
+     * Por qué el amarillo va el ÚLTIMO y es una variable PROPIA (`--engram-amarillo-mapa`, en mapa.css
+     * por tipo de tema): `--vscode-charts-yellow` es en los temas oscuros un ámbar casi igual al
+     * naranja y, con tres proyectos encendidos (los tres primeros colores), siempre coincidían. Así el
+     * limón claro solo aparece con cinco proyectos y no depende de lo que defina cada tema. El respaldo
+     * es el del tema oscuro.
      */
     var PALETA = [
         { variable: '--vscode-charts-orange', respaldo: '#d18616' },
         { variable: '--vscode-charts-green', respaldo: '#89d185' },
-        { variable: '--vscode-charts-yellow', respaldo: '#cca700' },
         { variable: '--vscode-charts-red', respaldo: '#f14c4c' },
-        { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' }
+        { variable: '--vscode-terminal-ansiMagenta', respaldo: '#bc3fbc' },
+        { variable: '--engram-amarillo-mapa', respaldo: '#f2e05a' }
     ];
     var NEUTRO = { variable: '--vscode-descriptionForeground', respaldo: '#9d9d9d' };
 
