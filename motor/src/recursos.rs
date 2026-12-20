@@ -140,6 +140,35 @@ pub fn skills() -> &'static [(&'static str, String)] {
     })
 }
 
+/// Marca que el instalador sustituye, al materializar una orden, por la ruta del ejecutable instalado
+/// (la misma que cablean los hooks): el texto incrustado no puede saberla, depende de dónde instale
+/// el usuario.
+pub const MARCA_EJECUTABLE: &str = "{{EJECUTABLE}}";
+
+/// Órdenes del asistente (`/<nombre>` en Claude Code): pares (carpeta, `SKILL.md` con fin de línea
+/// LF) que el instalador materializa y enlaza como las skills, pero que NO se sirven como prompt
+/// MCP: llaman al ejecutable de esta máquina por la ruta de [`MARCA_EJECUTABLE`], que solo se
+/// resuelve al instalar. Viven en `recursos/ordenes/`.
+pub fn ordenes() -> &'static [(&'static str, String)] {
+    static ORDENES: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
+    ORDENES.get_or_init(|| {
+        vec![(
+            "engram-panel",
+            en_lf(include_str!("../../recursos/ordenes/engram-panel/SKILL.md")),
+        )]
+    })
+}
+
+/// Todo lo que el instalador deja en `~/.claude/skills`: las skills de producto y las órdenes.
+/// Único dueño de esa unión, para que plan, materialización y retirada no diverjan.
+pub fn skills_instalables() -> Vec<(&'static str, &'static str)> {
+    skills()
+        .iter()
+        .chain(ordenes())
+        .map(|(nombre, contenido)| (*nombre, contenido.as_str()))
+        .collect()
+}
+
 /// Error de forma: un campo esperado falta o tiene otro tipo.
 pub fn forma(fichero: Fichero, detalle: impl Into<String>) -> ErrorRecursos {
     ErrorRecursos {

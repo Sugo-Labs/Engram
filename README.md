@@ -87,6 +87,8 @@ Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale co
 
 El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
+Con Claude Code también deja la orden `/engram-panel`, que abre el Panel local en el navegador del sistema sin escribir la dirección (la llave de acceso no queda en la conversación): es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel --no-url`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel` imprime la dirección y `--no-url` solo abre el navegador.
+
 ### Requisitos
 
 | Componente | Requisito |

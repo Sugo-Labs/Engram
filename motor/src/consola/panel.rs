@@ -26,6 +26,10 @@
 //! Todo lo que toca el mundo (sondear, lanzar, abrir el navegador, dormir) entra inyectado
 //! ([`Mundo`]): la lógica de decisión se prueba sin procesos ni red.
 //!
+//! Con `--no-url` (la usa la orden `/engram-panel` de Claude Code) se abre el navegador SIN imprimir
+//! la dirección: solo «Panel abierto…» o el motivo del fallo. Se combina con `--carpeta`, no con
+//! `--json` ni `--no-open`.
+//!
 //! Códigos de salida: 0 hecho, 1 el panel no está disponible, 2 error de uso.
 
 use std::io::Write;
@@ -77,7 +81,7 @@ pub struct Mundo<'a> {
     /// Lanza un demonio con el panel activo y vuelve sin esperarle.
     pub lanzar: &'a dyn Fn() -> Result<(), String>,
     /// Abre la URL en el navegador del sistema.
-    pub abrir: &'a dyn Fn(&str),
+    pub abrir: &'a dyn Fn(&str) -> Result<(), String>,
     /// Directorio desde el que se lanzó la orden: la carpeta que se enciende cuando no hay
     /// `--carpeta`. Inyectado para probar sin depender del directorio real del proceso.
     pub directorio_actual: &'a dyn Fn() -> Option<String>,
@@ -104,10 +108,15 @@ que esté en marcha, imprime la URL y abre el navegador.",
         "Carpeta de trabajo cuyo proyecto se enciende en el mapa (repetible). Sin ella, el directorio actual.",
     ),
     Opcion::bandera(
+        "no-url",
+        "Abre el navegador SIN imprimir la dirección (lleva la llave): para quien lanza la orden desde un asistente, cuya salida queda en el historial de la conversación.",
+    ),
+    Opcion::bandera(
         "json",
         "Solo imprime {\"url\": …} en una línea (para la extensión); no abre el navegador.",
     ),
-]);
+])
+.con_excluyentes(&[&["no-url", "json"], &["no-url", "no-open"]]);
 
 /// URL del panel de un demonio que escucha en `puerto`, con su llave en el fragmento (ver la
 /// cabecera del módulo). Dueño único de la forma: el panel (`web/panel/panel.js`) lee `#llave=`.
@@ -187,6 +196,21 @@ pub fn ejecutar(
                     }
                 };
             }
+            // `--no-url`: la dirección lleva la llave y la salida de un proceso lanzado por un
+            // asistente queda en el historial de su conversación (donde cualquiera con acceso al
+            // historial podría usarla mientras el demonio siga vivo). Solo se cuenta el resultado.
+            if a.hay("no-url") {
+                return match (mundo.abrir)(&direccion) {
+                    Ok(()) => {
+                        let _ = writeln!(out, "Panel abierto en el navegador.");
+                        0
+                    }
+                    Err(e) => {
+                        let _ = writeln!(err, "No se pudo abrir el navegador: {e}");
+                        1
+                    }
+                };
+            }
             let _ = writeln!(out, "Panel de Engram en {direccion}");
             let _ = writeln!(
                 out,
@@ -194,7 +218,7 @@ pub fn ejecutar(
                  demonio: no la compartas; cambia cada vez que el demonio se reinicia."
             );
             if !a.hay("no-open") {
-                (mundo.abrir)(&direccion);
+                let _ = (mundo.abrir)(&direccion);
             }
             0
         }
@@ -308,8 +332,10 @@ fn orden_de_abrir(url: &str) -> (&'static str, Vec<String>) {
     }
 }
 
-/// Abre la URL, desligado del proceso. Sin navegador lanzable no es un fallo: la URL ya está impresa.
-fn abrir_real(url: &str) {
+/// Abre la URL, desligado del proceso. Devuelve el motivo si no se pudo lanzar el navegador: con la
+/// URL impresa quien llama lo ignora (la tiene a mano); con `--no-url` es lo único que queda por
+/// contar.
+fn abrir_real(url: &str) -> Result<(), String> {
     let (programa, args) = orden_de_abrir(url);
     let mut orden = Command::new(programa);
     orden
@@ -317,7 +343,7 @@ fn abrir_real(url: &str) {
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    let _ = lanzar_desligado(&mut orden);
+    lanzar_desligado(&mut orden).map_err(|e| e.to_string())
 }
 
 /// Punto de entrada del ejecutable: el mundo real y los flujos del proceso.
@@ -399,7 +425,10 @@ mod pruebas {
                     Ok(())
                 }
             };
-            let abrir = |u: &str| self.abiertos.borrow_mut().push(u.to_string());
+            let abrir = |u: &str| {
+                self.abiertos.borrow_mut().push(u.to_string());
+                Ok(())
+            };
             let directorio = || self.directorio.clone();
             let mundo = Mundo {
                 sondear: &sondear,
@@ -499,6 +528,89 @@ mod pruebas {
         assert_eq!(
             out,
             "{\"url\":\"http://127.0.0.1:3001/#llave=ab12&carpetas=%2Faqui\"}\n"
+        );
+    }
+
+    /// Criterio 21: con `--no-url` (la opción de la orden `/engram-panel`) el navegador se abre y
+    /// NI la salida estándar NI la de error llevan la dirección ni la llave: lo que imprime un
+    /// proceso lanzado por el asistente queda en el historial de la conversación.
+    #[test]
+    fn con_no_url_se_abre_el_navegador_sin_imprimir_la_direccion_ni_la_llave() {
+        let mut f = Falso::con(vec![Sondeo::SinDemonio, con_panel(4242)]);
+        f.directorio = Some("/aqui".to_string());
+        let (c, out, err) = f.correr(&["--no-url"]);
+        assert_eq!(c, 0, "{err}");
+        for salida in [&out, &err] {
+            assert!(
+                !salida.contains("ab12")
+                    && !salida.contains("127.0.0.1")
+                    && !salida.contains("aqui"),
+                "{salida}"
+            );
+        }
+        assert!(out.contains("Panel abierto en el navegador"), "{out}");
+        assert_eq!(
+            *f.abiertos.borrow(),
+            vec!["http://127.0.0.1:4242/#llave=ab12&carpetas=%2Faqui"],
+            "la dirección completa sí llega al navegador"
+        );
+    }
+
+    /// Criterio 22 con `--no-url`: el panel apagado conserva su explicación y el código de error;
+    /// el sondeo que falla tampoco calla.
+    #[test]
+    fn con_no_url_el_panel_apagado_explica_como_encenderlo_y_sale_con_error() {
+        let f = Falso::con(vec![Sondeo::SinPanel]);
+        let (c, out, err) = f.correr(&["--no-url"]);
+        assert_eq!(c, 1);
+        assert!(err.contains("ENGRAM_HTTP=1"), "{err}");
+        assert!(out.is_empty() && f.abiertos.borrow().is_empty());
+        let f = Falso::con(vec![Sondeo::Fallo("token ajeno".to_string())]);
+        let (c, _, err) = f.correr(&["--no-url"]);
+        assert_eq!(c, 1);
+        assert!(err.contains("token ajeno"));
+    }
+
+    /// `--no-url` es incompatible con las opciones que existen para ENSEÑAR la dirección
+    /// (`--json`) o para NO abrir (`--no-open`: sin dirección ni navegador no queda nada que hacer).
+    #[test]
+    fn no_url_no_se_combina_con_json_ni_con_no_open() {
+        for otra in ["--json", "--no-open"] {
+            let f = Falso::con(vec![con_panel(3001)]);
+            let (c, out, err) = f.correr(&["--no-url", otra]);
+            assert_eq!(c, 2, "{otra}");
+            assert!(err.contains("no se combinan") && out.is_empty(), "{err}");
+            assert!(f.abiertos.borrow().is_empty());
+        }
+    }
+
+    /// Sin la dirección impresa, un navegador que no se pudo lanzar no puede quedar en silencio:
+    /// el motivo sale por la salida de error y el código es 1.
+    #[test]
+    fn con_no_url_un_navegador_que_no_se_lanza_dice_el_motivo() {
+        let sondear = || con_panel(3001);
+        let lanzar = || Ok(());
+        let abrir = |_: &str| Err("sin navegador".to_string());
+        let directorio = || None;
+        let mundo = Mundo {
+            sondear: &sondear,
+            lanzar: &lanzar,
+            abrir: &abrir,
+            directorio_actual: &directorio,
+            espera_arranque: Duration::from_millis(1),
+            pausa: Duration::from_millis(1),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let c = ejecutar(&["--no-url".to_string()], &mundo, &mut out, &mut err);
+        let (out, err) = (
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        );
+        assert_eq!(c, 1);
+        assert!(err.contains("sin navegador"), "{err}");
+        assert!(
+            !out.contains("abierto") && !err.contains("ab12"),
+            "{out}{err}"
         );
     }
 

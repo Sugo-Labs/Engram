@@ -16,7 +16,10 @@
 //! se avisa y no se toca; solo se rehace un enlace que apunta a otro sitio (rancio tras mover el
 //! repositorio), y de ese solo se retira el enlace, nunca su contenido.
 //!
-//! Las skills INCRUSTADAS en el ejecutable ([`crate::recursos::skills`]) tienen su propio paso
+//! Las skills INCRUSTADAS en el ejecutable ([`crate::recursos::skills`]) y las órdenes del
+//! asistente como `/engram-panel` ([`crate::recursos::ordenes`]) comparten formato (una carpeta con
+//! `SKILL.md`, que Claude Code expone también como `/<nombre>`), y por eso la orden hereda sin
+//! código nuevo el registro, la idempotencia y la retirada de solo lo propio. Tienen su propio paso
 //! ([`planificar_incrustadas`]): el instalador las materializa en `<raíz>/skills/<nombre>/SKILL.md`
 //! (solo si el contenido cambió, así `instalar --apply` las renueva al actualizar el ejecutable) y
 //! enlaza `~/.claude/skills/<nombre>` ahí. Causa raíz: quien venía de la 4.x tenía ese enlace
@@ -236,9 +239,9 @@ pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion>
         return Vec::new();
     }
     let del_workspace = skills_de(&entorno.unir(&[workspace, ".claude", "skills"]));
-    let nombres: Vec<String> = recursos::skills()
-        .iter()
-        .map(|(nombre, _)| (*nombre).to_string())
+    let nombres: Vec<String> = recursos::skills_instalables()
+        .into_iter()
+        .map(|(nombre, _)| nombre.to_string())
         .filter(|n| !del_workspace.contains(n))
         .collect();
     let origen = carpeta_incrustadas(entorno);
@@ -312,12 +315,20 @@ fn objetivo_de(entorno: &Entorno, origen: &str, nombre: &str) -> String {
 /// Escribe en `origen/<nombre>/SKILL.md` cada skill incrustada de `nombres`, SOLO si falta o su
 /// contenido difiere (escritura atómica). Devuelve cuántas escribió: una segunda pasada devuelve 0
 /// y no toca ni la fecha de los ficheros.
-fn materializar(origen: &str, nombres: &[String]) -> Result<usize, ErrorInstalador> {
+fn materializar(
+    origen: &str,
+    nombres: &[String],
+    ejecutable: &str,
+) -> Result<usize, ErrorInstalador> {
     let mut escritas = 0;
-    for (nombre, contenido) in recursos::skills() {
+    for (nombre, crudo) in recursos::skills_instalables() {
         if !nombres.iter().any(|n| n == nombre) {
             continue;
         }
+        // Las órdenes del asistente llaman al ejecutable por su ruta, que solo se sabe aquí: se
+        // resuelve al escribir y no al compilar. Comparar y escribir el texto YA resuelto hace que
+        // mover la instalación renueve la orden y que una segunda pasada no toque nada.
+        let contenido = crudo.replace(recursos::MARCA_EJECUTABLE, ejecutable);
         let fichero = Path::new(origen).join(nombre).join("SKILL.md");
         if leer_acotado(&fichero, TOPE_CONFIGURACION).is_ok_and(|b| b == contenido.as_bytes()) {
             continue;
@@ -356,7 +367,7 @@ pub fn aplicar_incrustadas(
     destino: &str,
     nombres: &[String],
 ) -> Result<(), ErrorInstalador> {
-    let escritas = materializar(origen, nombres)?;
+    let escritas = materializar(origen, nombres, &cx.entorno.ejecutable_instalado())?;
     cx.consola.log(
         Nivel::Info,
         &format!("skills: {escritas} materializada(s) en {origen}."),

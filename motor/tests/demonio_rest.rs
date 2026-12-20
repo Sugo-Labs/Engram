@@ -749,7 +749,10 @@ fn engram_panel_sondea_y_lanza_sobre_un_demonio_de_verdad() {
         Ok(())
     };
     let abiertos = RefCell::new(Vec::<String>::new());
-    let abrir = |u: &str| abiertos.borrow_mut().push(u.to_string());
+    let abrir = |u: &str| {
+        abiertos.borrow_mut().push(u.to_string());
+        Ok(())
+    };
     let mundo = Mundo {
         sondear: &sondear,
         lanzar: &lanzar,
