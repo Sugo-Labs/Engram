@@ -21,7 +21,7 @@
 # verifica en la máquina de desarrollo con `ENGRAM_PRUEBAS_BROKER_NODE` (carpeta del bróker).
 # Las pruebas de Rust corren con `--no-fail-fast`: se ven todos los fallos de una pasada.
 name: Verificación de Engram
-description: Formato, clippy, compilación en release y pruebas de Rust y de la extensión de VS Code.
+description: Formato, clippy (también el del pintor del mapa), compilación en release y pruebas de Rust y de la extensión de VS Code.
 
 runs:
   using: composite
@@ -47,6 +47,22 @@ runs:
     - name: Clippy
       shell: bash
       run: cargo clippy --all-targets -- -D warnings
+
+    - name: Clippy del pintor del mapa
+      # El pintor (`extension/vscode/pintor`) es un módulo WebAssembly con su propio espacio de
+      # trabajo, fuera del de la raíz: el clippy de arriba no lo ve. Se pasa dos veces porque el
+      # código del navegador (`cfg(target_arch = "wasm32")`) no existe en nativo y el nativo trae
+      # las pruebas. `--locked`: el `Cargo.lock` del pintor fija las versiones (wasm-bindgen incluido).
+      shell: bash
+      run: |
+        rustup target add wasm32-unknown-unknown
+        cargo clippy --manifest-path extension/vscode/pintor/Cargo.toml --all-targets --locked -- -D warnings
+        cargo clippy --manifest-path extension/vscode/pintor/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings
+
+    - name: Pruebas del pintor del mapa
+      # En nativo, sin navegador ni GPU: datos, ajustes y validación de los sombreadores con naga.
+      shell: bash
+      run: cargo test --manifest-path extension/vscode/pintor/Cargo.toml --locked
 
     - name: Compilar en release
       shell: bash
