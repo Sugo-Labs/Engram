@@ -57,3 +57,5 @@ pub use subagente::subagent_start;
 mod diferencial;
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_arranque;

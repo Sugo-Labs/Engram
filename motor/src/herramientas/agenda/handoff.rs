@@ -19,7 +19,7 @@
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
 use crate::almacen::pendientes::handoff::{
-    guardar_handoff, leer_handoff, limpiar_handoff, listar_handoffs,
+    esta_vivo, guardar_handoff, leer_handoff, limpiar_handoff, listar_handoffs_vivos,
 };
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
 use crate::formato::agenda::{indice_de_handoffs, render_handoff};
@@ -59,19 +59,14 @@ pub fn handoff<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
         }
         Some("get") => {
             let (ahora, ttl) = (cx.ahora, cx.entorno.ttl_handoff_ms);
-            // `now - updated_at > ttl`: caducado, como si no existiera.
-            let vivo = |actualizado: i64| ahora.saturating_sub(actualizado) as f64 <= ttl;
             let leido = cx.base.con(|a| {
                 a.leer(|l| {
-                    let propio = leer_handoff(l, scope.as_deref())?.filter(|h| vivo(h.updated_at));
+                    let propio = leer_handoff(l, scope.as_deref())?
+                        .filter(|h| esta_vivo(h.updated_at, ahora, ttl));
                     if propio.is_some() {
                         return Ok((propio, Vec::new()));
                     }
-                    let vivos = listar_handoffs(l, true)?
-                        .into_iter()
-                        .filter(|h| vivo(h.updated_at))
-                        .collect();
-                    Ok((None, vivos))
+                    Ok((None, listar_handoffs_vivos(l, ahora, ttl)?))
                 })
             });
             match leido {

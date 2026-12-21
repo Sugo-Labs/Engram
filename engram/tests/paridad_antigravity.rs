@@ -22,6 +22,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (reparto del bloque de arranque): entre los reflejos y el puntero hay UN solo separador (Node emitía dos) y un arranque `resume` no repite los reflejos, que la conversación reanudada ya lleva. El oráculo se editó a propósito en las salidas de `session-start` y `vscode` afectadas (el separador doble de cada arranque y los reflejos de los pasos `resume`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! Lo que diverge A PROPÓSITO está catalogado (D-184 en adelante) y se declara
 //! aquí como divergencia esperada del escenario: la prueba falla si aparece una distinta o si una
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).

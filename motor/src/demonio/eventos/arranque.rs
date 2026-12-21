@@ -1,17 +1,22 @@
 //! El arranque de una sesión (`SessionStartHandler` de Node): anota la interacción en la tabla de
 //! sesiones, deriva su evento virtual (`BOOT`, `FIRST_MSG`, `REST`) e inyecta el bloque de
 //! arranque SOLO en la primera materialización de la sesión (o tras compactar): reflejos del ADN,
-//! puntero a las preferencias, avisos, pendientes del proyecto y handoff de la sesión anterior.
+//! puntero a las preferencias, pendientes del proyecto, handoff de la sesión anterior y avisos.
 //!
 //! Decisiones que se conservan de Node, con su porqué:
 //! - El bloque cabe bajo el tope por evento del cliente (9 800 unidades UTF-16 de un tope de
 //!   10 000): pasarse no da error, TRUNCA, y unas preferencias truncadas se pierden. Por eso las
 //!   preferencias y el ADN de referencia no se empujan (un puntero dice dónde cargarlos) y las
 //!   pendientes se recortan a menos ítems antes de dejar fuera un ítem partido.
+//! - El orden es el de la urgencia de lo que sigue: lo que el agente debe retomar (pendientes y
+//!   handoff) va ANTES de los avisos, porque los reflejos ocupan casi todo el tope y lo último en
+//!   llegar es lo que no cabe. Una sección que no cabe entera no calla: deja una línea índice que
+//!   dice que existe y cómo leerla, porque callar hacía concluir «no hay nada pendiente».
+//! - Con `resume` la conversación reanudada ya lleva los reflejos del arranque original: se omiten
+//!   (el puntero, las pendientes y el handoff sí, porque el estado pudo cambiar entre sesiones).
 //! - El ámbito de las pendientes y del handoff sale del `cwd` del `payload` y MANDA sobre el del
-//!   proceso: el demonio corre en la carpeta de instalación y estamparía el estado de OTRO proyecto
-//!   (causa del caso 27-07-2026). Se resuelve UNA vez para que las dos secciones coincidan por
-//!   construcción.
+//!   proceso: el demonio corre en la carpeta de instalación y estamparía el estado de OTRO proyecto.
+//!   Se resuelve UNA vez para que las dos secciones coincidan por construcción.
 //! - `compact` fuerza el re-arranque: al compactar se pierde la ventana y los taps-puntero quedan
 //!   huérfanos. Es también la razón de no cablear `PostCompact`, que duplicaría este bloque en el
 //!   sitio donde menos espacio sobra.
@@ -19,8 +24,8 @@
 //!   no cubren), desde cualquier cliente.
 //! - Cada sección accesoria va aislada: un fallo se anota y el arranque sigue.
 //!
-//! Divergencia D-115: sin `client_id` declarado el cliente es `unknown`; Node lo deducía del
-//! entorno del demonio, que es justo lo que partía la telemetría en dos filas por ventana.
+//! Sin `client_id` declarado el cliente es `unknown`: deducirlo del entorno del demonio partiría la
+//! telemetría en dos filas por ventana.
 //!
 //! Puerta pública: [`arrancar`], [`Arranque`], [`Origen`], [`ResultadoArranque`].
 
@@ -28,13 +33,16 @@ use super::avisos::avisos_de_arranque;
 use super::EntornoEvento;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
-use crate::almacen::pendientes::handoff::leer_handoff;
+use crate::almacen::pendientes::handoff::{esta_vivo, leer_handoff, listar_handoffs_vivos};
 use crate::almacen::pendientes::listar_pendientes;
 use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::sesiones::{tocar, Toque};
 use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
 use crate::espejo_preferencias::{regenerar_de_base, Espejo};
-use crate::formato::agenda::{otros_ambitos, render_handoff, render_pendientes};
+use crate::formato::agenda::{
+    linea_de_otros_traspasos, otros_ambitos, render_handoff, render_pendientes,
+    LINEA_DE_TRASPASO_QUE_NO_CABE,
+};
 use crate::formato::preferencias::render_base_e_indice;
 use crate::herramientas::contexto::Base;
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
@@ -43,8 +51,11 @@ use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 pub(super) const TOPE_DE_SALIDA: usize = 9800;
 /// Pendientes que caben con el presupuesto pleno (`BOOT_BUDGET`).
 const PRESUPUESTO_DE_PENDIENTES: usize = 6;
-/// Proyectos que se nombran en la línea de pendientes de otros proyectos (`BOOT_INDEX_HEAD`).
+/// Proyectos que se nombran en las líneas de otros proyectos, de pendientes y de handoff
+/// (`BOOT_INDEX_HEAD`).
 const PROYECTOS_NOMBRADOS: usize = 3;
+/// Separador entre secciones del bloque.
+const SEPARADOR: &str = "\n---\n\n";
 
 const PUNTERO_PULL: &str = "## 📂 Preferencias y ADN de referencia — cárgalos por tool (sin cap)\n\nNO se inyectan aquí: el bloque del hook tiene un tope de tamaño en el cliente y se\ntruncaría (se perderían). Cárgalos TÚ con las tools del MCP `engram` (no están capadas):\n- `get_preferences()` → la capa base de tus preferencias y el índice de las capas por tema. **Hazlo al arrancar.** Cada capa por tema se pide por su nombre con `get_preferences(capa: \"<nombre>\")` cuando vayas a trabajar en ese tema.\n- `get_adn()` → el genoma de referencia completo, cuando lo necesites.";
 
@@ -193,7 +204,7 @@ fn intentar<B: Base>(
             inyectado.push("referencia");
         }
         if hay_arranque_virtual(&ev) {
-            inyectado.push(if a.incluir_reflejos {
+            inyectado.push(if lleva_reflejos(a) {
                 "reflejos+prefs"
             } else {
                 "prefs"
@@ -222,14 +233,20 @@ fn intentar<B: Base>(
     })
 }
 
+/// ¿Lleva el bloque los reflejos del ADN? Un adaptador puede apagarlos (su cliente ya los carga por
+/// su fichero de reglas) y una sesión reanudada ya los tiene en la conversación.
+fn lleva_reflejos(a: &Arranque<'_>) -> bool {
+    a.incluir_reflejos && a.boot_source != Some("resume")
+}
+
 /// `ev.virtual_event === 'BOOT' || ev.also_boot` (sin el re-arranque forzado: la cabecera de
 /// diagnóstico de Node usa solo el evento de la sesión).
 fn hay_arranque_virtual(ev: &crate::almacen::sesiones::ResultadoToque) -> bool {
     ev.virtual_event == "BOOT" || ev.also_boot
 }
 
-/// El bloque de la primera materialización: reflejos, puntero, avisos, pendientes, handoff y, en el
-/// carril sin tope, las preferencias.
+/// El bloque de la primera materialización: reflejos (salvo al reanudar), puntero, pendientes,
+/// handoff, los avisos que quepan y, en el carril sin tope, las preferencias.
 fn bloque_de_arranque<B: Base>(
     e: &EntornoEvento<'_, B>,
     a: &Arranque<'_>,
@@ -252,8 +269,9 @@ fn bloque_de_arranque<B: Base>(
     }
 
     let adn = Adn::de_raiz(e.raiz).map_err(|x| x.to_string())?;
-    let mut texto = if a.incluir_reflejos {
-        format!("{}\n---\n\n", render_bloque(&adn, Seleccion::Reflejos))
+    // El render de los reflejos ya termina en su propio `---`: solo falta la línea en blanco.
+    let mut texto = if lleva_reflejos(a) {
+        format!("{}\n", render_bloque(&adn, Seleccion::Reflejos))
     } else {
         String::new()
     };
@@ -265,11 +283,6 @@ fn bloque_de_arranque<B: Base>(
         PUNTERO_PULL
     });
 
-    for aviso in avisos_de_arranque(e) {
-        texto.push_str("\n---\n\n");
-        texto.push_str(&aviso);
-        texto.push('\n');
-    }
     match seccion_de_pendientes(e, ambito, &texto) {
         Ok(Some(trozo)) => texto.push_str(&trozo),
         Ok(None) => {}
@@ -284,6 +297,14 @@ fn bloque_de_arranque<B: Base>(
             "[SessionStartHandler] warn: bloque de handoff omitido: {m}"
         )),
     }
+    // Los avisos son lo último que se pierde sin daño: cada uno entra solo si cabe y el que no cabe
+    // se omite ENTERO (partido, el modelo leería media frase como si fuera una orden completa).
+    for aviso in avisos_de_arranque(e) {
+        let trozo = format!("{SEPARADOR}{aviso}\n");
+        if largo(&texto) + largo(&trozo) <= TOPE_DE_SALIDA {
+            texto.push_str(&trozo);
+        }
+    }
     // Las preferencias en línea van AL FINAL: los presupuestos de arriba se miden sobre la parte
     // sujeta a tope, y los clientes con tope nunca activan este carril.
     if a.prefs_inline {
@@ -293,8 +314,9 @@ fn bloque_de_arranque<B: Base>(
     Ok(texto)
 }
 
-/// El bloque de pendientes (`Pending.bootBlock` con el presupuesto que se reduce hasta que cabe) o,
-/// si el ámbito no tiene ninguna, UNA línea que avisa de las vivas en otros proyectos: sin ella el
+/// El bloque de pendientes (`Pending.bootBlock` con el presupuesto que se reduce hasta que cabe; si
+/// ni una cabe, una línea con cuántas hay) o, si el ámbito no tiene ninguna, UNA línea que avisa de
+/// las vivas en otros proyectos: sin ella el
 /// arranque callaba en un workspace que agrupa proyectos y el agente concluía «no hay nada
 /// pendiente» con decenas vivas una carpeta más abajo. Su texto es estable entre arranques sin
 /// cambios en el corpus (caché de prompt).
@@ -318,7 +340,7 @@ fn seccion_de_pendientes<B: Base>(
             })
         })
         .map_err(|x| x.mensaje_cliente())?;
-    let cabecera = "\n---\n\n## 📋 Pendientes (memoria prospectiva)\n\n";
+    let cabecera = format!("{SEPARADOR}## 📋 Pendientes (memoria prospectiva)\n\n");
     let sobrio = |n: usize| -> Option<String> {
         if propias.is_empty() {
             return None;
@@ -336,29 +358,37 @@ fn seccion_de_pendientes<B: Base>(
     let mut presupuesto = PRESUPUESTO_DE_PENDIENTES;
     let mut bloque = sobrio(presupuesto);
     while let Some(b) = &bloque {
-        if presupuesto > 1 && largo(previo) + largo(cabecera) + largo(b) > TOPE_DE_SALIDA {
+        if presupuesto > 1 && largo(previo) + largo(&cabecera) + largo(b) > TOPE_DE_SALIDA {
             presupuesto -= 1;
             bloque = sobrio(presupuesto);
         } else {
             break;
         }
     }
-    match bloque {
-        Some(b) if largo(previo) + largo(cabecera) + largo(&b) <= TOPE_DE_SALIDA => {
-            Ok(Some(format!("{cabecera}{b}")))
+    Ok(match bloque {
+        Some(b) if largo(previo) + largo(&cabecera) + largo(&b) <= TOPE_DE_SALIDA => {
+            Some(format!("{cabecera}{b}"))
         }
-        Some(_) => Ok(None),
+        // Ni una pendiente cabe: la línea índice evita que el agente concluya que no hay ninguna.
+        Some(_) => linea_si_cabe(previo, &linea_de_propias(propias.len())),
         None => {
-            let Some(linea) = linea_de_otros_proyectos(&todas, ambito) else {
-                return Ok(None);
-            };
-            let separador = "\n---\n\n";
-            Ok(
-                (largo(previo) + largo(separador) + largo(&linea) <= TOPE_DE_SALIDA)
-                    .then(|| format!("{separador}{linea}")),
-            )
+            linea_de_otros_proyectos(&todas, ambito).and_then(|linea| linea_si_cabe(previo, &linea))
         }
-    }
+    })
+}
+
+/// `linea` precedida del separador, o `None` si no cabe bajo el tope detrás de `previo`.
+fn linea_si_cabe(previo: &str, linea: &str) -> Option<String> {
+    (largo(previo) + largo(SEPARADOR) + largo(linea) <= TOPE_DE_SALIDA)
+        .then(|| format!("{SEPARADOR}{linea}"))
+}
+
+/// La línea índice de las pendientes del proyecto cuando ninguna cabe en el bloque.
+fn linea_de_propias(total: usize) -> String {
+    format!(
+        "📋 {total} pendiente{} en este proyecto → `pending list`",
+        if total == 1 { "" } else { "s" }
+    )
 }
 
 /// `Pending.bootIndexLine`: cuántas pendientes vivas hay en otros proyectos y cuáles son los
@@ -391,26 +421,41 @@ fn linea_de_otros_proyectos(
 }
 
 /// El handoff vigente del proyecto, entero o nada: es un bloque pequeño y no se recorta a medias.
-/// Un handoff más viejo que el plazo cuenta como inexistente aunque el barrido del cierre no haya
-/// corrido.
+/// Si existe pero no cabe, una línea índice; si el proyecto no tiene y otros ámbitos sí, una línea
+/// con ellos (el ámbito del cliente puede no ser el que guardó el estado). El plazo de vida es el
+/// del dueño del handoff.
 fn seccion_de_handoff<B: Base>(
     e: &EntornoEvento<'_, B>,
     ambito: Option<&str>,
     previo: &str,
 ) -> Result<Option<String>, String> {
     let (ahora, ttl) = (e.ahora, e.herramientas.ttl_handoff_ms);
-    let vivo = e
+    let (propio, vivos) = e
         .base
-        .con(|x| x.leer(|l| leer_handoff(l, ambito)))
-        .map_err(|x| x.mensaje_cliente())?
-        .filter(|h| ahora.saturating_sub(h.updated_at) as f64 <= ttl);
-    let Some(h) = vivo else {
-        return Ok(None);
+        .con(|x| {
+            x.leer(|l| {
+                let propio =
+                    leer_handoff(l, ambito)?.filter(|h| esta_vivo(h.updated_at, ahora, ttl));
+                let vivos = if propio.is_none() {
+                    listar_handoffs_vivos(l, ahora, ttl)?
+                } else {
+                    Vec::new()
+                };
+                Ok((propio, vivos))
+            })
+        })
+        .map_err(|x| x.mensaje_cliente())?;
+    let Some(h) = propio else {
+        return Ok(linea_de_otros_traspasos(&vivos, PROYECTOS_NOMBRADOS)
+            .and_then(|linea| linea_si_cabe(previo, &linea)));
     };
-    let cabecera = "\n---\n\n## 🔄 Handoff de la sesión anterior\n\n";
+    let cabecera = format!("{SEPARADOR}## 🔄 Handoff de la sesión anterior\n\n");
     let bloque = render_handoff(&h);
     Ok(
-        (largo(previo) + largo(cabecera) + largo(&bloque) <= TOPE_DE_SALIDA)
-            .then(|| format!("{cabecera}{bloque}")),
+        if largo(previo) + largo(&cabecera) + largo(&bloque) <= TOPE_DE_SALIDA {
+            Some(format!("{cabecera}{bloque}"))
+        } else {
+            linea_si_cabe(previo, LINEA_DE_TRASPASO_QUE_NO_CABE)
+        },
     )
 }

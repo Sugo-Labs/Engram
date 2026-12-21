@@ -62,7 +62,7 @@ El adaptador emite en el formato nativo del cliente:
 ### 1. Arranque de sesión
 
 - **Cuándo**: la primera invocación de la sesión (una sola vez por sesión).
-- **Qué hace**: inyecta los reflejos del ADN, las preferencias del usuario, los avisos de arranque, las pendientes y el handoff vivo.
+- **Qué hace**: inyecta los reflejos del ADN, las preferencias del usuario, las pendientes, el handoff vivo y los avisos de arranque que quepan.
 - **Garantía**: el primer turno inyecta el arranque; los siguientes no lo repiten (se deduplica contra la tabla de sesiones, y se vuelve a sembrar tras una compactación).
 - **Hooks**: `session-start` (Claude Code), `antigravity-session` (Antigravity), `vscode` (VS Code).
 

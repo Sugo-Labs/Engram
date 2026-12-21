@@ -11,8 +11,9 @@
 //! hay un puñado de filas (una por proyecto con trabajo a medias), se leen todas y se filtran en
 //! memoria, y la clave de casado sigue teniendo una sola fuente.
 //!
-//! Puerta pública: [`guardar_handoff`], [`leer_handoff`], [`listar_handoffs`], [`limpiar_handoff`],
-//! [`barrer_handoffs`] y [`ResultadoLimpieza`].
+//! Puerta pública: [`guardar_handoff`], [`leer_handoff`], [`listar_handoffs`],
+//! [`listar_handoffs_vivos`], [`esta_vivo`], [`limpiar_handoff`], [`barrer_handoffs`] y
+//! [`ResultadoLimpieza`].
 
 use super::ResultadoCreacion;
 use crate::almacen::id::IdMemoria;
@@ -81,6 +82,29 @@ pub fn listar_handoffs(l: &Lectura<'_>, solo_activos: bool) -> Result<Vec<Memori
         LISTAR_TODOS
     };
     Ok(l.conexion().preparar(sql)?.filas(&[], Memoria::de_fila)?)
+}
+
+/// ¿Sigue vivo un handoff actualizado en `actualizado`? Más viejo que el plazo cuenta como
+/// inexistente aunque el barrido del cierre no haya corrido. Único dueño del criterio: lo comparten
+/// la herramienta `handoff get` y el arranque.
+pub fn esta_vivo(actualizado: i64, ahora: i64, ttl_ms: f64) -> bool {
+    ahora.saturating_sub(actualizado) as f64 <= ttl_ms
+}
+
+/// Los handoffs activos que [`esta_vivo`] da por vigentes, recientes primero.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn listar_handoffs_vivos(
+    l: &Lectura<'_>,
+    ahora: i64,
+    ttl_ms: f64,
+) -> Result<Vec<Memoria>, ErrorAlmacen> {
+    Ok(listar_handoffs(l, true)?
+        .into_iter()
+        .filter(|h| esta_vivo(h.updated_at, ahora, ttl_ms))
+        .collect())
 }
 
 /// Filas de handoff que casan con `ambito` por clave de casado (`#findHandoffRows`). `None`

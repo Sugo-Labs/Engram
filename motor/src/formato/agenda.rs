@@ -14,7 +14,7 @@
 //!
 //! Puerta pública: [`MARGEN_REPOSICION_MS`], [`render_pendientes`], [`GrupoDeAmbito`],
 //! [`otros_ambitos`], [`indice_de_ambitos`], [`render_vencida`], [`render_handoff`],
-//! [`indice_de_handoffs`].
+//! [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`].
 
 use super::spark::fecha_corta;
 use crate::almacen::modelo::{Memoria, Pendiente, PendienteVencida};
@@ -211,6 +211,36 @@ pub fn indice_de_handoffs(filas: &[Memoria]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// Línea de arranque cuando el handoff del proyecto existe pero no cabe entero bajo el tope: avisa
+/// de que está y de cómo leerlo, para que el agente no concluya que no hay traspaso.
+pub const LINEA_DE_TRASPASO_QUE_NO_CABE: &str =
+    "🔄 Hay un traspaso de este proyecto que no cabe aquí → `handoff get`";
+
+/// Línea de arranque cuando el proyecto no tiene handoff pero otros ámbitos sí: cuántos hay vivos
+/// y los `nombrados` primeros (la lista llega con el más reciente primero). `None` si no hay
+/// ninguno. Gemela de la línea de pendientes de otros proyectos.
+pub fn linea_de_otros_traspasos(vivos: &[Memoria], nombrados: usize) -> Option<String> {
+    if vivos.is_empty() {
+        return None;
+    }
+    let cabeza = vivos
+        .iter()
+        .take(nombrados)
+        .map(|h| h.project_scope.as_deref().unwrap_or("(sin proyecto)"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let resto = if vivos.len() > nombrados {
+        format!(" y {} más", vivos.len() - nombrados)
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "🔄 Sin traspaso en este proyecto · {} vivo{} en otros: {cabeza}{resto} → `handoff get` con `project_scope`",
+        vivos.len(),
+        if vivos.len() == 1 { "" } else { "s" }
+    ))
 }
 
 #[cfg(test)]
