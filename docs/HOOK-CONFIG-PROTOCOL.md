@@ -104,8 +104,8 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 | `Stop` | `engram hook stop` | 10 s | Termómetro de utilidad y cosecha del turno |
 | `Stop` (2.º hook, toque) | `engram hook oido` | 86400 s, `asyncRewake` | Oído: espera en segundo plano y despierta la sesión (toque en el hombro) |
 | `StopFailure` (toque) | `engram hook stopfailure` | 10 s, matcher `rate_limit` | Anota la hora de reposición del límite de uso |
-| `SubagentStart` | `engram hook subagent-start` | 20 s | Recall amplio y preferencias si el agente no carga CLAUDE.md |
-| `SubagentStop` | `engram hook subagent-stop` | 10 s | Cosecha al cierre del subagente |
+| `SubagentStart` | `engram hook subagent-start` | 20 s | Petición de aprendizajes candidatos y preferencias si el agente no carga CLAUDE.md |
+| `SubagentStop` | `engram hook subagent-stop` | 10 s | Libera las marcas de capas del peón y anota el cierre (no inyecta) |
 | `SessionEnd` | `engram hook session-end` | 10 s | Telemetría de cierre |
 | `PreCompact` | `engram hook precompact` | 10 s | Telemetría de compactación e instrucciones al resumidor |
 | `PostModelSwitch` | `engram hook postmodelswitch` | 10 s | Modelo real de la sesión |
@@ -119,21 +119,12 @@ La línea de estado de coste de contexto de Claude Code es `engram statusline`.
 
 ### Contrato de los eventos recientes
 
-**`SubagentStop`**: cosecha al cierre del subagente.
+**`SubagentStop`**: cierre del subagente. No inyecta nada.
 
 - Entrada: `{ session_id, prompt_id, transcript_path, cwd, permission_mode, hook_event_name:'SubagentStop', agent_id, agent_type, last_assistant_message, stop_reason }`. `stop_reason` es uno de `end_turn`, `max_tokens`, `tool_use`, `stop_sequence`, `user_cancel`.
-- Salida al inyectar, **una sola forma**:
-
-  ```json
-  {
-    "hookSpecificOutput": { "hookEventName": "SubagentStop", "additionalContext": "..." }
-  }
-  ```
-
-  Es la forma que fija el registro de cambios del cliente para este evento y la misma que usa `subagent-start` en producción sin que el cliente la marque como error. Se descartó duplicar el aviso en un `additionalContext` de nivel raíz: en cuanto una versión del cliente honre ambas, el subagente recibe el mismo bloque dos veces justo en el cierre. Tampoco se usa `systemMessage`, porque ese va a la conversación padre y el destinatario es el subagente.
-- Salida sin inyectar (ya inyectado en ese subagente, `user_cancel` u opt-out): `{}`.
-- Anti-bucle: cerrojo de disparo **único por `agent_id`**. El contrato no trae el equivalente a `stop_hook_active` del `Stop` principal, así que el estado lo pone Engram; sin él, pedirle al subagente que amplíe su informe puede disparar otro cierre.
-- Opt-out: `ENGRAM_SUBAGENT_STOP_DISABLE=1`.
+- Salida: siempre `{}`. Cualquier `additionalContext` al cerrar hace que el subagente responda otra vez, y esa segunda respuesta sustituye al informe que recibe quien lo encargó.
+- Efectos: libera las marcas de capas de preferencias del peón y anota la línea `subagent_stop` en el canario.
+- La petición de aprendizajes candidatos viaja en el arranque (`SubagentStart`); su interruptor, `ENGRAM_SUBAGENT_STOP_DISABLE=1`, conserva el nombre de cuando iba al cierre.
 
 **`PostModelSwitch`**: modelo real de la sesión.
 
@@ -143,7 +134,7 @@ La línea de estado de coste de contexto de Claude Code es `engram statusline`.
 
 **`SessionStart` y `source`**: `startup`, `resume`, `clear`, `compact` o `fork`. `fork` no necesita rama propia: trae un `session_id` nuevo, así que se crea la fila de sesión y se deriva el arranque igual que en `resume`.
 
-**`SubagentStart` y preferencias**: un subagente que arranca sin CLAUDE.md se queda sin el espejo de preferencias (los integrados `Explore` y `Plan` lo omiten por diseño; cualquier definición puede omitirlo con `omitClaudeMd`). `ENGRAM_SUBAGENT_PREFS` decide qué hacer: `auto` (por defecto: en línea si cabe bajo el tope de 10.000 caracteres por evento, puntero a `get_preferences()` si no), `inline`, `pointer` u `off`.
+**`SubagentStart`**: añade siempre, como primer bloque, la petición de cosecha (una sección «## Aprendizajes candidatos» al final del informe; el que encarga decide el `remember`) y no consulta el corpus. Además, un subagente que arranca sin CLAUDE.md se queda sin el espejo de preferencias (los integrados `Explore` y `Plan` lo omiten por diseño; cualquier definición puede omitirlo con `omitClaudeMd`). `ENGRAM_SUBAGENT_PREFS` decide qué hacer: `auto` (por defecto: en línea si cabe bajo el tope de 10.000 caracteres por evento, puntero a `get_preferences()` si no), `inline`, `pointer` u `off`.
 
 ---
 

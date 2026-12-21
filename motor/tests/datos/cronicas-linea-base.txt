@@ -63,7 +63,7 @@ motor/src/canario/pruebas.rs	5
 motor/src/captura/lint.rs	2
 motor/src/captura/saneado.rs	1
 motor/src/catalogo/entorno_de_node.rs	2
-motor/src/catalogo/mod.rs	9
+motor/src/catalogo/mod.rs	8
 motor/src/catalogo/retiradas.rs	2
 motor/src/catalogo/servicio.rs	1
 motor/src/colmena/carnet.rs	2
@@ -110,7 +110,6 @@ motor/src/demonio/eventos/avisos.rs	3
 motor/src/demonio/eventos/canario_turno.rs	1
 motor/src/demonio/eventos/despacho.rs	2
 motor/src/demonio/eventos/diferencial.rs	4
-motor/src/demonio/eventos/subagente.rs	1
 motor/src/demonio/eventos/zona.rs	3
 motor/src/demonio/herramientas.rs	1
 motor/src/demonio/instancia.rs	1

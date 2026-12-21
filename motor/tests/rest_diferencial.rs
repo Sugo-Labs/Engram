@@ -115,9 +115,10 @@ mod textos;
 fn normalizar_de_node(cuerpo: &str) -> String {
     match leer(cuerpo) {
         Ok(mut v) => {
-            engram_motor::catalogo::retiradas::a_forma_de_rust(&mut v, &|t| {
-                textos::a_texto_de_rust_de("D-733", &textos::a_texto_de_rust_de("D-732", t))
-            });
+            engram_motor::catalogo::retiradas::a_forma_de_rust(
+                &mut v,
+                &textos::a_texto_de_catalogo,
+            );
             escribir(&enmascarar(&v)).unwrap()
         }
         Err(_) => normalizar(cuerpo),

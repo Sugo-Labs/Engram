@@ -11,6 +11,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (cosecha al arranque del subagente): `subagent-start` añade siempre, como primer bloque, la petición de cosecha de `subagente::TEXTO_COSECHA` y ya no consulta el corpus (sin recall del arranque). El oráculo se editó a propósito en los pasos de `subagent-start` (salida con la cosecha delante y sin el bloque de recall); regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! El oráculo ejecutó `runUserPromptHook`, `runSessionStartHook`, `runSubagentStartHook` y
 //! `runPostModelSwitchHook` sobre bases temporales con el embebedor sintético, el reloj congelado y la
 //! zona fijada, y guarda por paso la salida ENTERA, el registro (`stderr` y `log`), las líneas del

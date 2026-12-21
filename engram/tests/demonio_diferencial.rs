@@ -196,9 +196,7 @@ fn de_node(escenario: &str) -> Vec<String> {
             let Ok(mut v) = engram_motor::json::leer(respuesta) else {
                 return l.to_string();
             };
-            if retiradas::a_forma_de_rust(&mut v, &|t| {
-                textos::a_texto_de_rust_de("D-733", &textos::a_texto_de_rust_de("D-732", t))
-            }) {
+            if retiradas::a_forma_de_rust(&mut v, &textos::a_texto_de_catalogo) {
                 format!("{pedido} -> {}", texto(&v))
             } else {
                 l.to_string()

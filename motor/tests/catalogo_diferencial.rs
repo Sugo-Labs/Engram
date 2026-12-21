@@ -113,12 +113,10 @@ fn los_datos_normalizados_son_los_de_node() {
     // compara en orden; solo las claves de cada objeto se canonizan.
     assert_eq!(canon(nodo), canon(&esperado));
     assert_eq!(c.entradas.len(), 135);
-    // D-732: el catálogo de Rust es el de Node sin las nueve claves sin lector y con los textos de
+    // D-732: el catálogo de Rust es el de Node sin las once claves sin lector y con los textos de
     // la tabla única, y nada más.
     let mut de_node = nodo.clone();
-    a_forma_de_rust(&mut de_node, &|t| {
-        textos::a_texto_de_rust_de("D-733", &textos::a_texto_de_rust_de("D-732", t))
-    });
+    a_forma_de_rust(&mut de_node, &textos::a_texto_de_catalogo);
     let rust = catalogo().unwrap();
     let mut propio = obj(vec![
         ("entradas", lista(rust.entradas.iter().map(|e| e.a_valor()))),
@@ -132,7 +130,7 @@ fn los_datos_normalizados_son_los_de_node() {
         &mut propio
     ));
     assert_eq!(canon(&de_node), canon(&propio));
-    assert_eq!(rust.entradas.len(), 135);
+    assert_eq!(rust.entradas.len(), 133);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! `src/events/hook-runners.js` y en los manejadores de `src/events/handlers/`.
 //!
 //! Un evento es COMPOSICIÓN de dueños que ya existen, nunca una tubería propia: el recall del
-//! canario y el del subagente son el de la herramienta (`crate::herramientas::recall::comun`);
+//! canario es el de la herramienta (`crate::herramientas::recall::comun`);
 //! el ADN, [`crate::adn`]; las preferencias, [`crate::formato::preferencias`] y su espejo; las
 //! pendientes y el handoff, el almacén y [`crate::formato::agenda`]; el candado de avisos, el
 //! cerrojo de los hooks (el mismo que usa el reloj de toques); los taps y la higiene, sus módulos de

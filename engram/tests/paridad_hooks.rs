@@ -5,6 +5,12 @@
 //! cuya salida esperada fue la de los guiones de Node antes de borrarlos (0 diferencias en la última
 //! pasada en vivo). Más las dos divergencias conocidas con Node, fijadas con su valor de Rust, y las
 //! huellas de los textos de la especificación.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (cierre de subagente): `subagent-stop` ya no inyecta la petición de
+//! cosecha ni sella el cerrojo anti-bucle (la petición viaja en el arranque del subagente). Los
+//! vectores `subagent-stop*` se editaron a propósito: salida `{}`, registro sin `injected`, sin
+//! ficheros `engram-subagent-stop-*.lock` y sin los casos `previo_*` (probaban el cerrojo). Regenerarlos
+//! desde Node perdería el cambio.
 
 mod paridad;
 
@@ -77,15 +83,11 @@ fn divergencia_conocida_sustituto_suelto_en_el_registro() {
     assert!(canary.contains("\"type\":\"subagent_stop\""), "{canary}");
 }
 
-/// Huella del literal de la cosecha, tal como la fija la especificación (559 bytes).
+/// Huellas de los textos de los taps del genoma, tal como las fija la especificación.
 #[test]
 fn textos_de_la_especificacion_por_huella() {
     use engram_motor::cifra::{hex_codificar, sha256};
     let huella = |t: &str| hex_codificar(&sha256(t.as_bytes()));
-    assert_eq!(
-        huella(engram_motor::hooks::subagent_stop::TEXTO_COSECHA),
-        "c399730ae98ecbf11eba236784c97833b1a7ed1fd9466da044b466b70577c35b"
-    );
     // Textos de los taps del genoma real, con las huellas que fijó la especificación.
     let raiz = paridad::raiz();
     let genoma = engram_motor::hooks::genoma::Genoma::cargar(

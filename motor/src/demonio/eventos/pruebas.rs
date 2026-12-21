@@ -5,6 +5,7 @@
 //! La paridad con Node la prueba [`super::diferencial`]; aquí solo lo que Node no puede mostrar
 //! (un almacén que falla a voluntad).
 
+use super::subagente::TEXTO_COSECHA;
 use super::zona::zona_del_usuario;
 use super::{
     post_model_switch, session_start, subagent_start, toque_limite, user_prompt, EntornoEvento,
@@ -13,11 +14,12 @@ use super::{
 use crate::almacen::Almacen;
 use crate::config::Config;
 use crate::demonio::reloj_toques::Reloj;
-use crate::error::ErrorAlmacen;
+use crate::error::{ErrorAlmacen, ErrorEmbeddings};
 use crate::herramientas::contexto::Base;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
-use crate::herramientas::EntornoHerramientas;
+use crate::herramientas::{EntornoHerramientas, FuenteDeDocumento};
 use crate::json::{leer, Valor};
+use crate::recall::FuenteDeConsulta;
 use std::path::PathBuf;
 
 /// Un almacén que falla siempre.
@@ -154,11 +156,119 @@ fn con_el_almacen_caido_el_subagente_no_rompe() {
             },
         )
     });
-    assert_eq!(salida, "");
-    assert!(
-        registro.len() >= 2,
-        "recall y preferencias anotan su fallo: {registro:?}"
+    // La cosecha no depende del almacén: llega aunque las preferencias fallen, y solo ellas anotan.
+    assert!(salida.contains("cosecha"), "{salida}");
+    assert_eq!(
+        registro.len(),
+        1,
+        "solo las preferencias anotan: {registro:?}"
     );
+    assert!(
+        registro[0].contains("preferencias de subagente omitidas"),
+        "{registro:?}"
+    );
+}
+
+/// Embebedor que cuenta las llamadas: el arranque del subagente no debe hacer ninguna.
+struct EmbebedorContado(std::cell::Cell<usize>);
+
+impl FuenteDeConsulta for EmbebedorContado {
+    fn vector_de_consulta(&self, _texto: &str) -> Result<Vec<f32>, ErrorEmbeddings> {
+        self.0.set(self.0.get() + 1);
+        Ok(vec![0.0])
+    }
+}
+
+impl FuenteDeDocumento for EmbebedorContado {
+    fn vector_de_documento(&self, _texto: &str) -> Result<Vec<f32>, ErrorEmbeddings> {
+        self.0.set(self.0.get() + 1);
+        Ok(vec![0.0])
+    }
+}
+
+/// Arranque de un subagente con el almacén caído y el embebedor contado: devuelve la
+/// salida, el registro y las llamadas al embebedor.
+fn arranque_de(payload_json: &str, pares: &[(&str, &str)]) -> (String, Vec<String>, usize) {
+    let p = payload(payload_json);
+    let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let config = Config::desde_pares(pares.iter().copied());
+    let herramientas = EntornoHerramientas::nuevo(&config, None, None);
+    let embebedor = EmbebedorContado(std::cell::Cell::new(0));
+    let e = EntornoEvento::nuevo(
+        &BaseCaida,
+        &herramientas,
+        &config,
+        &raiz,
+        &raiz,
+        &embebedor,
+        &embebedor,
+        1_780_000_000_000,
+        zona_del_usuario(&config, 1_780_000_000_000),
+    );
+    let salida = subagent_start(
+        &e,
+        &Entrada {
+            payload: Some(&p),
+            ..Entrada::default()
+        },
+    );
+    (salida, e.registro(), embebedor.0.get())
+}
+
+/// El `additionalContext` de una salida del hook.
+fn contexto_de(salida: &str) -> String {
+    leer(salida)
+        .unwrap()
+        .campo("hookSpecificOutput")
+        .and_then(|h| h.campo("additionalContext"))
+        .and_then(Valor::como_texto)
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn el_subagente_con_claude_md_recibe_solo_la_cosecha_y_no_toca_el_corpus() {
+    let (salida, registro, llamadas) = arranque_de(
+        r#"{"agent_type":"general-purpose","cwd":"/x/proyecto","prompt":"algo de pagos"}"#,
+        &[],
+    );
+    assert_eq!(contexto_de(&salida), TEXTO_COSECHA);
+    assert!(registro.is_empty(), "{registro:?}");
+    assert_eq!(llamadas, 0, "el arranque no embebe");
+}
+
+#[test]
+fn el_subagente_sin_claude_md_recibe_primero_la_cosecha_y_despues_el_puntero() {
+    let (salida, _, llamadas) = arranque_de(
+        r#"{"agent_type":"Plan","cwd":"/x/proyecto"}"#,
+        &[("ENGRAM_SUBAGENT_PREFS", "pointer")],
+    );
+    let texto = contexto_de(&salida);
+    let (cosecha, resto) = texto.split_once("\n\n---\n\n").unwrap();
+    assert_eq!(cosecha, TEXTO_COSECHA);
+    assert!(
+        resto.starts_with("## 🎯 Preferencias del usuario"),
+        "{resto}"
+    );
+    assert_eq!(llamadas, 0);
+}
+
+#[test]
+fn los_interruptores_del_subagente_apagan_la_cosecha_o_todo_el_evento() {
+    let general = r#"{"agent_type":"general-purpose","cwd":"/x/proyecto"}"#;
+    let (sin_cosecha, _, _) = arranque_de(general, &[("ENGRAM_SUBAGENT_STOP_DISABLE", "1")]);
+    assert_eq!(sin_cosecha, "");
+    let (apagado, _, _) = arranque_de(general, &[("ENGRAM_SUBAGENT_HOOK_DISABLE", "1")]);
+    assert_eq!(apagado, "");
+    // Con la cosecha apagada, un agente sin CLAUDE.md sigue recibiendo sus preferencias.
+    let (solo_prefs, _, _) = arranque_de(
+        r#"{"agent_type":"Plan","cwd":"/x/proyecto"}"#,
+        &[
+            ("ENGRAM_SUBAGENT_STOP_DISABLE", "1"),
+            ("ENGRAM_SUBAGENT_PREFS", "pointer"),
+        ],
+    );
+    assert!(!contexto_de(&solo_prefs).contains("cosecha"));
 }
 
 #[test]

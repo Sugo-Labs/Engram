@@ -1,7 +1,7 @@
 //! Esqueleto común de los hooks «adaptador fino» (familia de `{}` por defecto) y lectura del
 //! evento de los hooks mudos.
 //!
-//! Los hooks de taps y de cosecha de subagente comparten la misma forma: entrada vacía
+//! Los hooks de taps y de cierre de subagente comparten la misma forma: entrada vacía
 //! o que no es JSON dan `{}` sin más; un fallo interno da una línea de aviso en stderr
 //! y `{}`; y en ningún caso el código de salida deja de ser 0. Centralizarlo evita
 //! que cada hook decida por su cuenta qué hacer ante una entrada rara, que es justo

@@ -604,32 +604,6 @@
       "requiereReinicio": "daemon"
     },
     {
-      "key": "MCP_MEMORY_SUBAGENT_TOP_K",
-      "edicion": "motor",
-      "group": "hook (canary)",
-      "type": "int",
-      "default": 6,
-      "min": 1,
-      "max": 50,
-      "label": "Sparks para subagentes",
-      "descripcion": "Cuántas memorias se recuperan al arrancar un subagente.",
-      "recomendacion": "6 es suficiente: el contexto de un subagente es más estrecho.",
-      "requiereReinicio": "daemon"
-    },
-    {
-      "key": "MCP_MEMORY_SUBAGENT_THRESHOLD",
-      "edicion": "motor",
-      "group": "hook (canary)",
-      "type": "float",
-      "default": 0.8,
-      "min": 0,
-      "max": 1,
-      "label": "Umbral para subagentes",
-      "descripcion": "Proximidad mínima para un subagente. Es más exigente que la del turno normal porque su consulta es más gruesa y no conviene meterle ruido.",
-      "recomendacion": "Déjalo por encima del umbral general.",
-      "requiereReinicio": "daemon"
-    },
-    {
       "_nota": "SEMBRADA ON (3.12.0): monitor cero-LLM del tamaño del contexto (estima por bytes del transcript, un statSync). Avisa 1×/sesión y por nivel. Los umbrales tienen default por ventana del modelo y NO se siembran: valen para el caso común. Fail-safe OFF sin la env.",
       "key": "ENGRAM_SESSION_HYGIENE",
       "edicion": "libre",
@@ -769,7 +743,7 @@
       "type": "bool",
       "default": false,
       "label": "Apagar la cosecha de subagentes",
-      "descripcion": "Desactiva el recordatorio que reciben los subagentes al terminar para que incluyan en su informe lo que han aprendido. Sin él, lo que descubre un subagente se pierde al cerrarse.",
+      "descripcion": "Desactiva la petición que reciben los subagentes al arrancar para que incluyan en su informe lo que han aprendido. Sin ella, lo que descubre un subagente se pierde al cerrarse.",
       "recomendacion": "Déjalo en OFF si delegas trabajo en subagentes.",
       "requiereReinicio": "no"
     },

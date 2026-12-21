@@ -8,7 +8,7 @@
 
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya
 /// sustituido no debe volver a casar con una fila posterior.
-pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 42] = [
+pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 43] = [
     // D-732: los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las
     // filas sueltas de D-585 dicen lo mismo, pero quien aplica solo las de D-732 las necesita).
     (
@@ -188,6 +188,12 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 42] = [
         "En un equipo con GPU integrada y una dedicada ocupada por un LLM, usa igpu. `engram doctor` enseña qué se detecta.",
         "Hoy solo «gpu» acelera, y solo con una NVIDIA dedicada. `engram doctor` enseña qué se detecta y, si se queda en el procesador, por qué.",
     ),
+    // cosecha-arranque: la petición de aprendizajes de los subagentes viaja en su arranque, no al cierre.
+    (
+        "cosecha-arranque",
+        "Desactiva el recordatorio que reciben los subagentes al terminar para que incluyan en su informe lo que han aprendido. Sin él, lo que descubre un subagente se pierde al cerrarse.",
+        "Desactiva la petición que reciben los subagentes al arrancar para que incluyan en su informe lo que han aprendido. Sin ella, lo que descubre un subagente se pierde al cerrarse.",
+    ),
     // D-701: la unidad systemd no reinicia al demonio que sale por «base ocupada» (código 3).
     (
         "D-701",
@@ -206,6 +212,14 @@ pub(crate) fn a_texto_de_rust(texto: &str) -> String {
         .fold(texto.to_string(), |acc, (_, nodo, rust)| {
             acc.replace(nodo, rust)
         })
+}
+
+/// Los textos del catálogo de variables de Node llevados a la forma de Rust: las filas de cada
+/// divergencia que el catálogo toca. Dueño único de esa lista para las pruebas que lo comparan.
+pub(crate) fn a_texto_de_catalogo(texto: &str) -> String {
+    ["D-732", "D-733", "cosecha-arranque"]
+        .iter()
+        .fold(texto.to_string(), |acc, d| a_texto_de_rust_de(d, &acc))
 }
 
 /// [`a_texto_de_rust`] con SOLO las filas de la divergencia `d`: para quien lleva a la forma de

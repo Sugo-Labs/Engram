@@ -41,9 +41,7 @@ fn la_lista_de_rust_y_la_de_node_son_el_mismo_documento() {
     );
     let mut node = node.como_lista().unwrap()[0].clone();
     // D-732: la descripción de `stats` ya no manda a `npm run stats` (fila de la tabla única).
-    engram_motor::catalogo::retiradas::a_forma_de_rust(&mut node, &|t| {
-        textos::a_texto_de_rust_de("D-733", &textos::a_texto_de_rust_de("D-732", t))
-    });
+    engram_motor::catalogo::retiradas::a_forma_de_rust(&mut node, &textos::a_texto_de_catalogo);
     let rust = Valor::Lista(herramientas::lista().unwrap().to_vec());
     if let Some(d) = primera_diferencia(&rust, &node) {
         panic!("las listas difieren en {d}");
