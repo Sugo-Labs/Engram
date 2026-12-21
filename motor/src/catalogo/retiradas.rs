@@ -17,8 +17,8 @@ use super::{cargar, Catalogo};
 use crate::error::ErrorRecursos;
 use crate::json::{leer, Valor};
 
-/// Las once claves retiradas.
-pub const CLAVES_RETIRADAS: [&str; 11] = [
+/// Las trece claves retiradas.
+pub const CLAVES_RETIRADAS: [&str; 13] = [
     "ENGRAM_HOT_RELOAD",
     "ENGRAM_PANEL_PORT",
     "ENGRAM_HIVE_OAUTH_CLIENT_ID",
@@ -31,6 +31,9 @@ pub const CLAVES_RETIRADAS: [&str; 11] = [
     // Umbral y tope del recall del arranque del subagente, que ya no consulta el corpus.
     "MCP_MEMORY_SUBAGENT_THRESHOLD",
     "MCP_MEMORY_SUBAGENT_TOP_K",
+    // Avisos de mantenimiento del corpus que salieron del arranque y los enseña `engram verificar`.
+    "ENGRAM_DISABLE_TOPIC_NOTICE",
+    "ENGRAM_DISABLE_PENDING_HARVEST_NOTICE",
 ];
 
 /// Las nueve entradas que Node no tenía: las ocho de la decisión 27 y la del freno de las capas

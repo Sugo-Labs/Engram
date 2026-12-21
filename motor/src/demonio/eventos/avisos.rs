@@ -5,31 +5,26 @@
 //! `ENGRAM_DISABLE_UPDATE_CHECK` y `ENGRAM_DISABLE_STARTUP_NOTICES` silencian TODO el arranque (el
 //! primero es el nombre histórico del que dependen tests y CI).
 //!
-//! Qué se porta: el traspaso de marca, los veredictos del juez continuo, los clústeres de topics
-//! casi duplicados, la cosecha de pendientes disfrazadas y el aviso de versión nueva (que SOLO lee la
-//! caché local de [`crate::actualizador::cache`]: el hook jamás toca la red; si está rancia pide el
-//! refresco al demonio, que lo hace en un hilo; D-450 a D-452 y D-520 a D-529). Qué no
-//! (divergencia D-115): el aviso de telemetría federada (su estado vive en el buzón de Node); en Rust
-//! no existe, así que no hay nada que avisar.
+//! Qué se porta: el traspaso de marca, los veredictos del juez continuo y el aviso de versión nueva
+//! (que SOLO lee la caché local de [`crate::actualizador::cache`]: el hook jamás toca la red; si
+//! está rancia pide el refresco al demonio, que lo hace en un hilo). Qué no: el aviso de telemetría
+//! federada (su estado vive en el buzón de Node; en Rust no existe) y los de mantenimiento del corpus
+//! (topics casi duplicados, Sparks mal guardados): son tareas del dueño del corpus, no del modelo, y
+//! los enseña `engram verificar`.
 //!
 //! Puerta pública: [`avisos_de_arranque`].
 
 use super::EntornoEvento;
 use crate::actualizador::{aviso_de_version, cache, comprobar, Version};
-use crate::almacen::cosecha::resumir;
-use crate::almacen::estadisticas::conteos_de_topics;
 use crate::almacen::experimentos::veredictos_recientes;
 use crate::avisos::aviso_de_traspaso;
 use crate::herramientas::contexto::Base;
 use crate::json::{leer, numero_a_texto, Valor};
 use crate::lectura_acotada::{leer_texto_estricto, TOPE_FICHERO_DE_USUARIO};
 use crate::rutas::{directorio_personal, Rutas};
-use crate::vocabulario::topics::detectar_clusters_de_topics;
 
 /// Ventana de los veredictos que se anuncian (24 h).
 const VENTANA_VEREDICTOS_MS: i64 = 86_400_000;
-/// Clústeres de topics que se citan como ejemplo.
-const EJEMPLOS_DE_CLUSTERS: usize = 3;
 
 /// ¿Está apagado un aviso? `1` o `true` lo apagan, con la semántica común de [`Config::booleano`]
 /// (auditoría 09/12, M1-16). El interruptor de la comprobación de versión conserva su dueño
@@ -109,66 +104,13 @@ fn veredictos<B: Base>(e: &EntornoEvento<'_, B>) -> Result<Option<String>, Strin
     Ok(Some(lineas.join("\n")))
 }
 
-/// Clústeres de topics casi duplicados: solo SEÑALA; la fusión la firma el dueño.
-fn clusters_de_topics<B: Base>(e: &EntornoEvento<'_, B>) -> Result<Option<String>, String> {
-    let conteos = e
-        .base
-        .con(|a| a.leer(conteos_de_topics))
-        .map_err(|x| x.mensaje_cliente())?;
-    let clusters = detectar_clusters_de_topics(&conteos);
-    if clusters.is_empty() {
-        return Ok(None);
-    }
-    let ejemplos = clusters
-        .iter()
-        .take(EJEMPLOS_DE_CLUSTERS)
-        .map(|c| {
-            let nombres: Vec<&str> = c.topics.iter().map(|t| t.topic.as_str()).collect();
-            format!("«{}»", nombres.join("» / «"))
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
-    Ok(Some(format!(
-        "## 🏷️ SUGO Engram — topics candidatos a fusión\n\nHay {} cluster(s) de topics casi-duplicados ({ejemplos}). Revísalos con `engram almacen topics`: propone la fusión; la firmas tú con `engram almacen topics --fusionar <viejo> <nuevo>` (metadato, no toca embeddings).",
-        clusters.len()
-    )))
-}
-
-/// Sparks del corpus que parecen memoria mal guardada (pendientes o handoffs disfrazados).
-fn cosecha<B: Base>(e: &EntornoEvento<'_, B>) -> Result<Option<String>, String> {
-    let ttl = e.herramientas.ttl_handoff_ms;
-    let r = e
-        .base
-        .con(|a| a.leer(|l| resumir(l, e.ahora, ttl)))
-        .map_err(|x| x.mensaje_cliente())?;
-    if r.total == 0 {
-        return Ok(None);
-    }
-    // Desglose por destino omitiendo los ceros: el aviso reparte a dos carriles y la retirada.
-    let mut trozos = Vec::new();
-    if r.pendiente > 0 {
-        trozos.push(format!("{} → pendiente", r.pendiente));
-    }
-    if r.handoff > 0 {
-        trozos.push(format!("{} → handoff de sesión", r.handoff));
-    }
-    if r.retiro > 0 {
-        trozos.push(format!("{} → retirar (rancios)", r.retiro));
-    }
-    Ok(Some(format!(
-        "## 📋 SUGO Engram — Sparks que parecen memoria mal guardada\n\nHay {} Spark(s) del corpus que parecen memoria mal guardada ({}). Revísalos con `engram almacen cosecha`: propone reconvertirlos (a pendiente o a handoff) o retirar los rancios; lo firmas tú.",
-        r.total,
-        trozos.join(" · ")
-    )))
-}
-
 /// Los avisos de arranque habilitados, en el orden del registro y cada uno aislado.
 pub fn avisos_de_arranque<B: Base>(e: &EntornoEvento<'_, B>) -> Vec<String> {
     if apagado(e, comprobar::INTERRUPTOR) || apagado(e, "ENGRAM_DISABLE_STARTUP_NOTICES") {
         return Vec::new();
     }
     type Aviso<B> = fn(&EntornoEvento<'_, B>) -> Result<Option<String>, String>;
-    let registro: [(&str, &str, Aviso<B>); 5] = [
+    let registro: [(&str, &str, Aviso<B>); 3] = [
         ("rebrand-sle", "ENGRAM_DISABLE_REBRAND_NOTICE", |e| {
             Ok(traspaso(e))
         }),
@@ -177,16 +119,6 @@ pub fn avisos_de_arranque<B: Base>(e: &EntornoEvento<'_, B>) -> Vec<String> {
             "experiments",
             "ENGRAM_DISABLE_EXPERIMENT_NOTICE",
             veredictos,
-        ),
-        (
-            "topic-clusters",
-            "ENGRAM_DISABLE_TOPIC_NOTICE",
-            clusters_de_topics,
-        ),
-        (
-            "pending-harvest",
-            "ENGRAM_DISABLE_PENDING_HARVEST_NOTICE",
-            cosecha,
         ),
     ];
     let mut salida = Vec::new();

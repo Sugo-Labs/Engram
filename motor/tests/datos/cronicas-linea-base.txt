@@ -106,7 +106,7 @@ motor/src/demonio/colmena/pregunta.rs	1
 motor/src/demonio/conexion.rs	2
 motor/src/demonio/estado.rs	2
 motor/src/demonio/eventos/arranque.rs	2
-motor/src/demonio/eventos/avisos.rs	3
+motor/src/demonio/eventos/avisos.rs	1
 motor/src/demonio/eventos/canario_turno.rs	1
 motor/src/demonio/eventos/despacho.rs	2
 motor/src/demonio/eventos/diferencial.rs	4

@@ -8,14 +8,15 @@
 //! `try`: un fallo en una no tapa a las demás.
 //!
 //! Las cuentas son de sus dueños (`almacen::estadisticas`, `almacen::memorias`, `almacen::meta`,
-//! [`leer_conjunto`]); aquí no hay SQL.
+//! [`leer_conjunto`], `almacen::cosecha`, `vocabulario::topics`); aquí no hay SQL.
 //!
 //! Puerta pública (del módulo padre): [`HechosCorpus`].
 
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::Mundo;
+use crate::almacen::cosecha::resumir;
 use crate::almacen::estadisticas::{
-    contar_aristas, estadisticas, memorias_sin_vector, preferencias_con_vector,
+    contar_aristas, conteos_de_topics, estadisticas, memorias_sin_vector, preferencias_con_vector,
 };
 use crate::almacen::memorias::contar_filas;
 use crate::almacen::preferencias::{
@@ -25,6 +26,7 @@ use crate::almacen::{meta, Lectura};
 use crate::error::ErrorAlmacen;
 use crate::espejo_preferencias::{leer_dueno, render, Espejo};
 use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
+use crate::vocabulario::topics::detectar_clusters_de_topics;
 
 /// Porcentaje del tope de una capa a partir del cual `salud` avisa.
 const AVISO_DE_TOPE_PORCENTAJE: usize = 90;
@@ -45,6 +47,10 @@ pub struct HechosCorpus {
     /// El conjunto de preferencias (capas y entradas), para contarlas, rehacer el espejo y
     /// compararlo, y medir cada capa frente a su tope.
     conjunto: Result<Conjunto, String>,
+    /// Clústeres de topics casi duplicados (`detectar_clusters_de_topics`).
+    topics_duplicados: Result<usize, String>,
+    /// Sparks que parecen memoria mal guardada (`resumir` de la cosecha).
+    mal_guardados: Result<usize, String>,
 }
 
 fn mensaje<T>(r: Result<T, ErrorAlmacen>) -> Result<T, String> {
@@ -52,8 +58,9 @@ fn mensaje<T>(r: Result<T, ErrorAlmacen>) -> Result<T, String> {
 }
 
 impl HechosCorpus {
-    /// Lee los hechos. No falla: cada consulta guarda su error.
-    pub fn leer(l: &Lectura<'_>) -> HechosCorpus {
+    /// Lee los hechos. No falla: cada consulta guarda su error. `ahora` y el plazo del handoff
+    /// (de `config`) son los que la cosecha necesita para juzgar qué está rancio.
+    pub fn leer(l: &Lectura<'_>, ahora: i64, config: &crate::config::Config) -> HechosCorpus {
         HechosCorpus {
             totales: mensaje(estadisticas(l, false).map(|e| (e.total, e.total_active))),
             sin_vector: mensaje(memorias_sin_vector(l)),
@@ -61,6 +68,17 @@ impl HechosCorpus {
             aristas: mensaje(contar_aristas(l)),
             sello: mensaje(contar_filas(l).and_then(|n| Ok((n, meta::leer(l, "embed_backend")?)))),
             conjunto: mensaje(leer_conjunto(l)),
+            topics_duplicados: mensaje(
+                conteos_de_topics(l).map(|c| detectar_clusters_de_topics(&c).len()),
+            ),
+            mal_guardados: mensaje(
+                resumir(
+                    l,
+                    ahora,
+                    crate::herramientas::entorno::ttl_handoff_ms(config),
+                )
+                .map(|r| r.total),
+            ),
         }
     }
 
@@ -80,7 +98,7 @@ impl HechosCorpus {
         let (mut almacen, _) = crate::almacen::consola::abrir_con(ruta, modo, reloj, config)
             .map_err(|e| e.to_string())?;
         almacen
-            .leer(|l| Ok(HechosCorpus::leer(l)))
+            .leer(|l| Ok(HechosCorpus::leer(l, reloj(), config)))
             .map_err(|e| e.mensaje_cliente())
     }
 
@@ -93,6 +111,8 @@ impl HechosCorpus {
             aristas: Err(error.to_string()),
             sello: Err(error.to_string()),
             conjunto: Err(error.to_string()),
+            topics_duplicados: Err(error.to_string()),
+            mal_guardados: Err(error.to_string()),
         }
     }
 
@@ -188,6 +208,38 @@ impl HechosCorpus {
             },
             (!tejido).then(Remedio::reparar),
         );
+    }
+
+    /// Tareas de mantenimiento del corpus que el arranque no empuja al modelo: son del dueño. Solo
+    /// informan (estado `Ok`, sin remedio): no son un fallo ni un aviso de integración, y un
+    /// corpus al día no añade nada. Un error de lectura se omite aquí porque la misma base ilegible
+    /// ya sale en la comprobación `bd`.
+    pub(super) fn comprobar_mantenimiento(&self, informe: &mut Informe) {
+        if let Ok(n @ 1..) = self.topics_duplicados {
+            informe.anadir(
+                "topics_duplicados",
+                "Topics casi duplicados",
+                Estado::Ok,
+                format!(
+                    "{n} grupo{} de temas casi duplicados → `engram almacen topics`",
+                    if n == 1 { "" } else { "s" }
+                ),
+                None,
+            );
+        }
+        if let Ok(n @ 1..) = self.mal_guardados {
+            informe.anadir(
+                "sparks_mal_guardados",
+                "Sparks que parecen memoria mal guardada",
+                Estado::Ok,
+                format!(
+                    "{n} Spark{} que parece{} memoria mal guardada → `engram almacen cosecha`",
+                    if n == 1 { "" } else { "s" },
+                    if n == 1 { "" } else { "n" }
+                ),
+                None,
+            );
+        }
     }
 
     /// Embebedor ACTIVO frente al SELLADO en el corpus: consultar un espacio de vectores con otro

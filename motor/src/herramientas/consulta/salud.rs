@@ -28,7 +28,7 @@ pub fn health<B: Base>(cx: &mut Contexto<'_, B>, _args: &Valor) -> Respuesta {
 /// mismo diagnóstico. Los hechos se leen en UNA lectura y se diagnostica DESPUÉS, fuera del cerrojo.
 pub fn informe<B: Base>(base: &B, mundo: &Mundo, ahora: i64) -> Informe {
     let hechos = base
-        .con(|a| a.leer(|l| Ok(HechosCorpus::leer(l))))
+        .con(|a| a.leer(|l| Ok(HechosCorpus::leer(l, ahora, &mundo.config))))
         .unwrap_or_else(|e| HechosCorpus::ilegible(&e.mensaje_cliente()));
     diagnosticar(&hechos, mundo, ahora)
 }

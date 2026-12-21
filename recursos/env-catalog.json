@@ -1199,17 +1199,6 @@
       "requiereReinicio": "daemon"
     },
     {
-      "key": "ENGRAM_DISABLE_TOPIC_NOTICE",
-      "edicion": "libre",
-      "group": "avisos de arranque",
-      "type": "bool",
-      "default": false,
-      "label": "Silenciar aviso de temas",
-      "descripcion": "Apaga el aviso de que hay grupos de memorias densos que convendría revisar o unificar.",
-      "recomendacion": "Déjalo en OFF si te interesa la higiene del corpus.",
-      "requiereReinicio": "daemon"
-    },
-    {
       "key": "ENGRAM_DISABLE_REBRAND_NOTICE",
       "edicion": "libre",
       "group": "avisos de arranque",
@@ -1218,17 +1207,6 @@
       "label": "Silenciar aviso de nombres antiguos",
       "descripcion": "Apaga el recordatorio de que tu configuración todavía usa los nombres de variables anteriores al cambio de marca.",
       "recomendacion": "Mejor migra la configuración (engram instalar --apply) que silenciar el aviso.",
-      "requiereReinicio": "daemon"
-    },
-    {
-      "key": "ENGRAM_DISABLE_PENDING_HARVEST_NOTICE",
-      "edicion": "libre",
-      "group": "avisos de arranque",
-      "type": "bool",
-      "default": false,
-      "label": "Silenciar aviso de cosecha pendiente",
-      "descripcion": "Apaga el aviso de que hay capturas a medio hacer esperando destino.",
-      "recomendacion": "Déjalo en OFF: si hay cosecha pendiente, conviene saberlo.",
       "requiereReinicio": "daemon"
     },
     {

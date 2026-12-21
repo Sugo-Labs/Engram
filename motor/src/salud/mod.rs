@@ -13,7 +13,8 @@
 //! Troceado por responsabilidad, cada trozo pidiendo las reglas a su dueño:
 //! - [`informe`]: forma del resultado y veredicto.
 //! - [`mundo`]: lo de fuera del almacén, inyectable.
-//! - [`corpus`]: base, integridad, backend y preferencias (hechos leídos de una vez).
+//! - [`corpus`]: base, integridad, backend, preferencias y tareas de mantenimiento del corpus
+//!   (topics casi duplicados, Sparks mal guardados: solo informan), hechos leídos de una vez.
 //! - `instalacion`: modelo, anclajes, genoma y canario.
 //! - `motor`: contadores internos (GPU, tokenizador, anclajes, tubería), solo si no son cero.
 //! - `cableado` y `clientes`: configuración de los clientes, órdenes propias y ejecutable.
@@ -72,6 +73,7 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     instalacion::anclajes(mundo, &activo, &mut informe);
     instalacion::adn(mundo, &mut informe);
     hechos.comprobar_preferencias(mundo, &mut informe);
+    hechos.comprobar_mantenimiento(&mut informe);
     clientes::clientes(mundo, &mut informe);
     traslado::traslado(mundo, &mut informe);
     arranque::arranque(mundo, &mut informe);

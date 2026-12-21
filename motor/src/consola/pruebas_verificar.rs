@@ -181,3 +181,93 @@ fn verificar_ayuda_argumento_desconocido_y_base_ausente() {
     assert_eq!(c, 3);
     assert!(!Path::new("no/existe.db").exists());
 }
+
+/// Una base nueva en `carpeta`; con `sparks`, dos topics casi duplicados y un Spark que parece una
+/// pendiente guardada como recuerdo.
+fn base_para_mantenimiento(
+    carpeta: &crate::almacen::pruebas_comunes::Carpeta,
+    nombre: &str,
+    sparks: bool,
+) -> std::path::PathBuf {
+    use crate::almacen::memorias::{alta, NuevaMemoria};
+    use crate::almacen::pruebas_comunes::vector_de_semilla;
+    use crate::almacen::{Almacen, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
+    let ruta = carpeta.fichero(nombre);
+    let (mut almacen, _) = Almacen::abrir(Opciones {
+        ruta: ruta.clone(),
+        perfil: PERFIL_POR_DEFECTO,
+        estricto: false,
+        sincronizacion: Sincronizacion::Normal,
+        modo: ModoAlmacen::Demonio,
+        reloj: || 1_780_000_000_000,
+    })
+    .unwrap();
+    let filas = [
+        ("Plantillas de la web A", "Regla uno.", "plantillas-sugo-ia"),
+        (
+            "Plantillas de la web B",
+            "Regla dos.",
+            "plantillas-sugo-ias",
+        ),
+        (
+            "Revisar la release",
+            "PENDIENTE de publicar la versión nueva.",
+            "otro-tema",
+        ),
+    ];
+    for (trigger, lesson, topic) in filas.iter().filter(|_| sparks) {
+        let m = NuevaMemoria {
+            trigger: (*trigger).into(),
+            lesson: (*lesson).into(),
+            topic: Some((*topic).into()),
+            vector: vector_de_semilla(trigger.len() as i64, PERFIL_POR_DEFECTO.dimension),
+            ..NuevaMemoria::default()
+        };
+        almacen.escribir(|t| alta(t, &m)).unwrap();
+    }
+    ruta
+}
+
+/// Los topics casi duplicados y los Sparks mal guardados ya no se empujan al modelo en el arranque:
+/// `verificar` los enseña como líneas informativas, sin cambiar el veredicto ni el código de salida.
+#[test]
+fn verificar_ensena_el_mantenimiento_del_corpus_sin_cambiar_el_veredicto() {
+    let carpeta = crate::almacen::pruebas_comunes::Carpeta::nueva();
+    let genoma = std::fs::read_to_string(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../recursos/adn.json"),
+    )
+    .unwrap();
+    let ejecutar = |ruta: &Path| {
+        let args = vec!["--db".to_owned(), ruta.to_str().unwrap().to_owned()];
+        correr(&args, &carpeta.fichero("mundo"), &genoma, 1_780_000_000_000)
+    };
+    let (codigo_limpio, limpio, _) =
+        ejecutar(&base_para_mantenimiento(&carpeta, "limpia.db", false));
+    let (codigo, sucio, err) = ejecutar(&base_para_mantenimiento(&carpeta, "sucia.db", true));
+    assert_eq!(err, "");
+    assert!(
+        !limpio.contains("casi duplicados") && !limpio.contains("mal guardada"),
+        "{limpio}"
+    );
+    let bloques = bloques(&sucio);
+    let detalle = |rotulo: &str| {
+        bloques
+            .iter()
+            .find(|(r, _)| r.contains(rotulo))
+            .map(|(r, d)| (r.clone(), d.clone()))
+            .unwrap_or_else(|| panic!("falta «{rotulo}»:\n{sucio}"))
+    };
+    let (icono, d) = detalle("Topics casi duplicados");
+    assert!(icono.contains('✅'), "{icono}");
+    assert_eq!(
+        d,
+        "1 grupo de temas casi duplicados → `engram almacen topics`"
+    );
+    let (icono, d) = detalle("Sparks que parecen memoria mal guardada");
+    assert!(icono.contains('✅'), "{icono}");
+    assert_eq!(
+        d,
+        "1 Spark que parece memoria mal guardada → `engram almacen cosecha`"
+    );
+    assert_eq!(codigo, codigo_limpio, "informar no debe cambiar el código");
+}
