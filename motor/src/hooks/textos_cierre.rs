@@ -7,7 +7,7 @@
 //! código toque por accidente el texto y deja `stop.rs` legible.
 //!
 //! Puerta pública: [`CUERPO_EVALUACION`], [`SALIDA_CLAUDE_CODE`], [`NO_REPETIR`],
-//! [`HANDOFF_NUDGE`], [`HIGIENE_HANDOFF`], [`INSTRUCCIONES_COMPACTACION`], [`recordatorio_claude_code`],
+//! [`HANDOFF_NUDGE`], [`INSTRUCCIONES_COMPACTACION`], [`recordatorio_claude_code`],
 //! [`SALIDA_ANTIGRAVITY`], [`recordatorio_antigravity`].
 
 /// Cuerpo común del recordatorio: la evaluación en sí (termómetro de utilidad y captura).
@@ -25,9 +25,6 @@ pub const NO_REPETIR: &str = "No repitas esta evaluación si ya la hiciste en es
 
 /// Bloque que se añade al recordatorio cuando el usuario se despide: recuerda guardar el handoff.
 pub const HANDOFF_NUDGE: &str = "\n\n🤝 CIERRE DE SESIÓN detectado (el usuario se despide / cierra). Antes de terminar, GUARDA EL HANDOFF con `handoff set` (resumen = estado en ≤150 chars; detalle = decisiones + siguiente paso): así la próxima sesión arranca sin reconstruir. NO uses `remember` para esto (el estado de sesión muere al retomarse; un Spark no dispara por agenda) — reserva `remember` para la lección generalizable, si además la hubo.";
-
-/// Línea que se añade cuando la sesión cruzó un umbral de higiene de contexto.
-pub const HIGIENE_HANDOFF: &str = "\n\n🧭 Esta sesión cruzó el umbral de higiene de contexto (warn/alert): antes de cerrar, guarda el handoff con `handoff set` (estado + decisiones + siguiente paso) para que la próxima sesión arranque sin reconstruir. NO lo guardes como Spark con `remember` (estado de sesión ≠ lección).";
 
 /// Instrucciones al resumidor de la compactación (texto plano que `PreCompact` escribe en stdout).
 pub const INSTRUCCIONES_COMPACTACION: &str = "[SUGO Engram — instrucciones de compactación] El resumen debe preservar SIN pérdida: (1) el estado EXACTO de la tarea en curso (qué está hecho, qué está a medias); (2) las decisiones tomadas con su PORQUÉ; (3) el siguiente paso concreto; (4) los ids de Sparks/memorias citados (#N); (5) las rutas de los ficheros tocados.";
@@ -61,10 +58,6 @@ mod pruebas {
         assert_eq!(
             huella(HANDOFF_NUDGE),
             "28dd5703f3d968bf0e028f638deaf6b7bb60f75413d06c9d75a1bfbd5c60c73c"
-        );
-        assert_eq!(
-            huella(HIGIENE_HANDOFF),
-            "a03d26cae917ee090115dd05dbe81d9465a861b7393b546f05090254ed85a1bc"
         );
         assert_eq!(
             huella(INSTRUCCIONES_COMPACTACION),

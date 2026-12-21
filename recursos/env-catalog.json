@@ -618,45 +618,6 @@
       "sembrarValor": "1"
     },
     {
-      "key": "ENGRAM_HYGIENE_WARN_TOKENS",
-      "edicion": "avanzada",
-      "group": "reflejos y sesión",
-      "type": "int",
-      "default": null,
-      "min": 1000,
-      "defaultTexto": "90.000 con ventana de 200k; 300.000 con ventana de 1M",
-      "label": "Aviso de contexto grande",
-      "descripcion": "Tokens a partir de los cuales se avisa de que conviene compactar pronto. Por defecto se ajusta a la ventana del modelo detectado.",
-      "recomendacion": "Déjalo vacío salvo que quieras un umbral fijo para todos los modelos.",
-      "requiereReinicio": "daemon"
-    },
-    {
-      "key": "ENGRAM_HYGIENE_ALERT_TOKENS",
-      "edicion": "avanzada",
-      "group": "reflejos y sesión",
-      "type": "int",
-      "default": null,
-      "min": 1000,
-      "defaultTexto": "140.000 con ventana de 200k; 600.000 con ventana de 1M",
-      "label": "Alerta de contexto crítico",
-      "descripcion": "Tokens a partir de los cuales el aviso pasa a «guarda un handoff ya».",
-      "recomendacion": "Déjalo vacío: se ajusta solo a la ventana del modelo.",
-      "requiereReinicio": "daemon"
-    },
-    {
-      "key": "ENGRAM_CONTEXT_WINDOW_TOKENS",
-      "edicion": "avanzada",
-      "group": "reflejos y sesión",
-      "type": "int",
-      "default": null,
-      "min": 1000,
-      "defaultTexto": "se deduce del modelo de la sesión (200k por defecto)",
-      "label": "Ventana de contexto forzada",
-      "descripcion": "Red de seguridad manual: fija la ventana de contexto del modelo cuando la detección automática no acierta. Manda siempre sobre lo detectado.",
-      "recomendacion": "Déjalo vacío salvo que uses un modelo que Engram no reconozca.",
-      "requiereReinicio": "daemon"
-    },
-    {
       "key": "ENGRAM_TAP_REARM_MIN",
       "edicion": "libre",
       "group": "reflejos y sesión",

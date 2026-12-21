@@ -100,7 +100,6 @@ fn servir(ctx: &Contexto, crudo: &str) -> Resultado {
         &Cierre {
             continuacion_forzada: false,
             transcript: transcript_del_payload(&evento),
-            sesion: Some(&conversacion),
             clave_cerrojo: &format!("Stop:{conversacion}"),
             urgente_salta_limite: false,
             evidencia_sin_transcript: evidencia,

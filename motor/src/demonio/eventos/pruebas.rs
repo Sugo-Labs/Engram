@@ -104,6 +104,60 @@ fn con_el_almacen_caido_el_turno_sigue_con_la_linea_de_hora() {
     );
 }
 
+/// Un transcript que supera de largo lo que fue el umbral de aviso por tamaño: cientos de KB y un
+/// `usage` de más de 140 000 tokens en la última respuesta.
+fn transcript_enorme(dir: &std::path::Path) -> PathBuf {
+    let relleno = "x".repeat(2_000);
+    let mut texto = String::new();
+    for _ in 0..400 {
+        texto.push_str(&format!(
+            "{{\"type\":\"user\",\"message\":{{\"content\":\"{relleno}\"}}}}\n"
+        ));
+    }
+    texto.push_str("{\"type\":\"assistant\",\"message\":{\"model\":\"claude-opus-4-8\",\"usage\":{\"input_tokens\":150000},\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}\n");
+    let ruta = dir.join("t.jsonl");
+    std::fs::write(&ruta, texto).unwrap();
+    ruta
+}
+
+#[test]
+fn un_transcript_enorme_no_hace_que_el_turno_avise_de_higiene() {
+    let dir = std::env::temp_dir().join(format!("engram-turno-enorme-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let transcript = transcript_enorme(&dir);
+    let d = dir.to_string_lossy().into_owned();
+    let p = leer(&format!(
+        "{{\"prompt\":\"hola mundo, probando\",\"session_id\":\"S-enorme\",\"transcript_path\":{:?}}}",
+        transcript.to_string_lossy()
+    ))
+    .unwrap();
+    let pares = [
+        ("ENGRAM_DISABLE_STARTUP_NOTICES", "1"),
+        ("ENGRAM_SESSION_HYGIENE", "1"),
+        ("TEMP", d.as_str()),
+        ("TMP", d.as_str()),
+        ("TMPDIR", d.as_str()),
+    ];
+    let (salida, _) = con_entorno(&dir, &pares, |e| {
+        user_prompt(
+            e,
+            &Entrada {
+                payload: Some(&p),
+                client_id: Some("claude-code"),
+                ..Entrada::default()
+            },
+        )
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!salida.contains("🧭"), "{salida}");
+    assert!(
+        !salida.to_lowercase().contains("higiene de sesión"),
+        "{salida}"
+    );
+    assert!(!salida.contains("/compact"), "{salida}");
+}
+
 #[test]
 fn con_el_almacen_caido_el_inicio_de_sesion_calla_y_lo_anota() {
     let p = payload(r#"{"source":"startup"}"#);

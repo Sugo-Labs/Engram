@@ -17,8 +17,8 @@ use super::{cargar, Catalogo};
 use crate::error::ErrorRecursos;
 use crate::json::{leer, Valor};
 
-/// Las trece claves retiradas.
-pub const CLAVES_RETIRADAS: [&str; 13] = [
+/// Las dieciséis claves retiradas.
+pub const CLAVES_RETIRADAS: [&str; 16] = [
     "ENGRAM_HOT_RELOAD",
     "ENGRAM_PANEL_PORT",
     "ENGRAM_HIVE_OAUTH_CLIENT_ID",
@@ -34,6 +34,10 @@ pub const CLAVES_RETIRADAS: [&str; 13] = [
     // Avisos de mantenimiento del corpus que salieron del arranque y los enseña `engram verificar`.
     "ENGRAM_DISABLE_TOPIC_NOTICE",
     "ENGRAM_DISABLE_PENDING_HARVEST_NOTICE",
+    // Umbrales y ventana del aviso de higiene por tamaño de contexto, que ya no existe.
+    "ENGRAM_HYGIENE_WARN_TOKENS",
+    "ENGRAM_HYGIENE_ALERT_TOKENS",
+    "ENGRAM_CONTEXT_WINDOW_TOKENS",
 ];
 
 /// Las nueve entradas que Node no tenía: las ocho de la decisión 27 y la del freno de las capas

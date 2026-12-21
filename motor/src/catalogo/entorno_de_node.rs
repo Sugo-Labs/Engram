@@ -107,21 +107,6 @@ const LECTURAS: &[(&str, Lectura, Ajuste)] = &[
         Ajuste::NanQueda,
     ),
     (
-        "ENGRAM_HYGIENE_WARN_TOKENS",
-        Lectura::ParseInt,
-        Ajuste::DefectoSiNoPositivo,
-    ),
-    (
-        "ENGRAM_HYGIENE_ALERT_TOKENS",
-        Lectura::ParseInt,
-        Ajuste::DefectoSiNoPositivo,
-    ),
-    (
-        "ENGRAM_CONTEXT_WINDOW_TOKENS",
-        Lectura::ParseInt,
-        Ajuste::DefectoSiNoPositivo,
-    ),
-    (
         "ENGRAM_AUTO_DEPTH_SIM",
         Lectura::ParseFloat,
         Ajuste::NanQueda,

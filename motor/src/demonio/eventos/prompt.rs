@@ -3,7 +3,7 @@
 //!
 //! Turno, en el orden de Node: línea de hora (siempre primera, arriba del bloque de Engram) ->
 //! arranque de la sesión si es su primera materialización ([`super::arranque`]) -> toque en el
-//! hombro (taps del genoma) -> telemetría del canario (embebe) -> higiene de sesión -> pendientes
+//! hombro (taps del genoma) -> telemetría del canario (embebe) -> pendientes
 //! vencidas. Cada paso accesorio va aislado: su fallo se anota y el turno sigue.
 //!
 //! Puerta pública: [`user_prompt`], [`session_start`].
@@ -15,12 +15,10 @@ use super::zona::linea_de_hora;
 use super::{EntornoEvento, Entrada};
 use crate::compat_js::{a_cadena_js, es_verdadero_js, longitud_utf16, recortar_js};
 use crate::herramientas::contexto::Base;
-use crate::hooks::canario::anexar;
 use crate::hooks::genoma::{ruta_genoma, Genoma};
 use crate::hooks::guardas::servidor::al_empezar_sesion;
-use crate::hooks::{higiene, taps};
+use crate::hooks::taps;
 use crate::json::Valor;
-use std::path::Path;
 
 /// Longitud mínima (unidades UTF-16) del prompt para que el hook haga algo. Dueño único del
 /// umbral: lo usa también la decisión de despachar el evento sin abrir nada.
@@ -89,7 +87,6 @@ pub fn user_prompt<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> 
         Err(m) => e.avisar(format!("[engram hook] toque UserPromptSubmit fallido: {m}")),
     }
     registrar_turno(e, prompt);
-    higiene_de_sesion(e, entrada, &mut salida);
     let sesion_texto = match entrada.campo("session_id") {
         Some(Valor::Texto(s)) => Some(s.as_str()),
         _ => None,
@@ -119,32 +116,6 @@ fn toque_en_el_hombro<B: Base>(
         cliente,
         e.ahora,
     ))
-}
-
-/// Higiene de sesión: avisa del tamaño del contexto y deja su evento en el registro del canario.
-fn higiene_de_sesion<B: Base>(
-    e: &EntornoEvento<'_, B>,
-    entrada: &Entrada<'_>,
-    salida: &mut String,
-) {
-    let transcript = match entrada.campo("transcript_path") {
-        Some(Valor::Texto(t)) if !t.is_empty() => Some(Path::new(t.as_str())),
-        _ => None,
-    };
-    let sesion = match entrada.campo("session_id") {
-        Some(Valor::Texto(s)) => Some(s.as_str()),
-        _ => None,
-    };
-    let c = higiene::comprobar(&e.hooks, transcript, sesion);
-    if let Some(aviso) = c.aviso {
-        if !salida.is_empty() {
-            salida.push_str("\n\n");
-        }
-        salida.push_str(&aviso);
-    }
-    if let (Some(Valor::Objeto(evento)), Some(ruta)) = (c.evento, e.hooks.registro_canary()) {
-        anexar(&ruta, evento);
-    }
 }
 
 /// Hook de inicio de sesión: el bloque de arranque tal cual (vacío si el arranque falló).

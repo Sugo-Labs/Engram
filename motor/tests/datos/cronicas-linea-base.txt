@@ -152,7 +152,6 @@ motor/src/herramientas/recall/mod.rs	2
 motor/src/hooks/demonio.rs	2
 motor/src/hooks/entrada.rs	2
 motor/src/hooks/guardas/contadores.rs	1
-motor/src/hooks/higiene.rs	2
 motor/src/hooks/mod.rs	1
 motor/src/hooks/perfiles.rs	1
 motor/src/hooks/stop.rs	1

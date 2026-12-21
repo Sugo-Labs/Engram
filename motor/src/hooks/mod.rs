@@ -45,7 +45,6 @@ pub mod entrada;
 pub mod esqueleto;
 pub mod genoma;
 pub mod guardas;
-pub mod higiene;
 pub mod linea_estado;
 pub mod oido;
 pub mod perfiles;

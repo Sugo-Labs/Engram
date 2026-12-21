@@ -16,7 +16,8 @@
 //!
 //! D-732: Rust retiró las entradas sin lector (las de `catalogo::retiradas`; en la 5.2.0 salen también
 //! `ENGRAM_DISABLE_TOPIC_NOTICE` y `ENGRAM_DISABLE_PENDING_HARVEST_NOTICE`, porque los avisos de
-//! topics y de cosecha salieron del arranque y los enseña `engram verificar`) y cambió tres textos
+//! topics y de cosecha salieron del arranque y los enseña `engram verificar`, y los umbrales y la ventana
+//! del aviso de higiene por tamaño de contexto, que dejó de existir) y cambió tres textos
 //! que mandaban a `npm`. Las pruebas
 //! corren la lógica de Rust sobre el catálogo que tenía Node (`env_catalog_node.json`, congelado) y
 //! una aparte fija que el de Rust es ese menos lo declarado en `catalogo::retiradas`.
@@ -116,7 +117,7 @@ fn los_datos_normalizados_son_los_de_node() {
     // compara en orden; solo las claves de cada objeto se canonizan.
     assert_eq!(canon(nodo), canon(&esperado));
     assert_eq!(c.entradas.len(), 135);
-    // D-732: el catálogo de Rust es el de Node sin las trece claves sin lector y con los textos de
+    // D-732: el catálogo de Rust es el de Node sin las dieciséis claves sin lector y con los textos de
     // la tabla única, y nada más.
     let mut de_node = nodo.clone();
     a_forma_de_rust(&mut de_node, &textos::a_texto_de_catalogo);
@@ -133,7 +134,7 @@ fn los_datos_normalizados_son_los_de_node() {
         &mut propio
     ));
     assert_eq!(canon(&de_node), canon(&propio));
-    assert_eq!(rust.entradas.len(), 131);
+    assert_eq!(rust.entradas.len(), 128);
 }
 
 #[test]

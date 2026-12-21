@@ -25,9 +25,8 @@
 
 use super::cerrojo::{cerrojo_vigente, ruta_cerrojo, sellar_cerrojo};
 use super::esqueleto::evento_recortado;
-use super::higiene::sesion_cruzo_umbral;
 use super::sonda::UMBRAL_MOMENTO;
-use super::textos_cierre::{recordatorio_claude_code, HANDOFF_NUDGE, HIGIENE_HANDOFF};
+use super::textos_cierre::{recordatorio_claude_code, HANDOFF_NUDGE};
 use super::turno::{analizar_ultimo_turno, UltimoTurno};
 use super::{Contexto, Resultado};
 use crate::compat_js::ahora_ms;
@@ -63,7 +62,6 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         &Cierre {
             continuacion_forzada,
             transcript: texto_de(&evento, "transcript_path"),
-            sesion: texto_de(&evento, "session_id"),
             clave_cerrojo: CLAVE_CERROJO,
             urgente_salta_limite: true,
             evidencia_sin_transcript: None,
@@ -125,8 +123,6 @@ pub(super) struct Cierre<'a> {
     pub continuacion_forzada: bool,
     /// Ruta del transcript a analizar.
     pub transcript: Option<&'a str>,
-    /// Sesión para la higiene de contexto.
-    pub sesion: Option<&'a str>,
     /// Clave lógica del cerrojo de frecuencia (por máquina en Claude Code, por conversación en
     /// Antigravity).
     pub clave_cerrojo: &'a str,
@@ -182,23 +178,14 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         return None;
     }
 
-    // Higiene de sesión: solo ENRIQUECE un recordatorio que ya iba a salir, no fuerza bloqueos.
-    let higiene = if sesion_cruzo_umbral(ctx, cierre.sesion) {
-        HIGIENE_HANDOFF
-    } else {
-        ""
-    };
-
     // Re-sella el cerrojo (la ventana cuenta desde el ÚLTIMO toque). Es mejor esfuerzo: si la
     // carpeta temporal no es escribible se recuerda de más antes que romper el cierre.
     sellar_cerrojo(&cerrojo, ahora);
-
     Some(format!(
-        "{}{}{}{}",
+        "{}{}{}",
         cierre.recordatorio,
         cosecha.unwrap_or_default(),
-        handoff.unwrap_or_default(),
-        higiene
+        handoff.unwrap_or_default()
     ))
 }
 
@@ -241,13 +228,91 @@ mod pruebas {
         assert_eq!(ejecutar(&mut ctx, ""), Resultado::muda());
     }
 
+    /// Carpeta temporal propia de una prueba, con su transcript y el contexto que la usa de
+    /// carpeta temporal (el cerrojo vive ahí).
+    struct Escenario {
+        dir: std::path::PathBuf,
+        ctx: Contexto,
+    }
+
+    impl Escenario {
+        fn con_entorno(nombre: &str, extra: &[(&str, &str)]) -> Self {
+            let dir =
+                std::env::temp_dir().join(format!("engram-stop-{nombre}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let d = dir.to_string_lossy().into_owned();
+            let mut pares = vec![
+                ("TEMP", d.as_str()),
+                ("TMP", d.as_str()),
+                ("TMPDIR", d.as_str()),
+            ];
+            pares.extend_from_slice(extra);
+            let ctx = Contexto::nuevo(Config::desde_pares(pares), Rutas::desde_raiz(&dir));
+            Self { dir, ctx }
+        }
+
+        fn transcript(&self, lineas: &[String]) -> String {
+            let ruta = self.dir.join("t.jsonl");
+            std::fs::write(&ruta, lineas.join("\n")).unwrap();
+            ruta.to_string_lossy().into_owned()
+        }
+
+        fn cerrar(&self, transcript: &str) -> Option<String> {
+            decidir(
+                &self.ctx,
+                &Cierre {
+                    continuacion_forzada: false,
+                    transcript: Some(transcript),
+                    clave_cerrojo: CLAVE_CERROJO,
+                    urgente_salta_limite: true,
+                    evidencia_sin_transcript: None,
+                    recordatorio: "R",
+                },
+            )
+        }
+    }
+
+    impl Drop for Escenario {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    // Formas reales de las líneas de Claude Code: prompt del usuario con su origen y respuesta del
+    // asistente con bloques.
+    fn humano(t: &str) -> String {
+        format!("{{\"type\":\"user\",\"origin\":{{\"kind\":\"human\"}},\"message\":{{\"role\":\"user\",\"content\":{t:?}}}}}")
+    }
+    fn asistente(t: &str) -> String {
+        format!("{{\"type\":\"assistant\",\"message\":{{\"role\":\"assistant\",\"content\":[{{\"type\":\"text\",\"text\":{t:?}}}]}}}}")
+    }
+    #[test]
+    fn el_cierre_no_habla_de_higiene_de_contexto() {
+        // Un transcript enorme y el cerrojo de higiene que dejaba el aviso por tamaño: el cierre
+        // solo lleva el recordatorio y la cosecha.
+        let e = Escenario::con_entorno("higiene", &[("ENGRAM_SESSION_HYGIENE", "1")]);
+        let mut lineas = vec![
+            humano(&"x".repeat(600_000)),
+            asistente("La causa raíz era un typo"),
+        ];
+        lineas.push("{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":150000},\"content\":[]}}".to_string());
+        let t = e.transcript(&lineas);
+        let cerrojo = ruta_cerrojo("s1:alert", "engram-hygiene", &e.dir);
+        sellar_cerrojo(&cerrojo, ahora_ms());
+        let razon = e.cerrar(&t).unwrap();
+        assert!(
+            !razon.contains("🧭") && !razon.contains("higiene"),
+            "{razon}"
+        );
+    }
+
     #[test]
     fn la_continuacion_forzada_cierra_libre() {
         let ctx = contexto(&[]);
         let cierre = Cierre {
             continuacion_forzada: true,
             transcript: None,
-            sesion: None,
             clave_cerrojo: CLAVE_CERROJO,
             urgente_salta_limite: true,
             evidencia_sin_transcript: None,
