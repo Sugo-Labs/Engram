@@ -7,6 +7,11 @@
 //! guarda la salida de Rust. Además: los transcripts ENORMES (varios MB), que no se guardan (pesarían
 //! lo mismo en el repositorio) y se construyen aquí con la salida que fija su construcción, y la
 //! divergencia D-6 fijada con valores a mano.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`stop`): la sonda lee solo la prosa del asistente (el prompt del
+//! usuario ya no entra en las señales ni en el extracto), el cierre no repite la evaluación de un
+//! mismo extracto en una sesión (deja un fichero de huella junto al cerrojo) y no hay aviso de
+//! higiene de contexto. Los vectores afectados se editaron a mano y se retiraron los `higiene_*`.
 
 mod paridad;
 

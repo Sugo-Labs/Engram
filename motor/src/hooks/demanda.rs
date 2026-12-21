@@ -304,7 +304,7 @@ pub fn informe(
         "  Límites (v1, deliberados): heurística léxica es-centrada = PROXY, no verdad-terreno;"
             .to_owned(),
     );
-    l.push("  solo prosa usuario+asistente (tool_results y hooks fuera); ventana de captura ±2 turnos.".to_owned());
+    l.push("  solo prosa del asistente (usuario, tool_results y hooks fuera); ventana de captura ±2 turnos.".to_owned());
     l.join("\n")
 }
 
@@ -316,6 +316,10 @@ mod pruebas {
         format!("{{\"type\":\"user\",\"message\":{{\"content\":{t:?}}}}}")
     }
 
+    fn asistente(t: &str) -> String {
+        format!("{{\"type\":\"assistant\",\"message\":{{\"content\":[{{\"type\":\"text\",\"text\":{t:?}}}]}}}}")
+    }
+
     fn remember() -> String {
         "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"mcp__engram__remember\",\"id\":\"x\",\"input\":{}}]}}".to_owned()
     }
@@ -323,7 +327,8 @@ mod pruebas {
     #[test]
     fn un_remember_dentro_de_la_ventana_captura_el_momento() {
         let lineas = [
-            usuario("la causa raíz era el cierre"),
+            usuario("primero"),
+            asistente("la causa raíz era el cierre"),
             usuario("segundo"),
             usuario("tercero"),
             remember(),
@@ -338,7 +343,8 @@ mod pruebas {
     #[test]
     fn fuera_de_la_ventana_se_pierde() {
         let lineas = [
-            usuario("la causa raíz era el cierre"),
+            usuario("primero"),
+            asistente("la causa raíz era el cierre"),
             usuario("a"),
             usuario("b"),
             usuario("c"),
@@ -348,6 +354,14 @@ mod pruebas {
         assert!(!a.momentos[0].capturado);
         let g = agregar([&a]);
         assert_eq!((g.perdidos, g.turnos), (1, 4));
+    }
+
+    #[test]
+    fn el_texto_del_usuario_no_es_un_momento() {
+        let a = analizar_demanda(
+            &[usuario("la causa raíz era el cierre"), asistente("vale")].join("\n"),
+        );
+        assert!(a.momentos.is_empty());
     }
 
     #[test]

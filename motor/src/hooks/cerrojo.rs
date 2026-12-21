@@ -8,7 +8,8 @@
 //! el hook habla de más (fallo benigno) en vez de romper el turno del agente.
 //!
 //! Puerta pública: [`ruta_cerrojo`], [`ruta_aviso_de_pendiente`], [`cerrojo_vigente`],
-//! [`leer_sello`], [`sellar_cerrojo`], [`depositar_en_buzon`], [`vaciar_buzon`].
+//! [`leer_sello`], [`sellar_cerrojo`], [`ruta_huella`], [`leer_huella`], [`sellar_huella`],
+//! [`depositar_en_buzon`], [`vaciar_buzon`].
 
 use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::{numero_js, recortar_js};
@@ -80,6 +81,28 @@ pub fn cerrojo_vigente(ruta: &Path, ventana_ms: f64, ahora_ms: f64) -> bool {
 /// el primero de la sesión. Los fallos de escritura se ignoran a propósito (ver cabecera).
 pub fn sellar_cerrojo(ruta: &Path, ahora_ms: i64) {
     let _ = std::fs::write(ruta, ahora_ms.to_string());
+}
+
+/// Fichero de la huella de lo último evaluado de una clave lógica:
+/// `<dir>/<prefijo>-<16 hex de sha256(clave)>.huella`. Extensión propia para que no se confunda con
+/// un cerrojo de tiempo (su contenido es un identificador, no un instante).
+pub fn ruta_huella(clave: &str, prefijo: &str, dir: &Path) -> PathBuf {
+    ruta_cerrojo(clave, prefijo, dir).with_extension("huella")
+}
+
+/// Huella sellada en el fichero, o `None` si no existe o no se puede leer (se evalúa de nuevo:
+/// ante la duda se pierde la deduplicación, nunca una evaluación).
+pub fn leer_huella(ruta: &Path) -> Option<String> {
+    // Con tope: una huella es un hash corto; un fichero ajeno enorme con ese nombre no se carga.
+    let texto = leer_texto_laxo(ruta, TOPE_CONFIGURACION).ok()?;
+    let crudo = recortar_js(&texto);
+    (!crudo.is_empty()).then(|| crudo.to_owned())
+}
+
+/// Sella el fichero con la huella dada. Mejor esfuerzo, como [`sellar_cerrojo`]: si falla, la
+/// siguiente evaluación se repite en vez de romper el cierre.
+pub fn sellar_huella(ruta: &Path, huella: &str) {
+    let _ = std::fs::write(ruta, huella);
 }
 
 /// Añade un mensaje al buzón: `<texto sin espacios de los bordes>\n\0\n`.
@@ -194,6 +217,21 @@ mod pruebas {
         );
         std::fs::write(&r, "").unwrap();
         assert_eq!(leer_sello(&r), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn la_huella_se_sella_y_se_lee() {
+        let d = temporal("huella");
+        let r = ruta_huella("sesion-1", "p", &d);
+        assert_eq!(r.extension().and_then(|e| e.to_str()), Some("huella"));
+        assert_eq!(leer_huella(&r), None, "sin fichero");
+        sellar_huella(&r, "abc123");
+        assert_eq!(leer_huella(&r).as_deref(), Some("abc123"));
+        sellar_huella(&r, "otra");
+        assert_eq!(leer_huella(&r).as_deref(), Some("otra"), "se reescribe");
+        std::fs::write(&r, "  \n").unwrap();
+        assert_eq!(leer_huella(&r), None, "vacía: sin huella");
         let _ = std::fs::remove_dir_all(&d);
     }
 

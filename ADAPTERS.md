@@ -77,7 +77,7 @@ El adaptador emite en el formato nativo del cliente:
 - **Cuándo**: el agente termina de generar una respuesta.
 - **Qué hace**: decide si hay materia para un turno extra de mantenimiento interno (`mark_useful` y `remember`) y, si la hay, bloquea el cierre para que el agente la evalúe en silencio. Un turno estéril cierra libre.
 - **Hooks**: `stop` (Claude Code), `antigravity-stop` (Antigravity).
-- **Anti-bucle**: sin él, evaluar siempre forzaría otra continuación que forzaría otra evaluación, sin fin. Claude Code manda `stop_hook_active: true` en la continuación forzada, y entonces el cierre es libre. Además hay un cerrojo de frecuencia por máquina (ventana de 600 s por defecto, `ENGRAM_STOP_HOOK_INTERVAL_SECS`) que solo saltan los bloques urgentes (lección sin capturar o despedida del usuario). Antigravity usa su propio cerrojo y una lista blanca de razones de cierre (ver el protocolo).
+- **Anti-bucle**: sin él, evaluar siempre forzaría otra continuación que forzaría otra evaluación, sin fin. Claude Code manda `stop_hook_active: true` en la continuación forzada, y entonces el cierre es libre. Tampoco evalúa dos veces lo mismo: tras bloquear, guarda por sesión la huella del turno y sus señales de lección, y un cierre con la misma huella (por ejemplo, el que llega solo porque un subagente entregó su informe) sale libre. La sonda de lección lee solo lo que el asistente escribe como respuesta: ni el texto del usuario ni los encargos a subagentes. Además hay un cerrojo de frecuencia por máquina (ventana de 600 s por defecto, `ENGRAM_STOP_HOOK_INTERVAL_SECS`) que solo saltan los bloques urgentes (lección sin capturar o despedida del usuario). Antigravity usa su propio cerrojo y una lista blanca de razones de cierre (ver el protocolo).
 
 ---
 

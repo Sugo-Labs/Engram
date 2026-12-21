@@ -2,10 +2,16 @@
 //! recorrido interno en `src/demand-probe.js`).
 //!
 //! Un turno empieza con un prompt REAL del usuario (no una inyección de hook, no un resultado
-//! de herramienta suelto, no un subagente) y acumula la prosa de ese prompt y de las
-//! respuestas del asistente hasta el siguiente. De él interesan cuatro cosas: las señales de
-//! lección de su prosa, si el asistente ya capturó (`remember`), si recuperó memoria
-//! (`recall`) y si ya cerró el termómetro (`mark_useful`), y si el usuario se despide.
+//! de herramienta suelto, no el informe de un subagente) y acumula la prosa de las respuestas del
+//! asistente hasta el siguiente. De él interesan cuatro cosas: las señales de lección de la prosa
+//! del ASISTENTE, si ya capturó (`remember`), si recuperó memoria (`recall`) y si ya cerró el
+//! termómetro (`mark_useful`), y si el usuario se despide.
+//!
+//! La sonda solo lee lo que el asistente escribe como respuesta: el texto del usuario o de un
+//! encargo es recitado (cita reglas y diagnósticos ajenos) y dispararía la captura sin lección
+//! nueva. Por eso la entrada de las herramientas (`tool_use`, incluidas las de delegación a
+//! subagentes) y los `tool_result` quedan fuera de la prosa, y el prompt del usuario solo se
+//! guarda aparte para detectar su despedida.
 //!
 //! Solo importa el último turno, así que el recorrido guarda UN turno en memoria y no la lista
 //! entera: un transcript de decenas de MB no multiplica el consumo. Las líneas corruptas o
@@ -54,6 +60,9 @@ pub struct UltimoTurno {
     pub senales: Senales,
     /// Fragmento alrededor de la primera señal (`""` si no hay ninguna).
     pub extracto: String,
+    /// Posición del turno en el transcript (0 el primero): identifica la evaluación ya hecha, porque
+    /// las señales de un turno estéril son las mismas en todos.
+    pub ordinal: usize,
     /// El asistente llamó a `remember` en el turno.
     pub tiene_remember: bool,
     /// El asistente llamó a `recall` en el turno.
@@ -67,9 +76,9 @@ pub struct UltimoTurno {
 /// Un turno del transcript: prosa y herramientas de Engram usadas. Lo producen los recorridos
 /// ([`recorrer_turnos`]) y lo consumen el cierre (último turno) y la sonda de demanda (todos).
 pub struct Turno {
-    /// Prosa del usuario y del asistente, unida por saltos de línea.
+    /// Prosa de las respuestas del asistente, unida por saltos de línea (sin el prompt del usuario).
     pub prosa: String,
-    /// Solo la prosa del usuario: el cierre se busca aquí, sin la respuesta.
+    /// Prosa del prompt del usuario: la despedida se busca aquí, nunca las señales de lección.
     pub prosa_usuario: String,
     /// Llamadas a `remember` del turno (la sonda de demanda cuenta cada una).
     pub remembers: u32,
@@ -94,10 +103,25 @@ fn prosa_de(contenido: Option<&Valor>) -> String {
     }
 }
 
+/// Origen de las líneas `user` que Claude Code escribe cuando termina una tarea en segundo plano:
+/// no es el usuario sino el informe de un subagente.
+const ORIGEN_INFORME_DE_SUBAGENTE: &str = "task-notification";
+
 /// ¿Es el evento `user` un prompt real que abre turno? No lo es si lo inyectó un hook
-/// (`isMeta`) ni si solo trae `tool_result` (fontanería, no un turno).
+/// (`isMeta`), si es el informe de un subagente ni si solo trae `tool_result` (fontanería, no un
+/// turno).
+///
+/// El informe de un subagente llega como línea `user`; si abriese turno, el «último turno» pasaría
+/// a ser ese informe y el cierre evaluaría otra vez la misma conversación como si fuese nueva.
 fn es_prompt_real(evento: &Valor, contenido: Option<&Valor>) -> bool {
     if evento.campo("isMeta") == Some(&Valor::Booleano(true)) {
+        return false;
+    }
+    let origen = evento
+        .campo("origin")
+        .and_then(|o| o.campo("kind"))
+        .and_then(Valor::como_texto);
+    if origen == Some(ORIGEN_INFORME_DE_SUBAGENTE) {
         return false;
     }
     match contenido {
@@ -131,10 +155,9 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
         match evento.campo("type").and_then(Valor::como_texto) {
             Some("user") => {
                 if es_prompt_real(&evento, contenido) {
-                    let prosa = prosa_de(contenido);
                     let nuevo = Turno {
-                        prosa_usuario: prosa.clone(),
-                        prosa,
+                        prosa: String::new(),
+                        prosa_usuario: prosa_de(contenido),
                         remembers: 0,
                         recall: false,
                         mark_useful: false,
@@ -150,7 +173,9 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
                 };
                 let prosa = prosa_de(contenido);
                 if !prosa.is_empty() {
-                    turno.prosa.push('\n');
+                    if !turno.prosa.is_empty() {
+                        turno.prosa.push('\n');
+                    }
                     turno.prosa.push_str(&prosa);
                 }
                 for bloque in contenido.and_then(Valor::como_lista).unwrap_or_default() {
@@ -180,7 +205,11 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
 /// Analiza el último turno de un transcript JSONL (texto íntegro). `None` si no hay turnos.
 pub fn analizar_ultimo_turno(transcript: &str) -> Option<UltimoTurno> {
     let mut ultimo: Option<Turno> = None;
-    recorrer_turnos(transcript, |t| ultimo = Some(t));
+    let mut cerrados = 0usize;
+    recorrer_turnos(transcript, |t| {
+        ultimo = Some(t);
+        cerrados += 1;
+    });
     let turno = ultimo?;
     let senales = detectar_senales(&turno.prosa);
     let extracto = senales.primer_indice.map_or_else(String::new, |i| {
@@ -188,6 +217,7 @@ pub fn analizar_ultimo_turno(transcript: &str) -> Option<UltimoTurno> {
     });
     Some(UltimoTurno {
         extracto,
+        ordinal: cerrados - 1,
         senales,
         tiene_remember: turno.remembers > 0,
         tiene_recall: turno.recall,
@@ -259,6 +289,44 @@ mod pruebas {
         let r = analizar_ultimo_turno(&t).unwrap();
         assert_eq!(r.senales.puntuacion, 0);
         assert!(!r.tiene_cierre_sesion);
+    }
+
+    #[test]
+    fn la_sonda_no_lee_la_entrada_de_las_herramientas_de_delegacion() {
+        let encargo = "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Lanzo el subagente\"},{\"type\":\"tool_use\",\"name\":\"Agent\",\"id\":\"x\",\"input\":{\"prompt\":\"Busca la causa raíz y el antipatrón\"}}]}}";
+        let t = [usuario("hola"), encargo.into()].join("\n");
+        let r = analizar_ultimo_turno(&t).unwrap();
+        assert_eq!(r.senales.puntuacion, 0);
+        assert_eq!(r.extracto, "");
+    }
+
+    #[test]
+    fn la_sonda_no_lee_el_texto_del_usuario() {
+        let t = [
+            usuario("la causa raíz era un typo, el antipatrón de siempre"),
+            asistente("Entendido", &[]),
+        ]
+        .join("\n");
+        let r = analizar_ultimo_turno(&t).unwrap();
+        assert_eq!(r.senales.puntuacion, 0);
+        // La despedida sí se busca en el texto del usuario.
+        let t = [usuario("hasta mañana"), asistente("Hasta luego", &[])].join("\n");
+        assert!(analizar_ultimo_turno(&t).unwrap().tiene_cierre_sesion);
+    }
+
+    #[test]
+    fn el_informe_de_un_subagente_no_abre_turno() {
+        let informe = "{\"type\":\"user\",\"origin\":{\"kind\":\"task-notification\"},\"message\":{\"content\":\"<task-notification>fin</task-notification>\"}}";
+        let base = [usuario("hola"), asistente("La causa raíz era un typo", &[])];
+        let sin = analizar_ultimo_turno(&base.join("\n")).unwrap();
+        let con = analizar_ultimo_turno(
+            &[base.as_slice(), &[informe.to_string()]]
+                .concat()
+                .join("\n"),
+        )
+        .unwrap();
+        assert_eq!(con, sin, "el informe no cambia el último turno");
+        assert_eq!(con.ordinal, 0);
     }
 
     #[test]

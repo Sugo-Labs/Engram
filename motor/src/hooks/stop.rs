@@ -14,6 +14,9 @@
 //!   el booleano exacto `true` cuenta, y entonces el cierre es libre.
 //! - FAIL-SAFE: sin transcript analizable se asume que hay materia (mejor pecar de seguro);
 //!   por eso una entrada vacía o rota BLOQUEA si el cerrojo no está vigente.
+//! - NO SE EVALÚA DOS VECES LO MISMO: tras bloquear, se sella por sesión la huella de lo evaluado
+//!   (turno, señales y motivos); un cierre con la misma huella sale libre. Si no, el informe de un
+//!   subagente (u otro mensaje que no abre turno) devolvía el cierre a evaluar la misma lección.
 //! - El cerrojo `Stop:default` es COMPARTIDO por todas las sesiones de la máquina: el límite de
 //!   frecuencia es por máquina, no por ventana. Solo lo saltan los bloques urgentes (lección
 //!   sin capturar o cierre de sesión), que son justo los que no conviene retrasar.
@@ -23,12 +26,15 @@
 //! Puerta pública: [`ejecutar`]. La decisión (`Cierre`, `decidir`) la comparte el `Stop` de
 //! Antigravity (`antigravity_stop`): lo único que cambia entre clientes son los parámetros de `Cierre`.
 
-use super::cerrojo::{cerrojo_vigente, ruta_cerrojo, sellar_cerrojo};
+use super::cerrojo::{
+    cerrojo_vigente, leer_huella, ruta_cerrojo, ruta_huella, sellar_cerrojo, sellar_huella,
+};
 use super::esqueleto::evento_recortado;
 use super::sonda::UMBRAL_MOMENTO;
 use super::textos_cierre::{recordatorio_claude_code, HANDOFF_NUDGE};
 use super::turno::{analizar_ultimo_turno, UltimoTurno};
 use super::{Contexto, Resultado};
+use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::ahora_ms;
 use crate::json::{Objeto, Valor};
 use crate::lectura_acotada::leer_texto_laxo;
@@ -43,6 +49,9 @@ const CLAVE_CERROJO: &str = "Stop:default";
 
 /// Prefijo legible del fichero del cerrojo, para reconocerlo de un vistazo en la carpeta temporal.
 const PREFIJO_CERROJO: &str = "engram-post-eval";
+
+/// Prefijo del fichero con la huella de la última evaluación bloqueada de cada sesión.
+const PREFIJO_HUELLA: &str = "engram-post-eval-huella";
 
 /// Campo de la entrada si es texto; cualquier otro tipo cuenta como ausente.
 fn texto_de<'a>(evento: &'a Valor, campo: &str) -> Option<&'a str> {
@@ -62,6 +71,7 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         &Cierre {
             continuacion_forzada,
             transcript: texto_de(&evento, "transcript_path"),
+            sesion: texto_de(&evento, "session_id"),
             clave_cerrojo: CLAVE_CERROJO,
             urgente_salta_limite: true,
             evidencia_sin_transcript: None,
@@ -101,6 +111,21 @@ fn texto_cosecha(turno: &UltimoTurno) -> String {
     )
 }
 
+/// Huella de lo que el cierre pide evaluar de un turno: su posición, las señales de lección y los
+/// motivos por los que hay materia. No incluye el extracto: es el texto que rodea a la primera
+/// señal y cambia en cuanto el asistente contesta algo cerca (p. ej. al informe de un subagente), y
+/// con él la misma lección parecería una evaluación nueva. Sin la posición, el turno estéril de otra
+/// conversación pasaría por repetido.
+fn huella_de(turno: &UltimoTurno, motivos: [bool; 3]) -> String {
+    let datos = format!(
+        "{}\0{}\0{}\0{motivos:?}",
+        turno.ordinal,
+        turno.senales.puntuacion,
+        turno.senales.etiquetas.join(",")
+    );
+    hex_codificar(&sha256(datos.as_bytes()))
+}
+
 /// Analiza el último turno del transcript. `None` (sin análisis fiable) si no hay ruta, el
 /// fichero no se puede leer o no contiene ningún turno: el llamador lo trata como «asume que
 /// hay materia».
@@ -123,6 +148,8 @@ pub(super) struct Cierre<'a> {
     pub continuacion_forzada: bool,
     /// Ruta del transcript a analizar.
     pub transcript: Option<&'a str>,
+    /// Sesión dueña de la huella de la última evaluación; sin ella no se deduplica.
+    pub sesion: Option<&'a str>,
     /// Clave lógica del cerrojo de frecuencia (por máquina en Claude Code, por conversación en
     /// Antigravity).
     pub clave_cerrojo: &'a str,
@@ -162,6 +189,22 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         return None;
     }
 
+    // Misma evaluación que la ya bloqueada en esta sesión: no se repite.
+    let huella = turno
+        .as_ref()
+        .zip(cierre.sesion.filter(|s| !s.is_empty()))
+        .map(|(t, sesion)| {
+            (
+                huella_de(t, [necesita_captura, necesita_termometro, necesita_cierre]),
+                ruta_huella(sesion, PREFIJO_HUELLA, &ctx.temporal()),
+            )
+        });
+    if let Some((nueva, ruta)) = &huella {
+        if leer_huella(ruta).as_deref() == Some(nueva.as_str()) {
+            return None;
+        }
+    }
+
     // Bloques URGENTES (saltan el límite de frecuencia): lección sin capturar y cierre de sesión.
     let cosecha = turno
         .as_ref()
@@ -181,6 +224,12 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
     // Re-sella el cerrojo (la ventana cuenta desde el ÚLTIMO toque). Es mejor esfuerzo: si la
     // carpeta temporal no es escribible se recuerda de más antes que romper el cierre.
     sellar_cerrojo(&cerrojo, ahora);
+    // La huella se sella solo al bloquear: un cierre libre por el límite de frecuencia no ha
+    // evaluado nada y la misma lección debe poder evaluarse cuando el límite venza.
+    if let Some((nueva, ruta)) = &huella {
+        sellar_huella(ruta, nueva);
+    }
+
     Some(format!(
         "{}{}{}",
         cierre.recordatorio,
@@ -229,13 +278,17 @@ mod pruebas {
     }
 
     /// Carpeta temporal propia de una prueba, con su transcript y el contexto que la usa de
-    /// carpeta temporal (el cerrojo vive ahí).
+    /// carpeta temporal (el cerrojo y la huella viven ahí).
     struct Escenario {
         dir: std::path::PathBuf,
         ctx: Contexto,
     }
 
     impl Escenario {
+        fn nuevo(nombre: &str) -> Self {
+            Self::con_entorno(nombre, &[])
+        }
+
         fn con_entorno(nombre: &str, extra: &[(&str, &str)]) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("engram-stop-{nombre}-{}", std::process::id()));
@@ -258,12 +311,13 @@ mod pruebas {
             ruta.to_string_lossy().into_owned()
         }
 
-        fn cerrar(&self, transcript: &str) -> Option<String> {
+        fn cerrar(&self, transcript: &str, sesion: &str) -> Option<String> {
             decidir(
                 &self.ctx,
                 &Cierre {
                     continuacion_forzada: false,
                     transcript: Some(transcript),
+                    sesion: Some(sesion),
                     clave_cerrojo: CLAVE_CERROJO,
                     urgente_salta_limite: true,
                     evidencia_sin_transcript: None,
@@ -279,14 +333,68 @@ mod pruebas {
         }
     }
 
-    // Formas reales de las líneas de Claude Code: prompt del usuario con su origen y respuesta del
-    // asistente con bloques.
+    // Formas reales de las líneas de Claude Code: prompt del usuario con su origen, respuesta del
+    // asistente con bloques e informe de un subagente (línea `user` con origen `task-notification`).
     fn humano(t: &str) -> String {
         format!("{{\"type\":\"user\",\"origin\":{{\"kind\":\"human\"}},\"message\":{{\"role\":\"user\",\"content\":{t:?}}}}}")
     }
     fn asistente(t: &str) -> String {
         format!("{{\"type\":\"assistant\",\"message\":{{\"role\":\"assistant\",\"content\":[{{\"type\":\"text\",\"text\":{t:?}}}]}}}}")
     }
+    fn informe_de_subagente() -> String {
+        "{\"type\":\"user\",\"origin\":{\"kind\":\"task-notification\",\"producer\":\"session-task\"},\"message\":{\"role\":\"user\",\"content\":\"<task-notification><status>completed</status></task-notification>\"}}".to_string()
+    }
+
+    #[test]
+    fn dos_cierres_seguidos_sobre_lo_mismo_bloquean_una_vez() {
+        let e = Escenario::nuevo("repetido");
+        let t = e.transcript(&[humano("mira esto"), asistente("La causa raíz era un typo")]);
+        let primero = e.cerrar(&t, "s1");
+        assert!(
+            primero.is_some_and(|r| r.contains("causa-raíz")),
+            "el primero evalúa"
+        );
+        assert_eq!(
+            e.cerrar(&t, "s1"),
+            None,
+            "el mismo extracto no se evalúa otra vez"
+        );
+    }
+
+    #[test]
+    fn el_informe_de_un_subagente_no_reabre_la_evaluacion() {
+        let e = Escenario::nuevo("informe");
+        let base = [humano("mira esto"), asistente("La causa raíz era un typo")];
+        let t = e.transcript(&base);
+        assert!(e.cerrar(&t, "s1").is_some());
+        // El informe llega como línea `user` y el asistente lo comenta repitiendo la misma lección.
+        let con_informe = e.transcript(
+            &[
+                base.as_slice(),
+                &[
+                    informe_de_subagente(),
+                    asistente("El subagente confirma: la causa raíz era un typo"),
+                ],
+            ]
+            .concat(),
+        );
+        assert_eq!(e.cerrar(&con_informe, "s1"), None);
+    }
+
+    #[test]
+    fn un_turno_nuevo_se_evalua_de_nuevo() {
+        let e = Escenario::nuevo("nuevo");
+        let uno = [humano("mira esto"), asistente("La causa raíz era un typo")];
+        assert!(e.cerrar(&e.transcript(&uno), "s1").is_some());
+        // Mismo texto de lección en un turno posterior: otra evaluación, no un repetido.
+        let dos = [
+            uno.as_slice(),
+            &[humano("sigue"), asistente("La causa raíz era un typo")],
+        ]
+        .concat();
+        assert!(e.cerrar(&e.transcript(&dos), "s1").is_some());
+    }
+
     #[test]
     fn el_cierre_no_habla_de_higiene_de_contexto() {
         // Un transcript enorme y el cerrojo de higiene que dejaba el aviso por tamaño: el cierre
@@ -300,10 +408,21 @@ mod pruebas {
         let t = e.transcript(&lineas);
         let cerrojo = ruta_cerrojo("s1:alert", "engram-hygiene", &e.dir);
         sellar_cerrojo(&cerrojo, ahora_ms());
-        let razon = e.cerrar(&t).unwrap();
+        let razon = e.cerrar(&t, "s1").unwrap();
         assert!(
             !razon.contains("🧭") && !razon.contains("higiene"),
             "{razon}"
+        );
+    }
+
+    #[test]
+    fn la_huella_es_de_cada_sesion() {
+        let e = Escenario::nuevo("sesiones");
+        let t = e.transcript(&[humano("mira esto"), asistente("La causa raíz era un typo")]);
+        assert!(e.cerrar(&t, "s1").is_some());
+        assert!(
+            e.cerrar(&t, "s2").is_some(),
+            "otra sesión no hereda la huella"
         );
     }
 
@@ -313,6 +432,7 @@ mod pruebas {
         let cierre = Cierre {
             continuacion_forzada: true,
             transcript: None,
+            sesion: None,
             clave_cerrojo: CLAVE_CERROJO,
             urgente_salta_limite: true,
             evidencia_sin_transcript: None,
