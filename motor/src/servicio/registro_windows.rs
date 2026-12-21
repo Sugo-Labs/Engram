@@ -356,16 +356,18 @@ mod pruebas {
     /// Madre de las claves de prueba: NUNCA la clave `Run` real del usuario.
     const MADRE: &str = r"Software\SUGO-Engram-Pruebas";
 
-    /// Clave propia de pruebas `HKCU\Software\SUGO-Engram-Pruebas\<pid>`, que se borra al soltarla
-    /// (también si la prueba falla a medias) junto con la madre si quedó vacía.
+    /// Clave propia de pruebas `HKCU\Software\SUGO-Engram-Pruebas\<pid>-<prueba>`, que se borra al
+    /// soltarla (también si la prueba falla a medias) junto con la madre si quedó vacía.
     struct ClaveDePruebas {
         subclave: String,
     }
 
     impl ClaveDePruebas {
-        fn nueva() -> Self {
+        /// `prueba` distingue la clave de cada prueba: corren como hilos del mismo proceso, y con
+        /// una clave solo por PID el borrado de una dejaba la de la otra marcada para eliminarse.
+        fn nueva(prueba: &str) -> Self {
             let c = Self {
-                subclave: format!(r"{MADRE}\{}", std::process::id()),
+                subclave: format!(r"{MADRE}\{}-{prueba}", std::process::id()),
             };
             // Restos de una ejecución anterior con el mismo PID.
             borrar_clave(&c.subclave);
@@ -431,7 +433,7 @@ mod pruebas {
     /// leído con la API, el dato vuelve íntegro.
     #[test]
     fn una_ruta_no_ascii_escrita_con_reg_add_se_lee_integra_y_lo_ausente_no_existe() {
-        let c = ClaveDePruebas::nueva();
+        let c = ClaveDePruebas::nueva("lectura");
         let nombre = super::super::windows::NOMBRE_VALOR;
         // Clave inexistente: «no existe», no un fallo.
         assert_eq!(leer_valor(&c.clave(), nombre), LecturaRegistro::NoExiste);
@@ -476,7 +478,7 @@ mod pruebas {
     /// reescribir cambia el tipo y lo que no es `HKCU` se rechaza.
     #[test]
     fn escribir_texto_conserva_el_tipo_y_el_dato_y_solo_admite_hkcu() {
-        let c = ClaveDePruebas::nueva();
+        let c = ClaveDePruebas::nueva("escritura");
         let dato = r"%USERPROFILE%\bin;C:\Ruta con ñ y espacios\bin";
         escribir_texto(&c.clave(), "Path", dato, true).unwrap();
         assert_eq!(
