@@ -222,10 +222,13 @@ pub fn buscar_definicion(
 
 /// ¿El subagente de este tipo cargará el `CLAUDE.md` del usuario?
 ///
-/// Sin tipo, o con una definición que no se encuentra (agentes integrados con `CLAUDE.md` y
+/// Orden de decisión: sin tipo, carga; una definición de usuario o de proyecto manda
+/// (`omitClaudeMd: true` en el frontmatter, cliente 2.1.271 o posterior, arranca sin el
+/// `CLAUDE.md` y por tanto sin el espejo de preferencias); solo sin definición se mira la lista de
+/// integrados (que no cargan) y, si el tipo tampoco está en ella (integrados con `CLAUDE.md` y
 /// agentes de plugin, cuya definición no es legible desde aquí), se asume el comportamiento por
-/// defecto del cliente: carga. Con `omitClaudeMd: true` (frontmatter, cliente 2.1.271 o
-/// posterior) arranca sin el `CLAUDE.md` y, por tanto, sin el espejo de preferencias.
+/// defecto del cliente: carga. La definición va antes que la lista porque el usuario puede
+/// redefinir un integrado (`~/.claude/agents/Explore.md`) y entonces vale lo que él declara.
 ///
 /// # Errors
 ///
@@ -242,13 +245,13 @@ pub fn carga_claude_md(
             "sin agent_type: se asume el comportamiento por defecto".to_string(),
         ));
     }
-    if integrados_sin_claude_md()?.iter().any(|a| a == tipo_agente) {
-        return Ok(veredicto(
-            false,
-            format!("agente integrado «{tipo_agente}»: omite CLAUDE.md por diseño"),
-        ));
-    }
     let Some(def) = buscar_definicion(tipo_agente, cwd, home) else {
+        if integrados_sin_claude_md()?.iter().any(|a| a == tipo_agente) {
+            return Ok(veredicto(
+                false,
+                format!("agente integrado «{tipo_agente}»: omite CLAUDE.md por diseño"),
+            ));
+        }
         return Ok(veredicto(
             true,
             "definición no encontrada: se asume el comportamiento por defecto".to_string(),
@@ -294,6 +297,52 @@ mod pruebas {
     fn sin_tipo_se_asume_que_carga() {
         let v = carga_claude_md("", None, None).unwrap_or_else(|e| panic!("{e}"));
         assert!(v.carga);
+    }
+
+    /// Carpeta personal temporal con `agents/<nombre>.md` de contenido dado.
+    fn home_con_agente(etiqueta: &str, nombre: &str, contenido: &str) -> std::path::PathBuf {
+        let home =
+            std::env::temp_dir().join(format!("engram-agentes-{etiqueta}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let dir = home.join(".claude").join("agents");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(format!("{nombre}.md")), contenido).unwrap();
+        home
+    }
+
+    #[test]
+    fn la_definicion_de_usuario_manda_sobre_la_lista_de_integrados() {
+        let carga = |home: &Path| {
+            carga_claude_md("Explore", None, Some(home))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .carga
+        };
+        let sin_omitir = home_con_agente("sin", "Explore", "---\nname: Explore\n---\ncuerpo");
+        assert!(carga(&sin_omitir));
+        let omitiendo = home_con_agente(
+            "omite",
+            "Explore",
+            "---\nname: Explore\nomitClaudeMd: true\n---\ncuerpo",
+        );
+        assert!(!carga(&omitiendo));
+        let _ = std::fs::remove_dir_all(&sin_omitir);
+        let _ = std::fs::remove_dir_all(&omitiendo);
+    }
+
+    #[test]
+    fn sin_definicion_manda_la_lista_de_integrados_y_si_no_carga() {
+        let vacia =
+            std::env::temp_dir().join(format!("engram-agentes-vacia-{}", std::process::id()));
+        std::fs::create_dir_all(&vacia).unwrap();
+        let carga = |tipo: &str| {
+            carga_claude_md(tipo, None, Some(&vacia))
+                .unwrap_or_else(|e| panic!("{e}"))
+                .carga
+        };
+        assert!(!carga("Explore"));
+        assert!(!carga("Plan"));
+        assert!(carga("tipo-desconocido"));
+        let _ = std::fs::remove_dir_all(&vacia);
     }
 }
 

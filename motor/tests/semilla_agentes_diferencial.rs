@@ -9,6 +9,8 @@
 //! Las carpetas de los casos viajan como árbol y sus rutas como la marca `{{RAIZ}}`. Ya no lanza
 //! `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a
 //! propósito revisando el diff. Plataforma: independiente.
+//!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0: una definición de usuario o de proyecto manda sobre la lista de integrados (`carga_claude_md` mira primero la definición). El oráculo se editó a propósito en los 34 casos de `agentLoadsClaudeMd` con definición hallada y tipo integrado (Node respondía «agente integrado»; ahora cuenta `omitClaudeMd`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 
 mod comun;
 
