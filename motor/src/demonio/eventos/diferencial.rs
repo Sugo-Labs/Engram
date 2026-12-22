@@ -30,6 +30,8 @@
 //!   `ENGRAM_DISABLE_STARTUP_NOTICES=1`; su texto se cubre en `avisos`.
 //! - El `client_id` sin declarar: Node lo deduce del entorno del demonio (D-115); el oráculo siempre
 //!   lo declara salvo en `post-model-switch`, donde el valor por defecto es el mismo en los dos lados.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos y la versión se editaron a propósito en el oráculo; NO se regenera.
 
 use super::zona::zona_del_usuario;
 use super::{

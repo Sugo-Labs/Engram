@@ -31,6 +31,8 @@
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).
 //!
 //! Se SERIALIZA: cada escenario arranca su demonio.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos se editó a propósito en el oráculo; NO se regenera.
 
 mod demonio_proceso;
 

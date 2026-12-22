@@ -9,6 +9,8 @@
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec 7.5): las lecciones adn-013 y adn-021 de `recursos/adn.json` nombran ahora las capas de preferencias (`get_preferences(capa)`). El oráculo se editó a propósito sustituyendo esas dos lecciones, tanto en el genoma que viaja como argumento como en lo que Node respondió; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El oráculo se editó a propósito con esas piezas y la versión nueva; NO se regenera.
 
 mod comun;
 
@@ -173,6 +175,9 @@ fn spark_a_js(a: &mut Azar, s: &Spark) -> Valor {
     obj(pares)
 }
 
+/// Piezas del genoma que no existían cuando se congeló el oráculo.
+const GENOMA_1_29: [&str; 5] = ["adn-024", "adn-025", "adn-026", "adn-039", "adn-040"];
+
 #[test]
 fn composicion_y_bloques_igual_que_adn_composer() {
     let raiz = raiz_repo();
@@ -212,8 +217,17 @@ fn composicion_y_bloques_igual_que_adn_composer() {
 
     let mut casos = Vec::new();
     let mut perfiles = Vec::new();
+    // Las piezas posteriores al congelado gastan su propio azar: así el guion del resto de casos
+    // (y lo que Node respondió a cada uno) sigue siendo el grabado.
+    let mut aparte = Azar::new(0x0A1D_0129);
     for g in &genomas {
-        let sparks: Vec<Valor> = g.conjunto().map(|s| spark_a_js(&mut a, s)).collect();
+        let sparks: Vec<Valor> = g
+            .conjunto()
+            .map(|s| {
+                let posterior = GENOMA_1_29.contains(&s.id.as_str());
+                spark_a_js(if posterior { &mut aparte } else { &mut a }, s)
+            })
+            .collect();
         // Perfil al azar: cada evento recibe una capacidad (o falta del todo).
         let mut perfil = Vec::new();
         let mut pares = Vec::new();

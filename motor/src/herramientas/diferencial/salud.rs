@@ -15,6 +15,8 @@
 //! contenido como salida de `--version`), así que se compara la respuesta MCP ENTERA sin traducir
 //! rutas. Los casos con divergencia catalogada (D-112, D-113) exigen igualdad en todo menos en la
 //! comprobación que diverge, y en esa la forma de Rust.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. La versión y el recuento de `health` se editaron a propósito en el oráculo; NO se regenera.
 
 use super::congelado::{cargar, raiz_repo};
 use super::dobles::{

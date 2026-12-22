@@ -225,9 +225,11 @@ fn con_reflejos_y_avisos_las_pendientes_propias_entran_y_el_total_cabe() {
     }
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains(MARCA_DE_REFLEJOS), "faltan los reflejos");
-    for i in 0..3 {
+    // Con los reflejos del ADN real y los dos avisos caben enteras dos; la tercera se cuenta.
+    for i in 0..2 {
         assert!(t.contains(&format!("Pendiente número {i}")), "{t}");
     }
+    assert!(t.contains("+1 pendientes más"), "{t}");
     assert!(largo(&t) <= TOPE, "el bloque mide {}", largo(&t));
 }
 

@@ -1,5 +1,5 @@
 {
-  "version": "1.28",
+  "version": "1.29",
   "referencia": [
     {
       "id": "adn-001",
@@ -136,6 +136,38 @@
       "adn_version": "1.0",
       "topic": "miura-recall-adn",
       "evidence": "junio 2026"
+    },
+    {
+      "id": "adn-024",
+      "trigger": "Cómo se construye una preferencia (1 de 4): qué merece entrar y qué queda fuera",
+      "lesson": "QUÉ ENTRA: una regla se gana el sitio si responde a un fallo repetido o a un incidente serio, si es una decisión del usuario o de su entorno que el modelo no puede deducir, o si protege algo sin vuelta atrás (datos, seguridad, hardware, producción en vivo). Lo que el modelo ya hace bien sin que se lo digan no entra. Lo que puede vigilar una máquina (compilador, lint, prueba, gancho) se impone ahí y la preferencia solo pide esa configuración. FUERA DE UNA PREFERENCIA: la historia del fallo que la originó y sus fechas (van a un recuerdo), el estado de un trabajo (traspaso) y las tareas (pendientes).",
+      "adn_version": "1.29",
+      "topic": "miura-recall-adn",
+      "evidence": "Mesa de capas de preferencias, 2026-12-20, siete rondas entre dos modelos: la primera reescritura de 43 preferencias y de unas reglas de lenguaje perdió o rebajó sin aviso unas 75 afirmaciones firmadas, dejó ocho entradas por encima de 900 caracteres y estimó mal los tamaños; lo cazaron tablas de afirmaciones auditadas por un segundo modelo y un contador. Gemela de adn-019 (atomicidad de los recuerdos) para las preferencias."
+    },
+    {
+      "id": "adn-025",
+      "trigger": "Cómo se construye una preferencia (2 de 4): forma, campos y longitudes",
+      "lesson": "FORMA: una situación por entrada; se parte lo que mezcla situaciones sin relación y se dejan juntos los pares que se entienden por contraste (qué exige permiso y qué no). Cuándo de 25 palabras como máximo. Cuerpo (Cuándo + Regla + Permitido, aparte ejemplos y notas por cliente): lo más corto que conserve todo el criterio, normalmente hasta 600-700 caracteres; por encima de 700 solo si es indivisible; nunca más de 900. Verbos comprobables, no eslóganes. Cuando una prohibición o exigencia pueda llevar a un modelo ligero a cortar de más, acótala en Permitido (solo acota, nunca impone obligaciones). Un ejemplo Incorrecto/Correcto solo en las reglas que más se malinterpretan.",
+      "adn_version": "1.29",
+      "topic": "miura-recall-adn",
+      "evidence": "Ver adn-024."
+    },
+    {
+      "id": "adn-026",
+      "trigger": "Cómo se construye una preferencia (3 de 4): para quién se escribe y dónde va",
+      "lesson": "LECTOR: el modelo más ligero, que puede ser un subagente sin acceso al usuario: donde la regla mande decidir con el usuario, añade qué hace un subagente (detenerse y reportarlo a quien le encargó). Sin nombres de herramientas, rutas ni modelos de un solo cliente; si la mecánica difiere, una nota rotulada por cliente. DÓNDE: lo que vale siempre, a la base; lo de un lenguaje, dominio o proyecto, a su capa, con los patrones de fichero que la cargan; si un patrón daría falsa seguridad o la capa no depende de ficheros, un disparador explícito en la base o en la capa padre. Una regla tiene un solo dueño: si dos entradas la necesitan, una la tiene y la otra remite a ella por su nombre, y si pueden chocar se dice cuál manda. No repitas lo que ya dicen los reflejos de Engram, si llegan a todos los clientes y subagentes donde debe aplicar.",
+      "adn_version": "1.29",
+      "topic": "miura-recall-adn",
+      "evidence": "Ver adn-024."
+    },
+    {
+      "id": "adn-040",
+      "trigger": "Cómo se construye una preferencia (4 de 4): reescribir varias en bloque sin perder lo firmado",
+      "lesson": "AL REVISAR EN BLOQUE: parte cada regla vieja en afirmaciones y da destino a cada una (igual, resumida, movida, retirada con motivo); que otro modelo distinto del que reescribe audite esa tabla, porque quien condensa pierde contenido sin notarlo (si solo hay un modelo, que la audite otra sesión independiente); mide los tamaños, no los estimes. Aflojar, endurecer o retirar algo firmado cuando cambie lo que nota el usuario, su seguridad o sus datos lo decide él, de una en una, en lenguaje llano y explicando qué pasa si dice que no; mientras no decida, se conserva lo firmado. Los ajustes técnicos que no cambian nada de eso se deciden y se le cuentan hechos con el antes y el después.",
+      "adn_version": "1.29",
+      "topic": "miura-recall-adn",
+      "evidence": "Ver adn-024."
     }
   ],
   "reflejos": [
@@ -268,6 +300,14 @@
       "adn_version": "1.25",
       "topic": "miura-recall-adn",
       "evidence": "memoria prospectiva v1 (3.25.0), mesa 2026-07-08 #1053/#1055; capa efímera handoff (4.4.0), mesa 2026-07-12: el destello-handoff como Spark contaminaba el corpus (pending-harvest lo cazaba a posteriori) → ahora muere en origen"
+    },
+    {
+      "id": "adn-039",
+      "trigger": "Vas a crear, retocar, partir, fundir o mover una preferencia del usuario",
+      "lesson": "Una preferencia = UNA situación. Repasa antes las capas para no duplicar. Tres campos: Cuándo (una frase con la situación que reconoces), Regla (imperativo comprobable; porqué breve si no es obvio) y Permitido (opcional: acota, nunca obliga). Escríbela para el modelo más ligero y sin contexto: sin historia, fechas, jerga interna ni herramientas de un solo cliente. Lo de un lenguaje, dominio o proyecto va a su capa, no a la base. Nada firmado se pierde, afloja ni endurece sin confirmación del usuario con antes/después. Guía: get_adn(kind:'reference'), adn-024, adn-025, adn-026 y adn-040.",
+      "adn_version": "1.29",
+      "topic": "miura-recall-adn",
+      "evidence": "Mesa de capas de preferencias, 2026-12-20, siete rondas entre dos modelos: la primera reescritura de 43 preferencias y de unas reglas de lenguaje perdió o rebajó sin aviso unas 75 afirmaciones firmadas, dejó ocho entradas por encima de 900 caracteres y estimó mal los tamaños; lo cazaron tablas de afirmaciones auditadas por un segundo modelo y un contador. Gemela de adn-019 (atomicidad de los recuerdos) para las preferencias."
     }
   ]
 }

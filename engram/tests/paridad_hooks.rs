@@ -11,6 +11,8 @@
 //! vectores `subagent-stop*` se editaron a propósito: salida `{}`, registro sin `injected`, sin
 //! ficheros `engram-subagent-stop-*.lock` y sin los casos `previo_*` (probaban el cerrojo). Regenerarlos
 //! desde Node perdería el cambio.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos de `user-prompt-reales.json` se editó a propósito; NO se regenera.
 
 mod paridad;
 

@@ -20,6 +20,8 @@
 //! DIFERENCIA DELIBERADA CON NODE: las descripciones de `health` y `get_adn` citan el genoma donde está, `recursos/adn.json`. `mcp-reales.json` se editó a propósito en esas dos frases; NO se regenera.
 //!
 //! DIFERENCIA DELIBERADA CON NODE: las descripciones de `recall` y `mark_useful` no presumen un gancho que inyecte Sparks. `mcp-reales.json` se editó a propósito en esas dos frases.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040, y la descripción de `set_preference` remite a la guía del genoma. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
 
 mod paridad;
 
