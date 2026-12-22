@@ -41,6 +41,10 @@
 //!    tope, al precalentamiento de los modelos (una carga no se interrumpe: si sigue, se abandona).
 //!    Después se para el enlace de la Colmena, que usa el almacén: sale antes del mantenimiento y del
 //!    cierre. Su plazo es el de los hilos de conexión; si vence, se registra y se sigue.
+//!    Antes de los dos, con los clientes y el panel ya fuera (nadie más encola), se vacía la cola de
+//!    las medidas de los turnos ([`super::medidas`]), que usa los modelos y el almacén. Su límite es
+//!    el MISMO instante en el que vence la espera del paso 3: no alarga el tope del cierre, y lo que
+//!    no dé tiempo se cuenta como descartado y queda en el registro.
 //! 6. Mantenimiento del almacén ([`super::cierre`]), con los clientes ya fuera: nadie escribe
 //!    mientras se poda y se reteje el grafo.
 //! 7. Se borra el testigo SOLO si sigue siendo el nuestro (y el socket, en el paso 2, también SOLO
@@ -50,7 +54,8 @@
 //!
 //! No todos los pasos tienen tope: la unión de los hilos de aceptación, del temporizador y del reloj
 //! de toques y el mantenimiento del paso 6 esperan sin plazo, así que el cierre no está acotado de
-//! extremo a extremo. Las esperas de los pasos 3 y 5 y la parada de la Colmena sí lo tienen. Un
+//! extremo a extremo. Las esperas de los pasos 3 y 5 (con el vaciado de las medidas) y la parada de
+//! la Colmena sí lo tienen. Un
 //! cliente que no lee no retiene el cierre indefinidamente (sus escrituras tienen tope y el cierre
 //! cancela las que estén en curso), pero los topes de varios clientes bloqueados se suman.
 //!
@@ -361,6 +366,14 @@ impl Demonio {
             e.log(&format!(
                 "[engramd] aviso: {} hilos no terminaron a tiempo; se cierra igualmente",
                 e.conexiones.hilos()
+            ));
+        }
+        // Las medidas de los turnos, antes que los modelos y el almacén que usan y con el límite de
+        // las peticiones en curso, para que el cierre no dure más por ellas.
+        let sin_medir = e.medidas.vaciar(limite);
+        if sin_medir > 0 {
+            e.log(&format!(
+                "[engramd] aviso: {sin_medir} turnos quedan sin medir (tope de espera del cierre agotado)"
             ));
         }
         if let Some(m) = &e.opciones.modelos {

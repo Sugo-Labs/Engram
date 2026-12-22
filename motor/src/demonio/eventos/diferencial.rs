@@ -17,6 +17,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (reparto del bloque de arranque): entre los reflejos y el puntero hay UN solo separador (Node emitía dos); un arranque `resume` no repite los reflejos (la conversación reanudada ya los lleva); y sin handoff propio pero con vivos en otros ámbitos el bloque añade la línea que los nombra. El oráculo se editó a propósito en las salidas de `session-start` afectadas (el separador doble de los 29 pasos con reflejos, los reflejos del paso `resume` de `base-vacia` y la línea de handoff ajeno del paso 2 de `con-datos`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (el turno no espera a su medida): Node hacía el recall de sombra dentro del hook de turno; aquí el turno solo lo encarga y el demonio lo hace después de contestar. La prueba recoge el encargo y lo cumple al terminar el paso, y así salida, registro, canario y estado se comparan con el mismo oráculo, sin editarlo.
+//!
 //! El oráculo ejecutó `runUserPromptHook`, `runSessionStartHook`, `runSubagentStartHook` y
 //! `runPostModelSwitchHook` sobre bases temporales con el embebedor sintético, el reloj congelado y la
 //! zona fijada, y guarda por paso la salida ENTERA, el registro (`stderr` y `log`), las líneas del
@@ -33,6 +35,7 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos y la versión se editaron a propósito en el oráculo; NO se regenera.
 
+use super::canario_turno::registrar_turno;
 use super::zona::zona_del_usuario;
 use super::{
     post_model_switch, session_start, subagent_start, user_prompt, EntornoEvento, Entrada,
@@ -49,7 +52,7 @@ use crate::herramientas::EntornoHerramientas;
 use crate::json::{Objeto, Valor};
 use crate::recall::anclajes::umbrales_organicos;
 use crate::sincro::bloquear;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -224,6 +227,13 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             EntornoHerramientas::nuevo(&config, umbrales_organicos(&config, datos).as_ref(), None);
         let lanzados = Cell::new(0_usize);
         let afinador = || lanzados.set(lanzados.get() + 1);
+        let encargada = RefCell::new(None);
+        let medidor = |medida| {
+            assert!(
+                encargada.replace(Some(medida)).is_none(),
+                "dos medidas en un turno"
+            );
+        };
         let e = EntornoEvento::nuevo(
             &base,
             &herramientas,
@@ -235,7 +245,8 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             reloj,
             zona_del_usuario(&config, reloj),
         )
-        .con_afinador(&afinador);
+        .con_afinador(&afinador)
+        .con_medidor(&medidor);
         let texto_o_nada = |c: &str| {
             paso.campo(c)
                 .and_then(Valor::como_texto)
@@ -258,6 +269,12 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             "post-model-switch" => post_model_switch(&e, &entrada),
             otro => panic!("evento desconocido en la referencia: {otro}"),
         };
+        if let Some(medida) = encargada.take() {
+            assert_eq!(medida.ahora, reloj, "el instante es el del turno");
+            if let Err(m) = registrar_turno(&e, &medida.prompt, &|| true) {
+                e.avisar(format!("[engram hook] log fallo: {m}"));
+            }
+        }
         let esperado = paso
             .campo("salida")
             .and_then(|s| s.campo("output"))

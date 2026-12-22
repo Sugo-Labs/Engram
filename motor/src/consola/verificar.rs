@@ -1,7 +1,8 @@
 //! `engram verificar`: autodiagnóstico de coherencia de la instalación desde la terminal (porte de
 //! `bin/verify.js`). Cáscara fina sobre [`crate::salud`]: es el MISMO diagnóstico que la
 //! herramienta MCP `health` y que el instalador, con una superficie de terminal (veredicto verde o
-//! rojo, y código de salida distinto de 0 si hay un fallo duro, para CI y guiones).
+//! rojo, y código de salida distinto de 0 si hay un fallo duro, para CI y guiones). Solo ella añade
+//! la línea de la medición de los turnos, que exige preguntar al demonio en marcha.
 //!
 //! Los hechos del corpus se leen de la base en UNA lectura y el diagnóstico se hace DESPUÉS, fuera
 //! de ella: lee ficheros de los clientes y puede interrogar al ejecutable instalado (con tope de
@@ -13,12 +14,13 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::almacen::consola::{con_entorno_de_proceso, resolver_ruta, Entorno};
 use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Opcion};
 use crate::rutas::Rutas;
-use crate::salud::{diagnosticar, Estado, HechosCorpus, Mundo};
+use crate::salud::{diagnosticar, medicion, Estado, HechosCorpus, Mundo};
 
 /// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda.
 pub static GRAMATICA: Gramatica = Gramatica::nueva(
@@ -91,7 +93,13 @@ fn mundo_del_proceso(entorno: &Entorno<'_>, ruta_bd: &Path) -> Mundo {
     let raiz = Rutas::detectar()
         .map(|r| r.raiz().to_path_buf())
         .unwrap_or_else(|_| PathBuf::from("."));
-    Mundo::del_proceso(entorno.config.clone(), raiz, ruta_bd)
+    let mut mundo = Mundo::del_proceso(entorno.config.clone(), raiz, ruta_bd);
+    mundo.medicion = {
+        let (raiz, base) = (mundo.raiz.clone(), ruta_bd.to_path_buf());
+        let config = entorno.config.clone();
+        Arc::new(move || medicion::del_demonio(&raiz, &base, &config))
+    };
+    mundo
 }
 
 /// Punto de entrada del ejecutable: el entorno real y los flujos del proceso.

@@ -29,6 +29,7 @@
 //! - [`estado`], [`conexiones`], [`sesiones`], [`oidos`]: el estado en memoria.
 //! - [`descarga`] y [`temporizador`]: la descarga por inactividad.
 //! - [`modelos`]: el ciclo de vida de los modelos (carga perezosa, precalentamiento y descarga).
+//! - `medidas`: la cola y el hilo de las medidas de los turnos (el canario no hace esperar al usuario).
 //! - [`reloj_toques`] y [`toques`]: el reloj de toques (qué vence y su temporizador).
 //! - [`base_datos`]: el almacén abierto, única instancia en escritura y su ciclo de vida.
 //! - [`cierre`]: el mantenimiento del almacén al apagar (porte de `cierre-motor.js`).
@@ -51,6 +52,7 @@ pub mod estado;
 pub mod eventos;
 pub mod herramientas;
 pub mod instancia;
+mod medidas;
 pub mod metodos;
 pub mod modelos;
 pub mod oidos;

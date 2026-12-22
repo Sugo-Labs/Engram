@@ -13,7 +13,7 @@
 //! - [`arranque`]: `SessionStartHandler` (reflejos, preferencias, avisos, pendientes, handoff).
 //! - [`avisos`]: los avisos de arranque (registro de `notices.js`).
 //! - [`prompt`]: el hook de turno (`runUserPromptHook`).
-//! - [`canario_turno`]: la telemetría de sombra del turno (único paso que embebe).
+//! - [`canario_turno`]: la telemetría de sombra del turno (lo único que embebe; se hace tras contestar).
 //! - [`subagente`] (`SubagentStart`).
 //! - [`modelo`] (`PostModelSwitch`).
 //! - [`limite`]: `toque-limite` (el despertar por límite de uso).

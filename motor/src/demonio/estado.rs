@@ -3,9 +3,10 @@
 //!
 //! Qué vive aquí (la sección 5 de la especificación del demonio): el registro, el testigo, el
 //! almacén, las conexiones, las sesiones, los oídos, el puente con la Colmena, el temporizador de
-//! descarga, el reloj de toques con su temporizador y los contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta estructura solo las reúne y
-//! guarda las banderas del ciclo de vida. No hay un cerrojo global: dos conexiones no se bloquean
-//! entre sí salvo en el instante de tocar el mismo mapa.
+//! descarga, el reloj de toques con su temporizador, la cola de las medidas de los turnos y los
+//! contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta estructura solo las
+//! reúne y guarda las banderas del ciclo de vida. No hay un cerrojo global: dos conexiones no se
+//! bloquean entre sí salvo en el instante de tocar el mismo mapa.
 //!
 //! Por qué `Estado` no deriva `Debug`: contiene el testigo de autenticación, que no debe poder
 //! acabar en un registro ni en un mensaje de error por un `{:?}` descuidado.
@@ -15,6 +16,8 @@
 use super::base_datos::BaseDelDemonio;
 use super::colmena::ColmenaDelDemonio;
 use super::conexiones::Conexiones;
+use super::medidas::ColaDeMedidas;
+use super::metodos::evento::medir_turno;
 use super::oidos::RegistroOidos;
 use super::opciones::Opciones;
 use super::registro::Registro;
@@ -53,10 +56,12 @@ pub struct Estado {
     pub(super) reloj: Reloj,
     /// Temporizador del reloj de toques, armado a la próxima hora de despertar.
     pub(super) temporizador_toques: Temporizador,
+    /// Las medidas de los turnos que quedan por hacer, con su hilo: ver [`super::medidas`].
+    pub(super) medidas: ColaDeMedidas,
     pub(super) sin_clientes_desde: Mutex<Option<i64>>,
-    /// Despachos (`tool.call`, `hook.event`) en marcha: mientras no baje a 0 el temporizador no
-    /// descarga nada.
-    pub(super) despachos_en_vuelo: AtomicUsize,
+    /// Despachos (`tool.call`, `hook.event`) en marcha y medidas de turnos por hacer: mientras no
+    /// baje a 0 el temporizador no descarga nada.
+    pub(super) despachos_en_vuelo: Arc<AtomicUsize>,
     /// Peticiones de cualquier método en marcha: el apagado espera a que bajen a 0.
     peticiones_en_curso: AtomicUsize,
     apagando: AtomicBool,
@@ -76,10 +81,19 @@ impl Drop for GuardaPeticion<'_> {
     }
 }
 
-/// Marca de un despacho de `tool.call` o `hook.event` en marcha (RAII).
-pub struct GuardaDespacho<'a>(&'a AtomicUsize);
+/// Marca de un despacho de `tool.call` o `hook.event` en marcha (RAII). Es dueña de su referencia al
+/// contador para poder viajar con una medida a la cola, más allá del turno que la encargó.
+pub struct GuardaDespacho(Arc<AtomicUsize>);
 
-impl Drop for GuardaDespacho<'_> {
+impl GuardaDespacho {
+    /// Apunta un despacho en `contador`; lo baja al soltarse.
+    pub(super) fn nueva(contador: &Arc<AtomicUsize>) -> Self {
+        contador.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(contador))
+    }
+}
+
+impl Drop for GuardaDespacho {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
@@ -110,7 +124,7 @@ impl Estado {
     ///
     /// # Errors
     ///
-    /// [`ErrorDemonio::Arranque`] si no se puede crear el hilo del temporizador.
+    /// [`ErrorDemonio::Arranque`] si no se puede crear uno de sus hilos.
     pub(super) fn nuevo(
         opciones: Opciones,
         registro: Registro,
@@ -149,6 +163,25 @@ impl Estado {
         .map_err(|e| {
             ErrorDemonio::Arranque(format!("no se pudo crear el hilo del reloj de toques: {e}"))
         })?;
+        // El de las medidas de los turnos, con el mismo enlace débil.
+        let para_medir = Arc::clone(&enlace);
+        let para_anotar = Arc::clone(&enlace);
+        let medidas = ColaDeMedidas::iniciar(
+            move |medida, puede_escribir| match para_medir.get().and_then(Weak::upgrade) {
+                Some(estado) => medir_turno(&estado, medida, puede_escribir),
+                None => Err("el demonio ya no está".to_string()),
+            },
+            move |causa| {
+                if let Some(estado) = para_anotar.get().and_then(Weak::upgrade) {
+                    estado.log(&format!("[engram hook] log fallo: {causa}"));
+                }
+            },
+        )
+        .map_err(|e| {
+            ErrorDemonio::Arranque(format!(
+                "no se pudo crear el hilo de las medidas de los turnos: {e}"
+            ))
+        })?;
         let colmena = ColmenaDelDemonio::nuevo(&opciones);
         let estado = Arc::new(Self {
             opciones,
@@ -163,8 +196,9 @@ impl Estado {
             temporizador,
             reloj: Reloj::new(),
             temporizador_toques,
+            medidas,
             sin_clientes_desde: Mutex::new(None),
-            despachos_en_vuelo: AtomicUsize::new(0),
+            despachos_en_vuelo: Arc::new(AtomicUsize::new(0)),
             peticiones_en_curso: AtomicUsize::new(0),
             apagando: AtomicBool::new(false),
             cierre,
@@ -222,9 +256,8 @@ impl Estado {
     }
 
     /// Apunta un despacho de herramienta u evento en marcha; baja al soltar la guarda.
-    pub fn despacho(&self) -> GuardaDespacho<'_> {
-        self.despachos_en_vuelo.fetch_add(1, Ordering::SeqCst);
-        GuardaDespacho(&self.despachos_en_vuelo)
+    pub fn despacho(&self) -> GuardaDespacho {
+        GuardaDespacho::nueva(&self.despachos_en_vuelo)
     }
 
     /// Peticiones en marcha ahora mismo.

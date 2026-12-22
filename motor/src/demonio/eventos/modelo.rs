@@ -73,7 +73,7 @@ pub fn post_model_switch<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_
                 l.insertar("to_model", Valor::Texto(destino.to_string()));
                 l.insertar("created", Valor::Booleano(r.created));
                 l.insertar("updated", Valor::Booleano(r.updated));
-                anexar(&ruta, l);
+                let _ = anexar(&ruta, l);
             }
         }
         Err(x) => e.avisar(format!(

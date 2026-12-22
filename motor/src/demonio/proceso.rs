@@ -28,7 +28,8 @@
 //!   aceptador de la tubería ([`super::aceptador`]) y aceptador HTTP (`red::http`), por vuelta del
 //!   bucle: se registra y se sigue aceptando, con el `crate::red::freno::Freno` si se repite.
 //!   El manejador de la API REST, el diagnóstico del `doctor` REST, el temporizador de descarga, la
-//!   descarga de modelos, cada paso del cierre y la trampa de SQLite capturan también.
+//!   descarga de modelos, cada medida de un turno ([`super::medidas`]), cada paso del cierre y la
+//!   trampa de SQLite capturan también.
 //! - Todo `Mutex` se toma con [`crate::sincro::bloquear`] (o `unwrap_or_else(PoisonError::into_inner)`):
 //!   el veneno se IGNORA a propósito y se sigue con el contenido. En el almacén es seguro porque
 //!   `Almacen::escribir` deshace la transacción en el `Drop` al desenrollar; en el resto, las

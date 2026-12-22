@@ -63,6 +63,7 @@ fn mundo_de(base: &Path, raiz: &Path, genoma: &str) -> Mundo {
         proyectos_extra: Vec::new(),
         traslado: Arc::new(|_| crate::salud::mundo::Traslado::SinSello),
         arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
+        medicion: Arc::new(|| None),
     }
 }
 

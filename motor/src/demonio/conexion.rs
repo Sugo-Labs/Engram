@@ -401,6 +401,7 @@ mod pruebas {
         assert!(protegido(&estado, "ok", || Ok(Valor::Nulo)).is_ok());
         estado.temporizador.detener();
         estado.detener_toques();
+        estado.medidas.vaciar(std::time::Instant::now());
         estado.base.cerrar(&estado.registro);
         std::fs::remove_dir_all(&dir).unwrap();
     }

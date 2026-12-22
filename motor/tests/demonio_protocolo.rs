@@ -433,7 +433,7 @@ fn m3_m12_admin_status_con_forma_de_node_y_cuenta_de_sesiones() {
     let mut c = a.cruda_autenticada();
     let r = c.llamar(1.0, "admin.status", vacio());
     let s = r.campo("result").unwrap();
-    // Mismas claves y mismo orden que Node.
+    // Mismas claves y mismo orden que Node, más la nuestra al final.
     let claves: Vec<&str> = s.como_objeto().unwrap().iter().map(|(k, _)| k).collect();
     assert_eq!(
         claves,
@@ -448,7 +448,8 @@ fn m3_m12_admin_status_con_forma_de_node_y_cuenta_de_sesiones() {
             "embedder",
             "hive",
             "http",
-            "unload_idle"
+            "unload_idle",
+            "turn_log"
         ]
     );
     assert_eq!(s.campo("proto").and_then(Valor::como_numero), Some(1.0));
@@ -486,6 +487,10 @@ fn m3_m12_admin_status_con_forma_de_node_y_cuenta_de_sesiones() {
     assert_eq!(
         texto(s.campo("unload_idle").unwrap()),
         r#"{"enabled":false,"grace_min":5,"armed":false}"#
+    );
+    assert_eq!(
+        texto(s.campo("turn_log").unwrap()),
+        r#"{"pending":0,"recorded":0,"dropped":0,"failed":0}"#
     );
     // M12: dos session_id distintos son dos sesiones; reincidir no crea otra. Las crean tool.call
     // Y hook.event; los hooks sin session_id usan la reserva y no cuentan (R-8).

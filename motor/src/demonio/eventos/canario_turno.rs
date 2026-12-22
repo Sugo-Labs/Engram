@@ -1,6 +1,8 @@
 //! La telemetría de sombra del turno (`ejecutarCanary` de Node): un recall que NO se sirve al agente
-//! (el corpus es PULL) y deja una línea en el registro del canario para el juez continuo. Es el
-//! ÚNICO paso del hook de turno que embebe.
+//! (el corpus es PULL) y deja una línea en el registro del canario para el juez continuo. Es lo
+//! ÚNICO del hook de turno que embebe, y por eso no se hace dentro de él: el turno entrega su
+//! [`MedidaDeTurno`] ([`encargar_medida`]) y el demonio la hace después de contestar
+//! ([`registrar_turno`], en el hilo de `crate::demonio::medidas`).
 //!
 //! Por qué comparte tubería con la herramienta `recall` (`recuperar_con_vector`, `brazo`,
 //! `entrelazar_brazos`): el canario mide lo mismo que el agente recibe; si armara los brazos o
@@ -17,7 +19,10 @@
 //! - El lazo de auto-profundidad se dispara aquí, gated por un TTL de 24 h (ver `afinar_si_toca`).
 //! - Mejor esfuerzo: un fallo se anota y no rompe el turno.
 //!
-//! Puerta pública: [`registrar_turno`].
+//! Solo se miden los turnos que escribe el usuario: el juez mide cómo responde el corpus a sus
+//! preguntas, y los informes de subagentes y avisos de tareas que el cliente manda como turno no lo son.
+//!
+//! Puerta pública: [`MedidaDeTurno`], [`encargar_medida`], [`registrar_turno`].
 
 use super::EntornoEvento;
 use crate::almacen::{experimentos, meta};
@@ -26,6 +31,7 @@ use crate::compat_js::{analizar_entero_js, iso_desde_ms, redondear_js};
 use crate::herramientas::contexto::Base;
 use crate::herramientas::recall::comun::{brazo, entrelazar_brazos, recuperar_con_vector};
 use crate::hooks::canario::{anexar, huella_de_consulta};
+use crate::hooks::palabras_usuario::lo_escribe_el_cliente;
 use crate::json::{objeto, Objeto, Valor};
 use crate::recall::anclajes::{backend_activo, diales_del_hook};
 use crate::recall::respuesta::FilaRecall;
@@ -113,22 +119,45 @@ fn candidato(f: &FilaRecall) -> Valor {
     ])
 }
 
-/// Hace el recall de sombra del turno y anexa su línea al registro. No devuelve nada: es un
-/// efecto de telemetría; los fallos van al registro del demonio.
-pub fn registrar_turno<B: Base>(e: &EntornoEvento<'_, B>, prompt: &str) {
-    let Some(ruta) = e.hooks.registro_canary() else {
-        return;
-    };
-    if let Err(m) = intentar(e, prompt, &ruta) {
-        e.avisar(format!("[engram hook] log fallo: {m}"));
-    }
+/// Lo que hace falta para medir un turno más tarde. La sesión no viaja: la línea del registro no la lleva.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MedidaDeTurno {
+    /// Lo que escribió el usuario.
+    pub prompt: String,
+    /// El instante del turno (ms): el de su línea y el de la recencia de su recall.
+    pub ahora: i64,
 }
 
-fn intentar<B: Base>(
+/// Entrega la medida del turno a quien la hace aparte. Nada que entregar con el registro apagado, ni
+/// si el mensaje lo escribe el cliente y no el usuario.
+pub fn encargar_medida<B: Base>(e: &EntornoEvento<'_, B>, prompt: &str) {
+    let Some(encargar) = e.medidor else {
+        return;
+    };
+    if e.hooks.registro_canary().is_none() || lo_escribe_el_cliente(prompt) {
+        return;
+    }
+    encargar(MedidaDeTurno {
+        prompt: prompt.to_string(),
+        ahora: e.ahora,
+    });
+}
+
+/// Hace el recall de sombra de un turno y anexa su línea al registro. El instante es el del entorno,
+/// que ha de armarse con [`MedidaDeTurno::ahora`]. `puede_escribir` se pregunta justo antes de
+/// escribir: con un «no» (el cierre dio la medida por descartada) la línea no se escribe.
+///
+/// # Errors
+///
+/// La causa por la que el turno se queda sin su línea (embebedor, almacén, configuración o disco).
+pub fn registrar_turno<B: Base>(
     e: &EntornoEvento<'_, B>,
     prompt: &str,
-    ruta: &std::path::Path,
+    puede_escribir: &dyn Fn() -> bool,
 ) -> Result<(), String> {
+    let Some(ruta) = e.hooks.registro_canary() else {
+        return Ok(());
+    };
     let base = opciones_base(e, prompt)?;
     // Fuera del cerrojo: embeber tarda y el almacén es de todos.
     let vector = e
@@ -202,7 +231,10 @@ fn intentar<B: Base>(
     if let Some(x) = exp {
         linea.insertar("exp", Valor::Objeto(x));
     }
-    anexar(ruta, linea);
+    if !puede_escribir() {
+        return Ok(());
+    }
+    anexar(&ruta, linea).map_err(|x| format!("no se pudo escribir la línea: {x}"))?;
     afinar_si_toca(e);
     Ok(())
 }

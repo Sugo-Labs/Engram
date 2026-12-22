@@ -57,7 +57,7 @@ pub fn registrar(ruta: &Path, tipo: &str, campos: Vec<(&str, Valor)>) {
     for (clave, valor) in campos {
         linea.insertar(clave, valor);
     }
-    anexar(ruta, linea);
+    let _ = anexar(ruta, linea);
 }
 
 /// Añade `{"ts": <ISO de ahora_ms>, "source": fuente, "pid": pid, ...carga}` + salto de línea al registro
@@ -71,20 +71,23 @@ pub fn registrar_evento(ruta: &Path, ahora_ms_evento: i64, fuente: &str, pid: u3
     for (clave, valor) in carga.iter() {
         linea.insertar(clave, valor.clone());
     }
-    anexar(ruta, linea);
+    let _ = anexar(ruta, linea);
 }
 
-/// Escribe una línea JSON al final del registro. Mejor esfuerzo: telemetría observacional, un
-/// fallo de escritura no rompe la operación que la emite (igual que en Node).
-pub fn anexar(ruta: &Path, linea: Objeto) {
-    let Ok(texto) = escribir(&Valor::Objeto(linea)) else {
-        return;
-    };
-    let _ = std::fs::OpenOptions::new()
+/// Escribe una línea JSON al final del registro. Es telemetría observacional: quien la emite dentro
+/// de una operación del usuario ignora el error (igual que en Node) para no romperla.
+///
+/// # Errors
+///
+/// El del sistema al abrir o escribir, o `InvalidData` si la línea no se puede poner en JSON.
+pub fn anexar(ruta: &Path, linea: Objeto) -> std::io::Result<()> {
+    let texto = escribir(&Valor::Objeto(linea))
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
+    std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(ruta)
-        .and_then(|mut f| f.write_all(format!("{texto}\n").as_bytes()));
+        .and_then(|mut f| f.write_all(format!("{texto}\n").as_bytes()))
 }
 
 /// Campo de la entrada de un hook como valor de registro: el texto si es una cadena y `null`

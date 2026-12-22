@@ -389,3 +389,65 @@ fn las_senales_de_cierre_apagan_ordenadamente() {
         assert!(c.cierra(Duration::from_secs(5)));
     }
 }
+
+/// El bloque de la medición de los turnos en la salida de `engram verificar` sobre la base de `p`:
+/// `(rótulo con icono, detalle)`, o `None` si no sale.
+fn medicion_en_verificar(p: &Proceso) -> Option<(String, String)> {
+    let mut orden = Command::new(env!("CARGO_BIN_EXE_engram"));
+    orden
+        .arg("verificar")
+        .env_clear()
+        .envs(entorno_aislado(&p.dir, &p.bd, &[]))
+        .current_dir(&p.dir);
+    let s = comun::proceso::ejecutar_con_plazo(&mut orden, None, comun::proceso::PLAZO_ORDEN);
+    let salida = String::from_utf8_lossy(&s.stdout).into_owned();
+    assert!(salida.contains("Servidor MCP + conexión"), "{salida}");
+    let mut lineas = salida.lines();
+    let rotulo = lineas.find(|l| l.contains("Medición de los turnos"))?;
+    Some((
+        rotulo.trim().to_string(),
+        lineas.next().unwrap_or_default().trim().to_string(),
+    ))
+}
+
+/// La orden real contra un demonio al día, contra ninguno, contra uno anterior que no manda el dato y
+/// contra uno que descartó turnos (estos dos, falsos: contestan `admin.status` con lo que se les da).
+#[test]
+fn verificar_dice_como_va_la_medicion_de_los_turnos() {
+    let _x = serie();
+    let mut p = Proceso::arrancar("di-medicion");
+    assert_eq!(
+        medicion_en_verificar(&p),
+        Some((
+            "✅ Medición de los turnos".to_string(),
+            "al día".to_string()
+        ))
+    );
+    p.apagar();
+    assert_eq!(medicion_en_verificar(&p), None, "sin demonio no hay línea");
+    let instancia = engram_motor::tuberia::extremo::Instancia {
+        extremo: p.extremo.clone(),
+        ruta_token: p.ruta_testigo(),
+    };
+    let con_estado = |estado: &'static str| {
+        comun::falso::Falso::lanzar(&instancia, move |mut c, _, _| {
+            while let comun::cruda::Lectura::Mensaje(m) = c.leer(Duration::from_secs(20)) {
+                c.enviar(&objeto([
+                    ("id", m.campo("id").cloned().unwrap_or(Valor::Nulo)),
+                    ("result", json(estado)),
+                ]));
+            }
+        })
+    };
+    let anterior = con_estado(r#"{"version":"5.1.0","proto":1,"sessions":0}"#);
+    assert_eq!(medicion_en_verificar(&p), None, "un demonio anterior");
+    drop(anterior);
+    let _con_descartes = con_estado(r#"{"version":"5.2.0","turn_log":{"dropped":7}}"#);
+    assert_eq!(
+        medicion_en_verificar(&p),
+        Some((
+            "⚠️ Medición de los turnos".to_string(),
+            "7 sin medir desde que arrancó el demonio, porque la cola estaba llena".to_string()
+        ))
+    );
+}

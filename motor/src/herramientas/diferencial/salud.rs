@@ -252,6 +252,8 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
         traslado: Arc::new(|_: &Path| crate::salud::mundo::Traslado::SinSello),
         // Ni el arranque automático de Windows (comprobación nueva de Rust).
         arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
+        // Ni la medición de los turnos (no la hay en Node: medía dentro del turno).
+        medicion: Arc::new(|| None),
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)

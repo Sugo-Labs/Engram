@@ -10,6 +10,7 @@
 //! [`Traslado`].
 
 use super::arranque::LectorDeArranque;
+use super::medicion::LectorDeMedicion;
 use crate::actualizador::intercambio::version_del_ejecutable;
 use crate::actualizador::version::Version;
 use crate::config::Config;
@@ -87,6 +88,9 @@ pub struct Mundo {
     /// ejecuta su lanzador. El oráculo de Node no tiene esta comprobación y la diferencial inyecta
     /// «sin problema».
     pub arranque: LectorDeArranque,
+    /// Quien pregunta al demonio cuántos turnos dejó sin medir. Sin dato por defecto: solo la orden
+    /// `engram verificar` lo enchufa.
+    pub medicion: LectorDeMedicion,
 }
 
 impl fmt::Debug for Mundo {
@@ -134,6 +138,7 @@ impl Mundo {
                     Arc::new(move || super::arranque::del_sistema(&raiz)),
                 )
             },
+            medicion: Arc::new(|| None),
             config,
             raiz,
         }
@@ -157,6 +162,7 @@ impl Mundo {
             revisa_traslado: false,
             traslado: Arc::new(|_| Traslado::SinSello),
             arranque: Arc::new(|| super::arranque::Arranque::SinProblema),
+            medicion: Arc::new(|| None),
         }
     }
 

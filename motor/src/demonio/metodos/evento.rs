@@ -14,13 +14,15 @@
 //! reloj apagado), es de [`crate::demonio::eventos`], para que el demonio y el diferencial corran
 //! el mismo código.
 //!
-//! Puerta pública: [`hook_event`], [`ContextoEvento`].
+//! Puerta pública: [`hook_event`].
 
 use super::herramienta::entorno_de_herramientas;
 use super::texto_recortado;
 use crate::actualizador::comprobar_del_proceso;
 use crate::compat_js::ahora_ms;
+use crate::demonio::base_datos::BaseDelDemonio;
 use crate::demonio::estado::Estado;
+use crate::demonio::eventos::canario_turno::{registrar_turno, MedidaDeTurno};
 use crate::demonio::eventos::zona::zona_del_usuario;
 use crate::demonio::eventos::{EntornoEvento, Entrada, Evento};
 use crate::demonio::reparto::{Peticion, Resultado};
@@ -29,23 +31,6 @@ use crate::json::{objeto, Valor};
 use crate::rutas::Rutas;
 use crate::tuberia::arranque::lanzar_desligado;
 use std::process::{Command, Stdio};
-
-/// Lo que recibe un evento.
-pub struct ContextoEvento<'a> {
-    /// Estado del demonio.
-    pub estado: &'a Estado,
-    /// `payload` tal cual llegó (`None` si no venía).
-    pub payload: Option<&'a Valor>,
-    /// `session_id` SIN normalizar (un número o `null` llegan como tales).
-    pub session_id: Option<&'a Valor>,
-    /// Identidad del cliente que declara el adaptador, nunca adivinada por el demonio.
-    pub client_id: Option<String>,
-    /// Superficie del cliente.
-    pub client_surface: Option<String>,
-    /// Scope del workspace dicho por el adaptador: `None` = la clave no viajaba; `Some(None)` =
-    /// «sin proyecto».
-    pub client_scope: Option<Option<String>>,
-}
 
 /// Lanza el afinador de la profundidad automática (`engram afinar`) como proceso independiente
 /// contra la MISMA base del demonio. Mejor esfuerzo: si no se puede lanzar, el siguiente turno tras
@@ -97,17 +82,18 @@ fn lanzar_comprobacion(estado: &Estado) {
     }
 }
 
-/// Arma el entorno del evento, ejecuta `f` y vuelca al registro del demonio lo que anotó.
+/// Arma el entorno de un evento ocurrido en `ahora`, ejecuta `f` y vuelca al registro del demonio lo
+/// que anotó.
 fn con_entorno<R>(
-    c: &ContextoEvento,
-    f: impl FnOnce(&EntornoEvento<'_, crate::demonio::base_datos::BaseDelDemonio>, &Entrada<'_>) -> R,
+    estado: &Estado,
+    ahora: i64,
+    f: impl FnOnce(&EntornoEvento<'_, BaseDelDemonio>) -> R,
 ) -> R {
-    let estado = c.estado;
     let opciones = &estado.opciones;
-    let ahora = ahora_ms();
     let herramientas = entorno_de_herramientas(opciones, false);
     let afinador = || lanzar_afinador(estado);
     let refrescador = || lanzar_comprobacion(estado);
+    let medidor = |medida| estado.medidas.encolar(medida, estado.despacho());
     let entorno = EntornoEvento::nuevo(
         &estado.base,
         &herramientas,
@@ -120,19 +106,29 @@ fn con_entorno<R>(
         zona_del_usuario(&opciones.config, ahora),
     )
     .con_afinador(&afinador)
-    .con_refrescador(&refrescador);
-    let entrada = Entrada {
-        payload: c.payload,
-        session_id: c.session_id,
-        client_id: c.client_id.as_deref(),
-        client_surface: c.client_surface.as_deref(),
-        client_scope: c.client_scope.as_ref().map(Option::as_deref),
-    };
-    let r = f(&entorno, &entrada);
+    .con_refrescador(&refrescador)
+    .con_medidor(&medidor);
+    let r = f(&entorno);
     for linea in entorno.registro() {
         estado.log(&linea);
     }
     r
+}
+
+/// Hace la medida de un turno ya contestado, con el instante de ese turno. La llama el hilo de
+/// [`crate::demonio::medidas`].
+///
+/// # Errors
+///
+/// La causa por la que el turno se queda sin su línea en el registro del canario.
+pub(in crate::demonio) fn medir_turno(
+    estado: &Estado,
+    medida: &MedidaDeTurno,
+    puede_escribir: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    con_entorno(estado, medida.ahora, |e| {
+        registrar_turno(e, &medida.prompt, puede_escribir)
+    })
 }
 
 /// `hook.event`.
@@ -157,22 +153,24 @@ pub fn hook_event(p: &Peticion) -> Resultado {
         Some(Valor::Texto(s)) if !s.is_empty() => p.estado.sesiones.resolver(s, |_| {}),
         _ => p.estado.sesiones.con_reserva(|_| {}),
     }
-    let contexto = ContextoEvento {
-        estado: p.estado,
+    let client_id = texto_recortado(p.params.campo("client_id"));
+    let client_surface = texto_recortado(p.params.campo("client_surface"));
+    let client_scope = p
+        .params
+        .campo("client_scope")
+        .map(|v| texto_recortado(Some(v)));
+    let entrada = Entrada {
         payload: p.params.campo("payload"),
         session_id,
-        client_id: texto_recortado(p.params.campo("client_id")),
-        client_surface: texto_recortado(p.params.campo("client_surface")),
-        client_scope: p
-            .params
-            .campo("client_scope")
-            .map(|v| texto_recortado(Some(v))),
+        client_id: client_id.as_deref(),
+        client_surface: client_surface.as_deref(),
+        client_scope: client_scope.as_ref().map(Option::as_deref),
     };
-    // Los eventos también calculan (recall del turno, cosecha): cuentan como despacho en vuelo
-    // para la descarga de modelos, igual que una herramienta.
+    // Un evento cuenta como despacho en vuelo para la descarga de modelos, igual que una
+    // herramienta; la medida del turno lleva su propia marca desde que se encola.
     let _despacho = p.estado.despacho();
-    let salida = con_entorno(&contexto, |e, entrada| {
-        evento.ejecutar(e, &p.estado.reloj, entrada)
+    let salida = con_entorno(p.estado, ahora_ms(), |e| {
+        evento.ejecutar(e, &p.estado.reloj, &entrada)
     });
     // Reprogramar el temporizador solo si el evento dejó una fila nueva en el reloj.
     if salida.rearmar_toques {

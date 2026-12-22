@@ -4,7 +4,11 @@
 //! contexto del editor, la salida de las órdenes locales, texto ajeno pegado. Si contase como
 //! suyo, una frase citada ahí dispararía una corrección o una despedida que nadie ha dicho.
 //!
-//! Puerta pública: [`palabras_del_usuario`].
+//! También manda turnos enteros que el usuario no ha escrito (el informe de un subagente, el mensaje
+//! de otra sesión, el aviso de una tarea en segundo plano), y el evento del hook de turno no dice de
+//! quién son: se reconocen por cómo empiezan ([`lo_escribe_el_cliente`]).
+//!
+//! Puerta pública (de la biblioteca): [`palabras_del_usuario`], [`lo_escribe_el_cliente`].
 
 use super::turno::bloques_de_texto;
 use crate::json::Valor;
@@ -28,6 +32,34 @@ const ENVOLTORIO_DE_ARGUMENTOS: [&str; 2] = ["<command-args>", "</command-args>"
 
 /// Comienzo del bloque que el cliente escribe cuando el usuario corta una respuesta.
 const AVISO_DE_INTERRUPCION: &str = "[Request interrupted by user";
+
+/// Línea con la que el cliente presenta el mensaje de otro agente o de otra sesión; sigue hasta el
+/// salto de línea con variantes («while you were working»).
+const PRESENTACION_DE_OTRA_SESION: &str = "Another Claude session sent a message";
+
+/// Cómo empieza, tras la presentación si la hay, un turno que manda el cliente.
+const APERTURAS_DEL_CLIENTE: [&str; 3] = [
+    "<task-notification>",
+    "<agent-message ",
+    "<cross-session-message ",
+];
+
+/// ¿El `prompt` de un turno lo escribe el cliente y no el usuario? Solo cuenta el comienzo: un
+/// mensaje del usuario que cita uno de estos más adelante sigue siendo suyo.
+///
+/// Las tareas programadas del cliente llegan con el texto que se programó, sin nada que las distinga.
+pub(crate) fn lo_escribe_el_cliente(prompt: &str) -> bool {
+    let texto = prompt.trim_start();
+    let cuerpo = match texto.strip_prefix(PRESENTACION_DE_OTRA_SESION) {
+        Some(resto) => resto
+            .split_once('\n')
+            .map_or("", |(_, cuerpo)| cuerpo.trim_start()),
+        None => texto,
+    };
+    APERTURAS_DEL_CLIENTE
+        .iter()
+        .any(|apertura| cuerpo.starts_with(apertura))
+}
 
 /// Texto propio del usuario en el `message.content` de un evento `user`, con sus bloques unidos por
 /// saltos de línea; vacío si no escribió nada (un resumen de compactación, por ejemplo).
@@ -122,6 +154,32 @@ mod pruebas {
     fn los_argumentos_de_una_orden_son_del_usuario() {
         let orden = "<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>hasta mañana</command-args>";
         assert_eq!(texto(orden).trim(), "hasta mañana");
+    }
+
+    #[test]
+    fn los_turnos_del_cliente_se_reconocen_por_su_comienzo() {
+        for t in [
+            "<task-notification>\n<task-id>a1</task-id>\n</task-notification>",
+            "Another Claude session sent a message:\n<agent-message from=\"b2\">informe</agent-message>\n\nnota",
+            "Another Claude session sent a message while you were working:\n<cross-session-message from=\"c3\">hola</cross-session-message>",
+            "\n <agent-message from=\"b2\">sin presentación</agent-message>",
+        ] {
+            assert!(lo_escribe_el_cliente(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn un_mensaje_del_usuario_que_cita_uno_del_cliente_es_del_usuario() {
+        for t in [
+            "¿qué significa <task-notification>?",
+            "me ha llegado esto:\n<agent-message from=\"b2\">informe</agent-message>",
+            "Another Claude session sent a message: ¿qué hago con eso?",
+            "Another Claude session sent a message\n¿y ahora <task-notification>?",
+            "<task-notifications>no es la etiqueta",
+            "",
+        ] {
+            assert!(!lo_escribe_el_cliente(t), "{t}");
+        }
     }
 
     #[test]

@@ -3,13 +3,14 @@
 //!
 //! Turno, en el orden de Node: línea de hora (siempre primera, arriba del bloque de Engram) ->
 //! arranque de la sesión si es su primera materialización ([`super::arranque`]) -> toque en el
-//! hombro (taps del genoma) -> telemetría del canario (embebe) -> pendientes
-//! vencidas. Cada paso accesorio va aislado: su fallo se anota y el turno sigue.
+//! hombro (taps del genoma) -> pendientes vencidas. Cada paso accesorio va aislado: su fallo se
+//! anota y el turno sigue. La telemetría del canario, que embebe, no es un paso del turno: con la
+//! respuesta ya compuesta se encarga a quien la hace aparte ([`super::canario_turno`]).
 //!
 //! Puerta pública: [`user_prompt`], [`session_start`].
 
 use super::arranque::{arrancar, Arranque, Origen};
-use super::canario_turno::registrar_turno;
+use super::canario_turno::encargar_medida;
 use super::vencidas::avisos_de_vencidas;
 use super::zona::linea_de_hora;
 use super::{EntornoEvento, Entrada};
@@ -86,7 +87,6 @@ pub fn user_prompt<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> 
         Ok(_) => {}
         Err(m) => e.avisar(format!("[engram hook] toque UserPromptSubmit fallido: {m}")),
     }
-    registrar_turno(e, prompt);
     let sesion_texto = match entrada.campo("session_id") {
         Some(Valor::Texto(s)) => Some(s.as_str()),
         _ => None,
@@ -97,6 +97,7 @@ pub fn user_prompt<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> 
         }
         salida.push_str(&linea);
     }
+    encargar_medida(e, prompt);
     salida
 }
 

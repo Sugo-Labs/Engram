@@ -5,6 +5,7 @@
 //!
 //! Puerta pública: [`EntornoEvento`], [`Entrada`].
 
+use super::canario_turno::MedidaDeTurno;
 use super::zona::ZonaDelUsuario;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
@@ -71,6 +72,9 @@ pub struct EntornoEvento<'a, B: Base> {
     /// canal). `None` en las pruebas: el aviso decide cuándo pedirlo, jamás se abre la red desde
     /// una prueba. El hook no la tiene: solo lee la caché.
     pub refrescador: Option<&'a dyn Fn()>,
+    /// Recibe la medida del turno para hacerla después de contestar (la cola del demonio); no debe
+    /// esperar. `None` donde no hay quien mida: el turno responde igual y no se mide.
+    pub medidor: Option<&'a dyn Fn(MedidaDeTurno)>,
     registro: Mutex<Vec<String>>,
 }
 
@@ -104,6 +108,7 @@ impl<'a, B: Base> EntornoEvento<'a, B> {
             hooks: Contexto::nuevo(config.clone(), Rutas::desde_raiz(raiz)),
             afinador: None,
             refrescador: None,
+            medidor: None,
             registro: Mutex::new(Vec::new()),
         }
     }
@@ -119,6 +124,13 @@ impl<'a, B: Base> EntornoEvento<'a, B> {
     #[must_use]
     pub fn con_refrescador(mut self, lanzar: &'a dyn Fn()) -> Self {
         self.refrescador = Some(lanzar);
+        self
+    }
+
+    /// Enchufa a quien recibe las medidas de los turnos.
+    #[must_use]
+    pub fn con_medidor(mut self, encargar: &'a dyn Fn(MedidaDeTurno)) -> Self {
+        self.medidor = Some(encargar);
         self
     }
 

@@ -179,6 +179,7 @@ mod pruebas {
                 sin_cambios: false,
             }),
             arranque: Arc::new(|| super::super::arranque::Arranque::SinProblema),
+            medicion: Arc::new(|| None),
         }
     }
 

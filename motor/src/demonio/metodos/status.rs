@@ -17,8 +17,10 @@
 //! - `source_version`: en Node, la versión del `package.json` de la raíz leída en caliente (deriva
 //!   del proceso vivo frente al repositorio). La versión del producto es la del ejecutable
 //!   (D-723), así que es la de este proceso; el campo se conserva porque la extensión lo lee.
+//! - `turn_log`: cuántas medidas de turnos hay por hacer y cuántas se registraron, se descartaron o
+//!   fallaron desde el arranque (clave añadida al final; Node medía dentro del turno y no tenía cola).
 //!
-//! Puerta pública: [`status`].
+//! Puerta pública: [`status`], [`CAMPO_MEDIDAS`], [`CAMPO_DESCARTADAS`].
 
 use crate::actualizador::version::Version;
 use crate::compat_js::ahora_ms;
@@ -33,6 +35,11 @@ use std::sync::OnceLock;
 
 /// Dimensión de los vectores del embebedor por defecto (Qwen3-Embedding-0.6B).
 const DIMENSION_QWEN: f64 = 1024.0;
+
+/// Bloque de la foto con el recuento de las medidas de los turnos.
+pub const CAMPO_MEDIDAS: &str = "turn_log";
+/// Medidas descartadas, dentro de [`CAMPO_MEDIDAS`]: lo que lee `engram verificar`.
+pub const CAMPO_DESCARTADAS: &str = "dropped";
 
 fn texto(t: &str) -> Valor {
     Valor::Texto(t.to_string())
@@ -145,6 +152,17 @@ fn http(e: &Estado) -> Valor {
     }
 }
 
+/// El recuento de las medidas de los turnos ([`crate::demonio::medidas`]).
+fn medidas(e: &Estado) -> Valor {
+    let c = e.medidas.contadores();
+    objeto([
+        ("pending", Valor::Numero(c.pendientes as f64)),
+        ("recorded", Valor::Numero(c.registradas as f64)),
+        (CAMPO_DESCARTADAS, Valor::Numero(c.descartadas as f64)),
+        ("failed", Valor::Numero(c.fallidas as f64)),
+    ])
+}
+
 /// `admin.status`.
 ///
 /// # Errors
@@ -189,6 +207,7 @@ pub(in crate::demonio) fn foto(e: &Estado) -> Valor {
                 ("armed", Valor::Booleano(e.descarga_armada())),
             ]),
         ),
+        (CAMPO_MEDIDAS, medidas(e)),
     ])
 }
 
