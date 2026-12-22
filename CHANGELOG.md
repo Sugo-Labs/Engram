@@ -7,6 +7,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 ### Cambios que requieren que hagas algo
 - **La API del panel local ya no admite la llave del demonio (`daemon.token`).** Solo la usa el propio panel, con una sesión que caduca. Si tienes un script que la llamaba, pásalo a las órdenes de consola (`engram --help`) o a un cliente MCP; con la llave responde `401`.
 - Actualiza también la extensión de VS Code: con una anterior, el panel embebido pierde la sesión al recargarse.
+- En la extensión, `sugoEngram.projectRoot` y `sugoEngram.dbPath` solo se leen de tus ajustes de usuario y solo admiten rutas completas de tu equipo. Si los tenías en los ajustes de un proyecto o apuntando a una carpeta de red, pon ahí una ruta local; mientras tanto se usa la instalación detectada.
 
 ### Añadido
 - El panel local gana la pestaña **Mapa**, la primera al abrirlo: el mismo mapa del corpus de la extensión de VS Code, también en el navegador. Al pulsar un punto se localiza su Spark en el listado.
@@ -39,6 +40,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - La situación de una capa que acaba en punto ya no sale con dos en el índice.
 
 ### Seguridad
+- La extensión de VS Code ya no busca el motor en la carpeta abierta ni deja que un proyecto elija qué programa se lanza o qué base se abre: abrir un repositorio ajeno podía ejecutar un programa que viniera dentro. Tampoco se activa hasta que confías en la carpeta.
+- Las ventanas de la extensión que enseñan Sparks, preferencias, ajustes y resultados solo ejecutan su propio código.
 - El panel se abre con un enlace de un solo uso que caduca a los 2 minutos y da una sesión propia: se cierra tras 35 minutos sin usarla, a las 12 horas, al bloquearse el panel o al reiniciar el demonio. Si alguien usa dos veces el mismo enlace, la sesión que abrió se cancela.
 - El panel se bloquea solo a los 30 minutos sin actividad y borra de la pantalla lo que enseñaba.
 - Ninguna web puede incrustar el panel ni leer sus datos: sus páginas llevan una política de contenido cerrada y cabeceras de aislamiento.
