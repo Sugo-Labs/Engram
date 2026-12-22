@@ -152,6 +152,9 @@ fn spark_al_azar(az: &mut Azar, id: i64) -> Spark {
         vence_en: az
             .chance(50)
             .then(|| AHORA + [-3.0, -1.0, 1.0, 5.0][az.hasta(4)] * DIA),
+        // Node no las conocía.
+        condicion: None,
+        esperando_a: None,
         supersede,
     }
 }

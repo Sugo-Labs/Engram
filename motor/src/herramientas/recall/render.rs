@@ -6,6 +6,8 @@
 //! Puerta pública (del módulo): [`Render`], [`tarjeta_miss`], [`escalonado`].
 
 use super::argumentos::Peticion;
+use crate::almacen::modelo::TIPO_PENDIENTE;
+use crate::almacen::pendientes::cadena::lo_que_falta;
 use crate::almacen::recuperacion::{puentes, OpcionesPuentes, Puentes};
 use crate::almacen::IdMemoria;
 use crate::formato::colmena::render_puentes;
@@ -59,7 +61,7 @@ pub(super) fn escalonado<B: Base>(
     // máximo y no se recorta. El reparto por nota la sustituye (una sola regla de forma).
     let banda = (e.render_adaptativo && p.limite_completos > 0.0 && !por_nota).then_some(e.banda);
     let servidos = (!p.sin_dedup).then(|| cx.sesion.servidos());
-    let sparks: Vec<Spark> = filas.iter().map(FilaRecall::a_spark).collect();
+    let sparks = sparks_de(cx, filas);
     let mut opciones = OpcionesRender {
         detallado: true,
         // Satura: un cupo mayor que `u32` es «todos completos», igual que en Node.
@@ -92,6 +94,26 @@ pub(super) fn escalonado<B: Base>(
         banda,
         puentes: recuento,
     }
+}
+
+/// Las filas como las pinta el render, con lo que falta para que toque cada pendiente. Sin ese dato la
+/// pendiente se pinta igual: un fallo queda en el registro.
+fn sparks_de<B: Base>(cx: &mut Contexto<'_, B>, filas: &[FilaRecall]) -> Vec<Spark> {
+    let mut sparks: Vec<Spark> = filas.iter().map(FilaRecall::a_spark).collect();
+    for s in &mut sparks {
+        let Some(id) = s.id.filter(|_| s.tipo.as_deref() == Some(TIPO_PENDIENTE)) else {
+            continue;
+        };
+        match cx.base.con(|a| a.leer(|l| lo_que_falta(l, id))) {
+            Ok(Some(f)) => (s.condicion, s.esperando_a) = (f.condicion, f.esperando_a),
+            Ok(None) => {}
+            Err(e) => cx
+                .efectos
+                .registro
+                .push(format!("[engram] recall sin lo que falta de #{id}: {e}")),
+        }
+    }
+    sparks
 }
 
 /// Los puentes del ranking PRIMARIO (las expansiones ya llegan con su puente rotulado). Son

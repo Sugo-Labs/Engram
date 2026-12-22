@@ -92,6 +92,9 @@ impl FilaRecall {
             similitud_puente,
             tipo: m.tipo.clone().filter(|_| !anexo),
             vence_en: m.due_at.filter(|_| !anexo).map(|t| t as f64),
+            // Los pone quien responde: están en otra tabla.
+            condicion: None,
+            esperando_a: None,
             supersede: self.cadena.as_ref().map(|c| CadenaDeSupersede {
                 cadena: c
                     .eslabones

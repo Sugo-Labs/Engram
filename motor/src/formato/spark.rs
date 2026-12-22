@@ -26,7 +26,7 @@
 //! [`construir_cabecera`], [`pie_de_pendiente`], [`linea_de_supersede`], [`icono_de_frescura`],
 //! [`huele_a_podrido`], [`detectar_pares_de_refinamiento`], [`desempate_por_fecha`].
 
-use super::agenda::orden_de_cierre;
+use super::agenda::{linea_de_condicion, orden_de_cierre};
 use crate::almacen::modelo::TIPO_PENDIENTE;
 use crate::almacen::IdMemoria;
 use crate::compat_js::{a_fijo_js, cortar_utf16, iso_desde_ms, longitud_utf16};
@@ -98,6 +98,10 @@ pub struct Spark {
     pub tipo: Option<String>,
     /// Vencimiento de una pendiente, en milisegundos desde la época.
     pub vence_en: Option<f64>,
+    /// Condición con la que toca una pendiente.
+    pub condicion: Option<String>,
+    /// Pendiente que tiene que cerrarse antes que esta.
+    pub esperando_a: Option<IdMemoria>,
     /// Cadena de supersede.
     pub supersede: Option<CadenaDeSupersede>,
 }
@@ -596,10 +600,19 @@ pub fn construir_cabecera(
 }
 
 /// Pie de una pendiente que aflora en recall: al cumplirla debe cerrarse EN EL MISMO TURNO (una
-/// pendiente cumplida sin cerrar es un error de comisión: el siguiente agente la re-ejecuta).
+/// pendiente cumplida sin cerrar es un error de comisión: el siguiente agente la re-ejecuta). Delante
+/// va lo que falta para que toque.
 pub fn pie_de_pendiente(s: &Spark) -> Option<String> {
     match (s.tipo.as_deref(), s.id) {
-        (Some(TIPO_PENDIENTE), Some(id)) => Some(format!("→ {}", orden_de_cierre(id))),
+        (Some(TIPO_PENDIENTE), Some(id)) => {
+            let condicion = s.condicion.as_deref().map(linea_de_condicion);
+            let espera = s.esperando_a.map(|a| format!("después de #{a}"));
+            let partes: Vec<String> = [condicion, espera, Some(orden_de_cierre(id))]
+                .into_iter()
+                .flatten()
+                .collect();
+            Some(format!("→ {}", partes.join(" · ")))
+        }
         _ => None,
     }
 }

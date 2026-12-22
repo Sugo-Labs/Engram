@@ -47,6 +47,11 @@ pub(super) use {cadena_de, espera_de};
 const ESPERAN_POR: &str = concat!("SELECT id, trigger, condicion FROM pendientes_estado JOIN memories ON id = memory_id WHERE despues_de IS NOT NULL AND type = '", tipo_pendiente!(), "' AND ", espera_de!(), " = ?1 ORDER BY id");
 /// Lo que liberó a cada uno es el último cierre de su cadena, esté donde esté en ella.
 const RELEVOS: &str = concat!("SELECT memory_id, anterior, c.cierre FROM (SELECT memory_id, dicha_en, (", cadena_de!(), "SELECT k.id FROM cadena JOIN pendientes_cerradas k ON k.id = cadena.id ORDER BY k.cerrada_en DESC, cadena.n LIMIT 1) AS anterior FROM pendientes_estado WHERE despues_de IS NOT NULL AND ", espera_de!(), " IS NULL) JOIN pendientes_cerradas c ON c.id = anterior JOIN memories m ON m.id = memory_id WHERE m.type = '", tipo_pendiente!(), "' AND m.superseded_by IS NULL AND (dicha_en IS NULL OR c.cerrada_en > dicha_en) ORDER BY memory_id");
+const LO_QUE_FALTA: &str = concat!(
+    "SELECT condicion, ",
+    espera_de!(),
+    " AS esperando_a FROM pendientes_estado WHERE memory_id = ?1"
+);
 const ANTERIOR: &str = "SELECT despues_de FROM pendientes_estado WHERE memory_id = ?1 UNION ALL SELECT despues_de FROM pendientes_cerradas WHERE id = ?1";
 const ES_ENCARGO_VIVO: &str = concat!(
     "SELECT 1 FROM memories WHERE id = ?1 AND type = '",
@@ -74,6 +79,33 @@ definir_fila! {
         /// Si se descartó, quizá este ya no tenga sentido.
         cierre: Cierre = "cierre",
     }
+}
+
+definir_fila! {
+    /// Qué tiene que pasar antes de que toque un pendiente vivo.
+    LoQueFalta {
+        /// La condición con la que se apuntó.
+        condicion: Option<String> = "condicion",
+        /// El que tiene delante.
+        esperando_a: Option<IdMemoria> = "esperando_a",
+    }
+}
+
+/// Lo que falta para que toque `id`. `None` si no tiene estado propio o la base está sin migrar.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub(crate) fn lo_que_falta(
+    l: &Lectura<'_>,
+    id: IdMemoria,
+) -> Result<Option<LoQueFalta>, ErrorAlmacen> {
+    if !tiene_vida_de_pendientes(l.conexion())? {
+        return Ok(None);
+    }
+    Ok(l.conexion()
+        .preparar(LO_QUE_FALTA)?
+        .una(&[&id], LoQueFalta::de_fila)?)
 }
 
 /// Los pendientes vivos que esperan a `id`, directamente o a través de otros descartados.

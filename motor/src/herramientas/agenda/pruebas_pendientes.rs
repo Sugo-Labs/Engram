@@ -8,6 +8,7 @@ use super::super::{
     Respuesta, SinColmena,
 };
 use super::pruebas::{SesionVacia, SinTope};
+use crate::almacen::consola::reindexar::reindexar_corpus;
 use crate::almacen::diferencial::jugador::{fijar_reloj, reloj_del_arnes};
 use crate::almacen::modelo::{Pendiente, Situacion};
 use crate::almacen::pendientes::cadena::relevos;
@@ -422,6 +423,15 @@ fn la_condicion_va_en_el_vector_y_sobrevive_a_todo_el_que_lo_recalcula() {
     let r = b.llamar(Herramienta::Repair, "{}");
     assert!(!r.es_error(), "{}", texto(r));
     assert!(b.embebido_como(id, con), "repair");
+    // Y el reindexado entero, que parte de cero.
+    b.sql("DELETE FROM memory_vectors_trigger");
+    let hechas = reindexar_corpus(
+        &mut b.base.lock().unwrap(),
+        &EmbebedorSintetico,
+        &mut |_, _| {},
+    );
+    assert_eq!(hechas, Ok(1));
+    assert!(b.embebido_como(id, con), "reindexar");
     // `correct` cambia el título y conserva la condición.
     let r = b.llamar(
         Herramienta::Correct,
@@ -439,6 +449,32 @@ fn la_condicion_va_en_el_vector_y_sobrevive_a_todo_el_que_lo_recalcula() {
     b.bien(&format!(r#"{{"op":"edit","id":{id},"when":null}}"#));
     assert!(b.embebido_como(id, "publicar el manual"));
     assert_eq!(b.vivo(id).unwrap().condicion, None);
+}
+
+#[test]
+fn el_recall_dice_que_falta_para_que_toque() {
+    let b = Banco::nuevo();
+    let antes = b.apuntar("montar la maqueta", "");
+    let id = b.apuntar(
+        "publicar la guía",
+        &format!(r#","when":"salga la versión nueva","after":{antes}"#),
+    );
+    let ver = || {
+        let r = r#"{"query":"publicar la guía cuando salga la versión nueva","no_dedup":true}"#;
+        texto(b.llamar(Herramienta::Recall, r))
+    };
+    let con_todo = format!("→ cuando: salga la versión nueva · después de #{antes} · al cumplirla");
+    assert!(ver().contains(&con_todo), "{}", ver());
+    b.bien(&format!(
+        r#"{{"op":"done","id":{antes},"proof":"montada"}}"#
+    ));
+    assert!(
+        ver().contains("→ cuando: salga la versión nueva · al cumplirla"),
+        "{}",
+        ver()
+    );
+    b.bien(&format!(r#"{{"op":"edit","id":{id},"when":null}}"#));
+    assert!(ver().contains("→ al cumplirla"), "{}", ver());
 }
 
 #[test]
