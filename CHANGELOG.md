@@ -2,7 +2,20 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
-## [5.2.0] — 2026-12-22
+## [5.2.0] — 2026-12-23
+
+### Pendientes: ahora se dicen, se cierran y no se acumulan
+- Con tu primer mensaje de cada sesión, el asistente te dice los pendientes del proyecto en el que estás: cinco como mucho, y cuántos hay en total. Los demás van rotando en las sesiones siguientes. Salen también los que ya tenías apuntados, sin configurar nada.
+- La lista es de trabajo en equipo: tuya y de todos los modelos que usas. Cada pendiente guarda quién lo apuntó y quién lo cerró.
+- Cuentan también los proyectos que están dentro de la carpeta abierta y los que la contienen, no solo el que se llama igual que ella. De otra carpeta solo sale el que se parezca mucho a lo que pides.
+- Cerrar uno exige decir qué demuestra que está hecho. Lo cerrado se guarda 180 días, con su prueba, y se puede reabrir.
+- Un pendiente se puede posponer hasta una fecha, dejar para después de otro o para cuando se cumpla una condición. Al cerrar uno se avisa del que iba detrás.
+- Después de un commit, el asistente mira si ha cumplido alguno. Al acabar un turno se le pregunta solo si lo hecho se parece mucho a uno, y se le recuerda una vez que te diga la lista si no lo hizo. Engram nunca cierra ninguno por su cuenta.
+- Si uno se te ha dicho tres veces y sigue igual, el asistente te pregunta si lo pospones o lo descartas. Si se acumulan los atrasados, te ofrece repasarlos.
+- No se apunta dos veces lo mismo en un proyecto.
+- Pestaña **Pendientes** en el panel y vista **Pendientes** en VS Code: por proyecto, con el texto completo y botones para dar por hecho, posponer, descartar y reabrir.
+- En Antigravity salen también con el primer mensaje y tras un commit. Al acabar el turno no se pregunta, porque ese cliente no lo permite sin gastar otra respuesta.
+- `ENGRAM_PENDIENTES_DISABLE=1` apaga los avisos; la lista sigue disponible.
 
 ### Cambios que requieren que hagas algo
 - **La API del panel local ya no admite la llave del demonio (`daemon.token`).** Solo la usa el propio panel, con una sesión que caduca. Si tienes un script que la llamaba, pásalo a las órdenes de consola (`engram --help`) o a un cliente MCP; con la llave responde `401`.
@@ -15,12 +28,14 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Orden `/engram-panel` en Claude Code: abre el panel con las carpetas del proyecto encendidas en el mapa. La pone y la retira el instalador.
 - `engram panel` acepta `--carpeta <ruta>` (repetible) para elegir qué proyectos se encienden en el mapa; sin ella usa la carpeta actual.
 - Las preferencias se ven agrupadas por capas en el panel, en la lista lateral de VS Code y en su editor: cada bloque dice cuántas tiene, cuándo se carga y a qué ficheros afecta su freno. Las generales salen primero y abiertas.
-- Guía para escribir preferencias en el genoma (versión 1.29), y aviso al proponer una con la situación o el texto demasiado largos. Avisa, no impide guardarla.
+- Genoma 1.30, con una guía para escribir preferencias y otra para llevar la lista de pendientes. Aviso al proponer una con la situación o el texto demasiado largos. Avisa, no impide guardarla.
 - `engram verificar` dice si algún turno se quedó sin medir y por qué.
 
 ### Cambiado
 - El demonio contesta al hook de cada turno en milésimas de segundo: la medición interna del recall se hace después, en segundo plano. Antes, con un mensaje largo o el modelo sin cargar, el asistente podía esperar varios segundos y perder la hora y el contexto de arranque.
-- Al empezar una sesión llegan siempre tus pendientes y el traspaso de la sesión anterior; antes se quedaban fuera por falta de sitio. Lo que no cabe se resume en una línea con su recuento, y si el traspaso es de otro proyecto se dice de cuál.
+- El traspaso de la sesión anterior le llega siempre entero al asistente; antes casi nunca cabía al arrancar y tenía que pedirlo. Si solo lo hay en otro proyecto, se dice en cuál.
+- La base sube sola al esquema 4 al actualizar y deja antes una copia verificada en `pre-5.2.0/`.
+- Cierra y vuelve a abrir las sesiones que tuvieras abiertas al actualizar: siguen con las instrucciones anteriores.
 - Al reanudar una conversación no se repiten los reflejos que ya lleva.
 - Los avisos de mantenimiento del corpus (temas casi duplicados y memorias mal guardadas) pasan del arranque de cada sesión a `engram verificar`.
 - Al proponer un cambio de preferencia, el antes y el después enseñan solo las frases que cambian.

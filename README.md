@@ -212,6 +212,18 @@ No hace falta bloque `env`: Engram no necesita secretos.
 
 Engram expone 17: `recall`, `remember`, `correct`, `forget`, `supersede`, `unsupersede`, `list_memories`, `mark_useful`, `propose_reflection`, `stats`, `health`, `repair`, `get_adn`, `get_preferences`, `set_preference`, `pending` y `handoff`. `mark_useful` es el termómetro: el asistente marca qué recuerdos le sirvieron de verdad, y esa señal mantiene sano el corpus.
 
+### Pendientes: la lista de trabajo del equipo
+
+Pídele al asistente que apunte algo para luego y no tendrás que acordarte tú. Con tu primer mensaje de la siguiente sesión en ese proyecto, él te dirá lo que hay pendiente.
+
+La lista es de todos: tuya y de cada modelo que uses. Un asistente puede apuntarse «cuando esté publicada la versión, actualiza la guía», y será otro, días después, quien lo vea, compruebe si ya toca y lo cierre.
+
+- **Al empezar** salen cinco como mucho, los de la carpeta en la que trabajas. Para verlos todos, pide «todos los pendientes» o abre la pestaña **Pendientes** del panel o la vista de VS Code.
+- **Al terminar algo**, el asistente cierra el pendiente diciendo qué lo demuestra. Si se equivoca, se reabre: lo cerrado se guarda 180 días.
+- **Si uno no toca ahora**, se pospone hasta una fecha, se deja para después de otro o se descarta.
+
+Que algo esté en la lista no autoriza al asistente a hacerlo: solo lo tiene presente. La lista llega por su cuenta en los clientes con hooks (Claude Code, Antigravity y los de agente de VS Code); en los demás, pídesela al asistente. `ENGRAM_PENDIENTES_DISABLE=1` apaga los avisos.
+
 ### Preferencias por capas
 
 Tus preferencias (cómo quieres que trabaje el asistente) no entran todas siempre. Se reparten en una **capa base**, que se carga al empezar cada sesión, y **capas por tema** (un lenguaje, una familia de proyecto, una actividad) que el asistente pide por su nombre cuando va a trabajar en ese tema. Al arrancar solo entra la base más una lista corta de las demás capas, con cuándo cargar cada una y la llamada exacta. Todo vive en la base de datos: copiarla a otro equipo se lleva capas, reglas e historial.
@@ -240,11 +252,11 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 
 ### Configuración
 
-Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **128 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
+Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **129 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
 
 ### Panel local
 
-`engram panel` abre en el navegador la vista local de tu corpus: el mapa, los Sparks con búsqueda y filtros, las preferencias agrupadas por capas, la configuración del motor y el estado. En el mapa salen encendidos los proyectos de la carpeta actual, o de las que indiques con `--carpeta <ruta>` (repetible). Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. El panel se bloquea solo a los 30 minutos sin actividad y borra lo que enseñaba; la sesión se cierra al bloquearse, tras 35 minutos sin usarla, a las 12 horas y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
+`engram panel` abre en el navegador la vista local de tu corpus: el mapa, los Sparks con búsqueda y filtros, los pendientes por proyecto, las preferencias agrupadas por capas, la configuración del motor y el estado. En el mapa salen encendidos los proyectos de la carpeta actual, o de las que indiques con `--carpeta <ruta>` (repetible). Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. El panel se bloquea solo a los 30 minutos sin actividad y borra lo que enseñaba; la sesión se cierra al bloquearse, tras 35 minutos sin usarla, a las 12 horas y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
 
 ### Actualizar
 

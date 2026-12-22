@@ -26,8 +26,8 @@ los mismos eventos que usan los hooks de Claude Code, servidos por el demonio.
    orden es `"<raíz de Engram>/bin/engram" hook vscode`; en Windows, `bin/engram.exe`): es
    exactamente la que escribe `engram instalar`.
 3. Reinicia / recarga el agente. En el primer turno verás los reflejos del ADN (SessionStart)
-   y, en cada prompt, la hora y, cuando toca, los hábitos y las pendientes vencidas
-   (UserPromptSubmit). El corpus no se inyecta: el agente lo consulta con `recall`.
+   y, en cada prompt, la hora y, cuando toca, los hábitos y los pendientes: la lista del proyecto en el
+   primero y los vencidos a su hora (UserPromptSubmit). El corpus no se inyecta: el agente lo consulta con `recall`.
 
 ## Contrato (referencia)
 

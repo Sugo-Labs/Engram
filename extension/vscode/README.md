@@ -16,6 +16,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
   servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
 - **Vista Preferencias**: lista tus preferencias en un bloque plegable por capa (primero las generales, abiertas), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
+- **Vista Pendientes**: los pendientes de cada proyecto y los últimos cerrados, con el texto completo y acciones para dar por hecho (pide qué lo demuestra), posponer, descartar y reabrir.
 - **Status bar**: `N sparks · demonio ✓/✗`; click enfoca la vista.
 - **Mapa del corpus**: una pestaña con tus Sparks en 3D y sus relaciones (con la tarjeta gráfica y respaldo en 2D); ver la sección «Mapa del corpus».
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,
@@ -126,7 +127,7 @@ eso la extensión edita el `.env` directamente en vez de replicar sus claves.
 
 **El catálogo lo sirve el motor (0.9.0).** Hasta la 0.8.2 el editor se fabricaba su propio catálogo
 leyendo `.env.example` - una segunda lista, escrita a mano, que envejecía sola. Ahora pide al motor
-su catálogo real (las **128 variables** de `recursos/env-catalog.json`) por el canal del demonio, con el
+su catálogo real (las **129 variables** de `recursos/env-catalog.json`) por el canal del demonio, con el
 estado de cada una: si manda tu `.env`, el entorno del sistema o el valor por defecto del código, y
 si un ajuste guardado está **pendiente de reinicio**. Es exactamente lo que ve la pestaña *Config*
 del panel local: dos superficies, un solo catálogo.
