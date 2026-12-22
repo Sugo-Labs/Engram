@@ -227,11 +227,11 @@ async function esperarSmoke(cond, que, ms = 3000) {
   await new Promise((r) => setTimeout(r, 300));
 
   // 0.8.0: la vista «Sparks» del lateral se retiró (gestión de Sparks = Panel local).
-  assert(registered.views.length === 2, `registra 2 tree-views (got ${registered.views.length})`);
+  assert(registered.views.length === 3, `registra 3 tree-views (got ${registered.views.length})`);
   const viewIds = registered.views.map((v) => v.id).sort();
   assert(
-    ['engramPrefs', 'engramStatus'].every((id) => viewIds.includes(id)),
-    'registra engramStatus/engramPrefs'
+    ['engramPendientes', 'engramPrefs', 'engramStatus'].every((id) => viewIds.includes(id)),
+    'registra engramStatus/engramPendientes/engramPrefs'
   );
   assert(!viewIds.includes('engramSparks'), 'ya NO registra la vista engramSparks (0.8.0)');
   // B4: el buscador es una webview view registrada aparte.
@@ -243,6 +243,7 @@ async function esperarSmoke(cond, que, ms = 3000) {
     'sugoEngram.refrescar', 'sugoEngram.doctor', 'sugoEngram.daemonStart', 'sugoEngram.daemonStop',
     'sugoEngram.abrirPanel', 'sugoEngram.abrirGrafo', 'sugoEngram.recall', 'sugoEngram.sparkDetalle',
     'sugoEngram.prefNueva', 'sugoEngram.prefEditar', 'sugoEngram.prefBorrar',
+    'sugoEngram.pendHecho', 'sugoEngram.pendPosponer', 'sugoEngram.pendDescartar', 'sugoEngram.pendReabrir',
     'sugoEngram.serviceStatus',
     // v0.8.1: reinicio completo del daemon (remedio del aviso de deriva de versión).
     'sugoEngram.reiniciarDaemon',

@@ -43,7 +43,7 @@ class Apertura {
   /**
    * Hecho: una vista cambió de visibilidad.
    *
-   * @param {string} vista Identificador de la vista (una de las tres del contenedor).
+   * @param {string} vista Identificador de la vista (una de las del contenedor).
    * @param {boolean} visible Nueva visibilidad.
    * @param {number} t Instante (ms).
    * @param {boolean} ajuste Valor VIGENTE de `sugoEngram.grafo.abrirAlEntrar` en este momento. Si

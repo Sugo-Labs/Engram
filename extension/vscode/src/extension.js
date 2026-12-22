@@ -5,6 +5,8 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { EstadoTreeProvider } = require('./estadoTree');
 const { PrefsTreeProvider } = require('./prefsTree');
+const { PendientesTreeProvider } = require('./pendientesTree');
+const { registrarOrdenes: registrarOrdenesDePendientes } = require('./pendientesOrdenes');
 const { SparkPanel } = require('./sparkPanel');
 const { PanelWebEngram } = require('./panelWeb');
 const { PrefsEditorPanel } = require('./prefsEditor');
@@ -30,6 +32,7 @@ let core = null;
 let statusItem = null;
 let estadoProvider = null;
 let prefsProvider = null;
+let pendientesProvider = null;
 let buscarProvider = null;
 let estadoView = null;   // TreeView (para fijar description del filtro, B5)
 let prefsView = null;
@@ -89,11 +92,16 @@ async function activate(context) {
     if (!core || !core.instalado) return null;
     return cargarPrefs();
   });
+  pendientesProvider = new PendientesTreeProvider(async () => {
+    if (!core || !core.instalado) return null;
+    return core.admin('admin.pendientes');
+  });
   // createTreeView (no registerTreeDataProvider) para poder fijar .description con el
   // filtro activo (B5) y enfocar vistas desde el buscador (B4).
   estadoView = vscode.window.createTreeView('engramStatus', { treeDataProvider: estadoProvider });
   prefsView = vscode.window.createTreeView('engramPrefs', { treeDataProvider: prefsProvider });
-  context.subscriptions.push(estadoView, prefsView);
+  const pendientesView = vscode.window.createTreeView('engramPendientes', { treeDataProvider: pendientesProvider });
+  context.subscriptions.push(estadoView, prefsView, pendientesView);
 
   // Una Apertura por ventana (su estado ES la ventana); se declara antes del buscador porque su
   // aviso la usa.
@@ -112,12 +120,13 @@ async function activate(context) {
   );
 
   // --- Apertura automática del mapa del corpus (una vez por ventana) ---
-  // registrada() va DESPUÉS de registrar las tres vistas para que el «visible» que VS Code
+  // registrada() va DESPUÉS de registrar las vistas para que el «visible» que VS Code
   // lanza al registrar una vista que ya estaba a la vista caiga dentro de la gracia y no abra.
   apertura.registrada(Date.now());
   context.subscriptions.push(
     estadoView.onDidChangeVisibility((e) => avisarVisibilidadMapa(apertura, 'engramStatus', e.visible)),
     prefsView.onDidChangeVisibility((e) => avisarVisibilidadMapa(apertura, 'engramPrefs', e.visible)),
+    pendientesView.onDidChangeVisibility((e) => avisarVisibilidadMapa(apertura, 'engramPendientes', e.visible)),
   );
 
   // --- Status bar ---
@@ -303,6 +312,7 @@ async function refrescarDatos() {
     log(`snapshot falló: ${e.message || e}`);
   }
   prefsProvider.refresh();
+  pendientesProvider.refresh();
 }
 
 async function refrescarDoctor() {
@@ -549,6 +559,12 @@ function registrarComandos(context) {
     terminalDelMotor,
     log,
   }));
+
+  registrarOrdenesDePendientes({
+    reg,
+    pending: (args) => { requireCore(); return core.tool('pending', args); },
+    refrescar: () => pendientesProvider.refresh(),
+  });
 
   reg('sugoEngram.prefNueva', async () => {
     requireCore();
