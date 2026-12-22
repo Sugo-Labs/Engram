@@ -15,7 +15,7 @@
 //! rechaza al cargar (Node lo pintaría como `undefined` en el bloque). Es un dato propio del
 //! proyecto y fallar alto y temprano es mejor que inyectar basura al modelo.
 //!
-//! Puerta pública: [`Adn`], [`Spark`], [`Clase`], [`ErrorAdn`], [`ruta_adn`]; la composición
+//! Puerta pública: [`Adn`], [`Spark`], [`Clase`], [`ErrorAdn`], [`VersionAdn`], [`ruta_adn`]; la composición
 //! del bloque de arranque vive en [`compositor`].
 
 pub mod compositor;
@@ -66,6 +66,30 @@ pub struct Adn {
     pub referencia: Vec<Spark>,
     /// `ENGRAM_REFLEXES`, en el orden del fichero.
     pub reflejos: Vec<Spark>,
+}
+
+/// Versión del genoma comparable por componentes numéricos (`1.9` < `1.28`; `1.28` = `1.28.0`).
+/// Dueño único de la comparación entre genomas.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct VersionAdn(Vec<u64>);
+
+impl VersionAdn {
+    /// `None` si alguna componente no es un número: una versión así no se compara con ninguna.
+    pub fn leer(texto: &str) -> Option<Self> {
+        let mut partes = texto
+            .split('.')
+            .map(|p| {
+                p.bytes()
+                    .all(|b| b.is_ascii_digit())
+                    .then(|| p.parse().ok())
+                    .flatten()
+            })
+            .collect::<Option<Vec<u64>>>()?;
+        while partes.last() == Some(&0) {
+            partes.pop();
+        }
+        Some(Self(partes))
+    }
 }
 
 /// Fallo al cargar el genoma: fichero ausente, JSON inválido o forma inesperada.
@@ -252,6 +276,18 @@ mod pruebas {
         ] {
             let (_carpeta, f) = escribir_temporal(malo);
             assert!(Adn::cargar(&f).is_err(), "{malo}");
+        }
+    }
+
+    #[test]
+    fn las_versiones_se_comparan_por_componentes() {
+        let v = |t: &str| VersionAdn::leer(t).unwrap_or_else(|| panic!("{t}"));
+        assert!(v("1.9") < v("1.28"));
+        assert!(v("1.28") < v("1.29"));
+        assert!(v("1.29") < v("2.0"));
+        assert_eq!(v("1.28"), v("1.28.0"));
+        for malo in ["", "t-1", "1.", "1.x", "+1.2", " 1.2", "1.2-rc1"] {
+            assert_eq!(VersionAdn::leer(malo), None, "{malo:?}");
         }
     }
 

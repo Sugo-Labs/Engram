@@ -378,6 +378,9 @@ fn recorrer(
         Nivel::Plan,
         &format!("Escribir {faltan} dato(s) de producto que faltan"),
     );
+    if let Some(s) = datos_producto::sustitucion(&carpeta) {
+        consola.log(Nivel::Plan, &s.aviso());
+    }
     consola.log(
         Nivel::Plan,
         "Continuar con `engram instalar --apply` desde la raíz nueva",
@@ -415,7 +418,10 @@ fn recorrer(
         let creadas = datos_producto::materializar(&carpeta).map_err(|e| e.to_string())?;
         consola.log(
             Nivel::Exito,
-            &format!("{} dato(s) de producto escritos", creadas.len()),
+            &format!(
+                "{} dato(s) de producto escritos",
+                creadas.creados.len() + usize::from(creadas.sustituido.is_some())
+            ),
         );
     }
 

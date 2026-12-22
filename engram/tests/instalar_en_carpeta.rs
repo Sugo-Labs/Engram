@@ -333,3 +333,56 @@ fn sin_red_la_instalacion_se_queda_hecha_y_sale_con_el_codigo_de_sin_modelo() {
         .join(engram_motor::rutas::MODELO_RERANKER)
         .exists());
 }
+
+#[test]
+fn reinstalar_sustituye_un_genoma_anterior_y_guarda_el_que_habia() {
+    let c = Cajon::nuevo("en-genoma");
+    let o = c.en(&["--apply", "--sin-modelo"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    let raiz = c.destino();
+    let ruta = raiz.join("recursos").join("adn.json");
+    let incrustado = std::fs::read(&ruta).unwrap();
+    let viejo = br#"{"version":"1.9","referencia":[],"reflejos":[]}"#;
+    std::fs::write(&ruta, viejo).unwrap();
+    let copias = || -> Vec<String> {
+        comun::proceso::nombres_en(&raiz.join("recursos"))
+            .into_iter()
+            .filter(|n| n.starts_with("adn.json.pre-"))
+            .collect()
+    };
+
+    // La simulación lo dice y no escribe; tanto el relanzado como la orden instalada igual.
+    let instalado = raiz.join("bin").join(nombre_exe());
+    for o in [
+        c.en(&[]),
+        c.lanzar(&instalado, &["instalar", "--dry-run", "--yes"]),
+    ] {
+        assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+        assert!(
+            texto_de(&o).contains("(1.9) es anterior"),
+            "{}",
+            texto_de(&o)
+        );
+        assert_eq!(std::fs::read(&ruta).unwrap(), viejo);
+        assert!(copias().is_empty());
+    }
+
+    let o = c.lanzar(&instalado, &["instalar", "--apply", "--yes"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    assert!(
+        texto_de(&o).contains("genoma ADN 1.9 sustituido"),
+        "{}",
+        texto_de(&o)
+    );
+    assert_eq!(std::fs::read(&ruta).unwrap(), incrustado);
+    let una = copias();
+    assert_eq!(una.len(), 1, "{una:?}");
+    assert_eq!(
+        std::fs::read(raiz.join("recursos").join(&una[0])).unwrap(),
+        viejo
+    );
+
+    let o = c.en(&["--apply", "--sin-modelo"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    assert_eq!(copias(), una);
+}

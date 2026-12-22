@@ -256,6 +256,9 @@ fn recorrer(
                 ),
             );
         }
+        if let Some(s) = datos_producto::sustitucion(raiz) {
+            consola.log(Nivel::Aviso, &s.aviso());
+        }
     }
 
     // 3) Plan.
@@ -281,12 +284,24 @@ fn recorrer(
         }
     }
     // Solo aquí (con `--apply` o tras el «sí») se escribe: ficheros del propio producto, creados
-    // si faltan, y la señal con la que `Rutas` reconocerá esta raíz sin repositorio (silenciosa).
+    // si faltan (y el genoma anterior, sustituido), y la señal con la que `Rutas` reconocerá esta raíz sin repositorio (silenciosa).
     // Van antes de aplicar el plan: la acción del ejecutable toma el cerrojo en `data/`.
-    for creada in datos_producto::materializar(raiz)? {
+    let datos = datos_producto::materializar(raiz)?;
+    for creada in &datos.creados {
         consola.log(
             Nivel::Exito,
             &format!("Datos del producto: creado {}", creada.display()),
+        );
+    }
+    if let Some(s) = &datos.sustituido {
+        consola.log(
+            Nivel::Exito,
+            &format!(
+                "Datos del producto: genoma ADN {} sustituido por el {} (copia en {})",
+                s.instalada,
+                s.nueva,
+                s.copia.as_deref().unwrap_or(&s.ruta).display()
+            ),
         );
     }
     instalacion::marcar(raiz).map_err(|e| ErrorInstalador::io(&entorno.raiz, e))?;

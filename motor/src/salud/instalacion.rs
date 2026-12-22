@@ -12,6 +12,7 @@ use super::mundo::Mundo;
 use crate::actualizador::diario::Apertura;
 use crate::adn::{ruta_adn, Adn};
 use crate::compat_js::{a_fijo_js, ms_de_instante};
+use crate::instalador::datos_producto;
 use crate::recall::anclajes::{anclaje_en_uso, fichero_medido, organico_activo};
 
 /// Presencia del modelo del backend `activo`, sin cargarlo.
@@ -109,9 +110,24 @@ pub(super) fn adn(mundo: &Mundo, informe: &mut Informe) {
             let reflejos = adn.reflejos.len();
             let referencia = adn.referencia.len();
             let total = reflejos + referencia;
+            let etiqueta = format!("Genoma ADN (recursos/adn.json v{})", adn.version);
+            if let Some(s) = datos_producto::sustitucion(&mundo.raiz) {
+                let remedio = Remedio::hooks();
+                return informe.anadir(
+                    "adn",
+                    &etiqueta,
+                    Estado::Aviso,
+                    format!(
+                        "es anterior al de este ejecutable (v{}): el agente recibe reflejos antiguos. `{}` lo sustituye y guarda copia del actual",
+                        s.nueva,
+                        remedio.orden_manual()
+                    ),
+                    Some(remedio),
+                );
+            }
             informe.anadir(
                 "adn",
-                &format!("Genoma ADN (recursos/adn.json v{})", adn.version),
+                &etiqueta,
                 if total > 0 { Estado::Ok } else { Estado::Fallo },
                 if total > 0 {
                     format!("{total} Sparks-gen ({reflejos} reflejos en cada sesión + {referencia} referencia 1ª vez/día); los inyecta el hook SessionStart (PUSH)")
@@ -234,6 +250,41 @@ mod pruebas_actualizador {
         );
         // El botón lleva la misma orden que el aviso, pero estructurada (sin shell).
         assert_eq!(c.remedio, Some(Remedio::recuperar_actualizacion()));
+        let _ = std::fs::remove_dir_all(raiz);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_adn {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn un_genoma_anterior_al_del_ejecutable_avisa_con_su_remedio() {
+        let raiz = std::env::temp_dir().join(format!("engram-salud-adn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&raiz);
+        std::fs::create_dir_all(raiz.join("recursos")).unwrap();
+        let mundo = Mundo::del_proceso(
+            Config::desde_pares::<_, &str, &str>([]),
+            raiz.clone(),
+            &raiz.join("data").join("m.db"),
+        );
+        let genoma = r#"{"version":"1.9","referencia":[{"id":"a","trigger":"t","lesson":"l"}],"reflejos":[]}"#;
+        std::fs::write(ruta_adn(&raiz), genoma).unwrap();
+        let mut viejo = Informe::default();
+        adn(&mundo, &mut viejo);
+        let c = &viejo.comprobaciones[0];
+        assert_eq!(c.estado, Estado::Aviso);
+        assert!(
+            c.detalle.contains("engram instalar --apply"),
+            "{}",
+            c.detalle
+        );
+        assert_eq!(c.remedio, Some(Remedio::hooks()));
+        std::fs::write(ruta_adn(&raiz), genoma.replace("1.9", "999")).unwrap();
+        let mut nuevo = Informe::default();
+        adn(&mundo, &mut nuevo);
+        assert_eq!(nuevo.comprobaciones[0].estado, Estado::Ok);
         let _ = std::fs::remove_dir_all(raiz);
     }
 }
