@@ -74,7 +74,6 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorIns
             Ok(())
         }
         Efecto::McpAntigravity { ruta } => mcp_antigravity::aplicar(cx, ruta),
-        Efecto::Skills { origen, destino } => skills::aplicar(cx, origen, destino),
         Efecto::SkillsIncrustadas {
             origen,
             destino,

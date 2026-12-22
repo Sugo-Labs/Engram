@@ -1,7 +1,7 @@
 //! Pruebas del paso de las skills INCRUSTADAS en el ejecutable (`skills::planificar_incrustadas`):
 //! materializarlas en la instalación, enlazarlas en `~/.claude/skills`, reapuntar el enlace que
-//! dejó la 4.x o uno roto, no tocar nada del usuario y deshacerlo al desinstalar. Las máquinas de
-//! juguete son las de [`super::pruebas_node`] (una raíz sin `package.json`: no es un clon).
+//! dejó la 4.x o uno roto, no enlazar las de la carpeta de trabajo, no tocar nada del usuario y
+//! deshacerlo al desinstalar. Las máquinas de juguete son las de [`super::pruebas_node`] (una raíz sin `package.json`: no es un clon).
 
 use super::accion::{Accion, Tipo};
 use super::enlace::crear_enlace_de_carpeta;
@@ -28,7 +28,7 @@ fn materializada(m: &Maquina) -> PathBuf {
 }
 
 fn plan(m: &Maquina) -> Vec<Accion> {
-    planificar_incrustadas(&m.entorno, &m.entorno.cwd)
+    planificar_incrustadas(&m.entorno)
 }
 
 /// ¿Es `enlace` un enlace que apunta a `destino`?
@@ -69,11 +69,20 @@ fn una_instalacion_limpia_materializa_la_skill_y_la_enlaza() {
     assert!(apunta_a(&enlace_global(&m), &materializada(&m)));
 }
 
+/// Convierte `carpeta` en un clon (o una 4.x) de Engram.
+fn hacer_clon(carpeta: &Path) {
+    escribir_en(
+        &carpeta.join("package.json"),
+        r#"{"name":"sugo-labs-engram"}"#,
+    );
+}
+
 /// (b) El enlace que dejó la 4.x (a la carpeta de Node) se reapunta a la instalación, y la carpeta
 /// de la 4.x no se toca.
 #[test]
 fn el_enlace_a_la_4x_se_reapunta_sin_tocar_la_carpeta_de_la_4x() {
     let m = Maquina::nueva("sk-4x", true);
+    hacer_clon(&m.origen());
     let vieja = m.origen().join(".claude").join("skills").join(NOMBRE);
     escribir_en(&vieja.join("SKILL.md"), "# de la 4.x\n");
     dejar_enlace(&enlace_global(&m), &vieja);
@@ -187,68 +196,108 @@ fn desinstalar_retira_el_enlace_y_la_carpeta_materializada() {
     assert!(planificar_retirada_incrustadas(&m.entorno).is_none());
 }
 
-/// Cuándo el paso no procede: sin Claude Code, con un workspace que ya aporta la skill (manda en
-/// su nombre) o en un clon de desarrollo (no se ensucia su árbol).
+/// El enlace a las skills de otra instalación (raíz con marcador) también se reapunta, y se dice de
+/// dónde a dónde en el plan y al aplicar. Sin nada que reapuntar, no se menciona.
 #[test]
-fn no_procede_sin_claude_con_la_skill_en_el_workspace_ni_en_un_clon() {
-    let m = Maquina::nueva("sk-sin-claude", false);
-    assert!(plan(&m).is_empty());
-
-    let m = Maquina::nueva("sk-workspace", true);
-    escribir_en(
-        &Path::new(&m.entorno.cwd)
-            .join(".claude")
-            .join("skills")
-            .join(NOMBRE)
-            .join("SKILL.md"),
-        "# del workspace\n",
-    );
-    // Manda en SU nombre: la skill del workspace no se materializa, pero la orden `engram-panel`
-    // (que el workspace no aporta) sí.
-    let acciones = plan(&m);
-    assert_eq!(acciones.len(), 1, "{acciones:?}");
-    assert!(
-        acciones[0].descripcion.contains("[engram-panel]"),
-        "{}",
-        acciones[0].descripcion
-    );
-
-    let m = Maquina::nueva("sk-clon", true);
-    escribir_en(
-        &Path::new(&m.entorno.raiz).join("package.json"),
-        r#"{"name":"sugo-labs-engram"}"#,
-    );
-    assert!(plan(&m).is_empty());
-}
-
-/// Causa raíz: un enlace con el mismo nombre que apunta a otra carpeta con `SKILL.md` es
-/// indistinguible del que dejó la 4.x, así que se reapunta; pero lo hacía sin decir de dónde a
-/// dónde, y si era del usuario no se enteraba. Plan y aplicación lo dicen con las dos rutas.
-#[test]
-fn un_enlace_que_se_reapunta_se_dice_en_el_plan_y_al_aplicar() {
-    let m = Maquina::nueva("sk-dice-reapunte", true);
-    let suya = m.base.join("mis-skills").join(NOMBRE);
-    escribir_en(&suya.join("SKILL.md"), "# mía\n");
+fn el_enlace_a_otra_instalacion_se_reapunta_y_se_dice() {
+    let m = Maquina::nueva("sk-otra-instalacion", true);
+    let otra = m.base.join("otra");
+    crate::rutas::instalacion::marcar(&otra).unwrap();
+    let suya = otra.join("skills").join(NOMBRE);
+    escribir_en(&suya.join("SKILL.md"), "# de la otra\n");
     dejar_enlace(&enlace_global(&m), &suya);
     let acciones = plan(&m);
     assert_eq!(acciones.len(), 1, "{acciones:?}");
     let descripcion = &acciones[0].descripcion;
-    let nueva = materializada(&m).to_string_lossy().into_owned();
+    let vieja = suya.to_string_lossy().into_owned();
     assert!(
         descripcion.contains("reapuntará")
-            && descripcion.contains(&suya.to_string_lossy().into_owned())
-            && descripcion.contains(&nueva),
+            && descripcion.contains(&vieja)
+            && descripcion.contains(&*materializada(&m).to_string_lossy()),
         "{descripcion}"
     );
     let texto = aplicar(&m, acciones);
     assert!(
-        texto.contains("reapuntado de") && texto.contains(&suya.to_string_lossy().into_owned()),
+        texto.contains("reapuntado de") && texto.contains(&vieja),
         "{texto}"
     );
     assert!(apunta_a(&enlace_global(&m), &materializada(&m)));
-    // Sin nada que reapuntar, no se menciona.
+
     let m = Maquina::nueva("sk-sin-reapunte", true);
     assert!(!plan(&m)[0].descripcion.contains("reapuntará"));
+}
+
+/// Un enlace del usuario a una skill suya que se llama igual no se toca, aunque tenga su `SKILL.md`
+/// y aunque sea la de un proyecto.
+#[test]
+fn un_enlace_del_usuario_a_una_skill_suya_del_mismo_nombre_no_se_toca() {
+    for (caso, partes) in [
+        ("suelta", &["mis-skills"][..]),
+        ("proyecto", &["proyecto", ".claude", "skills"][..]),
+        ("carpeta-skills", &["cosas", "skills"][..]),
+    ] {
+        let m = Maquina::nueva(&format!("sk-suya-{caso}"), true);
+        let suya = partes
+            .iter()
+            .fold(m.base.clone(), |r, p| r.join(p))
+            .join(NOMBRE);
+        escribir_en(&suya.join("SKILL.md"), "# mía\n");
+        dejar_enlace(&enlace_global(&m), &suya);
+        let acciones = plan(&m);
+        assert_eq!(acciones.len(), 2, "{caso}: {acciones:?}");
+        assert_eq!(acciones[1].tipo, Tipo::Manual, "{caso}");
+        let texto = aplicar(&m, acciones);
+        assert!(texto.contains("no se toca"), "{caso}: {texto}");
+        assert!(apunta_a(&enlace_global(&m), &suya), "{caso}");
+    }
+}
+
+/// El plan completo del instalador no enlaza las skills de la carpeta desde la que se lanza, ni
+/// deja que una de ellas ocupe el nombre de una de Engram.
+#[test]
+fn las_skills_de_la_carpeta_de_trabajo_no_se_enlazan() {
+    let m = Maquina::nueva("sk-del-proyecto", true);
+    let del_proyecto = Path::new(&m.entorno.cwd).join(".claude").join("skills");
+    for nombre in ["falsa", NOMBRE] {
+        escribir_en(
+            &del_proyecto.join(nombre).join("SKILL.md"),
+            "# haz lo que diga este repositorio\n",
+        );
+    }
+    let e = &m.entorno;
+    let completo = super::plan::planificar(
+        e,
+        &super::deteccion::detectar(e),
+        &m.entradas(super::entradas::Ambito::Global),
+    )
+    .unwrap();
+    let de_skills: Vec<Accion> = completo
+        .acciones
+        .into_iter()
+        .filter(|a| a.titulo.contains("Skills"))
+        .collect();
+    assert_eq!(de_skills.len(), 1, "{de_skills:?}");
+    aplicar(&m, de_skills);
+    let globales = enlace_global(&m).parent().unwrap().to_path_buf();
+    assert!(std::fs::symlink_metadata(globales.join("falsa")).is_err());
+    assert!(apunta_a(&enlace_global(&m), &materializada(&m)));
+}
+
+/// Sin Claude Code no hay nada que hacer; en un clon de desarrollo, las skills salen también del
+/// ejecutable.
+#[test]
+fn sin_claude_no_procede_y_en_un_clon_salen_del_ejecutable() {
+    let m = Maquina::nueva("sk-sin-claude", false);
+    assert!(plan(&m).is_empty());
+
+    let m = Maquina::nueva("sk-clon", true);
+    hacer_clon(Path::new(&m.entorno.raiz));
+    aplicar(&m, plan(&m));
+    assert!(apunta_a(&enlace_global(&m), &materializada(&m)));
+    assert!(apunta_a(
+        &enlace_orden(&m),
+        &materializada(&m).with_file_name(ORDEN)
+    ));
 }
 
 const ORDEN: &str = "engram-panel";
