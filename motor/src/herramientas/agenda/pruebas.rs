@@ -301,7 +301,7 @@ fn criterio_7_falta_una_sola_capa_por_repasar_y_se_rechaza_nombrandola() {
 }
 
 #[test]
-fn criterio_8_y_9_proponer_no_cambia_nada_y_enseña_el_antes_y_despues_entero() {
+fn criterio_8_y_9_proponer_no_cambia_nada_y_enseña_lo_que_cambia() {
     let (b, ids) = con_capas();
     let s = RepasoEnMemoria::nueva("S1");
     b.repasar_todo(&s);
@@ -318,13 +318,15 @@ fn criterio_8_y_9_proponer_no_cambia_nada_y_enseña_el_antes_y_despues_entero() 
     assert!(!r.error, "{}", r.texto);
     assert!(r.espejo.is_none(), "proponer no regenera el espejo");
     assert_eq!(b.conjunto(), antes, "proponer no toca el conjunto");
-    // Compuesto por el motor, con el texto COMPLETO de cada entrada tocada.
+    // Compuesto por el motor: las frases que cambian y cómo leer el resto.
     assert!(r.texto.contains("NO se ha aplicado nada todavía"));
     assert!(r.texto.contains("Cambio propuesto sobre la revisión 1"));
-    assert!(r.texto.contains("Regla: en español de España, sin relleno"));
+    assert!(r
+        .texto
+        .contains("- Se añade: en español de España, sin relleno"));
     assert!(r.texto.contains("Motivo: más claro"));
-    assert!(r.texto.contains("Cuándo aplica: al commitear"));
-    assert!(r.texto.contains("Regla: mensaje breve"));
+    assert!(r.texto.contains("Cambia de capa: «base» → «rust»"));
+    assert!(r.texto.contains("get_preferences(capa: \"base\")"));
     // La orden al modelo y el token.
     assert!(r.texto.contains("TAL CUAL, sin resumirlo"));
     let token = token_de(&r.texto);

@@ -47,7 +47,7 @@ Una preferencia solo puede desaparecer por `fundir`, `partir` o `retirar`, y las
 
 **Modelo: `set_preference`, en dos pasos.**
 
-1. Proponer: `{ plan, revision, resumen? }`. El motor rechaza si `revision` no es la vigente (otra sesión guardó: hay que volver a leer) o si la sesión no ha leído en modo repaso TODAS las capas en esa revisión (nombra las que faltan). Si pasa, valida y simula el plan sin aplicarlo, guarda la propuesta y devuelve el «antes y después» compuesto por el motor, con el texto completo de cada entrada tocada y las cuentas, más un `token` y la orden de enseñarlo literal al usuario y esperar.
+1. Proponer: `{ plan, revision, resumen? }`. El motor rechaza si `revision` no es la vigente (otra sesión guardó: hay que volver a leer) o si la sesión no ha leído en modo repaso TODAS las capas en esa revisión (nombra las que faltan). Si pasa, valida y simula el plan sin aplicarlo, guarda la propuesta y devuelve el «antes y después» compuesto por el motor (de una entrada que cambia, solo las frases quitadas y añadidas; las nuevas y las retiradas, enteras; de las fundidas o partidas, las frases que no pasan literales a ningún destino; avisa sin rechazar de un «Cuándo» de más de 25 palabras o un cuerpo de más de 900 caracteres), más un `token` y la orden de enseñarlo literal al usuario y esperar.
 2. Confirmar: `{ confirmar: "<token>" }`. Aplica si la propuesta existe, no ha caducado y la revisión sigue siendo la suya; devuelve la revisión nueva y regenera el espejo.
 
 La llamada antigua `{ trigger, lesson }` no escribe nada: responde con el procedimiento. `edit_preference` y `delete_preference` ya no existen; retocar y retirar son operaciones del plan. El catálogo es de 17 herramientas.

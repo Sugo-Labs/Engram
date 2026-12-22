@@ -16,12 +16,14 @@
 //! - aquí: una capa ([`render_capa`]) y «base más índice» ([`render_base_e_indice`]), que es lo
 //!   que cargan el arranque, el espejo, el carril en línea, los subagentes y `get_preferences()`;
 //! - [`indice`]: el bloque «Capas bajo demanda»;
-//! - [`antes_y_despues`]: lo que se enseña al usuario antes de confirmar un plan.
+//! - [`antes_y_despues`]: lo que se enseña al usuario antes de confirmar un plan;
+//! - [`frases`]: el corte en frases y su comparación.
 //!
 //! Puerta pública: [`render_capa`], [`render_base_e_indice`], [`render_indice_de_capas`],
 //! [`render_antes_y_despues`] y [`acotar_respuesta`].
 
 mod antes_y_despues;
+mod frases;
 mod indice;
 
 pub use antes_y_despues::render_antes_y_despues;

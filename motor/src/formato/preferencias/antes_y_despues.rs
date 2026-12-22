@@ -2,12 +2,15 @@
 //! cambio de preferencias.
 //!
 //! Lo compone el motor y no el modelo (spec §7.2): así el usuario ve exactamente lo que se va a
-//! aplicar, y el texto de cada entrada llega ÍNTEGRO (capa, cuándo aplica y regla), sin recortes:
-//! una regla recortada en la confirmación sería una regla que el usuario aprobó sin leer entera.
-//! El orden es estable (capas por nombre, entradas por id con las nuevas al final) para que la
-//! misma simulación dé siempre el mismo texto.
+//! aplicar. Para que lo pueda leer entero, de una entrada que cambia se enseñan solo las frases
+//! quitadas y añadidas; las nuevas y las que desaparecen van enteras, y de una fundida o partida,
+//! las frases que no pasan literales a ningún destino. Garantía: toda frase que se pierde o aparece
+//! sale en el texto. El orden es estable (capas por nombre, entradas por id con las nuevas al final)
+//! para que la misma simulación dé siempre el mismo texto.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+
+use super::frases::{comparar, normalizado, partir, Cambio};
 
 use crate::almacen::capas::NombreDeCapa;
 use crate::almacen::preferencias::{
@@ -16,9 +19,12 @@ use crate::almacen::preferencias::{
     TOPE_DE_CAPA,
 };
 
+/// Palabras del «Cuándo» que bastan para reconocer una entrada.
+const PALABRAS_DEL_NOMBRE: usize = 8;
+
 /// El texto que enseña lo que cambia `simulacion` sobre `antes`: cambios de capas, entradas
 /// nuevas, retocadas o movidas, las que solo cambian de posición, las que desaparecen (con su
-/// destino y su motivo) y el tamaño de cada capa afectada frente al tope.
+/// destino y su motivo), el tamaño de cada capa afectada frente al tope y cómo leer lo vigente.
 ///
 /// `antes` es el conjunto sobre el que se simuló; con otro, las capas y los tamaños de «antes»
 /// no cuadrarían con las entradas tocadas.
@@ -64,7 +70,7 @@ pub fn render_antes_y_despues(antes: &Conjunto, simulacion: &Simulacion) -> Stri
         let bloques = simulacion
             .cuentas
             .iter()
-            .map(bloque_de_cuenta)
+            .map(|c| bloque_de_cuenta(c, simulacion))
             .collect::<Vec<_>>();
         secciones.push(format!(
             "**Entradas que desaparecen**\n\n{}",
@@ -86,6 +92,7 @@ pub fn render_antes_y_despues(antes: &Conjunto, simulacion: &Simulacion) -> Stri
     if let Some(s) = seccion_de_tamanos(antes, simulacion) {
         secciones.push(s);
     }
+    secciones.push(como_leer_lo_vigente(antes, simulacion));
     let mut texto = secciones.join("\n\n");
     texto.push('\n');
     texto
@@ -147,18 +154,98 @@ fn bloque_nueva(t: &Tocada) -> String {
     }
 }
 
+/// El principio del «Cuándo»: identifica la entrada sin repetirla entera.
+fn nombre_corto(trigger: &str) -> String {
+    let mut palabras = trigger.split_whitespace();
+    let inicio: Vec<&str> = palabras.by_ref().take(PALABRAS_DEL_NOMBRE).collect();
+    let puntos = if palabras.next().is_some() { "…" } else { "" };
+    format!("{}{puntos}", inicio.join(" "))
+}
+
+/// Las frases que cambian de un campo, bajo su rótulo; vacío si el campo no cambia.
+fn lineas_de_campo(campo: &str, antes: &str, despues: &str) -> Vec<String> {
+    if antes == despues {
+        return Vec::new();
+    }
+    if normalizado(antes) == normalizado(despues) {
+        return vec![format!("{campo}: solo cambian espacios o saltos de línea.")];
+    }
+    let (cambios, espacios) = comparar(antes, despues);
+    let mut lineas = vec![format!("{campo}, cambia:")];
+    lineas.extend(cambios.iter().map(|c| match c {
+        Cambio::Quitada(frase) => format!("- Se quita: {frase}"),
+        Cambio::Anadida(frase) => format!("- Se añade: {frase}"),
+    }));
+    if espacios {
+        lineas.push("- Además cambian espacios o saltos de línea.".to_string());
+    }
+    lineas
+}
+
 fn bloque_retocada(t: &Tocada) -> String {
-    let mut partes = vec![format!("**{}**", t.id)];
+    let (Some(a), Some(d)) = (&t.antes, &t.despues) else {
+        return format!("**{}**", t.id);
+    };
+    let mut partes = vec![format!("**{} · {}**", t.id, nombre_corto(&a.trigger))];
     if let Some(m) = &t.motivo {
         partes.push(format!("Motivo: {m}"));
     }
-    if let Some(a) = &t.antes {
-        partes.push(texto_de("Antes", a));
+    if a.capa != d.capa {
+        partes.push(format!(
+            "Cambia de capa: «{}» → «{}»",
+            capa(a.capa.as_ref()),
+            capa(d.capa.as_ref())
+        ));
     }
-    if let Some(d) = &t.despues {
-        partes.push(texto_de("Después", d));
+    let mut campos = lineas_de_campo("Cuándo aplica", &a.trigger, &d.trigger);
+    campos.extend(lineas_de_campo("Regla", &a.lesson, &d.lesson));
+    if campos.is_empty() {
+        partes.push("El texto no cambia.".to_string());
+    } else {
+        partes.extend(campos);
+        partes.push("El resto no cambia.".to_string());
     }
     partes.join("\n")
+}
+
+/// Las frases de la entrada que desaparece que no están, literales, en ningún destino.
+fn frases_perdidas<'a>(c: &'a Cuenta<IdEntrada>, en: &[IdEntrada], s: &Simulacion) -> Vec<&'a str> {
+    let de_los_destinos: HashSet<String> = s
+        .entradas
+        .iter()
+        .filter(|e| en.contains(&e.id))
+        .flat_map(|e| partir(&e.trigger).into_iter().chain(partir(&e.lesson)))
+        .map(|f| normalizado(f.texto))
+        .collect();
+    partir(&c.trigger)
+        .into_iter()
+        .chain(partir(&c.lesson))
+        .map(|f| f.texto)
+        .filter(|f| !de_los_destinos.contains(&normalizado(f)))
+        .collect()
+}
+
+/// La línea que dice dónde leer entero lo que está vigente: las capas que el plan toca y ya existen.
+fn como_leer_lo_vigente(antes: &Conjunto, s: &Simulacion) -> String {
+    let existentes: BTreeSet<&NombreDeCapa> = antes.capas.iter().map(|c| &c.nombre).collect();
+    let mut capas: BTreeSet<Option<&NombreDeCapa>> = s
+        .tocadas
+        .iter()
+        .filter_map(|t| t.antes.as_ref())
+        .map(|e| e.capa.as_ref())
+        .filter(|c| c.is_none_or(|n| existentes.contains(n)))
+        .collect();
+    if capas.is_empty() {
+        capas.insert(None);
+    }
+    let llamadas: Vec<String> = capas
+        .into_iter()
+        .map(|c| format!("`get_preferences(capa: \"{}\")`", capa(c)))
+        .collect();
+    format!(
+        "Para leer entero el texto vigente: {}.",
+        llamadas.join(", ")
+    )
 }
 
 /// Añade la línea de motivo si la operación lo llevaba.
@@ -169,15 +256,32 @@ fn con_motivo(texto: String, motivo: Option<&str>) -> String {
     }
 }
 
-fn bloque_de_cuenta(c: &Cuenta<IdEntrada>) -> String {
-    format!(
-        "**#{}** · capa «{}» · {}\nMotivo: {}\nCuándo aplica: {}\nRegla: {}",
+fn bloque_de_cuenta(c: &Cuenta<IdEntrada>, s: &Simulacion) -> String {
+    let cabecera = format!(
+        "**#{}** · capa «{}» · {}\nMotivo: {}",
         c.id,
         capa(c.capa.as_ref()),
         describir_destino(&c.destino),
         c.motivo,
-        c.trigger,
-        c.lesson
+    );
+    let en: &[IdEntrada] = match &c.destino {
+        Destino::Fundida { en } => std::slice::from_ref(en),
+        Destino::Partida { en } => en,
+        Destino::Retirada | Destino::RetiradaPorRestauracion { .. } => {
+            return format!(
+                "{cabecera}\nCuándo aplica: {}\nRegla: {}",
+                c.trigger, c.lesson
+            );
+        }
+    };
+    let perdidas = frases_perdidas(c, en, s);
+    if perdidas.is_empty() {
+        return format!("{cabecera}\nTodas sus frases pasan literales a los destinos.");
+    }
+    let lineas: Vec<String> = perdidas.iter().map(|f| format!("- {f}")).collect();
+    format!(
+        "{cabecera}\nFrases que no pasan literales a ningún destino:\n{}",
+        lineas.join("\n")
     )
 }
 

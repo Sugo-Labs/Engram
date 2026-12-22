@@ -261,21 +261,26 @@ fn el_antes_y_despues_ensena_todo_lo_que_toca_el_plan() {
     let texto = render_antes_y_despues(&antes, &s);
 
     assert!(texto.starts_with("**Cambio propuesto sobre la revisión 0**"));
-    // Retocar: antes y después íntegros, con su motivo.
-    assert!(texto.contains("Motivo: más clara"));
-    assert!(texto.contains("Antes · capa «base»\nCuándo aplica: cuando A\nRegla: regla A original"));
+    // Retocar: solo las frases que cambian, con su motivo.
+    assert!(texto.contains(
+        "**#1 · cuando A**\nMotivo: más clara\nRegla, cambia:\n- Se quita: regla A original\n- Se añade: regla A reescrita\nEl resto no cambia."
+    ), "{texto}");
+    // Mover: pasa de base a rust y el texto no se repite.
     assert!(
-        texto.contains("Después · capa «base»\nCuándo aplica: cuando A\nRegla: regla A reescrita")
+        texto.contains("**#2 · cuando B**\nCambia de capa: «base» → «rust»\nEl texto no cambia.")
     );
-    // Mover: pasa de base a rust.
-    assert!(texto.contains("Antes · capa «base»\nCuándo aplica: cuando B\nRegla: regla B"));
-    assert!(texto.contains("Después · capa «rust»\nCuándo aplica: cuando B\nRegla: regla B"));
-    // Fundir, partir y retirar: cada una con su destino y su motivo, y su texto entero.
-    assert!(texto.contains("capa «base» · fundida en #") || texto.contains("fundida en nueva"));
-    assert!(texto.contains("Motivo: son la misma"));
+    // Fundida y partida: destino, motivo y solo las frases que no pasan literales; la retirada,
+    // entera.
+    assert!(texto.contains("capa «base» · fundida en nueva"));
+    assert!(texto.contains(
+        "Motivo: son la misma\nFrases que no pasan literales a ningún destino:\n- cuando C\n- regla C"
+    ), "{texto}");
     assert!(texto.contains("partida en "));
     assert!(texto.contains("Motivo: eran dos"));
     assert!(texto.contains("· retirada\nMotivo: obsoleta\nCuándo aplica: cuando F\nRegla: regla F"));
+    assert!(texto.ends_with(
+        "Para leer entero el texto vigente: `get_preferences(capa: \"base\")`, `get_preferences(capa: \"rust\")`.\n"
+    ), "{texto}");
     // Entradas nuevas: la de `crear`, la de `fundir` y las dos de `partir`.
     assert!(texto.contains("**Entradas nuevas**"));
     assert!(texto.contains("Después · capa «base»\nCuándo aplica: cuando G\nRegla: regla G"));
@@ -298,14 +303,19 @@ fn el_antes_y_despues_ensena_todo_lo_que_toca_el_plan() {
 
 #[test]
 fn una_regla_de_tres_mil_caracteres_no_se_recorta() {
-    let larga = "regla muy larga. ".repeat(180);
+    let larga = "Regla muy larga. ".repeat(180);
     assert!(larga.chars().count() > 3_000);
     let antes = conjunto_para_planes(&larga);
     let p = plan(
         r#"[{"op":"retocar","id":1,"lesson":"corta","motivo":"recorte pedido"},{"op":"retirar","id":2,"motivo":"m"}]"#,
     );
     let texto = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
-    assert!(texto.contains(&format!("Regla: {larga}")));
+    let primera = larga.split_inclusive(". ").next().unwrap().trim();
+    assert_eq!(
+        texto.matches(&format!("- Se quita: {primera}")).count(),
+        180
+    );
+    assert!(texto.contains("- Se añade: corta"));
     // Y al revés: una regla larga que desaparece también sale entera, con su cuenta.
     let p = plan(r#"[{"op":"retirar","id":1,"motivo":"fuera"}]"#);
     let texto = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
@@ -395,4 +405,66 @@ fn avisa_de_longitudes_solo_en_lo_que_el_plan_escribe() {
         !texto.contains("- #3:") && !texto.contains("- #4:"),
         "{texto}"
     );
+}
+
+/// Con ediciones variadas, lo enseñado de una entrada basta para rehacer su «después»: las frases
+/// de antes, menos las que se quitan, más las que se añaden.
+#[test]
+fn lo_ensenado_de_un_retoque_rehace_el_despues() {
+    const FRASES: [&str; 6] = [
+        "Uno.",
+        "Dos con `a. B`.",
+        "Tres p. ej. Así.",
+        "¿Cuatro?",
+        "Permitido: cinco en src/x.rs 1.5.",
+        "Seis.",
+    ];
+    let componer = |mascara: usize, salto: &str| {
+        let elegidas: Vec<&str> = FRASES
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| mascara & (1 << i) != 0)
+            .map(|(_, f)| *f)
+            .collect();
+        elegidas.join(salto)
+    };
+    for (vieja, nueva) in (1..64).flat_map(|a| (1..64).step_by(5).map(move |b| (a, b))) {
+        let texto_viejo = componer(vieja, "\n");
+        let texto_nuevo = componer(nueva, if nueva % 2 == 0 { "\n" } else { " " });
+        if texto_viejo == texto_nuevo {
+            continue;
+        }
+        let antes = conjunto_con(&[(1, "cuando", &texto_viejo)]);
+        let p = plan(&format!(
+            r#"[{{"op":"retocar","id":1,"lesson":{},"motivo":"m"}}]"#,
+            json::escribir(&json::Valor::Texto(texto_nuevo.clone())).unwrap()
+        ));
+        let mostrado = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
+        let mut rehechas: Vec<&str> = FRASES
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| vieja & (1 << i) != 0)
+            .map(|(_, f)| *f)
+            .collect();
+        for linea in mostrado.lines() {
+            if let Some(f) = linea.strip_prefix("- Se quita: ") {
+                let i = rehechas.iter().position(|x| *x == f).expect(&mostrado);
+                rehechas.remove(i);
+            } else if let Some(f) = linea.strip_prefix("- Se añade: ") {
+                rehechas.push(f);
+            }
+        }
+        let mut esperadas: Vec<&str> = FRASES
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| nueva & (1 << i) != 0)
+            .map(|(_, f)| *f)
+            .collect();
+        rehechas.sort_unstable();
+        esperadas.sort_unstable();
+        assert_eq!(rehechas, esperadas, "{mostrado}");
+        if vieja == nueva {
+            assert!(mostrado.contains("Regla: solo cambian espacios o saltos de línea."));
+        }
+    }
 }
