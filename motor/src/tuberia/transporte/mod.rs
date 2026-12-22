@@ -21,7 +21,7 @@
 #[cfg(unix)]
 mod unix;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 #[cfg(unix)]
 pub use unix::{nadie_escucha, Conexion, ErrorEscucha, Escucha};

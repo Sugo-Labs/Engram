@@ -32,6 +32,7 @@ use super::plan::{cablea_claude, contexto_node, planificar, Momento};
 use super::politica_node::{describir, pendientes, Pendiente};
 use super::presentacion::{cableado_manual, imprimir_plan, verificar, Veredicto};
 use super::resultado::{self, Resultado};
+use crate::carpeta_privada::{self, Esfuerzo};
 use crate::compat_js::recortar_js;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::rutas::instalacion;
@@ -244,6 +245,7 @@ fn recorrer(
     // genoma por `datos_producto::adn_para_plan` (el incrustado si falta en disco), así que
     // planificar no necesita ficheros y un «no» deja el disco intacto (D-704).
     let raiz = Path::new(&entorno.raiz);
+    let privada = carpeta_privada::Ambito::de_la_instalacion(raiz);
     if opciones.dry_run || !opciones.apply {
         let faltan = datos_producto::faltantes(raiz);
         if !faltan.is_empty() {
@@ -258,6 +260,9 @@ fn recorrer(
         }
         if let Some(s) = datos_producto::sustitucion(raiz) {
             consola.log(Nivel::Aviso, &s.aviso());
+        }
+        for hallazgo in privada.examinar(true).hallazgos {
+            consola.log(Nivel::Aviso, &hallazgo.texto());
         }
     }
 
@@ -286,6 +291,14 @@ fn recorrer(
     // Solo aquí (con `--apply` o tras el «sí») se escribe: ficheros del propio producto, creados
     // si faltan (y el genoma anterior, sustituido), y la señal con la que `Rutas` reconocerá esta raíz sin repositorio (silenciosa).
     // Van antes de aplicar el plan: la acción del ejecutable toma el cerrojo en `data/`.
+    // Antes que nada, la carpeta queda solo para el usuario; si es de otra cuenta no se escribe.
+    let permisos = privada.asegurar(Esfuerzo::Completo);
+    if let Some(motivo) = permisos.negativa() {
+        return Err(ErrorInstalador::Entorno(motivo));
+    }
+    for linea in permisos.lineas() {
+        consola.log(Nivel::Aviso, &linea);
+    }
     let datos = datos_producto::materializar(raiz)?;
     for creada in &datos.creados {
         consola.log(

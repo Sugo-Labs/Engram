@@ -126,18 +126,12 @@ fn un_transcript_enorme_no_hace_que_el_turno_avise_de_higiene() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let transcript = transcript_enorme(&dir);
-    let d = dir.to_string_lossy().into_owned();
     let p = leer(&format!(
         "{{\"prompt\":\"hola mundo, probando\",\"session_id\":\"S-enorme\",\"transcript_path\":{:?}}}",
         transcript.to_string_lossy()
     ))
     .unwrap();
-    let pares = [
-        ("ENGRAM_DISABLE_STARTUP_NOTICES", "1"),
-        ("TEMP", d.as_str()),
-        ("TMP", d.as_str()),
-        ("TMPDIR", d.as_str()),
-    ];
+    let pares = [("ENGRAM_DISABLE_STARTUP_NOTICES", "1")];
     let (salida, _) = con_entorno(&dir, &pares, |e| {
         user_prompt(
             e,

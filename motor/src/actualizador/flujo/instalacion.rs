@@ -24,6 +24,7 @@ use crate::actualizador::intercambio::Bin;
 use crate::actualizador::objetivo::Objetivo;
 use crate::actualizador::version::Version;
 use crate::almacen::esquema::VERSION_MAXIMA;
+use crate::carpeta_privada::Ambito;
 use crate::cifra::Huella;
 use crate::config::Config;
 use crate::rutas::Rutas;
@@ -94,6 +95,11 @@ impl Instalacion {
             esquema_max: VERSION_MAXIMA,
             objetivo: Objetivo::actual(),
         })
+    }
+
+    /// Los sitios que tienen que ser solo del usuario ([`crate::carpeta_privada`]).
+    pub fn ambito_privado(&self) -> Ambito {
+        Ambito::de_la_instalacion(&self.raiz).con_base(&self.base)
     }
 
     /// Ruta del diario de la instalación.

@@ -105,7 +105,7 @@ impl<'a, B: Base> EntornoEvento<'a, B> {
             consultas,
             ahora,
             zona,
-            hooks: Contexto::nuevo(config.clone(), Rutas::desde_raiz(raiz)),
+            hooks: Contexto::nuevo(config.clone(), Rutas::desde_raiz(raiz)).con_base(ruta_bd),
             afinador: None,
             refrescador: None,
             medidor: None,

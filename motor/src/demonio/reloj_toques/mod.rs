@@ -90,7 +90,7 @@ impl Destinos for OidosConLimite<'_> {
 /// Lo que un disparo necesita del entorno.
 pub struct Entrega<'a> {
     /// Carpeta de los candados «ya avisada» (`os.tmpdir()` de Node).
-    pub temporal: &'a Path,
+    pub cerrojos: &'a Path,
     /// Zona del aviso del límite («se repuso a las HH:MM»).
     pub zona: ZonaHoraria,
 }
@@ -200,7 +200,7 @@ fn entregar<B: Base, D: Destinos>(
         return Ok(false);
     };
     let candado =
-        ruta_aviso_de_pendiente(destinos.sesion(&destino), fila.id.valor(), entrega.temporal);
+        ruta_aviso_de_pendiente(destinos.sesion(&destino), fila.id.valor(), entrega.cerrojos);
     if candado.exists() {
         return Ok(false);
     }

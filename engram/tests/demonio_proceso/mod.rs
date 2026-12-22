@@ -66,7 +66,7 @@ pub fn entorno_aislado(
             })
             .collect();
     v.push(("MCP_MEMORY_DB".into(), bd.to_string_lossy().into_owned()));
-    // En Unix el socket vive en `$XDG_RUNTIME_DIR` (o, sin ella, en `<TMPDIR>/sugo-engram`): el del
+    // En Unix el socket vive en `$XDG_RUNTIME_DIR` (o, sin ella, junto a la base): el del
     // montaje, no el de la máquina.
     v.push((
         "XDG_RUNTIME_DIR".into(),

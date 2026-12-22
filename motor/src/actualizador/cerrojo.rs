@@ -111,7 +111,7 @@ pub fn tomar(datos: &Path) -> Result<Testigo, ErrorCerrojo> {
 
 /// Toma en exclusiva el cerrojo `nombre` de la carpeta `datos` (creándola si falta), sin esperar.
 fn tomar_fichero(datos: &Path, nombre: &str) -> Result<File, ErrorCerrojo> {
-    std::fs::create_dir_all(datos).map_err(|e| error_io(datos, &e))?;
+    crate::carpeta_privada::crear(datos).map_err(|e| error_io(datos, &e))?;
     let ruta = datos.join(nombre);
     let fichero = abrir(&ruta, true).map_err(|e| error_io(&ruta, &e))?;
     match fichero.try_lock() {

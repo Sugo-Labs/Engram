@@ -1,21 +1,56 @@
 //! Cerrojos y buzones efímeros de los hooks (porte de `src/hook-lock.js`).
 //!
-//! Por qué ficheros en la carpeta temporal y no una base de datos: cada invocación de
-//! hook es un proceso nuevo, y el único estado que comparten entre sí (y con los
-//! guiones de Node mientras convivan) es el que dejan en disco. El nombre es un hash
+//! Por qué ficheros y no una base de datos: cada invocación de
+//! hook es un proceso nuevo, y el único estado que comparten entre sí y con el demonio
+//! es el que dejan en disco, en `hooks/` junto a la base
+//! ([`crate::tuberia::extremo::carpeta_de_los_hooks`]). El nombre es un hash
 //! de una clave lógica, de modo que dos procesos que conocen la clave llegan al mismo
 //! fichero sin coordinarse. Todo es «mejor esfuerzo»: si la carpeta no es escribible,
 //! el hook habla de más (fallo benigno) en vez de romper el turno del agente.
 //!
 //! Puerta pública: [`ruta_cerrojo`], [`ruta_aviso_de_pendiente`], [`cerrojo_vigente`],
 //! [`leer_sello`], [`sellar_cerrojo`], [`ruta_huella`], [`leer_huella`], [`sellar_huella`],
-//! [`depositar_en_buzon`], [`vaciar_buzon`].
+//! [`depositar_en_buzon`], [`vaciar_buzon`], [`barrer`].
 
 use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::{numero_js, recortar_js};
+use crate::escritura_atomica::abrir_para_anadir;
 use crate::lectura_acotada::{leer_texto_laxo, TOPE_CONFIGURACION};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Días que se conserva un fichero de esta carpeta: más de lo que dura cualquier ventana o sesión.
+const DIAS_DE_VIDA: u64 = 30;
+
+/// Escribe en un fichero de la carpeta de cerrojos, creándola cerrada si falta. Mejor esfuerzo.
+fn dejar(ruta: &Path, escribir: impl FnOnce(&Path) -> std::io::Result<()>) {
+    if let Some(carpeta) = ruta.parent() {
+        if crate::carpeta_privada::crear(carpeta).is_err() {
+            return;
+        }
+    }
+    let _ = escribir(ruta);
+}
+
+/// Borra de `carpeta` lo que lleva [`DIAS_DE_VIDA`] sin tocarse: cada sesión deja sus ficheros y
+/// nadie más los retira. Lo llama el demonio al arrancar. Mejor esfuerzo.
+pub fn barrer(carpeta: &Path, ahora: std::time::SystemTime) {
+    let Ok(entradas) = std::fs::read_dir(carpeta) else {
+        return;
+    };
+    let vida = std::time::Duration::from_secs(DIAS_DE_VIDA * 24 * 60 * 60);
+    for entrada in entradas.flatten() {
+        let viejo = entrada
+            .metadata()
+            .ok()
+            .filter(std::fs::Metadata::is_file)
+            .and_then(|m| ahora.duration_since(m.modified().ok()?).ok())
+            .is_some_and(|edad| edad > vida);
+        if viejo {
+            let _ = std::fs::remove_file(entrada.path());
+        }
+    }
+}
 
 /// Ruta del cerrojo de una clave lógica: `<dir>/<prefijo>-<16 hex de sha256(clave)>.lock`.
 ///
@@ -80,7 +115,7 @@ pub fn cerrojo_vigente(ruta: &Path, ventana_ms: f64, ahora_ms: f64) -> bool {
 /// Se reescribe también al re-armar: la ventana cuenta desde el ÚLTIMO toque, no desde
 /// el primero de la sesión. Los fallos de escritura se ignoran a propósito (ver cabecera).
 pub fn sellar_cerrojo(ruta: &Path, ahora_ms: i64) {
-    let _ = std::fs::write(ruta, ahora_ms.to_string());
+    dejar(ruta, |r| std::fs::write(r, ahora_ms.to_string()));
 }
 
 /// Fichero de la huella de lo último evaluado de una clave lógica:
@@ -102,7 +137,7 @@ pub fn leer_huella(ruta: &Path) -> Option<String> {
 /// Sella el fichero con la huella dada. Mejor esfuerzo, como [`sellar_cerrojo`]: si falla, la
 /// siguiente evaluación se repite en vez de romper el cierre.
 pub fn sellar_huella(ruta: &Path, huella: &str) {
-    let _ = std::fs::write(ruta, huella);
+    dejar(ruta, |r| std::fs::write(r, huella));
 }
 
 /// Añade un mensaje al buzón: `<texto sin espacios de los bordes>\n\0\n`.
@@ -116,11 +151,9 @@ pub fn depositar_en_buzon(ruta: &Path, texto: &str) {
     if limpio.is_empty() {
         return;
     }
-    let _ = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ruta)
-        .and_then(|mut f| f.write_all(format!("{limpio}\n\0\n").as_bytes()));
+    dejar(ruta, |r| {
+        abrir_para_anadir(r)?.write_all(format!("{limpio}\n\0\n").as_bytes())
+    });
 }
 
 /// Reclama y vacía el buzón: devuelve sus mensajes sin repetidos (en orden de llegada) unidos por
@@ -233,6 +266,25 @@ mod pruebas {
         std::fs::write(&r, "  \n").unwrap();
         assert_eq!(leer_huella(&r), None, "vacía: sin huella");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn la_carpeta_se_crea_cerrada_y_solo_se_barre_lo_viejo() {
+        let d = temporal("barrido").join("hooks");
+        let r = ruta_cerrojo("k", "p", &d);
+        sellar_cerrojo(&r, 7);
+        assert_eq!(leer_sello(&r), Some(7.0));
+        assert!(crate::carpeta_privada::Ambito::de_la_carpeta(&d)
+            .examinar(false)
+            .de_fiar());
+        let dia = std::time::Duration::from_secs(24 * 60 * 60);
+        let hoy = std::time::SystemTime::now();
+        barrer(&d, hoy + dia * 29);
+        assert!(r.exists());
+        barrer(&d, hoy + dia * 31);
+        assert!(!r.exists());
+        barrer(&d.join("no-existe"), hoy);
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
 
     #[test]

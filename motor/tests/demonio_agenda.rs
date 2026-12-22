@@ -21,19 +21,15 @@ use engram_motor::json::Valor;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// Demonio con embebedor, carpeta temporal propia (`TEMP`/`TMP` también: en Windows son las que
-/// dan la carpeta de los candados) y el espejo de preferencias encendido en un hogar temporal.
+/// Demonio con embebedor y el espejo de preferencias encendido en un hogar temporal.
 fn montar(nombre: &str) -> (Armado, PathBuf) {
     let mut a = Armado::nuevo(nombre);
     let hogar = a.dir.join("hogar");
     std::fs::create_dir_all(hogar.join(".claude")).unwrap();
-    let tmp = a.dir.join("tmp").to_string_lossy().into_owned();
     let h = hogar.to_string_lossy().into_owned();
     a.config = con_variables(
         &a.config,
         &[
-            ("TEMP", &tmp),
-            ("TMP", &tmp),
             ("ENGRAM_PREFS_MIRROR", "1"),
             ("ENGRAM_PREFS_MIRROR_HOME", &h),
         ],

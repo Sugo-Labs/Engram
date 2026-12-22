@@ -22,6 +22,8 @@ data/daemon.token
 data/daemon-launcher.vbs
 data/daemon.log
 data/daemon-service.log
+data/hooks/
+data/run/
 .agents/*.lock
 .claude/settings.local.json
 tmp/

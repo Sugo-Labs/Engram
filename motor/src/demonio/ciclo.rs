@@ -73,12 +73,15 @@ use super::rest;
 use super::testigo::Testigo;
 use crate::actualizador::cerrojo;
 use crate::actualizador::diario::Apertura;
+use crate::carpeta_privada::{self, Ambito, Esfuerzo};
 use crate::error::ErrorDemonio;
 use crate::json::Valor;
 use crate::plazos::limite_tras;
 use crate::red::http::servidor::ServidorHttp;
 use crate::rutas::Rutas;
-use crate::tuberia::extremo::{carpeta_de_la_base, resolver_instancia, ruta_registro};
+use crate::tuberia::extremo::{
+    carpeta_de_la_base, carpeta_de_los_hooks, resolver_instancia, ruta_registro,
+};
 use crate::tuberia::transporte::Escucha;
 use crate::tuberia::usuario::nombre_usuario;
 use crate::tuberia::ContextoRutas;
@@ -116,8 +119,8 @@ impl Demonio {
     /// [`ErrorDemonio::TestigoInseguro`] si no se puede crear el testigo en exclusiva;
     /// [`ErrorDemonio::Arranque`] si falla otra pieza del arranque, incluido un diario del
     /// actualizador que dice que una sustitución quedó a medias o un relevo en curso sobre la
-    /// instalación (`actualizador::cerrojo::relevo_en_curso`): entonces no se enlaza ni se abre
-    /// nada.
+    /// instalación (`actualizador::cerrojo::relevo_en_curso`) o una carpeta que es de otra cuenta
+    /// ([`crate::carpeta_privada`]): entonces no se enlaza ni se abre nada.
     pub fn arrancar(opciones: Opciones) -> Result<Self, ErrorDemonio> {
         let contexto = ContextoRutas::del_proceso();
         let ruta_bd = opciones.ruta_bd.to_string_lossy().into_owned();
@@ -126,9 +129,13 @@ impl Demonio {
         // más (R-2 de la especificación: en Node un fallo al calcular el extremo ocurría antes de
         // que hubiera registro y no dejaba ni una línea en `daemon.log`).
         let carpeta = PathBuf::from(carpeta_de_la_base(&contexto, &ruta_bd));
+        // Lo primero, antes de escribir nada: aquí se cierran las instalaciones que nacieron
+        // abiertas a otras cuentas, porque es lo único que pasa en todas tras actualizar.
+        let privada = Ambito::de_la_instalacion(&opciones.raiz).con_base(&opciones.ruta_bd);
+        let permisos = privada.asegurar(Esfuerzo::Arranque);
         // R-3: la carpeta se CREA si falta, y antes del registro (que, si no la encuentra, se
         // desactiva para siempre) y del testigo.
-        std::fs::create_dir_all(&carpeta).map_err(|e| {
+        carpeta_privada::crear(&carpeta).map_err(|e| {
             ErrorDemonio::Arranque(format!(
                 "no se pudo crear la carpeta de la base {}: {e}",
                 carpeta.display()
@@ -136,6 +143,18 @@ impl Demonio {
         })?;
         let ruta_log = ruta_registro(&contexto, &ruta_bd);
         let registro = Registro::nuevo(ruta_log.clone(), opciones.registro_a_stderr);
+        if let Some(motivo) = permisos.negativa() {
+            let fallo = ErrorDemonio::Arranque(motivo);
+            // En una carpeta de otra cuenta el registro puede ser un enlace a un fichero nuestro:
+            // entonces el motivo solo lo lleva el error.
+            if !ruta_log.is_symlink() {
+                registrar_fallo_de_arranque(&registro, &fallo);
+            }
+            return Err(fallo);
+        }
+        for linea in permisos.lineas() {
+            registro.escribir(&format!("[engramd] {linea}"));
+        }
         registro.escribir(&format!(
             "[engramd] SUGO Engram daemon — arrancando (pid {}) · log {}",
             std::process::id(),
@@ -210,6 +229,15 @@ impl Demonio {
                 return Err(e);
             }
         };
+        // Al abrirla, SQLite crea el `-wal` y el `-shm` con los permisos de su carpeta: si la base
+        // está fuera de la instalación, esa carpeta no es nuestra y puede estar abierta.
+        for linea in privada.proteger_la_base_de_fuera().lineas() {
+            registro.escribir(&format!("[engramd] {linea}"));
+        }
+        crate::hooks::cerrojo::barrer(
+            &carpeta_de_los_hooks(&contexto, &ruta_bd),
+            std::time::SystemTime::now(),
+        );
         // 5. Estado y aceptación.
         // Una petición de apagado basta: las siguientes sobran (ver `Estado::solicitar_cierre`).
         let (tx, cierre) = sync_channel(1);

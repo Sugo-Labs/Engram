@@ -17,8 +17,8 @@ static CONTADOR: AtomicUsize = AtomicUsize::new(0);
 /// Tope en bytes de la ruta de un socket Unix que las pruebas aceptan (límite real 104, con margen).
 const TOPE_RUTA_SOCKET: usize = 100;
 
-/// Lo que añade el producto al `TMPDIR` (`<carpeta>/tmp`) para dejar el socket del demonio.
-const COLA_RUTA_SOCKET: &str = "/tmp/sugo-engram/sugo-engram-0123456789ab.sock";
+/// Lo que añade el producto a la carpeta de la base para dejar el socket del demonio.
+const COLA_RUTA_SOCKET: &str = "/run/sugo-engram-0123456789ab.sock";
 
 /// Carpeta temporal propia de una prueba; se borra al soltarla (también si la prueba falla).
 pub(crate) struct Carpeta(PathBuf);
@@ -29,7 +29,22 @@ impl Carpeta {
         let n = CONTADOR.fetch_add(1, Ordering::Relaxed);
         let d =
             std::env::temp_dir().join(format!("engram-motor-almacen-{}-{n}", std::process::id()));
+        Carpeta::vacia(d)
+    }
+
+    /// Crea `d` vacía y, en Unix, solo del usuario: una base en una carpeta abierta se avisa.
+    fn vacia(d: PathBuf) -> Carpeta {
         let _ = std::fs::remove_dir_all(&d);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(&d)
+                .unwrap();
+        }
+        #[cfg(not(unix))]
         std::fs::create_dir_all(&d).unwrap();
         Carpeta(d)
     }
@@ -51,23 +66,11 @@ impl Carpeta {
         } else {
             std::env::temp_dir().join(format!("engram-motor-{nombre}-{pid}-{n}"))
         };
-        let _ = std::fs::remove_dir_all(&d);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&d)
-                .unwrap();
-        }
-        #[cfg(not(unix))]
-        std::fs::create_dir_all(&d).unwrap();
-        Carpeta(d)
+        Carpeta::vacia(d)
     }
 
-    /// Falla con la ruta y su longitud si el socket de un demonio cuyo `TMPDIR` es
-    /// `<esta carpeta>/tmp` no cabe en [`TOPE_RUTA_SOCKET`] bytes (solo Unix): se ve en cualquier
+    /// Falla con la ruta y su longitud si el socket de un demonio cuya base está en esta carpeta
+    /// no cabe en [`TOPE_RUTA_SOCKET`] bytes (solo Unix): se ve en cualquier
     /// sistema y no solo en macOS, con un mensaje que dice qué ruta era.
     pub(crate) fn ruta_socket_cabe(&self) {
         if cfg!(unix) {

@@ -180,6 +180,7 @@ mod pruebas {
             }),
             arranque: Arc::new(|| super::super::arranque::Arranque::SinProblema),
             medicion: Arc::new(|| None),
+            permisos: Arc::new(Vec::new),
         }
     }
 

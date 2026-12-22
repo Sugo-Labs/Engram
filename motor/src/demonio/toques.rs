@@ -21,9 +21,8 @@
 use super::estado::Estado;
 use super::reloj_toques::{Entrega, OidosConLimite};
 use crate::compat_js::{ahora_ms, ZonaHoraria};
-use crate::temporal::directorio_temporal;
-use crate::tuberia::Plataforma;
-use std::path::PathBuf;
+use crate::tuberia::extremo::carpeta_de_los_hooks;
+use crate::tuberia::ContextoRutas;
 use std::time::Duration;
 
 impl Estado {
@@ -67,16 +66,16 @@ impl Estado {
         if !self.toques_activos() {
             return;
         }
-        let temporal = PathBuf::from(directorio_temporal(
-            &self.opciones.config,
-            Plataforma::actual(),
-        ));
+        let cerrojos = carpeta_de_los_hooks(
+            &ContextoRutas::del_proceso(),
+            &self.opciones.ruta_bd.to_string_lossy(),
+        );
         let destinos = OidosConLimite {
             oidos: &self.oidos,
             limite: self.opciones.limites.tiempo_escritura,
         };
         let entrega = Entrega {
-            temporal: &temporal,
+            cerrojos: &cerrojos,
             zona: ZonaHoraria::Sistema,
         };
         if let Err(e) = self

@@ -763,6 +763,48 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    /// Las copias del `.env` llevan las mismas claves de API: sin ellas, «borrar mis datos» no lo
+    /// sería. También cuando el `.env` ya no está; y nada de esto se toca sin `--borrar-datos`.
+    #[test]
+    fn borrar_datos_no_deja_ningun_env() {
+        for con_env in [true, false] {
+            let (e, base) = maquina("env-copias");
+            let raiz = Path::new(&e.raiz);
+            let mut suyos = vec![
+                ".env.bak-2026-01-01T00-00-00-000Z",
+                ".env.bak-1700000000000",
+                "..env.77.0.tmp",
+            ];
+            if con_env {
+                suyos.push(".env");
+            }
+            for f in &suyos {
+                std::fs::write(raiz.join(f), "GEMINI_API_KEY=x\n").unwrap();
+            }
+            std::fs::write(raiz.join(".environment"), "ajeno").unwrap();
+            let quedan = || {
+                std::fs::read_dir(raiz)
+                    .unwrap()
+                    .flatten()
+                    .filter(|f| suyos.contains(&f.file_name().to_string_lossy().as_ref()))
+                    .count()
+            };
+            let (codigo, texto, _) = correr(&e, &["--apply", "--sin-arranque"], None, None);
+            assert_eq!(codigo, 0, "{texto}");
+            assert_eq!(quedan(), suyos.len(), "{texto}");
+            let escena = Escena {
+                terminal: true,
+                teclado: "borrar\n",
+                ..Escena::default()
+            };
+            let (codigo, texto, _) = correr_escena(&e, &BORRAR, escena);
+            assert_eq!(codigo, 0, "{texto}");
+            assert_eq!(quedan(), 0, "{texto}");
+            assert!(raiz.join(".environment").exists(), "lo ajeno no se toca");
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
     /// Cualquier otra cosa, o el fin de la entrada, cancela ANTES de la primera acción: ni se
     /// descablea ni se para el demonio.
     #[test]

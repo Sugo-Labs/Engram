@@ -173,6 +173,9 @@ impl Banco {
             .join("dif-instalador")
             .join(format!("{nombre}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
+        // Cerrada a otras cuentas: si el repositorio está en una carpeta abierta, el instalador lo
+        // avisaría y la salida dependería de la máquina.
+        engram_motor::carpeta_privada::crear(&base).unwrap();
         let raiz = base.join(nombres.raiz);
         let home = base.join(nombres.home);
         let ws = base.join(nombres.ws);
@@ -247,7 +250,7 @@ impl Banco {
             std::fs::create_dir_all(d).unwrap();
         }
         self.vaciar_estado_de_la_raiz();
-        std::fs::create_dir_all(self.raiz.join("data")).unwrap();
+        engram_motor::carpeta_privada::crear(&self.raiz.join("data")).unwrap();
         // El anclaje semilla es del repositorio, como en una raíz real: sin él el instalador lo
         // crearía y diría que lo crea (línea que los vectores no traen).
         let semilla = "anchors-qwen-gguf.default.json";

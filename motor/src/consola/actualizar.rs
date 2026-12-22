@@ -44,6 +44,7 @@ use crate::actualizador::extension::{self, DesenlaceExtension};
 use crate::actualizador::flujo::{self, Desenlace, Hito, Instalacion, Modo};
 use crate::actualizador::{comprobar_del_proceso, Resultado, Version};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
+use crate::carpeta_privada::Esfuerzo;
 use crate::consola::instalacion::config_de_consola_del_proceso;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::json::{escribir, objeto, Objeto, Valor};
@@ -564,6 +565,15 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
         |modo: Modo, aviso: &mut dyn FnMut(Hito), preguntar: &mut dyn FnMut(&str) -> bool| {
             match Instalacion::del_proceso(&config) {
                 Ok(inst) => {
+                    // Antes de descargar o ejecutar nada en ella. Por la salida de errores: la
+                    // estándar puede ser el JSON.
+                    let permisos = inst.ambito_privado().asegurar(Esfuerzo::Completo);
+                    if let Some(motivo) = permisos.negativa() {
+                        return Desenlace::SinTocar(motivo);
+                    }
+                    for linea in permisos.lineas() {
+                        eprintln!("{linea}");
+                    }
                     let mut puertos =
                         flujo::proceso::PuertosDelProceso::nuevos(&inst, &config, aviso, preguntar);
                     flujo::ejecutar(&inst, modo, &mut puertos)

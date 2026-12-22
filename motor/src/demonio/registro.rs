@@ -25,8 +25,8 @@
 //! Puerta pública: [`Registro`], [`UMBRAL_ROTACION`].
 
 use crate::compat_js::{ahora_ms, iso_desde_ms};
+use crate::escritura_atomica::abrir_para_anadir;
 use crate::sincro::bloquear;
-use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, TryLockError};
@@ -135,7 +135,7 @@ impl Registro {
                 d.bytes = Some(0);
             }
         }
-        match OpenOptions::new().create(true).append(true).open(&d.ruta) {
+        match abrir_para_anadir(&d.ruta) {
             Ok(mut f) => match f.write_all(linea.as_bytes()) {
                 Ok(()) => d.bytes = Some(d.bytes.unwrap_or(0).saturating_add(ancho)),
                 // Error transitorio: se pierde esta línea y se recalcula el tamaño la próxima vez.

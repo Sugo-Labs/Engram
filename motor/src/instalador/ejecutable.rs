@@ -42,6 +42,7 @@ use crate::actualizador::intercambio::{
     arranca, colocar_desechando, limpiar, preparar, version_del_ejecutable, Bin, Politica,
 };
 use crate::actualizador::version::Version;
+use crate::carpeta_privada;
 use crate::cifra::Huella;
 use crate::rutas::Rutas;
 use std::path::{Path, PathBuf};
@@ -214,7 +215,8 @@ pub fn aplicar(
     let testigo = cerrojo::tomar(&datos).map_err(|e| ErrorInstalador::Ejecutable(e.to_string()))?;
     if let Some(origen) = origen {
         let carpeta = directorio_de(cx.entorno.plataforma, destino);
-        std::fs::create_dir_all(&carpeta).map_err(|e| ErrorInstalador::io(&carpeta, e))?;
+        carpeta_privada::crear(Path::new(&carpeta))
+            .map_err(|e| ErrorInstalador::io(&carpeta, e))?;
         let version = Version::leer(&cx.entorno.version).map_err(|e| {
             ErrorInstalador::Ejecutable(format!("Versión de este ejecutable no válida: {e}"))
         })?;

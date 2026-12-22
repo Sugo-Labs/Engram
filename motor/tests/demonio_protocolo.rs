@@ -657,14 +657,6 @@ fn m8_m9_m10_hook_event_valida_y_contesta_las_ramas_que_no_necesitan_la_base() {
         o.config = engram_motor::config::Config::desde_pares([
             ("ENGRAM_SUBAGENT_HOOK_DISABLE", "1"),
             ("ENGRAM_WAKE_ON_LIMIT", "0"),
-            (
-                "TMPDIR",
-                o.config
-                    .texto("TMPDIR")
-                    .unwrap_or("/tmp")
-                    .to_string()
-                    .as_str(),
-            ),
         ]);
     });
     let mut c = a.cruda_autenticada();

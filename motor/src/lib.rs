@@ -9,9 +9,9 @@
 //! - [`tuberia`]: cliente de la tubería local del demonio (porte de `src/daemon/cliente.js`,
 //!   `handshake.js` y `rutas-ipc.js`).
 //! - [`compat_js`]: equivalencias con JavaScript (`trim`, `Number()`, `String()`, fechas).
-//! - [`temporal`]: carpeta temporal como `os.tmpdir()` de Node.
 //! - [`hooks`]: piezas comunes y primera tanda de hooks (porte de `bin/hook-*.js`).
 //! - [`escritor_env`]: lectura y escritura quirúrgica del `.env` (`src/env-file.js`).
+//! - [`carpeta_privada`]: en la carpeta de Engram solo entra su usuario (dueño, permisos y cierre).
 //! - [`escritura_atomica`]: escritura de un fichero entero sin dejarlo nunca a medias.
 //! - [`lectura_acotada`]: lectura de un fichero entero con tope de tamaño (entrada no fiable).
 //! - [`reintento`]: reintento acotado de una operación de disco ante un rechazo transitorio (antivirus).
@@ -86,6 +86,7 @@ pub use biblioteca::limitar_bibliotecas_al_sistema;
 pub mod bloque_semilla;
 pub mod canario;
 pub mod captura;
+pub mod carpeta_privada;
 pub mod catalogo;
 pub mod cifra;
 pub mod colmena;
@@ -128,7 +129,6 @@ pub mod salud;
 pub mod saneado;
 pub mod servicio;
 pub mod sincro;
-pub mod temporal;
 pub mod transcripts;
 pub mod tuberia;
 pub mod vocabulario;

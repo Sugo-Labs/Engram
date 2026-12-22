@@ -35,14 +35,14 @@ pub fn avisos_de_vencidas<B: Base>(e: &EntornoEvento<'_, B>, sesion: Option<&str
     let Ok(vencidas) = e.base.con(|a| a.leer(|l| pendientes_vencidas(l, e.ahora))) else {
         return salida;
     };
-    let temporal = e.hooks.temporal();
+    let cerrojos = e.hooks.carpeta_de_cerrojos();
     let nombre = sesion.unwrap_or("undefined");
     for fila in &vencidas {
         let origen = fila.wake_origin.as_deref();
         if origen == Some(ORIGEN_LIMITE) && fila.wake_session.as_deref() != sesion {
             continue;
         }
-        let candado = ruta_aviso_de_pendiente(nombre, fila.id.valor(), &temporal);
+        let candado = ruta_aviso_de_pendiente(nombre, fila.id.valor(), &cerrojos);
         if candado.exists() {
             continue;
         }

@@ -49,13 +49,10 @@ fn montar(nombre: &str, plan: &str) -> (Armado, PathBuf) {
     sembrar(&a.bd, plan);
     let hogar = a.dir.join("hogar");
     std::fs::create_dir_all(hogar.join(".claude")).unwrap();
-    let tmp = a.dir.join("tmp").to_string_lossy().into_owned();
     let h = hogar.to_string_lossy().into_owned();
     a.config = con_variables(
         &a.config,
         &[
-            ("TEMP", &tmp),
-            ("TMP", &tmp),
             ("ENGRAM_PREFS_MIRROR", "1"),
             ("ENGRAM_PREFS_MIRROR_HOME", &h),
         ],

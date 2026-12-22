@@ -11,6 +11,7 @@
 
 use super::arranque::LectorDeArranque;
 use super::medicion::LectorDeMedicion;
+use super::privacidad::LectorDePermisos;
 use crate::actualizador::intercambio::version_del_ejecutable;
 use crate::actualizador::version::Version;
 use crate::config::Config;
@@ -91,6 +92,9 @@ pub struct Mundo {
     /// Quien pregunta al demonio cuántos turnos dejó sin medir. Sin dato por defecto: solo la orden
     /// `engram verificar` lo enchufa.
     pub medicion: LectorDeMedicion,
+    /// Quien mira si otras cuentas del equipo pueden entrar en la carpeta. El oráculo de Node no
+    /// tiene esta comprobación y la diferencial inyecta «nada que decir».
+    pub permisos: LectorDePermisos,
 }
 
 impl fmt::Debug for Mundo {
@@ -139,6 +143,7 @@ impl Mundo {
                 )
             },
             medicion: Arc::new(|| None),
+            permisos: super::privacidad::lector_del_proceso(&raiz, ruta_bd),
             config,
             raiz,
         }
@@ -163,6 +168,7 @@ impl Mundo {
             traslado: Arc::new(|_| Traslado::SinSello),
             arranque: Arc::new(|| super::arranque::Arranque::SinProblema),
             medicion: Arc::new(|| None),
+            permisos: Arc::new(Vec::new),
         }
     }
 

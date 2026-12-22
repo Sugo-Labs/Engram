@@ -1,10 +1,10 @@
 //! Reintento acotado de una operación de disco ante un rechazo que puede ser transitorio.
 //!
 //! Dueño único de la política: lo usan el intercambio del ejecutable del actualizador (renombrar y
-//! enlazar en `bin/`) y el traslado de modelos y ficheros del relevo. Causa raíz que lo origina: un
-//! antivirus (o el indexador del sistema) que tiene abierto un fichero recién escrito lo rechaza un
-//! instante con «acceso denegado» o «uso compartido», y sin reintento esa colisión rompía una
-//! operación que habría salido bien medio segundo después.
+//! enlazar en `bin/`), el renombrado de la escritura atómica y el traslado de modelos y ficheros del
+//! relevo. Causa raíz que lo origina: un antivirus (o el indexador del sistema) que tiene abierto un
+//! fichero recién escrito lo rechaza un instante con «acceso denegado» o «uso compartido», y sin
+//! reintento esa colisión rompía una operación que habría salido bien medio segundo después.
 //!
 //! El tope es corto a propósito (20 + 40 + 80 ms como mucho): el sondeo del actualizador midió cero
 //! rechazos transitorios en 150 ciclos, así que el reintento cubre el caso raro sin convertirse en una

@@ -488,14 +488,11 @@ mod pruebas {
             // sistema ya agota `sun_path` (104 bytes).
             let c = Carpeta::corta("oido");
             c.ruta_socket_cabe();
-            let tmp = c.fichero("tmp");
-            std::fs::create_dir_all(&tmp).unwrap();
             let bd = c.fichero("memorias.db");
             let transcript = c.fichero("t.jsonl");
             std::fs::write(&transcript, "{\"type\":\"user\",\"version\":\"2.1.400\"}\n").unwrap();
             let texto = |p: &Path| p.to_string_lossy().into_owned();
             let config = Config::desde_pares([
-                ("TMPDIR", texto(&tmp)),
                 // Sin red: el demonio de pruebas no puede bajar modelos.
                 ("HF_ENDPOINT", "http://127.0.0.1:1".to_string()),
                 ("MCP_MEMORY_DB", texto(&bd)),

@@ -2,8 +2,8 @@
 //!
 //! Aislamiento (el demonio EN MARCHA del dueño no se toca jamás): el extremo es un hash de
 //! (usuario, ruta de la base), y la base vive en una carpeta temporal única, así que cada montaje
-//! tiene su propio extremo, su propio testigo y su propio registro. En Unix el directorio del
-//! socket sale de un `TMPDIR` propio. Nada lee ni escribe fuera de la carpeta del montaje (ni el
+//! tiene su propio extremo, su propio testigo y su propio registro. En Unix el socket cuelga de
+//! la carpeta de la base. Nada lee ni escribe fuera de la carpeta del montaje (ni el
 //! `.env` de la instalación: el de pruebas es un fichero temporal).
 
 #![expect(
@@ -34,14 +34,9 @@ impl Armado {
     /// Carpeta y entorno nuevos, sin arrancar.
     pub fn nuevo(nombre: &str) -> Self {
         let dir = dir_temporal(nombre);
-        let tmp = dir.join("tmp");
-        std::fs::create_dir_all(&tmp).unwrap();
         // `HF_ENDPOINT` sin red: el demonio de pruebas no puede bajar modelos de la red real
         // (D-570); ver `entorno::ENDPOINT_SIN_RED`.
-        let config = Config::desde_pares([
-            ("TMPDIR", tmp.to_string_lossy().into_owned()),
-            ("HF_ENDPOINT", ENDPOINT_SIN_RED.to_owned()),
-        ]);
+        let config = Config::desde_pares([("HF_ENDPOINT", ENDPOINT_SIN_RED)]);
         Self {
             bd: dir.join("memorias.db"),
             dir,

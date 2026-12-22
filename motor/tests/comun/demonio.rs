@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 /// Crea la carpeta que hace de `XDG_RUNTIME_DIR` de un montaje de prueba con modo 0700 en Unix.
 ///
 /// CAUSA RAÍZ: el producto solo acepta `XDG_RUNTIME_DIR` si es del usuario y sin permisos de
-/// grupo ni otros (si no, cae a `<TMPDIR>/sugo-engram`); con el modo por defecto (0755) del
+/// grupo ni otros (si no, cae a la carpeta de la base); con el modo por defecto (0755) del
 /// `create_dir_all` el cliente y el demonio de prueba calculaban extremos distintos. Dueño único:
 /// lo usan [`extremo_de`] y el aislamiento de procesos lanzados.
 pub fn crear_xdg_privado(xdg: &Path) {
@@ -45,11 +45,9 @@ pub fn crear_xdg_privado(xdg: &Path) {
 /// `XDG_RUNTIME_DIR` dado (`None` si el proceso no lo lleva). Crea las carpetas que el cálculo
 /// necesita.
 ///
-/// Falible A PROPÓSITO: en Unix sin `XDG_RUNTIME_DIR` calcular el extremo NO es puro, porque el
-/// producto crea y valida `<TMPDIR>/sugo-engram` (0700) al resolverlo: así protege también al cliente
-/// de un directorio plantado por otro. Si `tmp` no puede ser carpeta (cuelga de un fichero, o es un
-/// fichero a propósito) el proceso bajo prueba tampoco pudo calcular su extremo, y quien apaga debe
-/// enterarse con un `Err` en vez de con un pánico (que dentro de un `Drop` abortaba el banco entero).
+/// Falible A PROPÓSITO: en Unix sin `XDG_RUNTIME_DIR` el producto comprueba la carpeta del socket si
+/// ya existe, y si no vale el proceso bajo prueba tampoco pudo calcular su extremo. Quien apaga debe
+/// enterarse con un `Err` y no con un pánico (que dentro de un `Drop` abortaría el banco entero).
 ///
 /// # Errors
 ///

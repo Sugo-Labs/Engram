@@ -20,7 +20,8 @@
 //! variable de entorno: el nombre es ambiguo (dominios, cuentas locales homónimas) y el
 //! entorno es manipulable.
 //!
-//! Puerta pública: [`DescriptorUsuario`].
+//! Puerta pública: [`DescriptorUsuario`]; y, dentro del crate, `sid_del_proceso` y `texto_de_sid`
+//! (los usa la frontera de permisos de `crate::carpeta_privada`).
 
 #![expect(
     unsafe_code,
@@ -44,7 +45,7 @@ use std::path::Path;
 /// contenido se escribe de una vez), pero no escribir ni borrar.
 const FILE_SHARE_READ: u32 = 0x0000_0001;
 
-/// Descriptor de seguridad que solo concede acceso al usuario del proceso.
+/// Descriptor de seguridad propio: el de «solo el usuario del proceso» o el de un texto SDDL.
 pub struct DescriptorUsuario {
     descriptor: *mut c_void,
 }
@@ -65,8 +66,16 @@ impl DescriptorUsuario {
     /// NO se crea la tubería (restringirla a ciegas o dejarla abierta serían peores que no
     /// arrancar).
     pub fn del_usuario_actual() -> Result<Self, ErrorTuberia> {
-        let sddl = format!("D:P(A;;GA;;;{})", sid_del_proceso()?);
-        let texto = utf16_nul(&sddl);
+        Self::desde_sddl(&format!("D:P(A;;GA;;;{})", sid_del_proceso()?))
+    }
+
+    /// Construye el descriptor que describe `sddl` (la notación de texto de Windows).
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorTuberia::Internal`] si el sistema no acepta el texto.
+    pub(crate) fn desde_sddl(sddl: &str) -> Result<Self, ErrorTuberia> {
+        let texto = utf16_nul(sddl);
         let mut descriptor: *mut c_void = std::ptr::null_mut();
         // SAFETY: `texto` es una cadena UTF-16 terminada en nulo y viva durante la llamada;
         // `descriptor` es un puntero válido donde el sistema deja la dirección de un bloque
@@ -138,7 +147,7 @@ impl DescriptorUsuario {
 
 impl Drop for DescriptorUsuario {
     fn drop(&mut self) {
-        // SAFETY: `descriptor` lo reservó el sistema con LocalAlloc en `del_usuario_actual` y
+        // SAFETY: `descriptor` lo reservó el sistema con LocalAlloc en `desde_sddl` y
         // nadie más lo libera; tras `Drop` no se vuelve a usar.
         unsafe {
             LocalFree(self.descriptor);
@@ -147,7 +156,7 @@ impl Drop for DescriptorUsuario {
 }
 
 /// SID del usuario del proceso en forma de texto (`S-1-5-21-...`).
-pub(super) fn sid_del_proceso() -> Result<String, ErrorTuberia> {
+pub(crate) fn sid_del_proceso() -> Result<String, ErrorTuberia> {
     let fallo = |que: &str| {
         ErrorTuberia::Internal(format!(
             "no se pudo identificar al usuario actual ({que}, error {})",
@@ -201,23 +210,32 @@ fn sid_del_token(
     // SAFETY: tras el éxito, `bloque` empieza por una TOKEN_USER cuyo primer campo es el
     // puntero al SID, que apunta dentro del mismo `bloque` (vivo y alineado).
     let sid = unsafe { *bloque.as_ptr().cast::<*mut c_void>() };
+    // SAFETY: `sid` es válido y su `bloque` sigue vivo durante la llamada.
+    unsafe { texto_de_sid(sid) }.ok_or_else(|| fallo("ConvertSidToStringSid"))
+}
+
+/// El SID en su forma de texto; `None` si el sistema no lo reconoce como tal.
+///
+/// # Safety
+///
+/// `sid` apunta a un SID bien formado que sigue vivo durante la llamada.
+pub(crate) unsafe fn texto_de_sid(sid: *mut c_void) -> Option<String> {
     let mut texto: *mut u16 = std::ptr::null_mut();
-    // SAFETY: `sid` es válido (ver arriba); `texto` es un puntero válido donde el sistema deja
+    // SAFETY: `sid` es válido por contrato; `texto` es un puntero válido donde el sistema deja
     // una cadena UTF-16 terminada en nulo reservada con LocalAlloc (se libera abajo).
     if unsafe { ConvertSidToStringSidW(sid, &mut texto) } == 0 || texto.is_null() {
-        return Err(fallo("ConvertSidToStringSid"));
+        return None;
     }
     // SAFETY: `texto` apunta a una cadena terminada en nulo; se mide y se copia antes de liberarla.
-    let sid_texto = unsafe {
+    unsafe {
         let mut n = 0usize;
         while *texto.add(n) != 0 {
             n += 1;
         }
         let copia = String::from_utf16_lossy(std::slice::from_raw_parts(texto, n));
         LocalFree(texto.cast::<c_void>());
-        copia
-    };
-    Ok(sid_texto)
+        Some(copia)
+    }
 }
 
 #[cfg(test)]

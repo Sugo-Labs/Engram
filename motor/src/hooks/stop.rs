@@ -174,7 +174,7 @@ fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         .map(|(t, sesion)| {
             (
                 huella_de(t, [necesita_captura, necesita_termometro, necesita_cierre]),
-                ruta_huella(sesion, PREFIJO_HUELLA, &ctx.temporal()),
+                ruta_huella(sesion, PREFIJO_HUELLA, &ctx.carpeta_de_cerrojos()),
             )
         });
     if let Some((nueva, ruta)) = &huella {
@@ -193,7 +193,7 @@ fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
 
     // Límite de frecuencia (no machacar): lo urgente lo salta; el termómetro a secas lo respeta.
     // Un sello ilegible hace que el cerrojo no esté vigente: se evalúa, que es «pecar de seguro».
-    let cerrojo = ruta_cerrojo(CLAVE_CERROJO, PREFIJO_CERROJO, &ctx.temporal());
+    let cerrojo = ruta_cerrojo(CLAVE_CERROJO, PREFIJO_CERROJO, &ctx.carpeta_de_cerrojos());
     let ahora = ahora_ms();
     if !urgente && cerrojo_vigente(&cerrojo, ventana_ms(ctx), ahora as f64) {
         return None;
@@ -224,13 +224,10 @@ mod pruebas {
 
     fn contexto(extra: &[(&str, &str)]) -> Contexto {
         let tmp = std::env::temp_dir().join("engram-stop-sin-uso");
-        let mut pares: Vec<(String, String)> = vec![
-            ("TEMP".into(), tmp.to_string_lossy().into_owned()),
-            ("TMP".into(), tmp.to_string_lossy().into_owned()),
-            ("TMPDIR".into(), tmp.to_string_lossy().into_owned()),
-        ];
-        pares.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
-        Contexto::nuevo(Config::desde_pares(pares), Rutas::desde_raiz(&tmp))
+        Contexto::nuevo(
+            Config::desde_pares(extra.iter().copied()),
+            Rutas::desde_raiz(&tmp),
+        )
     }
 
     #[test]
@@ -255,8 +252,8 @@ mod pruebas {
         assert_eq!(ejecutar(&mut ctx, ""), Resultado::muda());
     }
 
-    /// Carpeta temporal propia de una prueba, con su transcript y el contexto que la usa de
-    /// carpeta temporal (el cerrojo y la huella viven ahí).
+    /// Carpeta temporal propia de una prueba, con su transcript y el contexto que la usa de raíz
+    /// (el cerrojo y la huella cuelgan de ella).
     struct Escenario {
         dir: std::path::PathBuf,
         ctx: Contexto,
@@ -272,14 +269,10 @@ mod pruebas {
                 std::env::temp_dir().join(format!("engram-stop-{nombre}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
-            let d = dir.to_string_lossy().into_owned();
-            let mut pares = vec![
-                ("TEMP", d.as_str()),
-                ("TMP", d.as_str()),
-                ("TMPDIR", d.as_str()),
-            ];
-            pares.extend_from_slice(extra);
-            let ctx = Contexto::nuevo(Config::desde_pares(pares), Rutas::desde_raiz(&dir));
+            let ctx = Contexto::nuevo(
+                Config::desde_pares(extra.iter().copied()),
+                Rutas::desde_raiz(&dir),
+            );
             Self { dir, ctx }
         }
 

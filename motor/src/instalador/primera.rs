@@ -18,6 +18,9 @@
 //!   actualizó) no debe degradar un motor que `engram actualizar` ya subió. La noción de
 //!   «retroceso» es la del diario del actualizador ([`Diario::es_retroceso`]) y la versión
 //!   instalada la lee la comprobación de arranque del intercambio ([`arranca`]).
+//! - Solo se ejecuta el `bin/engram` ya instalado (para preguntarle la versión) si la carpeta estaba
+//!   cerrada a otras cuentas y era de alguien de confianza; si no, se trata como «copiar». La
+//!   carpeta se cierra ([`crate::carpeta_privada`]) antes de escribir nada en ella.
 //! - Una carpeta con contenido ajeno (no vacía y sin marcador) o que es un clon de desarrollo se
 //!   rechaza con un mensaje, sin tocar nada.
 //! - Sin `--apply` solo cuenta lo que haría, como el `instalar` normal sin él.
@@ -62,6 +65,7 @@ use crate::actualizador::cerrojo;
 use crate::actualizador::intercambio::{arranca, colocar_desechando, preparar, Bin, Comprobacion};
 use crate::actualizador::version::Version;
 use crate::actualizador::Diario;
+use crate::carpeta_privada::{self, Ambito, Esfuerzo, Que};
 use crate::cifra::Huella;
 use crate::preparacion::opciones::BANDERA_DESDE_INSTALADOR;
 use crate::proceso::{lanzar_visible, Desenlace, Resultado};
@@ -109,7 +113,8 @@ pub enum Destino {
 }
 
 /// Decide si `carpeta` admite la instalación. Es también la puerta del relevo desde Node, que
-/// comprueba el destino ANTES de copiar nada en él (una carpeta ajena no debe recibir datos).
+/// comprueba el destino ANTES de copiar nada en él (una carpeta ajena no debe recibir datos). No
+/// cambia nada.
 ///
 /// # Errors
 /// El motivo, en texto, por el que la carpeta no admite la instalación.
@@ -126,6 +131,9 @@ pub fn examinar(carpeta: &Path) -> Result<Destino, String> {
             carpeta.display()
         ));
     }
+    if let Some(motivo) = Ambito::de_la_carpeta(carpeta).examinar(false).negativa() {
+        return Err(motivo);
+    }
     if instalacion::es_raiz(carpeta) {
         return Ok(Destino::Creada);
     }
@@ -141,6 +149,35 @@ pub fn examinar(carpeta: &Path) -> Result<Destino, String> {
             carpeta.display()
         ))
     }
+}
+
+/// Deja `carpeta` (exista o no) solo para el usuario y cuenta lo que ha cambiado. Va ANTES de la
+/// primera escritura: lo que se copie dentro de una carpeta abierta lo puede cambiar otra cuenta.
+///
+/// # Errors
+/// El motivo, en texto, si es de otra cuenta, si no se puede crear o si aún no es una instalación y
+/// no se puede cerrar. Una instalación ya hecha que no se deja cerrar solo se avisa: pararse la
+/// dejaría sin actualizar.
+pub(crate) fn cerrar_carpeta(carpeta: &Path, consola: &mut Consola) -> Result<(), String> {
+    carpeta_privada::crear(carpeta)
+        .map_err(|e| format!("no se pudo crear {}: {e}", carpeta.display()))?;
+    let informe = Ambito::de_la_carpeta(carpeta).asegurar(Esfuerzo::Completo);
+    if let Some(motivo) = informe.negativa() {
+        return Err(motivo);
+    }
+    if !instalacion::es_raiz(carpeta) {
+        if let Some(h) = informe
+            .hallazgos
+            .iter()
+            .find(|h| matches!(h.que, Que::NoSePudoCerrar(_)))
+        {
+            return Err(h.texto());
+        }
+    }
+    for linea in informe.lineas() {
+        consola.log(Nivel::Aviso, &linea);
+    }
+    Ok(())
 }
 
 /// ¿Es `destino` ya el mismo contenido (o el mismo fichero) que `origen`? Evita copiar un
@@ -331,7 +368,11 @@ fn recorrer(
             .join(nombre_ejecutable(Plataforma::actual())),
     )
     .map_err(|e| e.to_string())?;
-    let colocacion = decidir_colocacion(&origen, bin.ejecutable(), semilla, &arranca);
+    // Preguntarle la versión es ejecutarlo: si otra cuenta pudo cambiarlo, no se le pregunta.
+    let permisos = Ambito::de_la_carpeta(&carpeta).examinar(true);
+    let de_fiar = permisos.de_fiar();
+    let comprobar: Comprobacion<'_> = if de_fiar { &arranca } else { &|_| None };
+    let colocacion = decidir_colocacion(&origen, bin.ejecutable(), semilla, comprobar);
     let faltan = datos_producto::faltantes(&carpeta).len();
 
     consola.linea(&format!(
@@ -355,6 +396,17 @@ fn recorrer(
         return Ok(Instalado::Hecha);
     }
     let copiar = colocacion == Colocacion::Copiar;
+    if !apply {
+        for hallazgo in &permisos.hallazgos {
+            consola.log(Nivel::Aviso, &hallazgo.texto());
+        }
+    }
+    if !de_fiar && bin.ejecutable().exists() {
+        consola.log(
+            Nivel::Aviso,
+            "Otra cuenta ha podido cambiar el ejecutable de bin/: no se ejecuta para preguntarle la versión y se sustituye por este.",
+        );
+    }
     consola.log(
         Nivel::Plan,
         &format!(
@@ -398,12 +450,15 @@ fn recorrer(
         return Ok(Instalado::Hecha);
     }
 
+    cerrar_carpeta(&carpeta, consola)?;
+    // Con la carpeta abierta, el ejecutable de bin/ pudo cambiar entre la comparación y el cierre.
+    let copiar = copiar || !de_fiar && !ya_esta(&origen, bin.ejecutable());
     // El marcador va PRIMERO (ver la cabecera): `marcar` crea la raíz y `data/`, y crear antes
     // `bin/` dejaba una carpeta con contenido pero sin marca, que un corte a mitad convertía en
     // «ajena» para la propia orden que debía retomarla (M8b-12).
     instalacion::marcar(&carpeta)
         .map_err(|e| format!("no se pudo marcar la raíz {}: {e}", carpeta.display()))?;
-    std::fs::create_dir_all(bin.carpeta())
+    carpeta_privada::crear(bin.carpeta())
         .map_err(|e| format!("no se pudo crear {}: {e}", bin.carpeta().display()))?;
     {
         // El cerrojo es el de la actualización: una `engram actualizar` concurrente sobre esta

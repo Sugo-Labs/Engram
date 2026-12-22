@@ -227,7 +227,7 @@ fn copiar_modelo(
         let _ = std::fs::remove_file(&tmp);
         return de_la_copia.map(|_| Resultado::Descartado(Motivo::HuellaDistinta));
     }
-    if let Err(e) = con_reintento(|| escritura_atomica::renombrar_duradero(&tmp, destino)) {
+    if let Err(e) = escritura_atomica::renombrar_duradero(&tmp, destino) {
         let _ = std::fs::remove_file(&tmp);
         return Err(ErrorRelevo::io("no se pudo colocar", destino, &e));
     }
@@ -275,7 +275,7 @@ fn copiar_reservado(origen: &Path, destino: &Path) -> Result<Resultado, ErrorRel
         std::fs::create_dir_all(carpeta)
             .map_err(|e| ErrorRelevo::io("no se pudo crear", carpeta, &e))?;
     }
-    con_reintento(|| escritura_atomica::escribir_privado(destino, &contenido))
+    escritura_atomica::escribir_privado(destino, &contenido)
         .map_err(|e| ErrorRelevo::io("no se pudo escribir", destino, &e))?;
     // Relectura: lo escrito es lo leído.
     let escrito = match con_reintento(|| leer_acotado(destino, TOPE_RESERVADO)) {

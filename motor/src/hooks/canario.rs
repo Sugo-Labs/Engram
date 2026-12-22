@@ -83,10 +83,7 @@ pub fn registrar_evento(ruta: &Path, ahora_ms_evento: i64, fuente: &str, pid: u3
 pub fn anexar(ruta: &Path, linea: Objeto) -> std::io::Result<()> {
     let texto = escribir(&Valor::Objeto(linea))
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(ruta)
+    crate::escritura_atomica::abrir_para_anadir(ruta)
         .and_then(|mut f| f.write_all(format!("{texto}\n").as_bytes()))
 }
 

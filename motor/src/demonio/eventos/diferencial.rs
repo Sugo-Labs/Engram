@@ -52,6 +52,7 @@ use crate::herramientas::EntornoHerramientas;
 use crate::json::{Objeto, Valor};
 use crate::recall::anclajes::umbrales_organicos;
 use crate::sincro::bloquear;
+use crate::tuberia::ContextoRutas;
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -70,7 +71,7 @@ struct Cobertura {
 
 /// El entorno de un paso: la base común del oráculo más lo que fije el paso, con las rutas
 /// TEMPORALES de Rust (registro del canario, hogar del espejo, carpeta de cerrojos).
-fn config_del_paso(paso: &Valor, canario: &Path, hogar: &Path, tmp: &Path) -> Config {
+fn config_del_paso(paso: &Valor, canario: &Path, hogar: &Path) -> Config {
     let mut v: Vec<(String, String)> = vec![
         (
             "ENGRAM_HOOK_LOG".into(),
@@ -85,9 +86,6 @@ fn config_del_paso(paso: &Valor, canario: &Path, hogar: &Path, tmp: &Path) -> Co
             hogar.to_string_lossy().into_owned(),
         ),
     ];
-    for clave in ["TMPDIR", "TEMP", "TMP"] {
-        v.push((clave.into(), tmp.to_string_lossy().into_owned()));
-    }
     let extra = paso.campo("env").and_then(Valor::como_objeto).unwrap();
     for (k, x) in extra.iter() {
         v.retain(|(c, _)| c != k);
@@ -159,7 +157,7 @@ fn canario_sin_ts(ruta: &Path) -> Vec<Valor> {
 #[test]
 fn los_eventos_de_hook_son_los_de_node() {
     let carpeta = Carpeta::nueva();
-    let dir = carpeta.fichero("hooks");
+    let dir = carpeta.fichero("eventos");
     std::fs::create_dir_all(&dir).unwrap();
     let referencia = cargar("hooks_motor_node.json", &dir);
     let raiz = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -187,12 +185,16 @@ fn los_eventos_de_hook_son_los_de_node() {
 fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cobertura) {
     let nombre = texto(caso, "nombre");
     let hogar = dir.join(format!("rust-hogar-{nombre}"));
-    let tmp = dir.join(format!("rust-tmp-{nombre}"));
     std::fs::create_dir_all(hogar.join(".claude")).unwrap();
-    std::fs::create_dir_all(&tmp).unwrap();
     let canario = dir.join(format!("rust-canario-{nombre}.jsonl"));
     let espejo = hogar.join(".claude").join(crate::rutas::BASENAME_ESPEJO);
     let ruta_node = PathBuf::from(texto(caso, "ruta_bd"));
+    // Los casos comparten carpeta de base: cada uno empieza sin los candados del anterior.
+    let candados = crate::tuberia::extremo::carpeta_de_los_hooks(
+        &ContextoRutas::del_proceso(),
+        &ruta_node.to_string_lossy(),
+    );
+    let _ = std::fs::remove_dir_all(&candados);
     fijar_reloj(1_780_000_000_000);
     let (almacen, _) = Almacen::abrir(Opciones {
         ruta: dir.join(format!("{nombre}-inicial.db")),
@@ -222,7 +224,7 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
         fijar_reloj(reloj);
         // El canario de cada paso empieza vacío, como el de Node.
         let _ = std::fs::remove_file(&canario);
-        let config = config_del_paso(paso, &canario, &hogar, &tmp);
+        let config = config_del_paso(paso, &canario, &hogar);
         let herramientas =
             EntornoHerramientas::nuevo(&config, umbrales_organicos(&config, datos).as_ref(), None);
         let lanzados = Cell::new(0_usize);
@@ -306,7 +308,7 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             .iter()
             .map(|c| c.como_texto().unwrap().to_string())
             .collect();
-        assert_eq!(nombres(&tmp), candados_node, "candados en {lugar}");
+        assert_eq!(nombres(&candados), candados_node, "candados en {lugar}");
         let lanzados_node = paso
             .campo("lanzados")
             .and_then(Valor::como_lista)

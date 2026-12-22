@@ -47,7 +47,7 @@ use crate::almacen::estadisticas::estadisticas;
 use crate::almacen::recuperacion::topics_distintos;
 use crate::almacen::{Almacen, ModoAlmacen};
 use crate::compat_js::analizar_flotante_js;
-use crate::consola::base_temporal::BaseTemporal;
+use crate::consola::base_temporal::{carpeta_de_copias, BaseTemporal};
 use crate::json::escribir_sangrado;
 use crate::recall::EntornoRecall;
 use crate::reranker::ajustes::Ajustes;
@@ -120,7 +120,8 @@ fn congelar_corpus(
     drop(vivo);
     // El recuento se lee de una copia: abrir el fixture recién congelado en sitio dejaría sus
     // `-wal`/`-shm` en `tests/fixtures` (un fichero congelado nunca se abre en sitio).
-    let copia = match BaseTemporal::copiar_congelada(&fixture, "evaluar") {
+    let copias = carpeta_de_copias((entorno.dir_datos)().as_deref(), &fixture);
+    let copia = match BaseTemporal::copiar_congelada(&copias, &fixture, "evaluar") {
         Ok(c) => c,
         Err(m) => return fallo(err, p, &m),
     };
@@ -212,10 +213,11 @@ pub fn ejecutar(
             // El corpus del banco es un fichero congelado y versionado: se copian sus bytes sin
             // abrirlo en sitio (abrirlo dejaba `-wal`/`-shm` en `tests/fixtures`). Cualquier otra
             // `--db` puede ser una base viva y va por la copia en caliente.
+            let copias = carpeta_de_copias(dir_datos.as_deref(), &ruta);
             let copia = if es_del_banco(&raiz, &ruta) {
-                BaseTemporal::copiar_congelada(&ruta, "evaluar")
+                BaseTemporal::copiar_congelada(&copias, &ruta, "evaluar")
             } else {
-                BaseTemporal::copiar(&ruta, "evaluar")
+                BaseTemporal::copiar(&copias, &ruta, "evaluar")
             };
             let copia = match copia {
                 Ok(c) => c,
