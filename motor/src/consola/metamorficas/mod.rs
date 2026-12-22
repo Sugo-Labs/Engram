@@ -39,7 +39,7 @@ use crate::almacen::consola::{
 };
 use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Opcion};
-use crate::consola::base_temporal::BaseTemporal;
+use crate::consola::base_temporal::{carpeta_de_copias, BaseTemporal};
 use crate::herramientas::EntornoHerramientas;
 use crate::recall::EntornoRecall;
 use informe::Veredicto;
@@ -91,7 +91,8 @@ pub fn ejecutar(
         1
     };
     // `_copia` se declara antes que la sesión: al salir se cierra el almacén y luego se borra.
-    let copia = match BaseTemporal::copiar(&ruta, "metamorficas") {
+    let copias = carpeta_de_copias((entorno.dir_datos)().as_deref(), &ruta);
+    let copia = match BaseTemporal::copiar(&copias, &ruta, "metamorficas") {
         Ok(c) => c,
         Err(m) => return fallo(err, &m),
     };

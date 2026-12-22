@@ -40,6 +40,7 @@ use super::vectores::{Espacio, InformeVectores};
 use crate::actualizador::cerrojo::Testigo;
 use crate::actualizador::version::Version;
 use crate::almacen::sqlite::{Conexion, ModoApertura, ModoPuntoControl, Sincronizacion};
+use crate::carpeta_privada;
 use crate::cifra::{hex_codificar, Huella};
 use crate::error::ErrorAlmacen;
 use crate::json::{self, objeto, Valor};
@@ -242,7 +243,7 @@ fn copiar_en(c: &Conexion, version: Version) -> Result<CopiaPrevia, ErrorAlmacen
                 detalle: "la ruta de la base no tiene nombre de fichero".to_owned(),
             })?;
     let carpeta = carpeta_previa(origen, version);
-    fs::create_dir_all(&carpeta).map_err(|e| io("no se pudo crear", &carpeta, &e))?;
+    carpeta_privada::crear(&carpeta).map_err(|e| io("no se pudo crear", &carpeta, &e))?;
     copia_verificada(c, &nombre_libre(&carpeta, nombre))
 }
 

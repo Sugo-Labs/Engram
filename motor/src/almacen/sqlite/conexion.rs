@@ -197,6 +197,20 @@ fn clave_de_casado_sql(args: &[ValorSql<'_>]) -> Result<Valor, String> {
     }
 }
 
+/// Crea vacío, y solo para el usuario, el fichero de una base que aún no existe: SQLite lo crearía
+/// legible por todos, y el `-wal` y el `-shm` copian los permisos de la base. Si no se puede, no es
+/// asunto de esta función: lo dirá SQLite al abrirla. En Windows los permisos son los de la carpeta.
+#[cfg(unix)]
+fn nacer_privada(ruta: &Path) {
+    if !ruta.as_os_str().is_empty() && ruta != Path::new(":memory:") {
+        let _ = crate::escritura_atomica::crear_privado(ruta);
+    }
+}
+
+/// Véase la versión de Unix.
+#[cfg(not(unix))]
+fn nacer_privada(_ruta: &Path) {}
+
 /// Abre el fichero sin configurar nada. Lo comparten [`Conexion::abrir`] y la copia en
 /// caliente (cuyo destino no necesita WAL, pragmas ni funciones).
 fn abrir_bruto(ruta: &Path, banderas: c_int) -> Result<NonNull<ffi::Sqlite3>, ErrorSqlite> {
@@ -212,6 +226,9 @@ fn abrir_bruto(ruta: &Path, banderas: c_int) -> Result<NonNull<ffi::Sqlite3>, Er
                 None,
             )
         })?;
+    if banderas & ffi::SQLITE_OPEN_CREATE != 0 {
+        nacer_privada(ruta);
+    }
     let mut db: *mut ffi::Sqlite3 = ptr::null_mut();
     // SAFETY: `nombre` es una cadena C válida y terminada en cero que vive durante la llamada;
     // `db` es una salida local; el VFS nulo pide el de por defecto.

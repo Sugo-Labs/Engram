@@ -73,6 +73,10 @@ pub const CODIGO_BASE_OCUPADA: i32 = 3;
 
 /// Sirve hasta que se pide el cierre y devuelve el código de salida del proceso.
 pub fn servir_proceso() -> i32 {
+    // La base, su `-wal`, las copias y los registros los crean piezas distintas (SQLite entre
+    // ellas): con la máscara, todo lo que nazca de este proceso es solo para el usuario.
+    #[cfg(unix)]
+    crate::escritura_atomica::mascara::cerrar_la_del_proceso();
     let rutas = match Rutas::detectar() {
         Ok(r) => r,
         Err(e) => {

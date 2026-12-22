@@ -154,7 +154,7 @@ pub fn copiar_a_temporal(
 ) -> Result<(), ErrorAlmacen> {
     borrar_temporal(cerrojo, base)?;
     let tmp = temporal(base);
-    let hecho = fs::copy(copia, &tmp)
+    let hecho = crate::escritura_atomica::copiar_privada(copia, &tmp)
         .map_err(|e| io("no se pudo copiar la copia previa a", &tmp, &e))
         .and_then(|_| sincronizar(&tmp))
         .and_then(|()| verificar(&tmp, huella));
