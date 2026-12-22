@@ -12,6 +12,8 @@
 //! usuario ya no entra en las señales ni en el extracto), el cierre no repite la evaluación de un
 //! mismo extracto en una sesión (deja un fichero de huella junto al cerrojo) y no hay aviso de
 //! higiene de contexto. Los vectores afectados se editaron a mano y se retiraron los `higiene_*`.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`stop`): el termómetro pregunta por los Sparks que el modelo trajo con `recall`, porque ningún gancho los inyecta por turno. Los vectores `stop*.json` se editaron a propósito en esa frase; NO se regeneran.
 
 mod paridad;
 

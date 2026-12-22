@@ -10,7 +10,7 @@
 //! [`HANDOFF_NUDGE`], [`INSTRUCCIONES_COMPACTACION`], [`recordatorio_claude_code`].
 
 /// Cuerpo del recordatorio: la evaluación en sí (termómetro de utilidad y captura).
-pub const CUERPO_EVALUACION: &str = "[SUGO Engram — cierre de turno] Mantenimiento interno INVISIBLE para el usuario. Evalúa EN SILENCIO dos cosas antes de cerrar:\n\n(1) TERMÓMETRO DE UTILIDAD (mark_useful): de los Sparks que el hook te inyectó ESTE turno, ¿cuáles USASTE de verdad (te apoyaste en su lección, citaste o derivaste una decisión de ella), no solo aparecieron? Invoca `mark_useful` sobre esos ids — SIN pedir OK (es la señal de refresco N2, NO contamina el corpus): value=+1.0 si fue determinante/citado, +0.5 si contextualizó, +0.1 si útil de pasada; NO marques los que no usaste (ausencia = 0). Si un spark llegó por la VÍA REMOTA / por entidad (lo viste rotulado «↳ vía X» o «asociación remota»), márcalo igual según su utilidad REAL: es la señal que mide si el grafo aporta más allá del coseno. Usa el batch `mark_useful({marks:[{memory_id,value},…]})` si hay varios. Si no usaste ninguno, no marques nada.\n\n(2) CAPTURA: RUTEA ANTES de capturar — cada cosa en su cauce, NO todo es remember: ¿es trabajo A MEDIAS / estado de dónde-lo-dejo → `handoff set`? ¿tarea DIFERIDA que se ejecuta y muere → `pending add`? ¿regla de comportamiento del usuario → `set_preference`? SOLO si es un aprendizaje atómico GENERALIZABLE con evidencia documentada (patrón, decisión de diseño, antipatrón) → `remember`. Criterios del remember: generalizable a sesiones futuras, evidencia real (no profilaxis), no duplicado (recall previo si dudas). Una tarea o un estado guardados como Spark NO disparan por agenda (recall es PULL por similitud) y acaban en pending-harvest.\n\n";
+pub const CUERPO_EVALUACION: &str = "[SUGO Engram — cierre de turno] Mantenimiento interno INVISIBLE para el usuario. Evalúa EN SILENCIO dos cosas antes de cerrar:\n\n(1) TERMÓMETRO DE UTILIDAD (mark_useful): de los Sparks que trajiste con `recall` ESTE turno, ¿cuáles USASTE de verdad (te apoyaste en su lección, citaste o derivaste una decisión de ella), no solo aparecieron? Invoca `mark_useful` sobre esos ids — SIN pedir OK (es la señal de refresco N2, NO contamina el corpus): value=+1.0 si fue determinante/citado, +0.5 si contextualizó, +0.1 si útil de pasada; NO marques los que no usaste (ausencia = 0). Si un spark llegó por la VÍA REMOTA / por entidad (lo viste rotulado «↳ vía X» o «asociación remota»), márcalo igual según su utilidad REAL: es la señal que mide si el grafo aporta más allá del coseno. Usa el batch `mark_useful({marks:[{memory_id,value},…]})` si hay varios. Si no usaste ninguno, no marques nada.\n\n(2) CAPTURA: RUTEA ANTES de capturar — cada cosa en su cauce, NO todo es remember: ¿es trabajo A MEDIAS / estado de dónde-lo-dejo → `handoff set`? ¿tarea DIFERIDA que se ejecuta y muere → `pending add`? ¿regla de comportamiento del usuario → `set_preference`? SOLO si es un aprendizaje atómico GENERALIZABLE con evidencia documentada (patrón, decisión de diseño, antipatrón) → `remember`. Criterios del remember: generalizable a sesiones futuras, evidencia real (no profilaxis), no duplicado (recall previo si dudas). Una tarea o un estado guardados como Spark NO disparan por agenda (recall es PULL por similitud) y acaban en pending-harvest.\n\n";
 
 /// Cómo se cierra en Claude Code: en silencio.
 pub const SALIDA_CLAUDE_CODE: &str = "SALIDA OBLIGATORIA — CIERRE MUDO: ejecuta directamente las herramientas que correspondan (o ninguna) y CIERRA SIN ESCRIBIR NI UNA PALABRA al usuario sobre esta evaluación. PROHIBIDO redactar resúmenes del tipo «Cierre evaluado», «Sin marcas», «Marcado #X», «Termómetro/Captura: …» o cualquier justificación: el usuario NO debe ver rastro de este paso. ÚNICA excepción: que la CAPTURA (2) revele algo accionable que el usuario deba saber AHORA; en ese caso, dilo en una frase y nada más.\n\n";
@@ -43,7 +43,7 @@ mod pruebas {
     fn huellas_de_la_especificacion() {
         assert_eq!(
             huella(&recordatorio_claude_code()),
-            "140367d424b6348177369a6f05e6d6936db93f28b8791c3fb39a3d50bfb9f3be"
+            "e867d40fa785b1f4097959dcbf518ba40de53edeba459354b0d4efe347b86b17"
         );
         assert_eq!(
             huella(HANDOFF_NUDGE),
@@ -53,5 +53,27 @@ mod pruebas {
             huella(INSTRUCCIONES_COMPACTACION),
             "ade6da579decb8068497a9ffa3f27bccf6ec54073725203a645b21b1a780adc3"
         );
+    }
+
+    /// Ningún gancho inyecta Sparks por turno: el modelo los trae él con `recall`, y ningún texto
+    /// que lee puede decir lo contrario.
+    #[test]
+    fn ningun_texto_al_modelo_presume_inyeccion_por_turno() {
+        let textos = [
+            ("CUERPO_EVALUACION", CUERPO_EVALUACION),
+            ("SALIDA_CLAUDE_CODE", SALIDA_CLAUDE_CODE),
+            ("NO_REPETIR", NO_REPETIR),
+            ("HANDOFF_NUDGE", HANDOFF_NUDGE),
+            ("INSTRUCCIONES_COMPACTACION", INSTRUCCIONES_COMPACTACION),
+            (
+                "recursos/herramientas.json",
+                include_str!("../../../recursos/herramientas.json"),
+            ),
+        ];
+        for (nombre, texto) in textos {
+            for premisa in ["te inyect", "hook te ", "en el hook", "hook aplica"] {
+                assert!(!texto.contains(premisa), "{nombre} dice «{premisa}»");
+            }
+        }
     }
 }

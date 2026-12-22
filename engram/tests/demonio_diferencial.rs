@@ -1,3 +1,5 @@
+//!
+//! DIFERENCIA DELIBERADA CON NODE: las descripciones de `recall` y `mark_useful` no presumen un gancho que inyecte Sparks. El oráculo se editó a propósito en esas dos frases; NO se regenera.
 #![expect(
     clippy::panic,
     reason = "código de pruebas: un pánico es el fallo de la prueba"
