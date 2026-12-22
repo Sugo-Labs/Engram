@@ -502,6 +502,11 @@ impl Pendiente {
         Json::Objeto(o)
     }
 
+    /// ¿Ha llegado ya su hora? El instante exacto cuenta como vencido; sin hora no vence nunca.
+    pub fn vencido_en(&self, ahora: i64) -> bool {
+        self.due_at.is_some_and(|d| d <= ahora)
+    }
+
     /// ¿Está pospuesta y aún no ha llegado su día?
     pub fn pospuesta_en(&self, ahora: i64) -> bool {
         self.pospuesta_hasta.is_some_and(|h| h > ahora)

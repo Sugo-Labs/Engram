@@ -47,10 +47,7 @@ fn vivo(f: &Pendiente, titulos: &HashMap<IdMemoria, String>, ahora: i64) -> Valo
         ("detalle", detalle(&f.trigger, &f.lesson)),
         ("espera", Valor::Texto(f.espera.como_texto().to_owned())),
         ("vence", instante(f.due_at)),
-        (
-            "vencido",
-            Valor::Booleano(f.due_at.is_some_and(|d| d <= ahora)),
-        ),
+        ("vencido", Valor::Booleano(f.vencido_en(ahora))),
         // Solo mientras sigue pospuesto: pasado su día ya es un pendiente normal.
         (
             "pospuesto_hasta",

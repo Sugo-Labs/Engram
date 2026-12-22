@@ -62,14 +62,14 @@ fn delta_humano(ms: i64) -> String {
 }
 
 /// `#temporalTag`: `(event)` sin plazo; si no, cuánto falta o cuánto hace que venció.
-fn etiqueta_temporal(due_at: Option<i64>, ahora: i64) -> String {
-    let Some(due) = due_at else {
+fn etiqueta_temporal(fila: &Pendiente, ahora: i64) -> String {
+    let Some(due) = fila.due_at else {
         return "(event)".to_string();
     };
     // `due_at` viene del disco: un valor corrupto cercano al límite de i64 daría la vuelta en
     // release (sin `overflow-checks`) y pintaría un plazo absurdo.
     let delta = due.saturating_sub(ahora);
-    if delta <= 0 {
+    if fila.vencido_en(ahora) {
         format!("⏰ vencida hace {}", delta_humano(delta.saturating_neg()))
     } else {
         format!("⏰ vence en {}", delta_humano(delta))
@@ -228,8 +228,16 @@ mod pruebas {
         assert_eq!(delta_humano(59 * 60_000 + 30_000), "1h");
         assert_eq!(delta_humano(47 * 3_600_000 + 29 * 60_000), "47h");
         assert_eq!(delta_humano(47 * 3_600_000 + 30 * 60_000), "2d");
-        assert_eq!(etiqueta_temporal(Some(10), 10), "⏰ vencida hace 0min");
-        assert_eq!(etiqueta_temporal(Some(11), 10), "⏰ vence en 0min");
+        let etiqueta = |due_at| {
+            let fila = Pendiente {
+                due_at,
+                ..pendiente(1, None, 1, "x")
+            };
+            etiqueta_temporal(&fila, 10)
+        };
+        assert_eq!(etiqueta(None), "(event)");
+        assert_eq!(etiqueta(Some(10)), "⏰ vencida hace 0min");
+        assert_eq!(etiqueta(Some(11)), "⏰ vence en 0min");
     }
 
     #[test]

@@ -36,7 +36,7 @@ fn fecha(ms: i64, zona: ZonaHoraria) -> String {
 /// está pospuesto, a quién o a cuál espera, de qué proyecto es y quién lo apuntó. Lo que no tiene no
 /// se menciona.
 fn marcas(f: &Pendiente, ahora: i64, zona: ZonaHoraria, con_proyecto: bool) -> String {
-    let mut m = etiqueta_temporal(f.due_at, ahora);
+    let mut m = etiqueta_temporal(f, ahora);
     if f.wake_origin.is_some() {
         m.push_str(" · 🔔 despierta la sesión");
     }

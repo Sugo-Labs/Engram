@@ -83,7 +83,7 @@ pub(super) fn linea_dicha(d: &Dicho<'_>, ahora: i64) -> String {
     let mut linea = con_proyecto(c);
     linea.push_str(&relevo(c));
     if c.fila.due_at.is_some() {
-        linea.push_str(&format!(" · {}", etiqueta_temporal(c.fila.due_at, ahora)));
+        linea.push_str(&format!(" · {}", etiqueta_temporal(&c.fila, ahora)));
     }
     if c.fila.espera == Espera::Usuario {
         linea.push_str(" · espera respuesta suya");
