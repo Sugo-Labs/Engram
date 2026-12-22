@@ -4,6 +4,7 @@
 //! La paridad con Node no puede cubrir esto (el oráculo apaga los avisos y no siembra pendientes
 //! ni handoffs junto a los reflejos reales); aquí solo el reparto del espacio.
 
+use super::arranque::{arrancar, Arranque};
 use super::zona::zona_del_usuario;
 use super::{session_start, EntornoEvento, Entrada};
 use crate::almacen::memorias::{alta, NuevaMemoria};
@@ -150,6 +151,39 @@ impl Banco {
 
     /// El bloque que inyecta `session_start` con `source`, a `ahora` ms y con la config extra.
     fn arranque(&self, source: &str, ahora: i64, extra: &[(&str, &str)]) -> String {
+        let p = leer(&format!(
+            r#"{{"source":"{source}","session_id":"sesion-de-prueba"}}"#
+        ))
+        .unwrap();
+        self.en_evento(ahora, extra, |e| {
+            session_start(
+                e,
+                &Entrada {
+                    payload: Some(&p),
+                    client_id: Some("claude-code"),
+                    ..Entrada::default()
+                },
+            )
+        })
+    }
+
+    /// El bloque del carril sin tope, con las preferencias en línea al final.
+    fn arranque_en_linea(&self) -> String {
+        self.en_evento(T0, &[], |e| {
+            let a = Arranque {
+                prefs_inline: true,
+                ..Arranque::de_turno("sesion-en-linea".to_string())
+            };
+            arrancar(e, &a).texto
+        })
+    }
+
+    fn en_evento<T>(
+        &self,
+        ahora: i64,
+        extra: &[(&str, &str)],
+        con: impl FnOnce(&EntornoEvento<'_, Mutex<Almacen>>) -> T,
+    ) -> T {
         let mut pares = vec![("ENGRAM_PROJECT_SCOPE", AMBITO)];
         pares.extend_from_slice(extra);
         let config = Config::desde_pares(pares);
@@ -165,18 +199,7 @@ impl Banco {
             ahora,
             zona_del_usuario(&config, ahora),
         );
-        let p = leer(&format!(
-            r#"{{"source":"{source}","session_id":"sesion-de-prueba"}}"#
-        ))
-        .unwrap();
-        session_start(
-            &e,
-            &Entrada {
-                payload: Some(&p),
-                client_id: Some("claude-code"),
-                ..Entrada::default()
-            },
-        )
+        con(&e)
     }
 }
 
@@ -444,4 +467,25 @@ fn el_orden_es_reflejos_puntero_pendientes_handoff_avisos() {
         pos("actualización disponible"),
     ];
     assert!(orden.windows(2).all(|w| w[0] < w[1]), "{orden:?}");
+}
+
+/// Con la línea anterior llena, Markdown convierte un `---` en subrayado de encabezado.
+#[test]
+fn ninguna_raya_del_bloque_va_pegada_a_la_linea_anterior() {
+    let b = Banco::nuevo()
+        .con_aviso_de_version()
+        .con_aviso_de_traspaso();
+    b.pendiente("Pendiente de la raya", "detalle", Some(AMBITO));
+    b.handoff("Handoff de la raya", "detalle", Some(AMBITO));
+    for t in [b.arranque("startup", T0, &[]), b.arranque_en_linea()] {
+        let lineas: Vec<&str> = t.lines().collect();
+        for par in lineas.windows(2) {
+            assert!(
+                par[1] != "---" || par[0].is_empty(),
+                "{:?} en:\n{t}",
+                par[0]
+            );
+        }
+        assert!(!t.contains("\n\n\n"), "{t}");
+    }
 }

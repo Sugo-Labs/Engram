@@ -54,8 +54,10 @@ const PRESUPUESTO_DE_PENDIENTES: usize = 6;
 /// Proyectos que se nombran en las líneas de otros proyectos, de pendientes y de handoff
 /// (`BOOT_INDEX_HEAD`).
 const PROYECTOS_NOMBRADOS: usize = 3;
-/// Separador entre secciones del bloque.
-const SEPARADOR: &str = "\n---\n\n";
+/// Separador entre secciones de los bloques de arranque.
+/// La línea en blanco previa es obligatoria: pegado a un párrafo, Markdown lee `---` como
+/// subrayado de encabezado. Ninguna sección termina en salto de línea.
+pub(super) const SEPARADOR: &str = "\n\n---\n\n";
 
 const PUNTERO_PULL: &str = "## 📂 Preferencias y ADN de referencia — cárgalos por tool (sin cap)\n\nNO se inyectan aquí: el bloque del hook tiene un tope de tamaño en el cliente y se\ntruncaría (se perderían). Cárgalos TÚ con las tools del MCP `engram` (no están capadas):\n- `get_preferences()` → la capa base de tus preferencias y el índice de las capas por tema. **Hazlo al arrancar.** Cada capa por tema se pide por su nombre con `get_preferences(capa: \"<nombre>\")` cuando vayas a trabajar en ese tema.\n- `get_adn()` → el genoma de referencia completo, cuando lo necesites.";
 
@@ -300,7 +302,7 @@ fn bloque_de_arranque<B: Base>(
     // Los avisos son lo último que se pierde sin daño: cada uno entra solo si cabe y el que no cabe
     // se omite ENTERO (partido, el modelo leería media frase como si fuera una orden completa).
     for aviso in avisos_de_arranque(e) {
-        let trozo = format!("{SEPARADOR}{aviso}\n");
+        let trozo = format!("{SEPARADOR}{aviso}");
         if largo(&texto) + largo(&trozo) <= TOPE_DE_SALIDA {
             texto.push_str(&trozo);
         }
@@ -308,7 +310,7 @@ fn bloque_de_arranque<B: Base>(
     // Las preferencias en línea van AL FINAL: los presupuestos de arriba se miden sobre la parte
     // sujeta a tope, y los clientes con tope nunca activan este carril.
     if a.prefs_inline {
-        texto.push_str("\n\n---\n\n");
+        texto.push_str(SEPARADOR);
         texto.push_str(&render_base_e_indice(&conjunto));
     }
     Ok(texto)

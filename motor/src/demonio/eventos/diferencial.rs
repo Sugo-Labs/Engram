@@ -13,6 +13,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (cosecha al arranque del subagente): `subagent-start` añade siempre, como primer bloque, la petición de cosecha de `subagente::TEXTO_COSECHA` y ya no consulta el corpus (sin recall del arranque). El oráculo se editó a propósito en los pasos de `subagent-start` (salida con la cosecha delante y sin el bloque de recall); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (separador de secciones): entre secciones hay una línea en blanco antes del `---`, que Node no dejaba y sin la cual Markdown lo lee como subrayado de encabezado. El oráculo se editó a propósito en esos separadores; NO se regenera.
+//!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (reparto del bloque de arranque): entre los reflejos y el puntero hay UN solo separador (Node emitía dos); un arranque `resume` no repite los reflejos (la conversación reanudada ya los lleva); y sin handoff propio pero con vivos en otros ámbitos el bloque añade la línea que los nombra. El oráculo se editó a propósito en las salidas de `session-start` afectadas (el separador doble de los 29 pasos con reflejos, los reflejos del paso `resume` de `base-vacia` y la línea de handoff ajeno del paso 2 de `con-datos`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
 //! El oráculo ejecutó `runUserPromptHook`, `runSessionStartHook`, `runSubagentStartHook` y

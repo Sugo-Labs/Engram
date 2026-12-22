@@ -31,7 +31,7 @@ use std::path::Path;
 
 // El tope de salida por evento del cliente lo posee `arranque`: pasarse no da error, TRUNCA, y
 // unas preferencias cortadas a media frase son peores que no mandarlas.
-use super::arranque::TOPE_DE_SALIDA;
+use super::arranque::{SEPARADOR, TOPE_DE_SALIDA};
 
 /// Puntero para un subagente sin `CLAUDE.md`: dice el PORQUÉ, porque un subagente no sabe que él,
 /// a diferencia de la conversación principal, no ha recibido las preferencias.
@@ -131,10 +131,7 @@ pub fn subagent_start<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) 
         "hookSpecificOutput",
         objeto([
             ("hookEventName", Valor::Texto("SubagentStart".to_string())),
-            (
-                "additionalContext",
-                Valor::Texto(bloques.join("\n\n---\n\n")),
-            ),
+            ("additionalContext", Valor::Texto(bloques.join(SEPARADOR))),
         ]),
     )]);
     escribir(&salida).unwrap_or_default()
