@@ -68,6 +68,10 @@ pub struct Editor {
     /// sin extensión (`Code.exe` es `code`). Vacío si el editor no corre como un programa propio
     /// (el servidor remoto de VS Code lo ejecuta `node`).
     pub ejecutables: &'static [&'static str],
+    /// Carpeta de otro editor en [`EDITORES`] que sustituye a este (p. ej. `.antigravity-ide`
+    /// frente a `.antigravity`); si ese sucesor está en uso y aquí no hay extensión, esta carpeta
+    /// residual se ignora.
+    pub sustituido_por: Option<&'static str>,
 }
 
 /// Todos los editores, en el orden en que se recorren.
@@ -77,6 +81,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("code"),
         nombre: "VS Code",
         ejecutables: &["code"],
+        sustituido_por: None,
         fijas: &[
             UbicacionFija {
                 plataforma: Plataforma::Windows,
@@ -100,6 +105,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("code-insiders"),
         nombre: "VS Code Insiders",
         ejecutables: &["code - insiders", "code-insiders"],
+        sustituido_por: None,
         fijas: SIN_FIJAS,
     },
     Editor {
@@ -107,6 +113,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("codium"),
         nombre: "VSCodium",
         ejecutables: &["vscodium", "codium"],
+        sustituido_por: None,
         fijas: SIN_FIJAS,
     },
     Editor {
@@ -114,6 +121,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("cursor"),
         nombre: "Cursor",
         ejecutables: &["cursor"],
+        sustituido_por: None,
         fijas: SIN_FIJAS,
     },
     Editor {
@@ -121,6 +129,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("windsurf"),
         nombre: "Windsurf",
         ejecutables: &["windsurf"],
+        sustituido_por: None,
         fijas: SIN_FIJAS,
     },
     Editor {
@@ -128,6 +137,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("antigravity"),
         nombre: "Antigravity",
         ejecutables: &["antigravity"],
+        sustituido_por: Some(".antigravity-ide"),
         fijas: SIN_FIJAS,
     },
     // Causa raíz: el editor derivado de VS Code pasó a llamarse «Antigravity IDE» (carpeta
@@ -139,6 +149,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: Some("antigravity-ide"),
         nombre: "Antigravity IDE",
         ejecutables: &["antigravity ide", "antigravity-ide"],
+        sustituido_por: None,
         fijas: &[UbicacionFija {
             plataforma: Plataforma::Windows,
             base: Some("LOCALAPPDATA"),
@@ -150,6 +161,7 @@ pub const EDITORES: [Editor; 8] = [
         orden: None,
         nombre: "VS Code (servidor remoto)",
         ejecutables: &[],
+        sustituido_por: None,
         fijas: SIN_FIJAS,
     },
 ];
@@ -158,6 +170,13 @@ impl Editor {
     /// Carpeta `extensions` de este editor bajo `home`.
     pub fn extensiones(&self, home: &str) -> PathBuf {
         Path::new(home).join(self.carpeta).join("extensions")
+    }
+
+    /// ¿Está ya en uso bajo `home` el editor que sustituye a este (existe
+    /// `<sustituido_por>/extensions`)?
+    pub fn sustituido_en(&self, home: &str) -> bool {
+        self.sustituido_por
+            .is_some_and(|nueva| Path::new(home).join(nueva).join("extensions").is_dir())
     }
 
     /// El editor cuyo programa es `programa` (el primer argumento de la línea de órdenes de un
@@ -467,6 +486,69 @@ mod pruebas {
         let e = entorno(&b, &[("LOCALAPPDATA", &local), ("PATH", &path)]);
         assert_eq!(localizar_orden(&e, code), Some(en_path.join("code.cmd")));
         assert_eq!(localizar_orden(&entorno(&b, &[]), code), None);
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// Invariante de `EDITORES`: todo `sustituido_por` apunta a una carpeta existente en
+    /// `EDITORES`, distinta de la propia y sin ciclos.
+    #[test]
+    fn sustituido_por_apunta_a_un_editor_valido_y_sin_ciclos() {
+        for editor in &EDITORES {
+            let mut visitados = vec![editor.carpeta];
+            let mut actual = editor;
+            while let Some(siguiente) = actual.sustituido_por {
+                assert_ne!(
+                    siguiente, actual.carpeta,
+                    "{} no puede sustituirse a sí mismo",
+                    actual.carpeta
+                );
+                assert!(
+                    !visitados.contains(&siguiente),
+                    "ciclo en sustituido_por desde {}: {visitados:?} -> {siguiente}",
+                    editor.carpeta
+                );
+                let destino = EDITORES
+                    .iter()
+                    .find(|e| e.carpeta == siguiente)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{} apunta a una carpeta inexistente en EDITORES: {siguiente}",
+                            actual.carpeta
+                        )
+                    });
+                visitados.push(siguiente);
+                actual = destino;
+            }
+        }
+    }
+
+    /// `sustituido_en` solo devuelve `true` si el editor tiene sucesor y existe `<nueva>/extensions`.
+    #[test]
+    fn sustituido_en_exige_sucesor_y_carpeta_extensions() {
+        let b = base("sustituido");
+        let h = b.to_string_lossy().into_owned();
+        let code = EDITORES.iter().find(|e| e.carpeta == ".vscode").unwrap();
+        let agy = EDITORES
+            .iter()
+            .find(|e| e.carpeta == ".antigravity")
+            .unwrap();
+        let agy_ide = EDITORES
+            .iter()
+            .find(|e| e.carpeta == ".antigravity-ide")
+            .unwrap();
+
+        assert!(!code.sustituido_en(&h));
+        assert!(!agy.sustituido_en(&h));
+        assert!(!agy_ide.sustituido_en(&h));
+
+        // La carpeta padre sin `extensions` aún no cuenta como editor en uso.
+        std::fs::create_dir_all(b.join(".antigravity-ide")).unwrap();
+        assert!(!agy.sustituido_en(&h));
+
+        std::fs::create_dir_all(b.join(".antigravity-ide").join("extensions")).unwrap();
+        assert!(!code.sustituido_en(&h));
+        assert!(agy.sustituido_en(&h));
+        assert!(!agy_ide.sustituido_en(&h));
         let _ = std::fs::remove_dir_all(&b);
     }
 }

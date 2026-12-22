@@ -139,9 +139,14 @@ fn propia(entorno: &Entorno) -> Option<Version> {
 fn revisar(home: &str, propia: Version) -> Vec<Revision> {
     editores_en_uso(home)
         .into_iter()
-        .map(|editor| Revision {
-            situacion: situacion_en(&editor.extensiones(home), propia),
-            editor,
+        .filter_map(|editor| {
+            let situacion = situacion_en(&editor.extensiones(home), propia);
+            // Solo se omite en `Ausente`: si queda una extensión previa (5.x vieja o 4.x dañina),
+            // sigue revisándose para actualizarla o desinstalarla.
+            if editor.sustituido_en(home) && situacion.estado == Estado::Ausente {
+                return None;
+            }
+            Some(Revision { editor, situacion })
         })
         .collect()
 }
@@ -1495,6 +1500,112 @@ mod pruebas {
                 .contains("Extensión en windsurf: no se pudo quitar"),
             "{}",
             mem.texto()
+        );
+    }
+
+    /// Carpeta sustituida (`.antigravity`) sin extensión de Engram y sucesor (`.antigravity-ide`)
+    /// al día: ni salud, ni plan, ni aplicar emiten aviso o acción sobre `antigravity`.
+    #[test]
+    fn carpeta_sustituida_sin_engram_se_ignora_cuando_sucesor_esta_al_dia() {
+        let b = Banco::nuevo(
+            "agy-sustituida-vacia",
+            &[
+                ".antigravity/extensions/otra.cosa-1.0.0",
+                ".antigravity-ide/extensions/sugo-labs.sugo-engram-5.0.0-win32-x64",
+            ],
+            &["antigravity", "antigravity-ide"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+        let salud = avisos_de_salud(&e.home, Path::new(&e.raiz), Version::nueva(5, 0, 0));
+        assert!(salud.is_empty(), "{salud:?}");
+        assert!(planificar(&e).is_none());
+        let (r, texto) = correr(&e, None);
+        assert_eq!(r, Resumen::default(), "{texto}");
+        assert!(
+            !texto.contains("Extensión en antigravity:"),
+            "no debe emitir aviso ni estado sobre antigravity: {texto}"
+        );
+        assert!(notas.borrow().is_empty(), "{:?}", notas.borrow());
+    }
+
+    /// Carpeta sustituida (`.antigravity`) con extensión de Engram (4.x obsoleta o 5.x anterior) y
+    /// sucesor al día: `.antigravity` SÍ sigue reportándose en salud, plan y aplicar.
+    #[test]
+    fn carpeta_sustituida_con_engram_previo_sigue_revisandose() {
+        for (nombre, ext_vieja, propia, ext_ide) in [
+            (
+                "agy-sustituida-obsoleta",
+                ".antigravity/extensions/sugo-labs.sugo-engram-0.9.1",
+                "5.0.0",
+                ".antigravity-ide/extensions/sugo-labs.sugo-engram-5.0.0-win32-x64",
+            ),
+            (
+                "agy-sustituida-anterior",
+                ".antigravity/extensions/sugo-labs.sugo-engram-5.0.0",
+                "5.1.0",
+                ".antigravity-ide/extensions/sugo-labs.sugo-engram-5.1.0-win32-x64",
+            ),
+        ] {
+            let b = Banco::nuevo(nombre, &[ext_vieja, ext_ide], &["antigravity"]);
+            let notas = Notas::default();
+            let mut e = entorno_con(&b, &notas, OBEDIENTE, sin_red);
+            e.version = propia.into();
+            let v_propia = Version::leer(propia).unwrap();
+
+            let salud = avisos_de_salud(&e.home, Path::new(&e.raiz), v_propia);
+            assert_eq!(salud.len(), 1, "{nombre}: {salud:?}");
+            assert_eq!(salud[0].0, "extension_antigravity", "{nombre}");
+
+            let plan = planificar(&e).expect(nombre);
+            assert!(
+                plan.descripcion.contains("Extensión en antigravity:"),
+                "{nombre}: {}",
+                plan.descripcion
+            );
+
+            let (r, texto) = correr(&e, None);
+            assert_eq!(r.fallidos, 1, "{nombre}: {texto}");
+            assert!(
+                texto.contains("Extensión en antigravity:"),
+                "{nombre}: {texto}"
+            );
+        }
+    }
+
+    /// Sin el sucesor (`.antigravity-ide/extensions`), `.antigravity` sin Engram sigue tratándose
+    /// como editor en uso normal.
+    #[test]
+    fn carpeta_antigravity_sin_sucesor_sigue_en_uso_normal() {
+        let b = Banco::nuevo(
+            "agy-sin-sucesor",
+            &[".antigravity/extensions"],
+            &["antigravity"],
+        );
+        let notas = Notas::default();
+        let e = entorno_con(&b, &notas, OBEDIENTE, descargada);
+
+        let salud = avisos_de_salud(&e.home, Path::new(&e.raiz), Version::nueva(5, 0, 0));
+        assert_eq!(salud.len(), 1, "{salud:?}");
+        assert_eq!(salud[0].0, "extension_antigravity");
+
+        let plan = planificar(&e).unwrap();
+        assert!(
+            plan.descripcion
+                .contains("Extensión en antigravity: instalar 5.0.0"),
+            "{}",
+            plan.descripcion
+        );
+
+        let (r, texto) = correr(&e, None);
+        assert_eq!((r.fallidos, r.cambiado), (0, true), "{texto}");
+        assert!(
+            notas
+                .borrow()
+                .iter()
+                .any(|n| n.starts_with("antigravity --install-extension ")),
+            "{:?}",
+            notas.borrow()
         );
     }
 }
