@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use super::ejecutar;
+use super::{ejecutar, memoria_nueva, Fuente};
 use crate::almacen::consola::banco::{con_config_de_prueba, estado_de, Banco, Caso};
 use crate::almacen::consola::marcadores::Marcadores;
 use crate::almacen::diferencial::estado::{diferencias, Estado};
@@ -19,6 +19,7 @@ use crate::almacen::pruebas_comunes::Carpeta;
 use crate::config::Config;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::SinEmbebedor;
+use crate::json::leer;
 
 /// Casos en que Rust sale con otro código que Node A PROPÓSITO (D-620): con `--aplicar` Node sale
 /// con 0 aunque una inserción falle; Rust sale con 3. Pares `(caso, código de Rust)`; el de Node
@@ -130,6 +131,28 @@ fn importar_da_lo_mismo_que_import_js() {
             let d = diferencias(&node, &estado_de(&ruta));
             assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);
         }
+    }
+}
+
+#[test]
+fn lo_oculto_sigue_oculto_en_un_corpus_trasladado() {
+    let visibilidad = |v: &str| {
+        let c = leer(&format!(r#"{{"trigger":"t","lesson":"l"{v}}}"#)).unwrap();
+        let fuente = Fuente::Json("x".to_owned());
+        memoria_nueva(c.como_objeto().unwrap(), &[], &fuente)
+            .unwrap()
+            .visibility
+    };
+    assert_eq!(
+        visibilidad(r#","visibility":"private""#).as_deref(),
+        Some("private")
+    );
+    assert_eq!(
+        visibilidad(r#","visibility":7"#).as_deref(),
+        Some("private")
+    );
+    for compartida in ["", r#","visibility":null"#, r#","visibility":"team""#] {
+        assert_eq!(visibilidad(compartida), None, "{compartida}");
     }
 }
 

@@ -101,6 +101,8 @@ mod pruebas_marcas;
 #[cfg(test)]
 mod pruebas_perfil;
 #[cfg(test)]
+mod pruebas_privacidad;
+#[cfg(test)]
 pub(crate) mod pruebas_sin_lesson;
 #[cfg(test)]
 mod pruebas_uso_y_salud;

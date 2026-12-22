@@ -135,8 +135,13 @@ const UTILIDAD_POR_ORIGEN: &str = concat!(
 /// cadena con un fragmento condicional; aquí son dos constantes.
 const TOPICS_ACTIVOS: &str = "SELECT topic, COUNT(*) AS n FROM memories WHERE topic IS NOT NULL AND topic != '' AND superseded_by IS NULL GROUP BY topic ORDER BY n DESC, topic ASC";
 const TOPICS_TODOS: &str = "SELECT topic, COUNT(*) AS n FROM memories WHERE topic IS NOT NULL AND topic != '' GROUP BY topic ORDER BY n DESC, topic ASC";
-/// `hive-share.shareCounts` (`hive-share.js:79`).
-const COMPARTIDAS: &str = "SELECT COUNT(*), SUM(CASE WHEN COALESCE(visibility,'private') = 'team' THEN 1 ELSE 0 END) FROM memories WHERE COALESCE(type,'memory') = 'memory' AND superseded_by IS NULL";
+/// `hive-share.shareCounts` (`hive-share.js:79`). «Compartida» es lo que pasa el gate de la
+/// Colmena, con su mismo texto: el recuento que se enseña es el de lo que se puede servir.
+const COMPARTIDAS: &str = concat!(
+    "SELECT COUNT(*), SUM(CASE WHEN ",
+    crate::almacen::recuperacion::sql_compartible!(),
+    " THEN 1 ELSE 0 END) FROM memories WHERE COALESCE(type,'memory') = 'memory' AND superseded_by IS NULL"
+);
 /// `health.js:259`: memorias activas embebibles sin vector de trigger (el recall no las
 /// encuentra). Excluye los tipos no embebibles por diseño (`SQL_EXCLUDE_NON_EMBEDDED`,
 /// `embedding-helpers.js:59`): `repair` mira por la misma rendija, o el arreglo sería imposible.
@@ -684,7 +689,7 @@ pub struct Compartidas {
 }
 
 /// Cuenta los Sparks activos de verdad (`type = 'memory'`, sin supersedidas) por compartición.
-/// Lo no-`team` cuenta como no compartido con el círculo (la lectura que el dueño necesita).
+/// Lo no-`team` cuenta como no compartido (la lectura que el dueño necesita).
 ///
 /// # Errors
 ///

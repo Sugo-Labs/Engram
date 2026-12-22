@@ -17,13 +17,17 @@
 //! tamaño, sin construir SQL.
 //!
 //! Puerta pública: [`registrar_entregas`], [`contar_entregas`], [`contar_entregas_de`],
-//! [`listar_entregas`], [`actividad`], [`fijar_visibilidad`], [`fijar_visibilidad_js`], [`ya_es_local`] y los tipos de salida.
+//! [`listar_entregas`], [`actividad`], [`fijar_visibilidad`], [`fijar_visibilidad_js`],
+//! [`compartidos_que_sustituyen_a_uno_privado`], [`ya_es_local`] y los tipos de salida. Dentro del
+//! almacén, `heredar_privacidad` es la única regla de qué pasa con «privado» cuando una memoria
+//! sale de otra.
 
 use std::collections::BTreeMap;
 
 use super::id::IdMemoria;
 use super::memorias::{hash_de_contenido, por_hash};
 use super::modelo::{ids_json, CampoFila};
+use super::recuperacion::{sql_compartible, sql_visible};
 use super::sqlite::NumeroJs;
 use super::transaccion::{Lectura, Transaccion};
 use crate::error::ErrorAlmacen;
@@ -51,6 +55,36 @@ const ULTIMAS: &str = "SELECT s.spark_id, s.to_owner, s.served_at, SUBSTR(m.trig
 /// cubre las bases previas a la columna). NO toca `updated_at` a propósito: compartir no es una
 /// edición de contenido y no debe reordenar el listado por recencia.
 const FIJAR_VISIBILIDAD: &str = "UPDATE memories SET visibility = ?1 WHERE id IN (SELECT value FROM json_each(?2)) AND COALESCE(type,'memory') = 'memory'";
+
+/// Un Spark que su dueño tiene oculto (o cuya visibilidad no se entiende).
+macro_rules! sql_privado {
+    () => {
+        concat!(
+            "COALESCE(type,'memory') = 'memory' AND NOT (",
+            sql_visible!(),
+            ")"
+        )
+    };
+}
+
+/// Oculta la memoria `?2` y todas sus sucesoras si `?1` es privada. Alcanza a las sucesoras porque
+/// la sustituta puede estar ya sustituida, y la que se sirve es la última de la cadena.
+const HEREDAR: &str = concat!(
+    "UPDATE memories SET visibility = 'private' WHERE COALESCE(type,'memory') = 'memory' AND ",
+    sql_visible!(),
+    " AND id IN (WITH RECURSIVE cadena(id) AS (SELECT ?2 UNION SELECT m.superseded_by FROM memories m JOIN cadena c ON m.id = c.id WHERE m.superseded_by IS NOT NULL) SELECT id FROM cadena) AND EXISTS (SELECT 1 FROM memories WHERE id = ?1 AND ",
+    sql_privado!(),
+    ")"
+);
+
+/// Los Sparks que se sirven y tienen algún antecesor privado, por cualquier número de saltos.
+const COMPARTIDOS_SOBRE_PRIVADO: &str = concat!(
+    "WITH RECURSIVE sucesoras(id) AS (SELECT superseded_by FROM memories WHERE superseded_by IS NOT NULL AND ",
+    sql_privado!(),
+    " UNION SELECT m.superseded_by FROM memories m JOIN sucesoras s ON m.id = s.id WHERE m.superseded_by IS NOT NULL) SELECT id FROM memories WHERE id IN (SELECT id FROM sucesoras) AND ",
+    sql_compartible!(),
+    " ORDER BY id"
+);
 
 /// Registra una entrega federada: una fila por cada Spark servido. Quien traduce desde JSON
 /// descarta antes los ids que no sean enteros positivos (`Number.isInteger(id) && id > 0`): el
@@ -365,6 +399,39 @@ fn aplicar_visibilidad(
         changes,
         requested: validos.len(),
     })
+}
+
+/// «Privado» se hereda: si `origen` está oculto, `derivada` (y las que ya la sustituyan) también.
+/// Devuelve cuántas se ocultaron. La llama toda operación que hace que una memoria ocupe el sitio de
+/// otra, dentro de su misma transacción.
+///
+/// Gana siempre lo privado, aunque la derivada pidiera `team`: compartir por error no se puede
+/// deshacer (los demás ya tienen su copia) y volver a compartir es una orden.
+///
+/// DIFERENCIA DELIBERADA CON NODE: allí la sustituta conservaba su propia visibilidad.
+pub(in crate::almacen) fn heredar_privacidad(
+    t: &mut Transaccion<'_>,
+    origen: IdMemoria,
+    derivada: IdMemoria,
+) -> Result<u64, ErrorAlmacen> {
+    Ok(t.conexion()
+        .preparar(HEREDAR)?
+        .ejecutar(&[&NumeroJs::from(origen), &NumeroJs::from(derivada)])?)
+}
+
+/// Los Sparks compartidos que sustituyen, directamente o por una cadena, a uno privado. Solo los
+/// enseña `verificar`: si su dueño los compartió a propósito, ocultarlos sin preguntar sería
+/// decidir por él.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn compartidos_que_sustituyen_a_uno_privado(
+    l: &Lectura<'_>,
+) -> Result<Vec<IdMemoria>, ErrorAlmacen> {
+    Ok(l.conexion()
+        .preparar(COMPARTIDOS_SOBRE_PRIVADO)?
+        .filas(&[], |f| IdMemoria::leer(f, 0))?)
 }
 
 /// ¿Este Spark remoto ya es mío? (`makeAlreadyLocal`, `hive-recall.js`): coincide por

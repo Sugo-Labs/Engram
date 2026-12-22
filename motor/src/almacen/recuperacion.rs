@@ -49,6 +49,7 @@ mod topics;
 mod pruebas;
 
 pub use candidatos::{candidatos, filas_que_pasan, Candidato, FiltrosRecall};
+pub(in crate::almacen) use compartibles::{sql_compartible, sql_visible};
 pub use compartibles::{vecinos_compartibles, FilaCompartible};
 pub use corpus::vectores_de_activas;
 pub use duplicados::{candidatos_similares, CandidatoSimilar};
