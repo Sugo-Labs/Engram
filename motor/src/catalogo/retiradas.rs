@@ -42,9 +42,9 @@ pub const CLAVES_RETIRADAS: [&str; 17] = [
     "ENGRAM_SESSION_HYGIENE",
 ];
 
-/// Las nueve entradas que Node no tenía: las ocho de la decisión 27 y la del freno de las capas
-/// de preferencias (5.1.0).
-pub const CLAVES_NUEVAS: [&str; 9] = [
+/// Las diez entradas que Node no tenía: las ocho de la decisión 27, la del freno de las capas de
+/// preferencias y la de quién abre el panel.
+pub const CLAVES_NUEVAS: [&str; 10] = [
     "ENGRAM_RECALL_RELATIVE_CUT",
     "ENGRAM_RERANK_FULL_MIN",
     "ENGRAM_HOOKSTATS_LIFT_SANO",
@@ -55,6 +55,8 @@ pub const CLAVES_NUEVAS: [&str; 9] = [
     "ENGRAM_AGENTS_MD",
     // 5.1.0: interruptor del freno y la guarda de turno de las capas de preferencias.
     "ENGRAM_FRENO_CAPAS",
+    // Quita la comprobación de qué usuario abre el panel, que Node no hacía.
+    "ENGRAM_PANEL_SIN_COMPROBAR_DUENO",
 ];
 
 /// Quita de la respuesta de RUST las filas de [`CLAVES_NUEVAS`] (las que Node no podía listar).

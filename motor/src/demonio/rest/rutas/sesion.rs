@@ -5,8 +5,11 @@
 //! sesión, y por eso exige más que las demás: `Origin` presente (un navegador lo manda siempre en un
 //! `POST`), `Content-Type` JSON (que un formulario de otra web no puede mandar) y un cuerpo mínimo.
 //!
-//! Todo vale que no abre sesión recibe la MISMA `401`, sin distinguir el motivo: decirlo ayudaría a
-//! quien prueba vales ajenos. El motivo que importa al dueño queda en el registro, sin el vale.
+//! Un vale que no abre sesión recibe la MISMA `401` sea cual sea el motivo: decirlo ayudaría a quien
+//! prueba vales ajenos. El motivo que importa al dueño queda en el registro, sin el vale. La única
+//! excepción es no haber podido averiguar de quién es el navegador: el vale es bueno y quien lo trae
+//! es casi siempre el dueño, que sin saber qué pasa abriría enlaces nuevos una y otra vez. Se le dice
+//! cómo quitar la comprobación ([`SIN_COMPROBAR_DUENO`]), que solo puede hacer él: vive en su `.env`.
 //!
 //! Quién lo presenta se mira ANTES de tocar el vale (así el del dueño sigue sin gastar), pero solo si
 //! el vale existe: leer las tablas de sockets del núcleo cuesta megas y uno inventado no los vale.
@@ -29,6 +32,9 @@ const TOPE_DEL_CUERPO: usize = 512;
 
 /// Lo que ve quien presenta un vale que no abre sesión.
 const VALE_NO_SIRVE: &str = "Este enlace ya se ha usado o ha caducado. Vuelve a abrir el panel con engram panel o desde la extensión.";
+
+/// La variable con la que el usuario quita la comprobación de quién abre el panel.
+const SIN_COMPROBAR_DUENO: &str = "ENGRAM_PANEL_SIN_COMPROBAR_DUENO";
 
 /// ¿Es la petición de canje?
 pub(in crate::demonio::rest) fn es_canje(p: &PeticionHttp) -> bool {
@@ -66,7 +72,13 @@ pub(in crate::demonio::rest) fn canjear(
     abrir(
         &estado.accesos,
         &vale,
-        || del_otro_extremo(conexion),
+        || {
+            if estado.opciones.config.booleano(SIN_COMPROBAR_DUENO, false) {
+                Propietario::SinComprobar
+            } else {
+                del_otro_extremo(conexion)
+            }
+        },
         |linea| estado.log(linea),
     )
 }
@@ -81,12 +93,12 @@ fn abrir(
     if !accesos.conoce(vale) {
         return sin_permiso(VALE_NO_SIRVE);
     }
-    let (admitido, aviso) = admision(&de_quien());
+    let (admision, aviso) = admision(&de_quien());
     if let Some(aviso) = aviso {
         registrar(&aviso);
     }
-    if !admitido {
-        return sin_permiso(VALE_NO_SIRVE);
+    if let Err(respuesta) = admision {
+        return sin_permiso(&respuesta);
     }
     match accesos.canjear(vale) {
         Ok(Canje::Abierta(clave)) => json(200, &objeto([("sesion", Valor::Texto(clave.texto()))])),
@@ -101,30 +113,41 @@ fn abrir(
     }
 }
 
-/// ¿Puede presentar un vale? Y lo que haya que dejar en el registro. Donde el sistema sí dice de quién
-/// es un socket, no haberlo averiguado es un rechazo: otro usuario puede provocarlo.
-fn admision(de: &Propietario) -> (bool, Option<String>) {
-    match de {
-        Propietario::Propio => (true, None),
-        #[cfg(not(target_os = "linux"))]
-        Propietario::Desconocido => (true, None),
+/// ¿Puede presentar un vale? (Si no, qué se le responde.) Y lo que haya que dejar en el registro.
+/// Donde el sistema sí dice de quién es un socket, no haberlo averiguado es un rechazo: otro usuario
+/// puede provocarlo.
+fn admision(de: &Propietario) -> (Result<(), String>, Option<String>) {
+    let no_se_sabe = || {
+        Err(format!(
+            "Engram no ha podido comprobar que este navegador es de tu usuario, y no ha abierto el panel. Si eres tú, añade {SIN_COMPROBAR_DUENO}=1 a tu .env de Engram y reinicia el demonio: dejará de mirar qué usuario de este equipo abre el panel."
+        ))
+    };
+    let (admision, linea) = match de {
+        Propietario::Propio => return (Ok(()), None),
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        Propietario::Desconocido => return (Ok(()), None),
+        Propietario::SinComprobar => (
+            Ok(()),
+            format!("no se mira de qué usuario es quien abre una sesión, por {SIN_COMPROBAR_DUENO} (admitido)"),
+        ),
         Propietario::SinFila { en_wsl: true } => (
-            true,
-            Some("[engramd] panel: WSL no enseña de qué usuario es quien abre una sesión (admitido)".to_string()),
+            Ok(()),
+            "WSL no enseña de qué usuario es quien abre una sesión (admitido)".to_string(),
         ),
         Propietario::Ajeno => (
-            false,
-            Some("[engramd] panel: otro usuario de este equipo ha intentado abrir una sesión (rechazado)".to_string()),
+            Err(VALE_NO_SIRVE.to_string()),
+            format!("otro usuario de este equipo ha intentado abrir una sesión (rechazado). Si eras tú con otra cuenta, {SIN_COMPROBAR_DUENO}=1 lo permite"),
         ),
         Propietario::SinFila { en_wsl: false } => (
-            false,
-            Some("[engramd] panel: el sistema no enseña de qué usuario es quien intenta abrir una sesión (rechazado)".to_string()),
+            no_se_sabe(),
+            format!("el sistema no enseña de qué usuario es quien intenta abrir una sesión (rechazado). Si eras tú, {SIN_COMPROBAR_DUENO}=1 quita la comprobación"),
         ),
         Propietario::Ilegible(motivo) => (
-            false,
-            Some(format!("[engramd] panel: no se ha podido comprobar de qué usuario es quien intenta abrir una sesión (rechazado): {motivo}")),
+            no_se_sabe(),
+            format!("no se ha podido comprobar de qué usuario es quien intenta abrir una sesión (rechazado): {motivo}. Si eras tú, {SIN_COMPROBAR_DUENO}=1 quita la comprobación"),
         ),
-    }
+    };
+    (admision, Some(format!("[engramd] panel: {linea}")))
 }
 
 /// `POST /api/sesion/latido`: el usuario sigue ahí aunque no pida datos. Haber llegado hasta aquí ya
@@ -200,13 +223,46 @@ mod pruebas {
         assert!(lineas[0].contains("WSL no enseña"), "{}", lineas[0]);
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     #[test]
     fn donde_el_sistema_no_lo_publica_se_admite_sin_decir_nada() {
         let a = AccesosDelPanel::default();
         let (estado, lineas, _) =
             presentar(&a, &a.emitir_vale().unwrap(), Propietario::Desconocido);
         assert_eq!((estado, lineas), (200, Vec::new()));
+    }
+
+    /// Quitar la comprobación admite, pero deja dicho por qué no se ha mirado.
+    #[test]
+    fn sin_comprobar_se_admite_y_se_dice_en_el_registro() {
+        let a = AccesosDelPanel::default();
+        let (estado, lineas, _) =
+            presentar(&a, &a.emitir_vale().unwrap(), Propietario::SinComprobar);
+        assert_eq!((estado, lineas.len()), (200, 1));
+        assert!(lineas[0].contains(SIN_COMPROBAR_DUENO), "{}", lineas[0]);
+    }
+
+    /// Todo rechazo nombra en el registro cómo salir de él. En la respuesta, solo si no se ha sabido
+    /// de quién es: a otro usuario no se le dice que el vale era bueno.
+    #[test]
+    fn el_rechazo_dice_como_quitar_la_comprobacion() {
+        for (de, _) in rechazados() {
+            let (admision, aviso) = admision(&de);
+            assert!(aviso.unwrap().contains(SIN_COMPROBAR_DUENO), "{de:?}");
+            let respuesta = admision.unwrap_err();
+            if de == Propietario::Ajeno {
+                assert_eq!(respuesta, VALE_NO_SIRVE);
+            } else {
+                assert!(respuesta.contains(SIN_COMPROBAR_DUENO), "{de:?}");
+            }
+        }
+    }
+
+    /// La variable que se nombra existe en el catálogo, apagada y con el texto que la explica.
+    #[test]
+    fn la_variable_esta_en_el_catalogo_y_viene_apagada() {
+        let entrada = crate::catalogo::buscar_entrada(SIN_COMPROBAR_DUENO).unwrap();
+        assert_eq!(entrada.por_defecto, Valor::Booleano(false));
     }
 
     #[test]
