@@ -56,6 +56,7 @@
 //! - [`almacen`]: almacén sobre la SQLite adoptada (`adoptadas/sqlite/`) con FFI propio: su
 //!   envoltorio seguro (`almacen::sqlite`), el esquema con sus migraciones, el índice de vectores en
 //!   memoria con la búsqueda de vecinos, la puerta `Almacen` y las operaciones por dominio.
+//! - [`pendientes`]: cómo de cerca está un pendiente de la carpeta en la que se trabaja.
 //! - [`red`]: salida a red (URL, TLS del sistema por FFI propia, cliente HTTP/1.1 y WebSocket).
 //! - [`relevo`]: relevo desde una instalación de Node 4.x (copia verificada del corpus y de los
 //!   modelos, `.env`, arranque automático; la carpeta de Node no se toca).
@@ -112,6 +113,7 @@ pub mod mapa;
 pub mod mcp;
 pub mod modelos;
 pub mod panico;
+pub mod pendientes;
 pub mod plazos;
 pub mod preparacion;
 pub mod proceso;

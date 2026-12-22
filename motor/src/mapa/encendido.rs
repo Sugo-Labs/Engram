@@ -18,14 +18,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use crate::config::Config;
+use crate::rutas::ajena::{carpeta_ajena, es_ruta_de_red, subcarpetas};
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 use crate::vocabulario::clave::clave_de_casado;
 
 /// Máximo de carpetas que se atienden por petición.
 pub const MAX_CARPETAS: usize = 16;
-
-/// Máximo de caracteres de una ruta; una más larga se ignora.
-pub const MAX_CARACTERES_RUTA: usize = 1024;
 
 /// Máximo de entradas leídas en cada carpeta.
 pub const MAX_ENTRADAS: usize = 500;
@@ -53,10 +51,7 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
         ..Encendido::default()
     };
     for carpeta in carpetas.iter().take(MAX_CARPETAS) {
-        if carpeta.chars().count() > MAX_CARACTERES_RUTA
-            || !Path::new(carpeta).is_absolute()
-            || es_ruta_de_red(carpeta)
-        {
+        if carpeta_ajena(carpeta).is_none() || es_ruta_de_red(carpeta) {
             salida.rutas_ignoradas += 1;
             continue;
         }
@@ -67,66 +62,25 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
                 salida.claves.insert(clave);
             }
         }
-        if listar_subproyectos(Path::new(carpeta), proyectos, &mut salida.claves) {
+        let listado = subcarpetas(Path::new(carpeta), MAX_ENTRADAS);
+        for nombre in &listado.nombres {
+            let clave = clave_de_casado(nombre);
+            if proyectos.contains(&clave) {
+                salida.claves.insert(clave);
+            }
+        }
+        if listado.truncado {
             salida.listados_truncados += 1;
         }
     }
     salida
 }
 
-/// `true` si la ruta es de red o de dispositivo: UNC (`\\servidor\recurso`, `//servidor/recurso`)
-/// y las formas `\\?\UNC\…` y `\\.\…`.
-///
-/// PORQUÉ: las carpetas llegan por la API (entrada no fiable) y `read_dir` sobre una ruta UNC hace
-/// que, en Windows, el demonio abra una conexión SMB saliente hacia el servidor que diga quien
-/// llama (fuga de credenciales NTLM y sondeo de red). Se rechaza por la forma textual de la ruta,
-/// sin tocar el sistema de ficheros, y en todas las plataformas para que el criterio no dependa de
-/// dónde corra el demonio. Una unidad con letra (`C:\…`, también una de red montada) y su forma
-/// de ruta larga `\\?\C:\…` son locales para el sistema operativo y siguen valiendo.
-fn es_ruta_de_red(ruta: &str) -> bool {
-    let normal = ruta.replace('/', "\\");
-    let Some(resto) = normal.strip_prefix("\\\\") else {
-        return false;
-    };
-    // Único prefijo de doble barra permitido: `\\?\` seguido de una unidad con letra.
-    let Some(tras_interrogante) = resto.strip_prefix("?\\") else {
-        return true;
-    };
-    let mut c = tras_interrogante.chars();
-    !(c.next().is_some_and(|l| l.is_ascii_alphabetic()) && c.next() == Some(':'))
-}
-
-/// Añade a `claves` los proyectos cuyo nombre tiene una subcarpeta directa de `carpeta`.
-/// Devuelve `true` si el listado se cortó en el tope. `file_type` de la entrada no sigue enlaces:
-/// un enlace simbólico a una carpeta no cuenta como carpeta.
-fn listar_subproyectos(
-    carpeta: &Path,
-    proyectos: &BTreeSet<String>,
-    claves: &mut BTreeSet<String>,
-) -> bool {
-    let Ok(lectura) = std::fs::read_dir(carpeta) else {
-        return false;
-    };
-    for (leidas, entrada) in lectura.enumerate() {
-        if leidas == MAX_ENTRADAS {
-            return true;
-        }
-        let Ok(entrada) = entrada else { continue };
-        if !entrada.file_type().is_ok_and(|t| t.is_dir()) {
-            continue;
-        }
-        let clave = clave_de_casado(&entrada.file_name().to_string_lossy());
-        if proyectos.contains(&clave) {
-            claves.insert(clave);
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
     use crate::almacen::pruebas_comunes::Carpeta;
+    use crate::rutas::ajena::MAX_CARACTERES_RUTA;
     use crate::rutas::clave_directorio_personal;
     use std::fs;
     use std::path::PathBuf;
