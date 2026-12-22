@@ -147,11 +147,12 @@ function hive(h = {}, share = {}) {
     : (h.enabled ? (conectado ? 'Estado: conectado.' : 'Estado: habilitado, sin conexión.') : 'Estado: off.');
   return md([
     `${h.enabled ? (conectado ? '$(broadcast)' : '$(circle-outline)') : '$(circle-slash)'} **Hive (colmena federada)**`,
-    'Compartición de Sparks entre nodos, **opt-in**. Conectado = hay enlace con el '
-      + '**broker**.',
+    'Compartición de Sparks entre nodos. Solo salen de este nodo si está en una Colmena, y '
+      + 'entrar en una es **opt-in**. Conectado = hay enlace con el **broker**.',
     recuento,
-    'El intercambio real es **P2P cifrado** con carnets firmados; las fases de búsqueda '
-      + 'son **cero-contenido** (no viaja el texto de los Sparks al buscar).',
+    `Los Sparks **nacen compartidos** (${code('team')}): para que uno no salga hay que ocultarlo.`,
+    'El intercambio es **P2P cifrado** con carnets firmados. Al buscar no viaja el texto de '
+      + 'los Sparks.',
   ]);
 }
 
@@ -160,8 +161,9 @@ function hiveCompartidos({ team } = {}) {
   return md([
     '$(broadcast) **Sparks compartidos con la Colmena**',
     team != null ? `Total: **${esc(team)}**.` : 'Sin dato.',
-    `Sparks con visibilidad ${code('team')}: expuestos a tu círculo de la colmena. El `
-      + 'intercambio es P2P cifrado y las búsquedas son cero-contenido.',
+    `Sparks con visibilidad ${code('team')}, la que tienen al nacer: tu círculo de la Colmena `
+      + 'puede consultarlos si este nodo está en ella. El intercambio es P2P cifrado y al '
+      + 'buscar no viaja su texto.',
   ]);
 }
 
@@ -170,8 +172,9 @@ function hivePrivados({ priv } = {}) {
   return md([
     '$(lock) **Sparks privados**',
     priv != null ? `Total: **${esc(priv)}**.` : 'Sin dato.',
-    'Sparks que NO se exponen a la colmena (visibilidad por defecto). Nunca salen de '
-      + 'este nodo mientras no los compartas explícitamente.',
+    'Sparks ocultos a la Colmena: no salen de este nodo. Los Sparks nacen compartidos, así '
+      + 'que para que uno no salga hay que ocultarlo.',
+    'Ocultar uno no borra las copias que otros ya hayan recibido.',
   ]);
 }
 
