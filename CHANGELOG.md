@@ -44,7 +44,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - La situación de una capa que acaba en punto ya no sale con dos en el índice.
 
 ### Seguridad
-- La carpeta de Engram queda solo para tu usuario. Si otras cuentas del equipo podían entrar (por ejemplo, en `C:\Engram`), se cierra sola al actualizar, al instalar o al arrancar el demonio. Si es de otra cuenta, Engram no la usa y te da la orden para ponerla a tu nombre.
+- La carpeta de Engram queda solo para tu usuario. Si otras cuentas del equipo podían entrar (por ejemplo, en `C:\Engram`), se cierra sola al actualizar, al instalar o al arrancar el demonio. Si es de otra cuenta, o lo es algo de lo que contiene, Engram no la usa y te da la orden para ponerlo a tu nombre.
 - El instalador no ejecuta un `bin/engram` que otra cuenta haya podido cambiar: lo sustituye.
 - `engram verificar` enseña como fallo una carpeta abierta a otras cuentas o con ficheros suyos dentro, y con qué orden se arregla.
 - En Linux y macOS, el `.env`, la base, sus copias y los registros nacen legibles solo por ti.

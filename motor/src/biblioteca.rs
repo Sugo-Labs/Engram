@@ -1,7 +1,8 @@
 //! Carga en marcha de bibliotecas compartidas del sistema y resolución de sus símbolos: el ÚNICO
 //! dueño de `LoadLibraryExW`/`GetProcAddress` y `dlopen`/`dlsym`/`dlerror` del crate. Lo usan la
 //! GPU (controlador NVIDIA, `inferencia::gpu::carga`), el TLS de Linux (`libssl`,
-//! `red::tls::linux`) y la pregunta por el dominio de Windows (`netapi32`, `carpeta_privada`); cada uno se queda solo con la conversión tipada de sus símbolos.
+//! `red::tls::linux`) y la pregunta por el dominio de Windows (`netapi32`, `carpeta_privada`);
+//! cada uno se queda solo con la conversión tipada de sus símbolos.
 //!
 //! Por qué en marcha y no enlazadas al compilar: el motor debe arrancar en cualquier máquina,
 //! tenga o no la biblioteca, y usar la que ya trae el sistema; si falta, [`abrir`] devuelve el
