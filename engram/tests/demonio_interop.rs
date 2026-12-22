@@ -428,6 +428,7 @@ fn verificar_dice_como_va_la_medicion_de_los_turnos() {
     let instancia = engram_motor::tuberia::extremo::Instancia {
         extremo: p.extremo.clone(),
         ruta_token: p.ruta_testigo(),
+        anterior: None,
     };
     let con_estado = |estado: &'static str| {
         comun::falso::Falso::lanzar(&instancia, move |mut c, _, _| {

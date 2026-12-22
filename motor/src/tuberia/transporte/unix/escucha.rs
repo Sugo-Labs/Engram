@@ -20,7 +20,7 @@
 
 use super::Conexion;
 use crate::error::ErrorTuberia;
-use crate::tuberia::extremo::crear_carpeta_del_socket;
+use crate::tuberia::extremo::{crear_carpeta_del_socket, en_otro_disco};
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -75,6 +75,13 @@ impl Escucha {
                     identidad,
                     parada: AtomicBool::new(false),
                 })
+            }
+            Err(e) if disco_sin_sockets(&e) => {
+                let carpeta = extremo.rsplit_once('/').map_or(extremo, |(c, _)| c);
+                Err(ErrorEscucha::Otro(en_otro_disco(
+                    carpeta,
+                    &format!("no admite conexiones locales ({e})"),
+                )))
             }
             Err(e) if matches!(e.kind(), ErrorKind::AddrInUse | ErrorKind::PermissionDenied) => {
                 Err(ErrorEscucha::Ocupado(format!("{extremo}: {e}")))
@@ -132,6 +139,13 @@ impl Escucha {
     }
 }
 
+/// ¿Dice `e`, al enlazar, que ese disco no sabe guardar sockets? Un disco que no los conoce da
+/// `EPERM` y no `EACCES`, que es un permiso denegado de verdad; otros, «no soportado».
+fn disco_sin_sockets(e: &std::io::Error) -> bool {
+    const EPERM: i32 = 1;
+    e.raw_os_error() == Some(EPERM) || e.kind() == ErrorKind::Unsupported
+}
+
 /// ¿Está el socket huérfano de verdad? Solo `ConnectionRefused` (el fichero está pero nadie
 /// escucha: restos de un fallo previo) o `NotFound` lo confirman.
 ///
@@ -175,6 +189,15 @@ mod pruebas {
         assert_eq!(modo(&socket), 0o600);
         escucha.retirar_socket();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn un_disco_que_no_admite_sockets_no_es_un_extremo_ocupado() {
+        const EACCES: i32 = 13;
+        const ENOTSUP: i32 = if cfg!(target_os = "macos") { 45 } else { 95 };
+        let del_disco = |n| disco_sin_sockets(&std::io::Error::from_raw_os_error(n));
+        assert!(del_disco(1) && del_disco(ENOTSUP));
+        assert!(!del_disco(EACCES) && !disco_sin_sockets(&ErrorKind::AddrInUse.into()));
     }
 
     #[test]

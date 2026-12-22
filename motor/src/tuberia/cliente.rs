@@ -347,7 +347,7 @@ impl Cliente {
             ErrorTuberia::SinDaemon("no existe daemon.token: no hay daemon vivo".to_string())
         })?;
         let limite = Instant::now() + TIEMPO_CONEXION;
-        let conexion = Conexion::abrir(&self.instancia.extremo, limite)?;
+        let conexion = Conexion::abrir(self.instancia.donde_buscar(), limite)?;
         let restante = limite.saturating_duration_since(Instant::now());
         Sesion::establecer(
             conexion,

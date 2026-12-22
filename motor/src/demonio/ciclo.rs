@@ -6,7 +6,8 @@
 //! 2. Enlace del punto de conexión: ES el cerrojo de instancia única ([`super::instancia`]).
 //!    Justo después, el cerrojo de posesión de la base ([`super::cerrojo_base`]), ANTES del
 //!    testigo y del almacén (el caso habitual, mismo extremo, sigue saliendo como `YaCorriendo`).
-//!    Cubre la misma base por otra ruta o con otro usuario, que dan otro extremo.
+//!    Cubre la misma base por otra ruta o con otro usuario, que dan otro extremo. Con ambos ya
+//!    tomados, el enlace para la 5.0 y la 5.1 ([`EnlaceAnterior`]).
 //! 3. Testigo de autenticación ([`super::testigo`]). Va DESPUÉS del enlace: un segundo demonio no
 //!    llega a escribir nada y deja intacto el testigo del primero.
 //! 4. Almacén ([`super::base_datos`]): se abre y migra AQUÍ, con el enlace ya ganado, así que un
@@ -79,10 +80,11 @@ use crate::json::Valor;
 use crate::plazos::limite_tras;
 use crate::red::http::servidor::ServidorHttp;
 use crate::rutas::Rutas;
+use crate::tuberia::extremo::anterior::EnlaceAnterior;
 use crate::tuberia::extremo::{
-    carpeta_de_la_base, carpeta_de_los_hooks, resolver_instancia, ruta_registro,
+    carpeta_de_la_base, carpeta_de_los_hooks, resolver_instancia, ruta_registro, Instancia,
 };
-use crate::tuberia::transporte::Escucha;
+use crate::tuberia::transporte::{nadie_escucha, Escucha};
 use crate::tuberia::usuario::nombre_usuario;
 use crate::tuberia::ContextoRutas;
 use std::path::PathBuf;
@@ -101,6 +103,8 @@ pub struct Demonio {
     ruta_testigo: PathBuf,
     /// Panel REST local si `ENGRAM_HTTP` lo pidió y pudo arrancar (ver [`super::rest`]).
     rest: Option<ServidorHttp>,
+    /// Para que las versiones anteriores que sigan abiertas nos encuentren. Se retira al caer.
+    enlace_anterior: Option<EnlaceAnterior>,
     /// Posesión de la base: se suelta al caer el demonio, DESPUÉS de cerrar el almacén en
     /// `apagar` (que consume `self`).
     _cerrojo: Option<CerrojoDeBase>,
@@ -210,6 +214,8 @@ impl Demonio {
                 return Err(e);
             }
         };
+        // Declarado tras el cerrojo: cae antes que él, también si el arranque falla más abajo.
+        let enlace_anterior = enlazar_el_sitio_anterior(&instancia, cerrojo.is_some(), &registro);
         // 3. Testigo.
         let testigo = match Testigo::crear(&instancia.ruta_token) {
             Ok(t) => t,
@@ -289,6 +295,7 @@ impl Demonio {
             extremo: instancia.extremo,
             ruta_testigo: instancia.ruta_token,
             rest,
+            enlace_anterior,
             _cerrojo: cerrojo,
         })
     }
@@ -357,12 +364,13 @@ impl Demonio {
         // 2. Dejar de aceptar: despertar y unir el hilo de aceptación y soltar el extremo YA (en
         // Windows cierra la instancia en espera; en Unix borra el socket y cierra la escucha), así
         // los clientes nuevos dejan de encontrarlo mientras se despide a los que ya están. El
-        // socket solo se borra si sigue siendo el nuestro.
+        // socket solo se borra si sigue siendo el nuestro, y antes el enlace que lleva a él.
         if let Some(esc) = self.escucha.take() {
             esc.detener();
             if let Some(h) = self.aceptador.take() {
                 let _ = h.join();
             }
+            self.enlace_anterior = None;
             esc.retirar_socket();
         }
         // El panel REST se cierra con la tubería: sus peticiones usan el almacén y no cuentan como
@@ -417,6 +425,28 @@ impl Demonio {
         // 8. Almacén: lo último, tras retirar testigo y socket.
         e.base.cerrar(&e.registro);
     }
+}
+
+/// Deja en el sitio de la 5.0 y la 5.1 un enlace a nuestro socket. Es un favor a los programas de
+/// esas versiones que sigan abiertos: si no se puede, se dice en el registro y se sigue.
+///
+/// Con la base en exclusiva no puede haber otro demonio nuestro, así que lo que haya ahí sobra. Sin
+/// ella (discos sin cerrojos) solo se toca si nadie contesta.
+fn enlazar_el_sitio_anterior(
+    instancia: &Instancia,
+    en_exclusiva: bool,
+    registro: &Registro,
+) -> Option<EnlaceAnterior> {
+    let anterior = instancia.anterior.as_deref()?;
+    if !en_exclusiva && !nadie_escucha(anterior) {
+        return None;
+    }
+    EnlaceAnterior::poner(anterior, &instancia.extremo).unwrap_or_else(|motivo| {
+        registro.escribir(&format!(
+            "[engramd] aviso: los programas de Engram 5.0 o 5.1 que sigan abiertos no encontrarán a este demonio hasta que los cierres y los vuelvas a abrir: {motivo}"
+        ));
+        None
+    })
 }
 
 fn registrar_fallo_de_arranque(registro: &Registro, e: &ErrorDemonio) {

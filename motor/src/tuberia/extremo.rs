@@ -13,7 +13,9 @@
 //! que reproduce `path.resolve`.
 //!
 //! Puerta pública: [`Instancia`], [`resolver_instancia`], [`hash_instancia`], [`carpeta_de_la_base`],
-//! [`ruta_registro`], [`carpeta_de_los_hooks`].
+//! [`ruta_registro`], [`carpeta_de_los_hooks`] y, para convivir con la 5.0 y la 5.1, [`anterior`].
+
+pub mod anterior;
 
 use super::compat_node::{ContextoRutas, Plataforma};
 use crate::cifra::{hex_codificar, sha256};
@@ -57,6 +59,26 @@ pub struct Instancia {
     pub extremo: String,
     /// `daemon.token`, junto a la base de datos.
     pub ruta_token: PathBuf,
+    /// El socket que usarían la 5.0 y la 5.1 ([`anterior`]), si no es el mismo. Solo Unix.
+    pub anterior: Option<String>,
+}
+
+impl Instancia {
+    /// El extremo en el que hay que buscar al demonio ahora: el suyo o, solo si ahí no hay nada, el
+    /// de una versión anterior que siga viva.
+    ///
+    /// Un sitio ocupado por lo que sea manda siempre sobre el anterior: si no es nuestro demonio,
+    /// es un error que se tiene que ver.
+    pub(super) fn donde_buscar(&self) -> &str {
+        let libre = || {
+            std::fs::symlink_metadata(&self.extremo)
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        };
+        match &self.anterior {
+            Some(anterior) if libre() && anterior::hay_socket(anterior) => anterior,
+            _ => &self.extremo,
+        }
+    }
 }
 
 /// Hash corto (12 hexadecimales) de usuario + ruta absoluta de la base.
@@ -92,9 +114,20 @@ pub fn resolver_instancia(
     config: &Config,
 ) -> Result<Instancia, ErrorTuberia> {
     let hash = hash_instancia(ctx, usuario, ruta_bd);
-    let extremo = match ctx.plataforma {
-        Plataforma::Windows => format!("\\\\.\\pipe\\sugo-engram-{hash}"),
-        Plataforma::Posix => socket_de_unix(config, &carpeta_de_la_base(ctx, ruta_bd), &hash)?,
+    let (extremo, anterior) = match ctx.plataforma {
+        Plataforma::Windows => (format!("\\\\.\\pipe\\sugo-engram-{hash}"), None),
+        Plataforma::Posix => {
+            let nombre = format!("sugo-engram-{hash}.sock");
+            let extremo = socket_de_unix(config, &carpeta_de_la_base(ctx, ruta_bd), &nombre)?;
+            // Si no cabe, tampoco aquellas versiones podían escuchar ahí.
+            let anterior = Some(anterior::socket_anterior(
+                config,
+                &nombre,
+                &carpeta_privada_del_usuario,
+            ))
+            .filter(|a| cabe_en_sun_path(a) && *a != extremo);
+            (extremo, anterior)
+        }
     };
     // Junto a la base a propósito: quien puede leer el token ya puede leer la base,
     // así que el token no amplía el perímetro (solo autentica al mismo dueño).
@@ -114,11 +147,17 @@ pub fn resolver_instancia(
     Ok(Instancia {
         extremo,
         ruta_token: PathBuf::from(ruta_token),
+        anterior,
     })
 }
 
 /// Bytes que admite la ruta de un socket de Unix (`sun_path`), con su cero final.
 const LARGO_DE_SUN_PATH: usize = if cfg!(target_os = "macos") { 104 } else { 108 };
+
+/// ¿Cabe `ruta` como dirección de un socket? El cero final también ocupa.
+fn cabe_en_sun_path(ruta: &str) -> bool {
+    ruta.len() < LARGO_DE_SUN_PATH
+}
 
 /// Dónde va el socket de Unix: la carpeta y su ruta completa.
 ///
@@ -143,19 +182,23 @@ fn lugar_del_socket(
     es_privada: &dyn Fn(&str) -> bool,
 ) -> (String, bool) {
     let en = |dir: &str| format!("{}/{nombre}", dir.trim_end_matches('/'));
-    // El cero final también ocupa.
-    let cabe = |ruta: &str| ruta.len() < LARGO_DE_SUN_PATH;
     let variable = |clave: &str| {
         config
             .texto(clave)
             .filter(|v| !v.is_empty() && es_privada(v))
     };
-    if let Some(ruta) = variable("XDG_RUNTIME_DIR").map(en).filter(|r| cabe(r)) {
+    if let Some(ruta) = variable("XDG_RUNTIME_DIR")
+        .map(en)
+        .filter(|r| cabe_en_sun_path(r))
+    {
         return (ruta, false);
     }
     if en_macos {
         let dentro = |t: &str| en(&format!("{}/sugo-engram", t.trim_end_matches('/')));
-        if let Some(ruta) = variable("TMPDIR").map(dentro).filter(|r| cabe(r)) {
+        if let Some(ruta) = variable("TMPDIR")
+            .map(dentro)
+            .filter(|r| cabe_en_sun_path(r))
+        {
             return (ruta, true);
         }
     }
@@ -163,7 +206,7 @@ fn lugar_del_socket(
         "{}/{CARPETA_DEL_SOCKET}",
         carpeta_de_la_base.trim_end_matches('/')
     ));
-    if cabe(&junto_a_la_base) {
+    if cabe_en_sun_path(&junto_a_la_base) {
         return (junto_a_la_base, true);
     }
     (en(&format!("/tmp/sugo-engram-{uid}")), true)
@@ -173,12 +216,12 @@ fn lugar_del_socket(
 fn socket_de_unix(
     config: &Config,
     carpeta_de_la_base: &str,
-    hash: &str,
+    nombre: &str,
 ) -> Result<String, ErrorTuberia> {
     let (ruta, propia) = lugar_del_socket(
         config,
         carpeta_de_la_base,
-        &format!("sugo-engram-{hash}.sock"),
+        nombre,
         uid_del_proceso(),
         cfg!(target_os = "macos"),
         &carpeta_privada_del_usuario,
@@ -272,16 +315,26 @@ fn comprobar_directorio_privado(carpeta: &str) -> Result<(), ErrorTuberia> {
     if meta.mode() & 0o077 == 0 {
         return Ok(());
     }
-    // Es nuestra: se cierra. Un disco que no guarda permisos la deja igual y ahí no hay conexión.
+    // Es nuestra: se cierra. Un disco que no guarda permisos la deja igual.
     let _ = abierta.set_permissions(std::fs::Permissions::from_mode(0o700));
     let modo = leer()?.mode() & 0o777;
     if modo & 0o077 == 0 {
         Ok(())
     } else {
-        Err(no_vale(format!(
-            "está abierta a otras cuentas (permisos {modo:o}) y no se deja cerrar"
+        Err(ErrorTuberia::Internal(en_otro_disco(
+            carpeta,
+            &format!("no guarda los permisos y la deja abierta a otras cuentas ({modo:o})"),
         )))
     }
+}
+
+/// Lo que se dice cuando el disco de `carpeta` (exFAT, `/mnt/c` en WSL, un volumen compartido) no
+/// sirve para la conexión: `motivo` es lo que no hace. Quitar la carpeta ahí no arregla nada.
+#[cfg(unix)]
+pub(super) fn en_otro_disco(carpeta: &str, motivo: &str) -> String {
+    format!(
+        "no se puede usar {carpeta} para la conexión con el demonio: ese disco {motivo}. Usa una carpeta tuya y cerrada en otro disco: créala con `mkdir -m 700 \"$HOME/.engram-run\"`, pon `export XDG_RUNTIME_DIR=\"$HOME/.engram-run\"` en el arranque de tu sesión y vuelve a intentarlo"
+    )
 }
 
 #[cfg(not(unix))]
@@ -453,6 +506,9 @@ mod pruebas {
                 assert!(e.contains(&en(ocupada)) && e.contains("sudo rm -rf"), "{e}");
             }
         }
+        // Lo que falla es el disco: quitar la carpeta no arregla nada.
+        let e = en_otro_disco(&en("run"), "no guarda los permisos");
+        assert!(e.contains("XDG_RUNTIME_DIR") && !e.contains("sudo"), "{e}");
         // De otra cuenta: la raíz del sistema es de root (si la prueba no corre como root).
         if uid_del_proceso() != 0 {
             let e = comprobar_directorio_privado("/").unwrap_err().to_string();

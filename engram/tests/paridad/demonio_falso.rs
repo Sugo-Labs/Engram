@@ -55,6 +55,7 @@ pub fn lanzar_falso(cajon: &Path, bd: &Path, cfg: &str) -> Falso {
     let instancia = engram_motor::tuberia::extremo::Instancia {
         extremo: comun::demonio::extremo_de(&base, bd, xdg.as_deref()).unwrap(),
         ruta_token: comun::demonio::ruta_testigo(bd),
+        anterior: None,
     };
     let falso = Arc::new(Configuracion {
         hooks: lista(cfg.campo("hook_event")),
