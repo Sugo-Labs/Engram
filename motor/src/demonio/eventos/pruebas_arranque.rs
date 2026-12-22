@@ -46,6 +46,12 @@ impl Banco {
         let raiz = carpeta.fichero("raiz");
         std::fs::create_dir_all(raiz.join("recursos")).unwrap();
         std::fs::create_dir_all(raiz.join("data")).unwrap();
+        // Como la deja el instalador: abierta, su aviso ocuparía el hueco que miden estas pruebas.
+        #[cfg(unix)]
+        for cerrada in [raiz.clone(), raiz.join("data")] {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(cerrada, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
         let adn_real = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../recursos/adn.json");
         std::fs::copy(adn_real, raiz.join("recursos/adn.json")).unwrap();
         let (almacen, _) = Almacen::abrir(Opciones {

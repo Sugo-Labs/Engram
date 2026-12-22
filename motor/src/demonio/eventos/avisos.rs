@@ -5,6 +5,9 @@
 //! `ENGRAM_DISABLE_UPDATE_CHECK` y `ENGRAM_DISABLE_STARTUP_NOTICES` silencian TODO el arranque (el
 //! primero es el nombre histórico del que dependen tests y CI).
 //!
+//! El de la carpeta abierta a otras cuentas no viene de Node: quien no abre el registro ni `engram
+//! verificar` no se enteraría de otra forma.
+//!
 //! Qué se porta: el traspaso de marca, los veredictos del juez continuo y el aviso de versión nueva
 //! (que SOLO lee la caché local de [`crate::actualizador::cache`]: el hook jamás toca la red; si
 //! está rancia pide el refresco al demonio, que lo hace en un hilo). Qué no: el aviso de telemetría
@@ -18,6 +21,7 @@ use super::EntornoEvento;
 use crate::actualizador::{aviso_de_version, cache, comprobar, Version};
 use crate::almacen::experimentos::veredictos_recientes;
 use crate::avisos::aviso_de_traspaso;
+use crate::carpeta_privada::{Ambito, Hallazgo};
 use crate::herramientas::contexto::Base;
 use crate::json::{leer, numero_a_texto, Valor};
 use crate::lectura_acotada::{leer_texto_estricto, TOPE_FICHERO_DE_USUARIO};
@@ -104,13 +108,39 @@ fn veredictos<B: Base>(e: &EntornoEvento<'_, B>) -> Result<Option<String>, Strin
     Ok(Some(lineas.join("\n")))
 }
 
+/// Lo que el demonio no pudo cerrar al arrancar y sigue abierto a otras cuentas. Se vuelve a mirar en
+/// cada sesión para que el aviso calle en cuanto se arregla.
+fn carpeta_abierta<B: Base>(e: &EntornoEvento<'_, B>) -> Option<String> {
+    let visto = Ambito::de_la_instalacion(e.raiz)
+        .con_base(e.ruta_bd)
+        // A fondo solo en Unix, donde distingue un disco que no guarda permisos; en Windows solo
+        // recorrería los permisos de cada fichero, y esto se espera al empezar la sesión.
+        .examinar(cfg!(unix));
+    let fallos: Vec<String> = visto
+        .hallazgos
+        .iter()
+        .filter(|h| h.es_fallo())
+        .map(|h| format!("- {}", Hallazgo::texto(h)))
+        .collect();
+    (!fallos.is_empty()).then(|| {
+        format!(
+            "## 🔒 SUGO Engram: la carpeta está abierta a otras cuentas\n\nAVISA al usuario, con la orden exacta:\n{}",
+            fallos.join("\n")
+        )
+    })
+}
+
 /// Los avisos de arranque habilitados, en el orden del registro y cada uno aislado.
 pub fn avisos_de_arranque<B: Base>(e: &EntornoEvento<'_, B>) -> Vec<String> {
     if apagado(e, comprobar::INTERRUPTOR) || apagado(e, "ENGRAM_DISABLE_STARTUP_NOTICES") {
         return Vec::new();
     }
     type Aviso<B> = fn(&EntornoEvento<'_, B>) -> Result<Option<String>, String>;
-    let registro: [(&str, &str, Aviso<B>); 3] = [
+    let registro: [(&str, &str, Aviso<B>); 4] = [
+        // Sin interruptor propio: solo lo callan los dos generales.
+        ("carpeta-abierta", "ENGRAM_DISABLE_STARTUP_NOTICES", |e| {
+            Ok(carpeta_abierta(e))
+        }),
         ("rebrand-sle", "ENGRAM_DISABLE_REBRAND_NOTICE", |e| {
             Ok(traspaso(e))
         }),

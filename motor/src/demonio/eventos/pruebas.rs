@@ -389,6 +389,27 @@ fn el_aviso_de_version_sale_de_la_cache_local_y_respeta_los_interruptores() {
     let _ = std::fs::remove_dir_all(&raiz);
 }
 
+/// Una carpeta abierta llega a quien no abre ni el registro ni `verificar`; ya cerrada, calla.
+#[cfg(unix)]
+#[test]
+fn la_carpeta_abierta_se_dice_al_empezar_la_sesion_y_calla_al_cerrarla() {
+    use std::os::unix::fs::PermissionsExt;
+    let raiz = raiz_con_cache("abierta", "{}");
+    std::fs::set_permissions(&raiz, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let datos = raiz.join("data");
+    let avisos = |modo: u32, pares: &[(&str, &str)]| {
+        std::fs::set_permissions(&datos, std::fs::Permissions::from_mode(modo)).unwrap();
+        con_entorno(&raiz, pares, super::avisos::avisos_de_arranque).0
+    };
+    let abierta = avisos(0o755, &[]);
+    assert_eq!(abierta.len(), 1, "{abierta:?}");
+    let ruta = datos.to_string_lossy();
+    assert!(abierta[0].contains(&*ruta) && abierta[0].contains("engram instalar --apply"));
+    assert!(avisos(0o755, &[("ENGRAM_DISABLE_STARTUP_NOTICES", "1")]).is_empty());
+    assert_eq!(avisos(0o700, &[]), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&raiz);
+}
+
 #[test]
 fn sin_cache_o_con_cache_corrupta_no_hay_aviso_de_version() {
     let raiz = raiz_con_cache("corrupta", "{ esto no es json");
