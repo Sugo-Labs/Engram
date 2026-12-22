@@ -93,7 +93,6 @@ motor/src/consola/importar/mod.rs	3
 motor/src/consola/importar/pruebas.rs	2
 motor/src/consola/medir_anclajes.rs	1
 motor/src/consola/mod.rs	1
-motor/src/consola/panel.rs	1
 motor/src/consola/pruebas_buscar.rs	1
 motor/src/consola/pruebas_cambiar_embebedor.rs	2
 motor/src/consola/pruebas_medir_anclajes.rs	7
@@ -128,7 +127,6 @@ motor/src/demonio/reloj_toques/mod.rs	1
 motor/src/demonio/rest/doctor.rs	2
 motor/src/demonio/rest/estatico.rs	1
 motor/src/demonio/rest/mod.rs	2
-motor/src/demonio/rest/perimetro.rs	1
 motor/src/demonio/temporizador.rs	3
 motor/src/demonio/testigo.rs	1
 motor/src/embeddings/red.rs	1
