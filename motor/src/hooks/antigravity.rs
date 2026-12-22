@@ -17,7 +17,7 @@
 
 use super::cerrojo::{depositar_en_buzon, ruta_cerrojo};
 use super::genoma::{ruta_genoma, Genoma};
-use super::taps::decidir;
+use super::taps::{decidir, Destinatario};
 use super::{entrada_vacia, Contexto, Resultado};
 use crate::bloque_semilla::fichero_tiene_bloque_semilla;
 use crate::compat_js::{a_cadena_js, a_minusculas, es_verdadero_js, recortar_js};
@@ -274,7 +274,10 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         ctx,
         &genoma,
         tipo,
-        &conversacion,
+        Destinatario {
+            sesion: &conversacion,
+            agente: None,
+        },
         equivalente.unwrap_or(nombre),
         ID_CLIENTE,
     );

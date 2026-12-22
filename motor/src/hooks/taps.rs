@@ -5,7 +5,7 @@
 //! reflejo entero, pero el agente lo olvida cuando toca aplicarlo. Para no repetirse
 //! en cada llamada se limita a una vez por ventana mediante un cerrojo efímero.
 //!
-//! Puerta pública: [`decidir`], [`decidir_en`], [`herramienta_casa`], [`ventana_ms`].
+//! Puerta pública: [`decidir`], [`decidir_en`], [`Destinatario`], [`herramienta_casa`], [`ventana_ms`].
 
 use super::cerrojo::{cerrojo_vigente, ruta_cerrojo, sellar_cerrojo};
 use super::genoma::Genoma;
@@ -50,10 +50,19 @@ pub fn ventana_ms(config: &Config) -> f64 {
         * 60_000.0
 }
 
+/// Quién recibirá el toque: la ventana de re-arme es de cada uno.
+#[derive(Debug, Clone, Copy)]
+pub struct Destinatario<'a> {
+    /// `session_id` convertido con las reglas de JS, o `default` si faltaba.
+    pub sesion: &'a str,
+    /// `agent_id` del subagente; `None` es el agente principal. Un subagente comparte
+    /// `session_id` con él y sin este dato el primero en tocar la ventana se la quitaría al resto.
+    pub agente: Option<&'a str>,
+}
+
 /// Decide el texto a inyectar; vacío = no inyectar.
 ///
-/// `sesion` es la cadena que entra en la clave del cerrojo (`session_id` convertido
-/// con las reglas de JS, o `default` si faltaba). Pasos, en el orden de Node: interruptor
+/// La sesión y el agente de `destinatario` entran en la clave del cerrojo. Pasos: interruptor
 /// apagado, perfil del cliente sin PUSH en ese evento, taps del evento cuyo matcher casa
 /// con la herramienta, cerrojo vigente. Al hablar se re-sella el cerrojo: la ventana
 /// cuenta desde el último toque. La clave incluye el evento, así que `PreToolUse` y
@@ -62,7 +71,7 @@ pub fn decidir(
     ctx: &Contexto,
     genoma: &Genoma,
     evento: &str,
-    sesion: &str,
+    destinatario: Destinatario<'_>,
     herramienta: &str,
     cliente: &str,
 ) -> String {
@@ -70,7 +79,7 @@ pub fn decidir(
         ctx,
         genoma,
         evento,
-        sesion,
+        destinatario,
         herramienta,
         cliente,
         ahora_ms(),
@@ -85,7 +94,7 @@ pub fn decidir_en(
     ctx: &Contexto,
     genoma: &Genoma,
     evento: &str,
-    sesion: &str,
+    destinatario: Destinatario<'_>,
     herramienta: &str,
     cliente: &str,
     ahora: i64,
@@ -106,7 +115,11 @@ pub fn decidir_en(
     let mut ids: Vec<&str> = candidatos.iter().map(|r| r.id.as_str()).collect();
     // `Array.prototype.sort()` ordena por unidades UTF-16, no por bytes.
     ids.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-    let clave = format!("{evento}:{sesion}:{}", ids.join(","));
+    let Destinatario { sesion, agente } = destinatario;
+    let mut clave = format!("{evento}:{sesion}:{}", ids.join(","));
+    if let Some(agente) = agente {
+        clave = format!("{clave}:{agente}");
+    }
     let cerrojo = ruta_cerrojo(&clave, "engram-tap", &ctx.temporal());
     if cerrojo_vigente(&cerrojo, ventana_ms(&ctx.config), ahora as f64) {
         return String::new();
@@ -153,5 +166,38 @@ mod pruebas {
         for malo in [" ", "-1", "abc", "Infinity", "0x10", "1e305", "1441", "1.5"] {
             assert_eq!(ventana_ms(&cfg(Some(malo))), 1_800_000.0, "{malo:?}");
         }
+    }
+
+    #[test]
+    fn cada_agente_de_la_sesion_recibe_su_toque_una_vez() {
+        let dir = std::env::temp_dir().join(format!("engram-taps-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let carpeta = dir.to_string_lossy().into_owned();
+        let config =
+            Config::desde_pares([("TEMP", carpeta.as_str()), ("TMPDIR", carpeta.as_str())]);
+        let ctx = Contexto::nuevo(config, crate::rutas::Rutas::desde_raiz(dir.clone()));
+        let genoma = Genoma::cargar(&super::super::genoma::ruta_genoma(std::path::Path::new(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/.."),
+        )))
+        .unwrap();
+        let toca = |agente| {
+            !decidir(
+                &ctx,
+                &genoma,
+                "PostToolUseFailure",
+                Destinatario {
+                    sesion: "s",
+                    agente,
+                },
+                "Bash",
+                "claude-code",
+            )
+            .is_empty()
+        };
+        for agente in [Some("a1"), Some("a2"), None] {
+            assert!(toca(agente), "{agente:?} se queda sin su toque");
+            assert!(!toca(agente), "{agente:?} lo recibe dos veces");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

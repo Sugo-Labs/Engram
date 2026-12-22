@@ -111,7 +111,10 @@ fn toque_en_el_hombro<B: Base>(
         &e.hooks,
         &genoma,
         "UserPromptSubmit",
-        sesion,
+        taps::Destinatario {
+            sesion,
+            agente: None,
+        },
         "",
         cliente,
         e.ahora,

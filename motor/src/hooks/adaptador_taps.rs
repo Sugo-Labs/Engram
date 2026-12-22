@@ -15,7 +15,7 @@
 use super::esqueleto::adaptador;
 use super::genoma::{ruta_genoma, Genoma};
 use super::guardas::cliente as guardas;
-use super::taps::decidir;
+use super::taps::{decidir, Destinatario};
 use super::{Contexto, Resultado};
 use crate::compat_js::{a_cadena_js, es_verdadero_js, recortar_js};
 use crate::error::ErrorHook;
@@ -117,7 +117,22 @@ fn ejecutar(ctx: &mut Contexto, crudo: &str, evento: &Evento) -> Resultado {
             Guarda::Marca => guardas::despues(ctx, entrada),
             Guarda::Ninguna => {}
         }
-        let texto = decidir(ctx, &genoma, evento.nombre, &sesion, &herramienta, CLIENTE);
+        let agente = entrada
+            .campo("agent_id")
+            .filter(|v| es_verdadero_js(v))
+            .map(a_cadena_js);
+        let destinatario = Destinatario {
+            sesion: &sesion,
+            agente: agente.as_deref(),
+        };
+        let texto = decidir(
+            ctx,
+            &genoma,
+            evento.nombre,
+            destinatario,
+            &herramienta,
+            CLIENTE,
+        );
         if recortar_js(&texto).is_empty() {
             // Sin tap que inyectar (cerrojo vigente, herramienta sin coincidencia o desactivado).
             return Ok(Resultado::vacio());
