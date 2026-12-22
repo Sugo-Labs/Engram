@@ -35,15 +35,15 @@ Pestaña **Actions** → ejecución «Publicación» de la etiqueta. Cuando las 
 
 ## 4. Comprobar el manifiesto
 
-1. Crea una carpeta vacía y baja ahí `manifiesto.json` desde el borrador (pulsa sobre el fichero en la lista de activos):
+1. Crea una carpeta vacía **dentro de tu perfil** y baja ahí `manifiesto.json` desde el borrador (pulsa sobre el fichero en la lista de activos). En la raíz del disco no: otra cuenta del equipo podría cambiar el fichero entre que lo compruebas y lo firmas. Estas órdenes son del Símbolo del sistema (`cmd`), no de PowerShell:
 
    ```
-   mkdir C:\firma\5.0.0
+   mkdir "%USERPROFILE%\firma\5.0.0"
    ```
 2. Calcula su SHA-256:
 
    ```
-   certutil -hashfile C:\firma\5.0.0\manifiesto.json SHA256
+   certutil -hashfile "%USERPROFILE%\firma\5.0.0\manifiesto.json" SHA256
    ```
 3. Compáralo con el que aparece en el **resumen de la ejecución** de la CI («SHA-256 de manifiesto.json»). Tienen que ser idénticos, carácter a carácter. Si no, **no firmes**.
 
@@ -60,10 +60,10 @@ La semilla vive en el soporte fuera de línea (por ejemplo `E:\semilla.txt`). Nu
 2. Firma. La semilla entra por la entrada estándar (el `<` lee el fichero del soporte; no aparece en pantalla ni en el historial):
 
    ```
-   target\release\examples\firmar_release.exe firmar C:\firma\5.0.0\manifiesto.json < E:\semilla.txt
+   target\release\examples\firmar_release.exe firmar "%USERPROFILE%\firma\5.0.0\manifiesto.json" < E:\semilla.txt
    ```
 
-   Se crea `C:\firma\5.0.0\manifiesto.sig`. La herramienta se niega a firmar si el manifiesto no es válido o si la clave no está en el llavero.
+   Se crea `manifiesto.sig` en esa misma carpeta. La herramienta se niega a firmar si el manifiesto no es válido o si la clave no está en el llavero.
 3. Vuelve a tu rama de trabajo: `git checkout master`.
 
 ## 6. Subir la firma y publicar
