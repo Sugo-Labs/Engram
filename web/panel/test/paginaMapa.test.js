@@ -27,13 +27,14 @@ test('criterio 14: el anfitrión web va antes que puente.js (define acquireVsCod
   assert.ok(s.indexOf(PREFIJO + 'anfitrion-web.js') < s.indexOf(PREFIJO + 'puente.js'));
 });
 
-test('criterio 14: las hojas de estilo de la página son las de la vista y su hoja cuelga del prefijo del mapa', () => {
-  const hojas = [...pagina.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hojas, ESTILOS_VISTA.map((s) => PREFIJO + s));
+const hojasDeLaPagina = () => [...pagina.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+
+test('criterio 14: las hojas de estilo de la página son las de la vista y luego el tema del panel', () => {
+  assert.deepEqual(hojasDeLaPagina(), [...ESTILOS_VISTA, 'tema.css'].map((s) => PREFIJO + s));
 });
 
 test('cada fichero que enlaza la página existe en su dueño (web/panel/mapa o la carpeta de la vista)', () => {
-  for (const url of [...scriptsDeLaPagina(), PREFIJO + 'mapa.css']) {
+  for (const url of [...scriptsDeLaPagina(), ...hojasDeLaPagina()]) {
     const nombre = url.slice(PREFIJO.length);
     const propio = path.join(RAIZ_PANEL, 'mapa', nombre);
     const dePista = path.join(VISTA, nombre);
@@ -43,12 +44,7 @@ test('cada fichero que enlaza la página existe en su dueño (web/panel/mapa o l
 
 test('la página no copia nada de la vista: web/panel/mapa solo tiene lo suyo', () => {
   const propios = fs.readdirSync(path.join(RAIZ_PANEL, 'mapa')).sort();
-  assert.deepEqual(propios, ['anfitrion-web.js', 'index.html']);
-});
-
-test('la política de contenido de la vista se cumple: ni scripts ni manejadores ni estilos en línea', () => {
-  assert.equal(/<script(?![^>]*\bsrc=)/.test(pagina), false, 'script en línea');
-  assert.equal(/\son\w+\s*=/.test(pagina), false, 'manejador en línea');
+  assert.deepEqual(propios, ['anfitrion-web.js', 'index.html', 'tema.css']);
 });
 
 test('la página declara el contenedor de la vista y el tema oscuro del panel', () => {
@@ -65,12 +61,13 @@ test('tema: mapa.css tiene su dueño de la gama de líneas oscura también para 
   assert.match(regla, /--engram-luz-sumada: 1/);
 });
 
-test('la página trae las variables de color que la vista espera, tomadas de la paleta del panel', () => {
+test('el tema trae las variables de color que la vista espera, tomadas de la paleta del panel', () => {
+  const tema = fs.readFileSync(path.join(RAIZ_PANEL, 'mapa', 'tema.css'), 'utf8').toLowerCase();
   const css = fs.readFileSync(path.join(RAIZ_PANEL, 'panel.css'), 'utf8');
   const fondo = css.match(/--fondo:\s*(#[0-9a-f]{6})/i)[1];
   const texto = css.match(/--texto:\s*(#[0-9a-f]{6})/i)[1];
-  assert.ok(pagina.toLowerCase().includes('--vscode-editor-background: ' + fondo.toLowerCase()), 'fondo');
-  assert.ok(pagina.toLowerCase().includes('--vscode-foreground: ' + texto.toLowerCase()), 'texto');
+  assert.ok(tema.includes('--vscode-editor-background: ' + fondo.toLowerCase()), 'fondo');
+  assert.ok(tema.includes('--vscode-foreground: ' + texto.toLowerCase()), 'texto');
 });
 
 test('estándares del código nuevo: sin plantillas de texto (acentos graves); sin tablas HTML en las páginas', () => {

@@ -1,0 +1,21 @@
+/*
+ * Tema de la página del mapa en el Panel local. La vista pregunta por los colores de VS Code con
+ * variables --vscode-*; aquí se fijan a la paleta del panel (panel.css), que es oscuro fijo. La clase
+ * engram-oscuro activa además en mapa.css la misma gama de líneas que vscode-dark.
+ */
+body.engram-oscuro {
+    --vscode-editor-background: #14161a;
+    --vscode-foreground: #e6e8ec;
+    --vscode-descriptionForeground: #9aa0ab;
+    --vscode-panel-border: #2a2e37;
+    --vscode-editorWarning-foreground: #f0b429;
+    --vscode-button-secondaryBackground: #1e2128;
+    --vscode-button-secondaryForeground: #e6e8ec;
+    --vscode-button-secondaryHoverBackground: #2a2e37;
+    --vscode-editorHoverWidget-background: #1e2128;
+    --vscode-editorHoverWidget-foreground: #e6e8ec;
+    --vscode-editorHoverWidget-border: #2a2e37;
+    --vscode-list-hoverBackground: #2a2e37;
+    --vscode-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --vscode-font-size: 13px;
+}

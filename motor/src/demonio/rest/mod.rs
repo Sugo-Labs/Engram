@@ -10,6 +10,7 @@
 //! - `propietario`: de qué usuario es el proceso que llama (solo Linux lo dice).
 //! - `doctor`: el diagnóstico de entorno, con caché, tope y un solo vuelo.
 //! - `estatico`: el panel incrustado.
+//! - `cabeceras`: qué cabeceras lleva cada clase de respuesta (política de contenido, caché, CORS).
 //! - `respuesta`: la forma de las respuestas JSON.
 //! - `rutas`: las rutas de la API, cada familia en su módulo.
 //! - este módulo: el orden del enrutado (guarda → CORS → preflight → estático → canje → sesión →
@@ -19,6 +20,7 @@
 //!
 //! Puerta pública: [`ManejadorRest`], [`lanzar`] e [`incidencias_del_panel`].
 
+mod cabeceras;
 mod doctor;
 mod estatico;
 mod perimetro;
@@ -52,10 +54,6 @@ static INCIDENCIAS_DEL_PANEL: AtomicU64 = AtomicU64::new(0);
 pub fn incidencias_del_panel() -> u64 {
     INCIDENCIAS_DEL_PANEL.load(Ordering::Relaxed)
 }
-
-/// Cabecera `Access-Control-Allow-Methods`: `PUT` entra por la pestaña de configuración
-/// (`PUT /api/env`) y sin anunciarlo el navegador ni intentaría la petición real tras el preflight.
-const METODOS_PERMITIDOS: &str = "GET, POST, PUT, OPTIONS";
 
 /// Puerto por defecto del panel (el de Node) cuando `ENGRAM_HTTP_PORT` falta o no es válido.
 const PUERTO_POR_DEFECTO: f64 = 3001.0;
@@ -122,7 +120,7 @@ impl ManejadorRest {
     /// real), y la `403` no lleva cabeceras CORS.
     fn enrutar(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
         if !perimetro::permitida(conexion, peticion) {
-            return sin_almacenar(error_json(
+            return cabeceras::de_la_api(error_json(
                 403,
                 "Origen u Host no permitido: el panel local solo acepta peticiones same-origin (127.0.0.1/localhost).",
             ));
@@ -132,7 +130,7 @@ impl ManejadorRest {
         } else {
             self.ruta(conexion, peticion)
         };
-        con_cors(respuesta, peticion)
+        cabeceras::con_cors(respuesta, peticion)
     }
 
     /// Las rutas, por ruta y método exactos. El estático va ANTES de la sesión y sin ella: el
@@ -142,10 +140,10 @@ impl ManejadorRest {
     fn ruta(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
         if peticion.metodo == MetodoHttp::Get {
             if let Some(estatica) = estatico::servir(&peticion.ruta) {
-                return estatica;
+                return cabeceras::estatica(estatica);
             }
         }
-        sin_almacenar(self.api(conexion, peticion))
+        cabeceras::de_la_api(self.api(conexion, peticion))
     }
 
     /// La API (y lo desconocido), tras la sesión. El canje del vale va antes: es lo que la abre.
@@ -172,15 +170,6 @@ impl ManejadorRest {
     }
 }
 
-/// Marca una respuesta de la API como no almacenable.
-///
-/// PORQUÉ: lleva datos del corpus y de la configuración; sin `no-store` el navegador (o un proxy
-/// del equipo) puede dejarlos en su caché y servirlos de nuevo con el panel ya cerrado o bloqueado.
-/// Lo estático NO lo lleva: es la interfaz incrustada, sin datos, y cachearla es lo deseable.
-fn sin_almacenar(respuesta: RespuestaHttp) -> RespuestaHttp {
-    respuesta.con_cabecera("Cache-Control", "no-store")
-}
-
 /// El mensaje de una petición a la API sin sesión, o con una que ya no vale.
 const SIN_SESION: &str = "La sesión del panel no existe o ha caducado: vuelve a abrirlo con `engram panel` o desde la extensión.";
 
@@ -189,21 +178,6 @@ const SIN_SESION: &str = "La sesión del panel no existe o ha caducado: vuelve a
 /// espera.
 fn sin_permiso(mensaje: &str) -> RespuestaHttp {
     error_json(401, mensaje).con_cabecera("WWW-Authenticate", perimetro::ESQUEMA_SESION)
-}
-
-/// Cabeceras CORS. Same-origin no necesita `Access-Control-Allow-Origin`; si el navegador manda
-/// `Origin` (siempre en los `POST`) se refleja, ya validado por la guarda. Nunca `*`: reabriría el
-/// CSRF desde cualquier web.
-fn con_cors(respuesta: RespuestaHttp, peticion: &PeticionHttp) -> RespuestaHttp {
-    let mut r = respuesta;
-    if let Some(origen) = peticion.cabeceras.obtener("origin") {
-        if !origen.is_empty() {
-            r = r.con_cabecera("Access-Control-Allow-Origin", origen);
-        }
-    }
-    r.con_cabecera("Vary", "Origin")
-        .con_cabecera("Access-Control-Allow-Methods", METODOS_PERMITIDOS)
-        .con_cabecera("Access-Control-Allow-Headers", "Content-Type")
 }
 
 impl Manejador for ManejadorRest {

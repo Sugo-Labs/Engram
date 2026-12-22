@@ -147,6 +147,57 @@ fn las_respuestas_llevan_nosniff_y_la_api_ademas_no_store() {
     }
 }
 
+/// Las cabeceras de aislamiento, leídas del cable: las páginas llevan su política de contenido, no
+/// mandan `Referer` y no guardan relación con quien las abre; lo demás no lo puede cargar otra web.
+/// Las páginas NO llevan `Cross-Origin-Resource-Policy`: el editor las enseña en un marco suyo.
+#[test]
+fn cada_clase_de_respuesta_lleva_sus_cabeceras_de_aislamiento() {
+    const DE_PAGINA: [(&str, &str); 3] = [
+        (
+            "content-security-policy",
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
+             connect-src 'self'; frame-src 'self'; worker-src 'none'; base-uri 'none'; \
+             form-action 'none'; frame-ancestors 'self' vscode-webview: vscode-file:",
+        ),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-opener-policy", "same-origin"),
+    ];
+    const DE_LO_DEMAS: (&str, &str) = ("cross-origin-resource-policy", "same-origin");
+    let a = demonio("rest-aislamiento");
+    let s = servir(&a);
+    for pagina in [
+        "/",
+        "/panel/index.html",
+        "/panel/mapa/",
+        "/panel/mapa/index.html",
+    ] {
+        let r = pedir_sin_sesion(&s, "GET", pagina, "", None);
+        assert_eq!(r.estado, 200, "{pagina}");
+        for (nombre, valor) in DE_PAGINA {
+            assert_eq!(r.cabecera(nombre), Some(valor), "{pagina}");
+        }
+        assert_eq!(r.cabecera(DE_LO_DEMAS.0), None, "{pagina}");
+    }
+    let ajena = "Origin: http://evil.example\r\n";
+    for (ruta, extra, estado) in [
+        ("/panel/panel.js", "", 200),
+        ("/panel/mapa/mapa.css", "", 200),
+        ("/panel/nada-de-esto", "", 404),
+        ("/mcp/health", "", 200),
+        ("/nada", "", 404),
+        ("/mcp/health", ajena, 403),
+    ] {
+        let r = pedir(&s, "GET", ruta, extra, None);
+        assert_eq!(r.estado, estado, "{ruta}");
+        assert_eq!(r.cabecera(DE_LO_DEMAS.0), Some(DE_LO_DEMAS.1), "{ruta}");
+        for (nombre, _) in DE_PAGINA {
+            assert_eq!(r.cabecera(nombre), None, "{ruta}: {nombre}");
+        }
+    }
+    let sin_sesion = pedir_sin_sesion(&s, "GET", "/mcp/health", "", None);
+    assert_eq!(sin_sesion.cabecera(DE_LO_DEMAS.0), Some(DE_LO_DEMAS.1));
+}
+
 #[test]
 fn el_recorrido_de_directorios_no_escapa() {
     let a = demonio("rest-traversal");

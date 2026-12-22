@@ -9,35 +9,15 @@
   si cambia allí, esta lista se actualiza con él. anfitrion-web.js va el PRIMERO porque define
   acquireVsCodeApi, que puente.js llama nada más cargar.
 
-  La vista pregunta por el tema de VS Code con variables --vscode-* (con respaldo oscuro). Aquí se
-  fijan a la paleta del panel, que es oscuro fijo; la clase engram-oscuro activa en mapa.css la
-  misma gama de líneas que vscode-dark. El estilo va en línea porque el servidor del panel no
-  declara política de contenido (hueco anterior, fuera de esta pieza); los scripts, en cambio, son
-  todos ficheros, sin manejadores en línea, por si esa política llega.
+  Ni scripts, ni estilos, ni manejadores en línea: la política de contenido con la que el demonio
+  sirve esta página (rest/cabeceras.rs) no los deja pasar. Los colores están en tema.css.
 -->
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <title>Mapa del corpus</title>
 <link rel="stylesheet" href="/panel/mapa/mapa.css">
-<style>
-body.engram-oscuro {
-    --vscode-editor-background: #14161a;
-    --vscode-foreground: #e6e8ec;
-    --vscode-descriptionForeground: #9aa0ab;
-    --vscode-panel-border: #2a2e37;
-    --vscode-editorWarning-foreground: #f0b429;
-    --vscode-button-secondaryBackground: #1e2128;
-    --vscode-button-secondaryForeground: #e6e8ec;
-    --vscode-button-secondaryHoverBackground: #2a2e37;
-    --vscode-editorHoverWidget-background: #1e2128;
-    --vscode-editorHoverWidget-foreground: #e6e8ec;
-    --vscode-editorHoverWidget-border: #2a2e37;
-    --vscode-list-hoverBackground: #2a2e37;
-    --vscode-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --vscode-font-size: 13px;
-}
-</style>
+<link rel="stylesheet" href="/panel/mapa/tema.css">
 </head>
 <body class="engram-oscuro">
 <div id="grafo"></div>

@@ -86,13 +86,14 @@ pub(super) const FICHEROS: &[Fichero] = &[
     panel!("panel-mapa.js", JS),
     panel!("panel-bloqueo.js", JS),
     panel!("panel-sesion.js", JS),
-    // La página del mapa y su anfitrión web son de web/panel/mapa; el resto de `mapa/` es la vista.
+    // La página del mapa, su anfitrión web y su tema son de web/panel/mapa; el resto de `mapa/` es la vista.
     fichero!("mapa/index.html", HTML, "web/panel/mapa/index.html"),
     fichero!(
         "mapa/anfitrion-web.js",
         JS,
         "web/panel/mapa/anfitrion-web.js"
     ),
+    fichero!("mapa/tema.css", CSS, "web/panel/mapa/tema.css"),
     vista!("arranque.js", JS),
     vista!("camara.js", JS),
     vista!("dibujo.js", JS),
@@ -186,6 +187,82 @@ mod pruebas {
                 panic!("origen desconocido: {}", f.origen);
             };
             assert_eq!(f.ruta, esperada);
+        }
+    }
+
+    /// Nombre de una etiqueta y de sus atributos, en minúsculas, desde lo que sigue a su `<`.
+    fn nombres_de(etiqueta: &str) -> Vec<String> {
+        let mut nombres = vec![String::new()];
+        let (mut comilla, mut en_valor) = (None, false);
+        for c in etiqueta.chars() {
+            match (comilla, c) {
+                (Some(q), c) if c == q => comilla = None,
+                (Some(_), _) => {}
+                (None, '>') => break,
+                (None, '"' | '\'') => comilla = Some(c),
+                (None, '=') => en_valor = true,
+                (None, c) if c.is_ascii_whitespace() || (c == '/' && !en_valor) => {
+                    en_valor = false;
+                    nombres.push(String::new());
+                }
+                (None, c) if !en_valor => nombres.last_mut().unwrap().push(c.to_ascii_lowercase()),
+                (None, _) => {}
+            }
+        }
+        nombres
+    }
+
+    /// Lo que la política de contenido no deja pasar en un documento: hojas y scripts en línea,
+    /// atributos `style` y manejadores `on...`. Los comentarios no cuentan.
+    fn en_linea(html: &str) -> Vec<String> {
+        let (mut limpio, mut resto) = (String::new(), html);
+        while let Some((antes, despues)) = resto.split_once("<!--") {
+            limpio.push_str(antes);
+            resto = despues.split_once("-->").map_or("", |(_, r)| r);
+        }
+        limpio.push_str(resto);
+        let mut hallados = Vec::new();
+        for trozo in limpio.split('<').skip(1).filter(|t| !t.starts_with('/')) {
+            let nombres = nombres_de(trozo);
+            let atributos = &nombres[1..];
+            if nombres[0] == "style"
+                || (nombres[0] == "script" && !atributos.iter().any(|a| a == "src"))
+            {
+                hallados.push(format!("<{}>", nombres[0]));
+            }
+            let malos = atributos
+                .iter()
+                .filter(|a| *a == "style" || a.starts_with("on"));
+            hallados.extend(malos.map(|a| format!("{a}=")));
+        }
+        hallados
+    }
+
+    /// Con algo en línea la página saldría rota, porque su política de contenido
+    /// (`rest/cabeceras.rs`) lo bloquea.
+    #[test]
+    fn los_documentos_no_llevan_nada_en_linea() {
+        let documentos: Vec<&Fichero> = FICHEROS.iter().filter(|f| f.tipo == HTML).collect();
+        assert!(documentos.len() >= 2, "el panel y la página del mapa");
+        for f in documentos {
+            let html = std::str::from_utf8(f.bytes).unwrap();
+            assert_eq!(en_linea(html), Vec::<String>::new(), "{}", f.ruta);
+        }
+        for (html, esperado) in [
+            ("<style>a{}</style>", "<style>"),
+            ("<script>x()</script>", "<script>"),
+            ("<script data-src=\"a\">x()</script>", "<script>"),
+            ("<p class=\"a\" STYLE='color:red'>", "style="),
+            ("<a href=/x/style onClick=x()>", "onclick="),
+            ("<script src=\"a.js\" onload=\"x()\"></script>", "onload="),
+        ] {
+            assert_eq!(en_linea(html), [esperado], "{html}");
+        }
+        for html in [
+            "<!-- <style> onclick= --><script src=\"a.js\"></script>",
+            "<p title=\"style= onclick=\">onclick=</p>",
+        ] {
+            assert_eq!(en_linea(html), Vec::<String>::new(), "{html}");
         }
     }
 
