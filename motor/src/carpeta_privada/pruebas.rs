@@ -213,8 +213,12 @@ fn un_permiso_ajeno_dentro_de_una_carpeta_cerrada_se_ve_y_se_quita() {
 /// (S-1-3-4): con ella se reproduce, sin otra cuenta, la carpeta cuyo dueño deja fuera al usuario.
 #[cfg(windows)]
 fn negar_ver_permisos(ruta: &Path) {
-    icacls(ruta, &["/deny", "*S-1-3-4:(RC)"]);
-    let s = std::process::Command::new("icacls").arg(ruta).output();
+    // `/L`: en un enlace, el propio enlace.
+    icacls(ruta, &["/deny", "*S-1-3-4:(RC)", "/L"]);
+    let s = std::process::Command::new("icacls")
+        .arg(ruta)
+        .arg("/L")
+        .output();
     assert!(!s.unwrap().status.success(), "aún se ven los permisos");
 }
 
@@ -274,52 +278,176 @@ fn si_no_dejan_ver_la_carpeta_de_una_base_de_fuera_solo_se_avisa() {
     assert!(!hecho.hallazgos[0].es_fallo());
 }
 
-/// Lo de dentro cuyo dueño no deja ni mirarlo es de otra cuenta: se cuenta junto y no para nada.
+/// Lo de dentro cuyo dueño no deja ni mirarlo es de otra cuenta: para todo, esté donde esté y aunque
+/// ya estuviera todo cerrado, y no se toca nada. Un enlace cuenta por su dueño, no por adónde lleva.
 #[cfg(windows)]
 #[test]
-fn lo_de_dentro_que_no_deja_ver_sus_permisos_se_cuenta_como_ajeno() {
+fn algo_ajeno_dentro_de_cualquier_carpeta_para_a_engram() {
     let b = Banco::nuevo("negada-dentro");
-    let raiz = b.instalacion_abierta();
-    let datos = raiz.join("data");
-    negar_ver_permisos(&datos.join("copias").join("a.db"));
-    negar_ver_permisos(&datos.join("suelto.txt"));
-    let ambito = Ambito::de_la_instalacion(&raiz);
-    let esperado = vec![Hallazgo {
-        ruta: datos.clone(),
-        que: Que::AjenosDentro(2),
-    }];
-    let hecho = ambito.asegurar(Esfuerzo::Arranque);
-    assert_eq!(hecho.hallazgos, esperado);
-    assert_eq!(hecho.negativa(), None);
-    assert!(!entran_otros(&datos), "lo demás se cierra igual");
-    assert_eq!(ambito.examinar(true).hallazgos, esperado);
+    let fuera = b.0.join("fuera");
+    fs::create_dir_all(&fuera).unwrap();
+    for cerrada in [false, true] {
+        for ajeno in [
+            "bin/otro.dll",
+            "data/copias/a.db",
+            "data/memories.db-wal",
+            "skills/minar/SKILL.md",
+            "recursos/adn.json",
+            "skills/enlace",
+        ] {
+            let raiz = b.instalacion_abierta();
+            let sitio = ajeno.split('/').fold(raiz.clone(), |r, p| r.join(p));
+            if ajeno == "skills/enlace" {
+                enlazar_carpeta(&fuera, &sitio);
+            } else {
+                fs::write(&sitio, "x").unwrap();
+            }
+            let ambito =
+                Ambito::de_la_instalacion(&raiz).con_base(&raiz.join("data").join("memories.db"));
+            if cerrada {
+                assert_eq!(ambito.asegurar(Esfuerzo::Arranque).hallazgos, vec![]);
+            }
+            negar_ver_permisos(&sitio);
+            let carpeta = raiz.join(ajeno.split('/').next().unwrap());
+            let hecho = ambito.asegurar(Esfuerzo::Arranque);
+            assert!(hecho.negativa().is_some(), "{ajeno}: {hecho:?}");
+            assert!(
+                hecho
+                    .hallazgos
+                    .iter()
+                    .any(|h| h.ruta == carpeta && h.que == Que::AjenosDentro(1)),
+                "{ajeno}: {hecho:?}"
+            );
+            assert!(hecho.cerradas.is_empty(), "{ajeno}: no se toca nada");
+            assert_eq!(ambito.examinar(true).negativa(), hecho.negativa());
+            fs::remove_dir_all(&raiz).unwrap();
+        }
+    }
 }
 
-/// Con un dueño ajeno de verdad. Solo un administrador puede crear ese caso.
+/// La base puede estar en la instalación y fuera de `data/`: su diario lleva lo mismo que ella.
+#[cfg(windows)]
+#[test]
+fn el_diario_ajeno_de_una_base_de_dentro_para_a_engram() {
+    for sufijo in ["-wal", "-shm"] {
+        let b = Banco::nuevo("diario");
+        let raiz = b.instalacion_abierta();
+        let carpeta = raiz.join("otra");
+        fs::create_dir_all(&carpeta).unwrap();
+        let diario = carpeta.join(format!("m.db{sufijo}"));
+        fs::write(&diario, "x").unwrap();
+        negar_ver_permisos(&diario);
+        let hecho = Ambito::de_la_instalacion(&raiz)
+            .con_base(&carpeta.join("m.db"))
+            .asegurar(Esfuerzo::Arranque);
+        assert!(hecho.negativa().is_some(), "{sufijo}: {hecho:?}");
+    }
+}
+
+/// Con dueños ajenos de verdad, y la raíz ya cerrada. Solo un administrador puede crear ese caso.
 #[cfg(unix)]
 #[test]
 #[ignore = "necesita ejecutarse como root para poner un fichero a nombre de otra cuenta"]
-fn lo_de_otra_cuenta_dentro_se_dice_y_no_para_nada() {
+fn algo_ajeno_dentro_para_a_engram_y_lo_huerfano_no() {
+    use std::os::unix::fs::lchown;
     let b = Banco::nuevo("ajeno-dentro");
     let raiz = b.instalacion_abierta();
-    let datos = raiz.join("data");
-    for (f, uid) in [
-        ("suelto.txt", 1),
-        ("copias/a.db", 1),
-        ("memories.db", 3_999_999_999),
+    std::os::unix::fs::symlink("/etc", raiz.join("skills/enlace")).unwrap();
+    let ambito = Ambito::de_la_instalacion(&raiz).con_base(&raiz.join("data/memories.db"));
+    ambito.asegurar(Esfuerzo::Completo);
+    for (ajeno, carpeta) in [
+        ("bin", ""),
+        ("data/suelto.txt", "data"),
+        ("data/copias/a.db", "data"),
+        ("skills/enlace", "skills"),
+        ("recursos/adn.json", "recursos"),
     ] {
-        std::os::unix::fs::chown(datos.join(f), Some(uid), None).unwrap();
+        lchown(raiz.join(ajeno), Some(3_999_999_999), None).unwrap();
+        assert_eq!(ambito.asegurar(Esfuerzo::Arranque).negativa(), None);
+        lchown(raiz.join(ajeno), Some(1), None).unwrap();
+        let hecho = ambito.asegurar(Esfuerzo::Arranque);
+        assert!(hecho.negativa().is_some(), "{ajeno}: {hecho:?}");
+        if !carpeta.is_empty() {
+            let esperado = Hallazgo {
+                ruta: raiz.join(carpeta),
+                que: Que::AjenosDentro(1),
+            };
+            assert_eq!(hecho.hallazgos, vec![esperado], "{ajeno}");
+        }
+        lchown(raiz.join(ajeno), Some(0), None).unwrap();
     }
+    assert_eq!(ambito.asegurar(Esfuerzo::Arranque), Informe::default());
+}
+
+/// De una cuenta que ya no existe y además abierta: se cierra, y se avisa del dueño igualmente.
+#[cfg(unix)]
+#[test]
+#[ignore = "necesita ejecutarse como root para poner una carpeta a nombre de otra cuenta"]
+fn una_carpeta_huerfana_y_abierta_se_cierra_y_se_avisa() {
+    let b = Banco::nuevo("huerfana");
+    let raiz = b.instalacion_abierta();
+    std::os::unix::fs::chown(&raiz, Some(3_999_999_999), None).unwrap();
     let hecho = Ambito::de_la_instalacion(&raiz).asegurar(Esfuerzo::Arranque);
-    assert_eq!(
-        hecho.hallazgos,
-        vec![Hallazgo {
-            ruta: datos.clone(),
-            que: Que::AjenosDentro(2)
-        }]
-    );
     assert_eq!(hecho.negativa(), None);
-    assert!(!entran_otros(&datos.join("suelto.txt")));
+    assert!(hecho.cerradas.contains(&raiz), "{hecho:?}");
+    assert!(matches!(hecho.hallazgos[0].que, Que::Huerfana(_)));
+    assert!(!entran_otros(&raiz));
+}
+
+/// Lo que desaparece mientras se mira no es de nadie.
+#[test]
+fn lo_que_ya_no_esta_no_cuenta_como_ajeno() {
+    let b = Banco::nuevo("borrado");
+    let mut dentro = Dentro::recorrido(Recorrido::Duenos, &b.0);
+    assert!(dentro.uno(&b.0.join("ya-no-esta")).is_ok());
+    dentro.recorrer(&b.0.join("tampoco"), 0);
+    assert!(dentro.cuantos == 0 && dentro.primer_fallo.is_none());
+}
+
+/// Una carpeta que no se deja cerrar no para a Engram: se dice, y lo de dentro que sí es del usuario
+/// se cierra. El testigo que el demonio crea ahí nace privado, sin heredar lo que reparte la carpeta.
+#[cfg(windows)]
+#[test]
+fn en_una_carpeta_que_no_se_deja_cerrar_lo_de_dentro_se_cierra_igual() {
+    let b = Banco::nuevo("no-se-deja");
+    let raiz = b.instalacion_abierta();
+    let datos = raiz.join("data");
+    abrir_a_otros(&datos);
+    // OWNER RIGHTS sin `WRITE_DAC`: ni el dueño puede cambiar la lista.
+    icacls(&datos, &["/deny", "*S-1-3-4:(WDAC)"]);
+    let hecho = Ambito::de_la_instalacion(&raiz)
+        .con_base(&datos.join("memories.db"))
+        .asegurar(Esfuerzo::Arranque);
+    assert_eq!(hecho.negativa(), None, "{hecho:?}");
+    assert!(
+        hecho
+            .hallazgos
+            .iter()
+            .any(|h| h.ruta == datos && matches!(h.que, Que::NoSePudoCerrar(_))),
+        "{hecho:?}"
+    );
+    assert!(entran_otros(&datos));
+    for f in ["memories.db", "suelto.txt", "copias/a.db"] {
+        assert!(!entran_otros(&datos.join(f)), "{f}");
+    }
+    let testigo = datos.join("daemon.token");
+    crate::demonio::testigo::Testigo::crear(&testigo).unwrap();
+    fs::write(datos.join("testigo-de-control"), "x").unwrap();
+    assert!(!entran_otros(&testigo));
+    assert!(entran_otros(&datos.join("testigo-de-control")));
+}
+
+/// Lo mismo en Unix, donde la carpeta abierta no reparte permisos pero la máscara sí deja leer.
+#[cfg(unix)]
+#[test]
+fn el_testigo_nace_privado_en_una_carpeta_abierta() {
+    let b = Banco::nuevo("testigo");
+    abrir_a_otros(&b.0);
+    let testigo = b.0.join("daemon.token");
+    crate::demonio::testigo::Testigo::crear(&testigo).unwrap();
+    fs::write(b.0.join("control"), "x").unwrap();
+    assert!(entran_otros(&b.0) && entran_otros(&b.0.join("control")));
+    assert!(!entran_otros(&testigo));
 }
 
 #[cfg(windows)]
@@ -491,10 +619,17 @@ fn cada_texto_dice_donde_y_con_que_orden_se_arregla() {
     }
     let mut i = Informe::default();
     i.anotar(Path::new("X"), Que::Huerfana("7".into()));
-    i.anotar(Path::new("X"), Que::AjenosDentro(1));
     i.anotar(Path::new("X"), Que::SinComprobar("error de red".into()));
+    i.anotar(
+        Path::new("X"),
+        Que::NoSePudoCerrar("acceso denegado".into()),
+    );
     assert_eq!(i.negativa(), None);
     assert!(!i.de_fiar());
     i.anotar(Path::new("X"), Que::DeOtraCuenta("eva".into()));
     assert!(i.negativa().is_some_and(|t| t.contains("eva")));
+    i.hallazgos.clear();
+    i.anotar(Path::new("X"), Que::AjenosDentro(4));
+    let motivo = i.negativa().unwrap();
+    assert!(motivo.contains("Dentro de X hay 4 "), "{motivo}");
 }

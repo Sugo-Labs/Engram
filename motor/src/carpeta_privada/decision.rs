@@ -55,8 +55,26 @@ pub(crate) enum Decision {
     AvisarDelDisco,
     /// Se avisa de que su dueño ya no existe y se sigue.
     AvisarDelHuerfano,
+    /// Lo mismo, y además se intenta quitar el acceso de las demás cuentas.
+    CerrarYAvisarDelHuerfano,
     /// No se ejecuta ni se escribe nada en ella.
     Negarse,
+}
+
+impl Decision {
+    /// ¿Hay que quitar el acceso de las demás cuentas?
+    pub(crate) fn cierra(self) -> bool {
+        matches!(self, Decision::Cerrar | Decision::CerrarYAvisarDelHuerfano)
+    }
+
+    /// Lo que queda por hacer si la carpeta que la contiene ya no deja llegar a nadie.
+    pub(crate) fn ya_cerrada(self) -> Self {
+        match self {
+            Decision::Cerrar => Decision::Nada,
+            Decision::CerrarYAvisarDelHuerfano => Decision::AvisarDelHuerfano,
+            otra => otra,
+        }
+    }
 }
 
 /// La decisión entera: de quién es y quién entra, qué se hace.
@@ -66,7 +84,8 @@ pub(crate) fn decidir(dueno: &Dueno, acceso: Acceso) -> Decision {
         (Acceso::SinPermisosReales, _) => Decision::AvisarDelDisco,
         // Cerrada o no: su dueño puede volver a abrirla cuando quiera.
         (_, Dueno::OtraCuenta(_)) => Decision::Negarse,
-        (_, Dueno::Huerfano(_)) => Decision::AvisarDelHuerfano,
+        (Acceso::Abierto, Dueno::Huerfano(_)) => Decision::CerrarYAvisarDelHuerfano,
+        (Acceso::Cerrado, Dueno::Huerfano(_)) => Decision::AvisarDelHuerfano,
         (Acceso::Abierto, Dueno::DeConfianza) => Decision::Cerrar,
         (Acceso::Cerrado, Dueno::DeConfianza) => Decision::Nada,
     }
@@ -79,12 +98,12 @@ pub(crate) enum DeDentro {
     Nada,
     /// Se quita el acceso de las demás cuentas.
     Cerrar,
-    /// Es de otra cuenta: cerrarlo no basta, porque su dueño puede volver a abrirlo.
+    /// Es de otra cuenta y no se sigue: su dueño puede volver a abrirlo aunque se cierre, y le basta
+    /// con la ruta (en Windows) o con un enlace duro (en Unix).
     Ajeno,
 }
 
-/// La decisión para lo de dentro. No para a Engram: la carpeta que lo contiene ya es de confianza.
-/// De un dueño que ya no existe no se dice nada, porque nadie puede usarlo.
+/// La decisión para lo de dentro. De un dueño que ya no existe no se dice nada, porque nadie puede usarlo.
 pub(crate) fn decidir_dentro(dueno: &Dueno, acceso: Acceso) -> DeDentro {
     match (acceso, dueno) {
         (Acceso::SinPermisosReales, _) => DeDentro::Nada,
@@ -104,6 +123,16 @@ pub(crate) fn sid_de_confianza(sid: &str, propio: &str) -> bool {
 #[cfg(any(windows, test))]
 pub(crate) fn sid_que_no_cuenta_como_ajeno(sid: &str, propio: &str) -> bool {
     sid == propio || PERMISOS_QUE_NO_ABREN.contains(&sid) || sid.starts_with(PAQUETES_DE_APLICACION)
+}
+
+/// Windows: el sistema no encuentra el nombre de `sid`. ¿Es porque la cuenta ya no existe?
+///
+/// Solo se puede afirmar de una cuenta de equipo o de dominio (`S-1-5-21-`) en un equipo que se
+/// sabe fuera de un dominio: dentro, la misma respuesta sale cuando el controlador no contesta, y
+/// la cuenta puede estar viva. `en_dominio` es `None` si no se ha podido saber.
+#[cfg(any(windows, test))]
+pub(crate) fn la_cuenta_ya_no_existe(sid: &str, en_dominio: Option<bool>) -> bool {
+    sid.starts_with("S-1-5-21-") && en_dominio == Some(false)
 }
 
 /// Unix: ¿es de confianza como dueño la cuenta `uid`, siendo `propio` la del proceso?
@@ -139,7 +168,7 @@ mod pruebas {
             (&ajeno, Abierto, Decision::Negarse),
             (&ajeno, SinPermisosReales, Decision::AvisarDelDisco),
             (&huerfano, Cerrado, Decision::AvisarDelHuerfano),
-            (&huerfano, Abierto, Decision::AvisarDelHuerfano),
+            (&huerfano, Abierto, Decision::CerrarYAvisarDelHuerfano),
             (&huerfano, SinPermisosReales, Decision::AvisarDelDisco),
         ];
         for (dueno, acceso, esperada) in casos {
@@ -178,6 +207,18 @@ mod pruebas {
             "S-1-5-80-1-2-3-4-5",
         ] {
             assert!(!sid_de_confianza(sid, YO), "{sid}");
+        }
+    }
+
+    #[test]
+    fn una_cuenta_sin_nombre_solo_se_da_por_borrada_si_no_puede_ser_del_dominio() {
+        assert!(la_cuenta_ya_no_existe(OTRO, Some(false)));
+        for en_dominio in [Some(true), None] {
+            assert!(!la_cuenta_ya_no_existe(OTRO, en_dominio), "{en_dominio:?}");
+        }
+        // De la nube, de un servicio y de un grupo del sistema.
+        for sid in ["S-1-12-1-1-2-3-4", "S-1-5-80-1-2-3-4-5", "S-1-5-32-999"] {
+            assert!(!la_cuenta_ya_no_existe(sid, Some(false)), "{sid}");
         }
     }
 

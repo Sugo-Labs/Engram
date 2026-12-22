@@ -1,7 +1,7 @@
 //! Carga en marcha de bibliotecas compartidas del sistema y resolución de sus símbolos: el ÚNICO
 //! dueño de `LoadLibraryExW`/`GetProcAddress` y `dlopen`/`dlsym`/`dlerror` del crate. Lo usan la
-//! GPU (controlador NVIDIA, `inferencia::gpu::carga`) y el TLS de Linux (`libssl`,
-//! `red::tls::linux`); cada uno se queda solo con la conversión tipada de sus símbolos.
+//! GPU (controlador NVIDIA, `inferencia::gpu::carga`), el TLS de Linux (`libssl`,
+//! `red::tls::linux`) y la pregunta por el dominio de Windows (`netapi32`, `carpeta_privada`); cada uno se queda solo con la conversión tipada de sus símbolos.
 //!
 //! Por qué en marcha y no enlazadas al compilar: el motor debe arrancar en cualquier máquina,
 //! tenga o no la biblioteca, y usar la que ya trae el sistema; si falta, [`abrir`] devuelve el
@@ -176,7 +176,7 @@ mod so {
 }
 
 #[cfg(all(test, windows))]
-mod pruebas {
+pub(crate) mod pruebas {
     use std::ffi::{c_char, c_void};
 
     #[link(name = "kernel32")]
@@ -210,15 +210,33 @@ mod pruebas {
 
     #[test]
     fn el_limite_deja_fuera_la_carpeta_del_ejecutable() {
-        let base = std::env::temp_dir().join(format!("engram-limite-{}", std::process::id()));
+        entre_senuelos(
+            "biblioteca::pruebas::hijo_que_pide_una_biblioteca_por_su_nombre",
+            &[SENUELO],
+        );
+    }
+
+    /// Pasa la prueba ignorada `hijo` en un proceso aparte con DLL falsas al lado de su ejecutable.
+    #[expect(
+        clippy::unwrap_used,
+        reason = "ayudante de pruebas: un pánico es el fallo de la prueba"
+    )]
+    pub(crate) fn entre_senuelos(hijo: &str, senuelos: &[&str]) {
+        let base = std::env::temp_dir().join(format!(
+            "engram-limite-{}-{}",
+            hijo.len(),
+            std::process::id()
+        ));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
-        std::fs::write(base.join(SENUELO), "no soy una DLL").unwrap();
+        for senuelo in senuelos {
+            std::fs::write(base.join(senuelo), "no soy una DLL").unwrap();
+        }
         let copia = base.join("pruebas.exe");
         std::fs::copy(std::env::current_exe().unwrap(), &copia).unwrap();
         let salida = std::process::Command::new(&copia)
             .args(["--ignored", "--exact"])
-            .arg("biblioteca::pruebas::hijo_que_pide_una_biblioteca_por_su_nombre")
+            .arg(hijo)
             .output()
             .unwrap();
         let texto = String::from_utf8_lossy(&salida.stdout).into_owned();

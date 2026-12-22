@@ -41,10 +41,10 @@ const PROFUNDIDAD_MAXIMA: usize = 128;
 /// Lo que cierra una carpeta abierta sin permisos de administrador.
 const INSTALAR: &str = "engram instalar --apply";
 
-/// En Unix, con la raíz cerrada nadie llega a lo que hay dentro. En Windows sí: casi todas las
+/// En Unix, a lo que hay dentro de una carpeta cerrada no llega nadie. En Windows sí: casi todas las
 /// cuentas pueden atravesar una carpeta que no pueden abrir, y un permiso puesto en un fichero de
 /// dentro vale por su ruta.
-const LA_RAIZ_CUBRE_LO_DE_DENTRO: bool = cfg!(unix);
+const CERRADA_CUBRE_LO_DE_DENTRO: bool = cfg!(unix);
 
 /// Qué es un objeto abierto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,9 +115,10 @@ impl Papel {
 /// Cuánto se mira al asegurar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Esfuerzo {
-    /// Con todo ya cerrado, solo los pocos sitios vigilados (arranque del demonio).
+    /// Con todo ya cerrado, los sitios vigilados y de quién es lo que contienen (arranque del
+    /// demonio).
     Arranque,
-    /// Además, todo lo que hay dentro de esas carpetas (instalar y actualizar).
+    /// Además, los permisos de todo lo que contienen (instalar y actualizar).
     Completo,
 }
 
@@ -143,7 +144,8 @@ pub enum Que {
     Abierta,
     /// Dentro hay tantos ficheros o carpetas con permiso para otras cuentas.
     AbiertosDentro(usize),
-    /// Dentro hay tantos ficheros o carpetas que son de otra cuenta.
+    /// Dentro hay tantos ficheros, carpetas o enlaces que son de otra cuenta: vale lo mismo que si
+    /// lo fuera la carpeta.
     AjenosDentro(usize),
     /// Otras cuentas pueden entrar y el sistema no deja cerrarla (el motivo).
     NoSePudoCerrar(String),
@@ -222,8 +224,8 @@ impl Ambito {
         Self { sitios }
     }
 
-    /// Añade la base `ruta`. Fuera de lo que ya se vigila se protegen ella, su `-wal` y su
-    /// `-shm`; su carpeta es del usuario y solo se mira.
+    /// Añade la base `ruta`, su `-wal` y su `-shm`. Si está fuera de lo que ya se vigila, su
+    /// carpeta es del usuario y solo se mira.
     #[must_use]
     pub fn con_base(mut self, ruta: &Path) -> Self {
         let Some(carpeta) = ruta.parent().filter(|_| ruta != Path::new(":memory:")) else {
@@ -234,15 +236,18 @@ impl Ambito {
             matches!(p, Papel::Raiz | Papel::CarpetaSuelta)
                 && dentro_de_con(&texto, &s.to_string_lossy(), resolver_real)
         });
-        if dentro {
-            self.sitios.push((Papel::Fichero, ruta.to_path_buf()));
-            return self;
-        }
+        let papel = if dentro {
+            Papel::Fichero
+        } else {
+            Papel::FicheroSuelto
+        };
         for sufijo in ["", "-wal", "-shm"] {
             let mut nombre = ruta.as_os_str().to_os_string();
             nombre.push(sufijo);
-            self.sitios
-                .push((Papel::FicheroSuelto, PathBuf::from(nombre)));
+            self.sitios.push((papel, PathBuf::from(nombre)));
+        }
+        if dentro {
+            return self;
         }
         // Una ruta sin carpeta es relativa a la actual.
         let carpeta = if carpeta.as_os_str().is_empty() {
@@ -255,12 +260,11 @@ impl Ambito {
         self
     }
 
-    /// Mira todo sin cambiar nada. `a_fondo` incluye lo que hay dentro de las carpetas y
-    /// distingue el disco sin permisos (en Unix, creando y borrando un fichero de prueba).
+    /// Mira todo sin cambiar nada. `a_fondo` incluye los permisos de lo que hay dentro de las
+    /// carpetas y distingue el disco sin permisos (en Unix, creando y borrando un fichero de prueba).
     pub fn examinar(&self, a_fondo: bool) -> Informe {
         let mut informe = Informe::default();
         let vistas = self.mirar(false, &mut informe);
-        let cubierto = cubierto_por_la_raiz(&vistas);
         for v in &vistas {
             match v.decision {
                 Decision::Cerrar if v.papel == Papel::CarpetaAjena => {
@@ -272,14 +276,14 @@ impl Ambito {
                 Decision::Cerrar => informe.anotar(v.ruta, Que::Abierta),
                 _ => informe.anotar_decision(v),
             }
-            if a_fondo && v.decision == Decision::Nada && v.recorrible() && !cubierto {
-                let mut dentro = Dentro::solo_mirar();
-                dentro.recorrer(v.ruta, 0);
-                if dentro.abiertos > 0 {
-                    informe.anotar(v.ruta, Que::AbiertosDentro(dentro.abiertos));
-                }
-                if dentro.ajenos > 0 {
-                    informe.anotar(v.ruta, Que::AjenosDentro(dentro.ajenos));
+            if a_fondo
+                && v.decision == Decision::Nada
+                && v.recorrible()
+                && !CERRADA_CUBRE_LO_DE_DENTRO
+            {
+                let dentro = Dentro::recorrido(Recorrido::Permisos, v.ruta);
+                if dentro.cuantos > 0 {
+                    informe.anotar(v.ruta, Que::AbiertosDentro(dentro.cuantos));
                 }
             }
         }
@@ -298,15 +302,15 @@ impl Ambito {
             }
             return informe;
         }
-        let alguna_abierta = vistas.iter().any(|v| {
-            v.decision == Decision::Cerrar && (v.papel == Papel::Raiz || v.papel.se_recorre())
-        });
+        let alguna_abierta = vistas
+            .iter()
+            .any(|v| v.decision.cierra() && (v.papel == Papel::Raiz || v.papel.se_recorre()));
         for v in &vistas {
             match v.decision {
                 Decision::Cerrar if v.papel == Papel::CarpetaAjena => {
                     informe.anotar(v.ruta, Que::CarpetaDeLaBaseAbierta);
                 }
-                Decision::Cerrar => v.cerrar(&mut informe),
+                Decision::Cerrar | Decision::CerrarYAvisarDelHuerfano => v.cerrar(&mut informe),
                 _ => informe.anotar_decision(v),
             }
         }
@@ -315,12 +319,8 @@ impl Ambito {
                 if v.decision == Decision::AvisarDelDisco {
                     continue;
                 }
-                let mut dentro = Dentro::cerrar();
-                dentro.recorrer(v.ruta, 0);
-                // Con algo ajeno dentro, lo demás que falle se verá al repetirlo ya arreglado.
-                if dentro.ajenos > 0 {
-                    informe.anotar(v.ruta, Que::AjenosDentro(dentro.ajenos));
-                } else if let Some((ruta, motivo)) = dentro.primer_fallo {
+                let dentro = Dentro::recorrido(Recorrido::Cerrar, v.ruta);
+                if let Some((ruta, motivo)) = dentro.primer_fallo {
                     informe.anotar(&ruta, Que::NoSePudoCerrar(motivo));
                 }
             }
@@ -360,9 +360,19 @@ impl Ambito {
         }
         if cubierto_por_la_raiz(&vistas) {
             for v in &mut vistas {
-                if v.papel.cuelga_de_la_raiz() && !v.enlace && v.decision == Decision::Cerrar {
-                    v.decision = Decision::Nada;
+                if v.papel.cuelga_de_la_raiz() && !v.enlace {
+                    v.decision = v.decision.ya_cerrada();
                 }
+            }
+        }
+        // También con la raíz cerrada: a lo suyo, su dueño llega igual.
+        for v in vistas.iter().filter(|v| v.importa_lo_de_dentro()) {
+            let dentro = Dentro::recorrido(Recorrido::Duenos, v.ruta);
+            if dentro.cuantos > 0 {
+                informe.anotar(v.ruta, Que::AjenosDentro(dentro.cuantos));
+            }
+            if let Some((ruta, motivo)) = dentro.primer_fallo {
+                informe.anotar(&ruta, Que::SinComprobar(motivo));
             }
         }
         vistas
@@ -370,7 +380,7 @@ impl Ambito {
 }
 
 fn cubierto_por_la_raiz(vistas: &[Vista<'_>]) -> bool {
-    LA_RAIZ_CUBRE_LO_DE_DENTRO
+    CERRADA_CUBRE_LO_DE_DENTRO
         && vistas
             .iter()
             .any(|v| v.papel == Papel::Raiz && v.decision == Decision::Nada)
@@ -463,9 +473,17 @@ impl Vista<'_> {
         self.papel.se_recorre() && !self.enlace
     }
 
+    /// ¿Hay que saber de quién es lo que contiene? Si el sitio mismo es un enlace del usuario, lo que
+    /// hay al otro lado se usa igual: solo se mira.
+    fn importa_lo_de_dentro(&self) -> bool {
+        self.papel.se_recorre()
+            && !matches!(self.decision, Decision::Negarse | Decision::AvisarDelDisco)
+    }
+
     fn cerrar(&self, informe: &mut Informe) {
         // Al cerrar la raíz de Windows, lo que heredaba de ella ya quedó cerrado.
         if cfg!(windows) && matches!(self.objeto.acceso(), Ok(Acceso::Cerrado)) {
+            informe.anotar_decision(self);
             return;
         }
         match cerrar_y_comprobar(self.ruta, &self.objeto, self.papel.forma()) {
@@ -480,34 +498,41 @@ impl Vista<'_> {
                     informe.anotar(self.ruta, Que::DiscoSinPermisos);
                 }
             }
+            // De una cuenta que ya no existe: el aviso de abajo ya lleva la orden que lo arregla.
+            Err(_) if matches!(self.dueno, Dueno::Huerfano(_)) => {}
             Err(e) => informe.anotar(self.ruta, Que::NoSePudoCerrar(e.to_string())),
         }
+        informe.anotar_decision(self);
     }
 }
 
-/// El recorrido de lo que hay dentro de una carpeta vigilada, sin seguir enlaces ni uniones.
+/// Para qué se recorre lo que hay dentro de una carpeta vigilada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Recorrido {
+    /// Cuenta lo que es de otra cuenta, también los enlaces: el suyo lleva a donde ella quiera.
+    Duenos,
+    /// Cuenta lo que está abierto a otras cuentas.
+    Permisos,
+    /// Lo cuenta y lo cierra.
+    Cerrar,
+}
+
+/// El recorrido, sin seguir enlaces ni uniones.
 struct Dentro {
-    cambiar: bool,
-    abiertos: usize,
-    ajenos: usize,
+    para: Recorrido,
+    cuantos: usize,
     primer_fallo: Option<(PathBuf, String)>,
 }
 
 impl Dentro {
-    fn solo_mirar() -> Self {
-        Self {
-            cambiar: false,
-            abiertos: 0,
-            ajenos: 0,
+    fn recorrido(para: Recorrido, carpeta: &Path) -> Self {
+        let mut dentro = Self {
+            para,
+            cuantos: 0,
             primer_fallo: None,
-        }
-    }
-
-    fn cerrar() -> Self {
-        Self {
-            cambiar: true,
-            ..Self::solo_mirar()
-        }
+        };
+        dentro.recorrer(carpeta, 0);
+        dentro
     }
 
     fn recorrer(&mut self, carpeta: &Path, profundidad: usize) {
@@ -517,6 +542,8 @@ impl Dentro {
         }
         let entradas = match std::fs::read_dir(carpeta) {
             Ok(e) => e,
+            // Se borró mientras se miraba.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return,
             Err(e) => {
                 self.fallo(carpeta, e.to_string());
                 return;
@@ -533,38 +560,48 @@ impl Dentro {
     }
 
     fn uno(&mut self, ruta: &Path) -> io::Result<Tipo> {
-        let objeto = match abrir(ruta, false, self.cambiar) {
+        let abierto = if self.para == Recorrido::Duenos {
+            // Con reintento, como los sitios vigilados: un fichero que se está borrando también da
+            // «acceso denegado», y aquí contar uno de más para a Engram.
+            con_reintento(|| abrir(ruta, false, false))
+        } else {
+            abrir(ruta, false, self.para == Recorrido::Cerrar)
+        };
+        let objeto = match abierto {
             Ok(Some(o)) => o,
             Ok(None) => return Ok(Tipo::Otro),
             // A su dueño el sistema siempre le deja ver los permisos.
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
-                self.ajenos = self.ajenos.saturating_add(1);
+            Err(e)
+                if self.para == Recorrido::Duenos
+                    && e.kind() == io::ErrorKind::PermissionDenied =>
+            {
+                self.contar();
                 return Ok(Tipo::Otro);
             }
             Err(e) => return Err(e),
         };
         let tipo = objeto.tipo()?;
-        if matches!(tipo, Tipo::Enlace | Tipo::Otro) {
-            return Ok(tipo);
-        }
-        let acceso = objeto.acceso()?;
-        match decidir_dentro(&objeto.dueno()?, acceso) {
-            DeDentro::Nada => {}
-            DeDentro::Cerrar => {
-                self.abiertos = self.abiertos.saturating_add(1);
-                if self.cambiar {
-                    cerrar_y_comprobar(ruta, &objeto, Forma::Heredada)?;
-                }
+        if self.para == Recorrido::Duenos {
+            let dueno = objeto.dueno()?;
+            // Lo normal es que no sea ajeno, y entonces los permisos no hacen falta.
+            if matches!(dueno, Dueno::OtraCuenta(_))
+                && decidir_dentro(&dueno, objeto.acceso()?) == DeDentro::Ajeno
+            {
+                self.contar();
             }
-            DeDentro::Ajeno => {
-                self.ajenos = self.ajenos.saturating_add(1);
-                if self.cambiar && acceso == Acceso::Abierto {
-                    // Mejor cerrado mientras tanto; si no se deja, ya se dice que es ajeno.
-                    let _ = cerrar_y_comprobar(ruta, &objeto, Forma::Heredada);
-                }
+        } else if matches!(tipo, Tipo::Carpeta | Tipo::Fichero)
+            && decidir_dentro(&objeto.dueno()?, objeto.acceso()?) == DeDentro::Cerrar
+        {
+            self.contar();
+            if self.para == Recorrido::Cerrar {
+                cerrar_y_comprobar(ruta, &objeto, Forma::Heredada)?;
             }
         }
         Ok(tipo)
+    }
+
+    fn contar(&mut self) {
+        self.cuantos = self.cuantos.saturating_add(1);
     }
 
     fn fallo(&mut self, ruta: &Path, motivo: String) {
@@ -604,7 +641,10 @@ impl Informe {
     fn anotar_decision(&mut self, v: &Vista<'_>) {
         let que = match (&v.decision, &v.dueno) {
             (Decision::Negarse, Dueno::OtraCuenta(quien)) => Que::DeOtraCuenta(quien.clone()),
-            (Decision::AvisarDelHuerfano, Dueno::Huerfano(quien)) => Que::Huerfana(quien.clone()),
+            (
+                Decision::AvisarDelHuerfano | Decision::CerrarYAvisarDelHuerfano,
+                Dueno::Huerfano(quien),
+            ) => Que::Huerfana(quien.clone()),
             (Decision::AvisarDelDisco, _) => {
                 if self
                     .hallazgos
@@ -620,12 +660,17 @@ impl Informe {
         self.anotar(v.ruta, que);
     }
 
-    /// Por qué no se puede ejecutar ni escribir nada, si algo es de otra cuenta o esa cuenta no
-    /// deja ni mirarlo.
+    /// Por qué no se puede ejecutar ni escribir nada, si algo (también de lo de dentro) es de otra
+    /// cuenta o esa cuenta no deja ni mirarlo.
     pub fn negativa(&self) -> Option<String> {
         self.hallazgos
             .iter()
-            .find(|h| matches!(h.que, Que::DeOtraCuenta(_) | Que::PermisosNegados))
+            .find(|h| {
+                matches!(
+                    h.que,
+                    Que::DeOtraCuenta(_) | Que::PermisosNegados | Que::AjenosDentro(_)
+                )
+            })
             .map(Hallazgo::texto)
     }
 
@@ -693,7 +738,7 @@ impl Hallazgo {
                 "Dentro de {ruta} hay {n} fichero(s) o carpeta(s) a los que pueden entrar otras cuentas de este equipo. Para cerrarlos, ejecuta `{INSTALAR}`."
             ),
             Que::AjenosDentro(n) => format!(
-                "Dentro de {ruta} hay {n} fichero(s) o carpeta(s) de otra cuenta de este equipo, que puede cambiarlos aunque se cierren. Engram funciona igual. {}",
+                "Dentro de {ruta} hay {n} fichero(s) o carpeta(s) de otra cuenta de este equipo, que podría cambiar lo que Engram ejecuta y leer lo que recuerda: Engram no la usa hasta que sean tuyos. {} Si no los reconoces, instala Engram en otra carpeta con `engram instalar --en <carpeta> --apply`.",
                 tomar_posesion(&self.ruta)
             ),
             Que::NoSePudoCerrar(motivo) => format!(

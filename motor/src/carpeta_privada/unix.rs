@@ -158,9 +158,14 @@ pub(crate) fn abrir_sin_seguir(ruta: &Path) -> io::Result<File> {
         .open(ruta)
 }
 
-/// La orden que hace al usuario dueño de `ruta` y de lo que contiene.
+/// La orden que hace al usuario dueño de `ruta` y de lo que contiene. También lo cierra: a un
+/// fichero abierto se seguiría llegando por un enlace duro de fuera aunque ya sea del usuario.
 pub(super) fn orden_de_posesion(ruta: &Path) -> String {
-    format!("sudo chown -R {} {}", uid_efectivo(), entre_comillas(ruta))
+    let ruta = entre_comillas(ruta);
+    format!(
+        "sudo chown -R {} {ruta} && chmod -R go-rwx {ruta}",
+        uid_efectivo()
+    )
 }
 
 /// La orden que deja `ruta` solo para el usuario.

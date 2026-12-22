@@ -11,8 +11,11 @@
     reason = "frontera con el sistema operativo: dueño y lista de acceso de ficheros de Windows"
 )]
 
-use super::decision::{sid_de_confianza, sid_que_no_cuenta_como_ajeno, Acceso, Dueno};
+use super::decision::{
+    la_cuenta_ya_no_existe, sid_de_confianza, sid_que_no_cuenta_como_ajeno, Acceso, Dueno,
+};
 use super::{Cierre, Forma, Tipo};
+use crate::biblioteca;
 use crate::tuberia::transporte::windows::ffi::{
     utf16_nul, AtributosSeguridad, CreateDirectoryW, GetAce, GetSecurityDescriptorControl,
     GetSecurityDescriptorDacl, GetSecurityInfo, GetVolumeInformationByHandleW, LocalFree,
@@ -183,9 +186,11 @@ impl Objeto {
         }
         Ok(match nombre_de_cuenta(s.dueno) {
             Cuenta::Existe(nombre) => Dueno::OtraCuenta(nombre),
-            Cuenta::NoExiste => Dueno::Huerfano(sid),
+            Cuenta::SinNombre if la_cuenta_ya_no_existe(&sid, en_un_dominio()) => {
+                Dueno::Huerfano(sid)
+            }
             // Si no se puede saber si existe, se trata como viva: es lo prudente.
-            Cuenta::SinSaber => Dueno::OtraCuenta(sid),
+            Cuenta::SinNombre | Cuenta::SinSaber => Dueno::OtraCuenta(sid),
         })
     }
 
@@ -307,8 +312,44 @@ unsafe fn aplicar_lista(f: &File, lista: *mut c_void, proteccion: u32) -> io::Re
 
 enum Cuenta {
     Existe(String),
-    NoExiste,
+    /// El sistema no le encuentra nombre: o ya no existe, o no ha podido preguntar a su dominio.
+    SinNombre,
     SinSaber,
+}
+
+/// ¿Está este equipo unido a un dominio? `None` si el sistema no lo dice.
+fn en_un_dominio() -> Option<bool> {
+    const NO_SE_SABE: i32 = 0;
+    const UNIDO_A_UN_DOMINIO: i32 = 3;
+    type Preguntar = unsafe extern "system" fn(*const u16, *mut *mut u16, *mut i32) -> u32;
+    type Liberar = unsafe extern "system" fn(*mut c_void) -> u32;
+    // Se abre en marcha y no se enlaza: `netapi32` reenvía estas funciones a otras dos DLL, y
+    // Windows las busca antes de `main` junto al ejecutable, donde cualquiera puede ponerlas.
+    let red = biblioteca::abrir("netapi32.dll").ok()?;
+    let (preguntar, liberar) = (
+        red.simbolo(c"NetGetJoinInformation"),
+        red.simbolo(c"NetApiBufferFree"),
+    );
+    if preguntar.is_null() || liberar.is_null() {
+        return None;
+    }
+    // SAFETY: las dos direcciones son de esas funciones, no nulas y de una biblioteca que no se
+    // descarga; los tipos copian su declaración en `lmjoin.h` y `lmapibuf.h`.
+    let (preguntar, liberar) = unsafe {
+        (
+            std::mem::transmute::<*mut c_void, Preguntar>(preguntar),
+            std::mem::transmute::<*mut c_void, Liberar>(liberar),
+        )
+    };
+    let (mut nombre, mut estado) = (std::ptr::null_mut::<u16>(), NO_SE_SABE);
+    // SAFETY: servidor nulo es este equipo y las dos salidas son variables locales. El nombre lo
+    // reserva el sistema y se libera aquí mismo (con uno nulo, liberar no hace nada).
+    let error = unsafe {
+        let error = preguntar(std::ptr::null(), &mut nombre, &mut estado);
+        liberar(nombre.cast());
+        error
+    };
+    (error == 0 && estado != NO_SE_SABE).then_some(estado == UNIDO_A_UN_DOMINIO)
 }
 
 fn nombre_de_cuenta(sid: *mut c_void) -> Cuenta {
@@ -329,7 +370,7 @@ fn nombre_de_cuenta(sid: *mut c_void) -> Cuenta {
     };
     if ok == 0 {
         return match io::Error::last_os_error().raw_os_error() {
-            Some(ERROR_NONE_MAPPED) => Cuenta::NoExiste,
+            Some(ERROR_NONE_MAPPED) => Cuenta::SinNombre,
             _ => Cuenta::SinSaber,
         };
     }
@@ -407,4 +448,22 @@ pub(super) fn orden_de_cierre(ruta: &Path) -> String {
         "icacls \"{}\" /inheritance:r /grant:r \"{quien}:{h}F\" \"*S-1-5-18:{h}F\" \"*S-1-5-32-544:{h}F\"",
         ruta.display()
     )
+}
+
+#[cfg(test)]
+mod pruebas {
+    #[test]
+    #[ignore = "la lanza preguntar_por_el_dominio_no_carga_nada_de_fuera_del_sistema aparte"]
+    fn hijo_que_pregunta_por_el_dominio() {
+        crate::biblioteca::limitar_bibliotecas_al_sistema().unwrap();
+        assert!(super::en_un_dominio().is_some());
+    }
+
+    #[test]
+    fn preguntar_por_el_dominio_no_carga_nada_de_fuera_del_sistema() {
+        crate::biblioteca::pruebas::entre_senuelos(
+            "carpeta_privada::windows::pruebas::hijo_que_pregunta_por_el_dominio",
+            &["netapi32.dll", "wkscli.dll", "netutils.dll"],
+        );
+    }
 }
