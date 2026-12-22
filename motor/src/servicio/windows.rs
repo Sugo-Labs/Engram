@@ -7,7 +7,7 @@
 //! por usuario que arranca al iniciar sesión sin elevación es la clave de registro
 //! `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
 //!
-//! Ventana de consola OCULTA: el valor de `Run` apunta a `wscript.exe "<data>\daemon-launcher.vbs"`
+//! Ventana de consola OCULTA: el valor de `Run` es `<System32>\wscript.exe "<data>\daemon-launcher.vbs"`
 //! y el VBS hace `WScript.Shell.Run(..., 0, False)` (ventana 0 = oculta, sin esperar). El VBS fija
 //! `ENGRAM_WARMUP=1` en su entorno de PROCESO antes de lanzar la orden (un demonio 24/7 debe
 //! precargar el modelo); el hijo lo hereda.
@@ -26,6 +26,12 @@
 //! Script Host lee un `.vbs` sin marca con la página ANSI del sistema y la ruta de un perfil con
 //! acento (la carpeta por defecto cuelga de `%LOCALAPPDATA%`) se convertía en otra.
 //!
+//! DIFERENCIA DELIBERADA CON NODE: el valor de `Run` y todo lo que se lanza llevan la ruta completa
+//! del programa de Windows ([`Sistema::ruta_de_programa`]); Node ponía `wscript.exe` a secas, que se
+//! busca por carpetas donde otro programa puede haber dejado el suyo. Una entrada propia con la forma
+//! antigua se reescribe sola en el saneo ([`Servicio::sanear_entrada_huerfana`]), que corre al
+//! instalar, al actualizar y al arrancar el demonio.
+//!
 //! Puerta pública: [`ServicioWindows`], [`artefactos`], [`Artefactos`].
 
 use super::contrato::{Registro, Servicio};
@@ -34,6 +40,7 @@ use super::mensaje::{Emisor, Mensaje};
 use super::sistema::{pid_declarado, LecturaRegistro, Sistema};
 use crate::demonio::modelos::{VALOR_PRECALENTAMIENTO, VARIABLE_PRECALENTAMIENTO};
 use crate::error::ErrorServicio;
+use crate::programas_sistema::{REG, WSCRIPT};
 use std::path::Path;
 
 /// Clave `Run` por usuario (arranque al iniciar sesión SIN administrador).
@@ -42,10 +49,6 @@ pub const CLAVE_RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run
 pub const NOMBRE_VALOR: &str = "SUGO Engram Daemon";
 /// Nombre del lanzador oculto que se genera en `data/`.
 pub const NOMBRE_VBS: &str = "daemon-launcher.vbs";
-/// Programa del sistema que ejecuta el lanzador, tanto desde `Run` como desde `servicio start`.
-/// Windows está retirando VBScript de forma progresiva: cuando falte, el arranque fallará en
-/// silencio, y la salud (`salud::arranque`) pregunta por este nombre para avisarlo.
-pub const PROGRAMA_LANZADOR: &str = "wscript.exe";
 
 /// Lo que `install` deja en el sistema, calculado sin tocar nada.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,18 +57,24 @@ pub struct Artefactos {
     pub ruta_vbs: String,
     /// Contenido del lanzador: líneas unidas por `\r\n`, con `\r\n` final.
     pub contenido_vbs: String,
-    /// Dato del valor de `Run`: `wscript.exe "<vbs>"`.
+    /// Dato del valor de `Run`: `<ruta de wscript.exe> "<vbs>"`.
     pub valor_run: String,
     /// Argumentos de `reg add`, para pasarlos como lista (sin shell).
     pub args_reg_add: Vec<String>,
 }
 
-/// Calcula los artefactos de Windows para `def`. Pura.
+/// Ruta del lanzador oculto de `def`.
+fn ruta_vbs(def: &Definicion) -> String {
+    unir(&def.raiz, &["data", NOMBRE_VBS])
+}
+
+/// Calcula los artefactos de Windows para `def`, con `wscript` como programa que ejecuta el lanzador
+/// (la ruta que da [`Sistema::ruta_de_programa`]). Pura.
 ///
 /// El comentario del VBS cita la orden de `engram` que lo genera (`engram servicio install`), no
 /// la de Node: es la única divergencia con los artefactos de Node (la absorbe la comparación).
-pub fn artefactos(def: &Definicion) -> Artefactos {
-    let ruta_vbs = unir(&def.raiz, &["data", NOMBRE_VBS]);
+pub fn artefactos(def: &Definicion, wscript: &str) -> Artefactos {
+    let ruta_vbs = ruta_vbs(def);
     // Literal VBS que representa en ejecución `"<programa>" "<arg>"...`: en VBS una comilla doble
     // dentro de un literal se DUPLICA, así cada elemento queda entrecomillado (rutas con espacios).
     let comando = format!(
@@ -87,7 +96,14 @@ pub fn artefactos(def: &Definicion) -> Artefactos {
     ]
     .join("\r\n");
     // wscript.exe (no cscript) no abre consola; la ruta va entre comillas por si la raíz tiene espacios.
-    let valor_run = format!("{PROGRAMA_LANZADOR} \"{ruta_vbs}\"");
+    // El programa solo las lleva si las necesita: las versiones anteriores leen la raíz del primer
+    // texto entrecomillado de este valor.
+    let programa = if wscript.contains(' ') {
+        format!("\"{wscript}\"")
+    } else {
+        wscript.to_string()
+    };
+    let valor_run = format!("{programa} \"{ruta_vbs}\"");
     let args_reg_add = args_reg_add(CLAVE_RUN, NOMBRE_VALOR, &valor_run);
     Artefactos {
         ruta_vbs,
@@ -113,14 +129,28 @@ fn clave_de_ruta(ruta: &str) -> String {
     ruta.trim().replace('/', "\\").to_lowercase()
 }
 
-/// La raíz de la OTRA instalación si `dato` (lo registrado) no es `esperado` (lo que registraría
-/// esta); `None` si coinciden. La raíz sale del lanzador citado (`<raíz>\data\daemon-launcher.vbs`);
-/// si el dato no tiene esa forma se da el lanzador tal cual, que es lo que hay.
-fn instalacion_ajena(dato: &str, esperado: &str) -> Option<String> {
-    if clave_de_ruta(dato) == clave_de_ruta(esperado) {
+/// El lanzador que cita `dato` (lo registrado): su último texto entrecomillado, porque el programa
+/// que va delante también puede llevar comillas. Sin comillas, el dato entero.
+fn lanzador_citado(dato: &str) -> &str {
+    dato.split('"').skip(1).step_by(2).last().unwrap_or(dato)
+}
+
+/// ¿Nombra `dato` el programa del lanzador sin su ruta (la forma de antes)?
+fn con_nombre_suelto(dato: &str) -> bool {
+    dato.split('"')
+        .next()
+        .is_some_and(|p| p.trim().eq_ignore_ascii_case(WSCRIPT))
+}
+
+/// La raíz de la OTRA instalación si `dato` (lo registrado) no lanza `propio` (el lanzador de esta);
+/// `None` si lo lanza, con el programa escrito por su nombre o por su ruta. La raíz sale del lanzador
+/// citado (`<raíz>\data\daemon-launcher.vbs`); si no tiene esa forma se da tal cual.
+fn instalacion_ajena(dato: &str, propio: &str) -> Option<String> {
+    let lanzador = lanzador_citado(dato);
+    if clave_de_ruta(lanzador) == clave_de_ruta(propio) {
         return None;
     }
-    let lanzador = dato.split('"').nth(1).unwrap_or(dato).replace('/', "\\");
+    let lanzador = lanzador.replace('/', "\\");
     let sufijo = format!("\\data\\{NOMBRE_VBS}");
     let corte = lanzador.len().checked_sub(sufijo.len());
     let raiz = corte
@@ -171,19 +201,12 @@ impl Servicio for ServicioWindows {
 
     fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
         rechazar_porcentajes(&self.def)?;
-        let a = artefactos(&self.def);
+        let a = artefactos(&self.def, &sistema.ruta_de_programa(WSCRIPT)?);
         // 1) El lanzador oculto en `data/` (existe por estar versionado: no se crea la carpeta), en
         //    UTF-16 con marca: sin ella WSH lo lee con la página ANSI y rompe una ruta con acento.
         sistema.escribir_fichero_utf16(Path::new(&a.ruta_vbs), &a.contenido_vbs)?;
         // 2) El valor en HKCU\...\Run (por usuario, sin elevación).
-        let r = sistema.ejecutar("reg", &a.args_reg_add);
-        if !r.ok() {
-            return Err(ErrorServicio::Comando {
-                orden: "reg add".to_string(),
-                codigo: r.status,
-                detalle: r.detalle(),
-            });
-        }
+        Self::registrar_valor(sistema, &a)?;
         emitir(Mensaje::exito(format!(
             "registrado en el arranque de sesión (HKCU\\…\\Run «{NOMBRE_VALOR}», sin admin)."
         )));
@@ -232,7 +255,7 @@ impl Servicio for ServicioWindows {
         // por `NoExiste` o por la relectura). Borrarlo con el valor aún vivo dejaba a Windows Script
         // Host quejándose de un fichero inexistente en cada inicio de sesión. Que el borrado del
         // fichero falle es de cortesía: sin entrada, un `.vbs` suelto no se ejecuta.
-        let _ = sistema.borrar_fichero(Path::new(&artefactos(&self.def).ruta_vbs));
+        let _ = sistema.borrar_fichero(Path::new(&ruta_vbs(&self.def)));
         emitir(Mensaje::exito(format!(
             "entrada de arranque «{NOMBRE_VALOR}» eliminada (registro + lanzador)."
         )));
@@ -242,28 +265,30 @@ impl Servicio for ServicioWindows {
     /// Autorreparación de la entrada de arranque rota (ver [`Servicio::sanear_entrada_huerfana`]).
     /// Solo actúa si el dato del valor es legible y es el lanzador de ESTA instalación (la regla
     /// de «propia» es [`instalacion_ajena`], la misma de `status` y de las guardas: una entrada
-    /// ajena jamás se retira) y ese fichero no existe.
+    /// ajena jamás se retira) y ese fichero no existe. Si existe y la entrada nombra el programa sin
+    /// su ruta, la reescribe con ella.
     fn sanear_entrada_huerfana(
         &self,
         sistema: &dyn Sistema,
         emitir: Emisor<'_>,
     ) -> Result<(), ErrorServicio> {
-        let a = artefactos(&self.def);
+        let vbs = ruta_vbs(&self.def);
         // Sin dato legible no se sabe a qué lanzador apunta: ante la duda no se toca.
         let LecturaRegistro::Existe(Some(dato)) =
             sistema.leer_valor_registro(CLAVE_RUN, NOMBRE_VALOR)
         else {
             return Ok(());
         };
-        if instalacion_ajena(&dato, &a.valor_run).is_some()
-            || sistema.existe(Path::new(&a.ruta_vbs))
-        {
+        if instalacion_ajena(&dato, &vbs).is_some() {
             return Ok(());
+        }
+        if sistema.existe(Path::new(&vbs)) {
+            return self.completar_programa(sistema, &dato, emitir);
         }
         Self::borrar_valor_confirmado(sistema)?;
         emitir(Mensaje::aviso(format!(
             "se ha retirado la entrada de arranque «{NOMBRE_VALOR}», que estaba rota (apuntaba a {} y ese lanzador ya no existe). Para volver a registrarla: engram servicio install",
-            a.ruta_vbs
+            vbs
         )));
         Ok(())
     }
@@ -272,11 +297,11 @@ impl Servicio for ServicioWindows {
         // Se lanza el MISMO `.vbs` que el inicio de sesión: si estuviera mal se descubre AQUÍ y no
         // en el próximo login. El VBS hace Run(..., 0, False), así que `wscript` vuelve en cuanto
         // lanza la orden: que el demonio llegue a responder lo comprueba `Servicio::arrancar`.
-        let vbs = artefactos(&self.def).ruta_vbs;
+        let vbs = ruta_vbs(&self.def);
         if !sistema.existe(Path::new(&vbs)) {
             return Err(ErrorServicio::SinLanzador { ruta: vbs });
         }
-        let r = sistema.ejecutar(PROGRAMA_LANZADOR, std::slice::from_ref(&vbs));
+        let r = sistema.ejecutar(WSCRIPT, std::slice::from_ref(&vbs));
         if !r.ok() {
             return Err(ErrorServicio::LanzadorFallido {
                 codigo: r.status,
@@ -319,6 +344,38 @@ impl Servicio for ServicioWindows {
 }
 
 impl ServicioWindows {
+    /// Escribe el valor de `Run` de `a`, sustituyendo el que hubiera.
+    fn registrar_valor(sistema: &dyn Sistema, a: &Artefactos) -> Result<(), ErrorServicio> {
+        let r = sistema.ejecutar(REG, &a.args_reg_add);
+        if r.ok() {
+            return Ok(());
+        }
+        Err(ErrorServicio::Comando {
+            orden: "reg add".to_string(),
+            codigo: r.status,
+            detalle: r.detalle(),
+        })
+    }
+
+    /// Reescribe la entrada propia y sana `dato` si nombra el programa sin su ruta: así la dejaron las
+    /// versiones anteriores, y Windows lo buscaría al iniciar sesión por carpetas que no son la suya.
+    fn completar_programa(
+        &self,
+        sistema: &dyn Sistema,
+        dato: &str,
+        emitir: Emisor<'_>,
+    ) -> Result<(), ErrorServicio> {
+        let a = artefactos(&self.def, &sistema.ruta_de_programa(WSCRIPT)?);
+        if !con_nombre_suelto(dato) || con_nombre_suelto(&a.valor_run) {
+            return Ok(());
+        }
+        Self::registrar_valor(sistema, &a)?;
+        emitir(Mensaje::aviso(format!(
+            "la entrada de arranque «{NOMBRE_VALOR}» lanza ahora {WSCRIPT} por su ruta completa, para que ningún otro programa con ese nombre ocupe su sitio."
+        )));
+        Ok(())
+    }
+
     /// Borra el valor de `Run` y lo RELEE: `Ok` solo si la lectura confirma que ya no existe.
     /// Único dueño de «dar de baja la entrada» (lo usan `quitar_entrada` y la autorreparación).
     ///
@@ -328,7 +385,7 @@ impl ServicioWindows {
     /// valor que persiste o una relectura imposible son error veraz y el lanzador se conserva.
     fn borrar_valor_confirmado(sistema: &dyn Sistema) -> Result<(), ErrorServicio> {
         let r = sistema.ejecutar(
-            "reg",
+            REG,
             &[
                 "delete".to_string(),
                 CLAVE_RUN.to_string(),
@@ -364,12 +421,12 @@ impl ServicioWindows {
     fn registro_de(&self, lectura: LecturaRegistro) -> Registro {
         match lectura {
             // Causa raíz: la clave `Run` es global por usuario y su nombre no lleva la raíz, así
-            // que con dos instalaciones la entrada puede ser de la otra; basta comparar su dato
-            // con el que escribiría ESTA instalación. Sin dato legible se trata como propia (ante
+            // que con dos instalaciones la entrada puede ser de la otra; basta comparar el
+            // lanzador que cita con el de ESTA instalación. Sin dato legible se trata como propia (ante
             // la duda no se acusa a otra instalación).
             LecturaRegistro::Existe(dato) => {
-                let esperado = artefactos(&self.def).valor_run;
-                match dato.and_then(|d| instalacion_ajena(&d, &esperado)) {
+                let propio = ruta_vbs(&self.def);
+                match dato.and_then(|d| instalacion_ajena(&d, &propio)) {
                     Some(ruta) => Registro::de_otra_instalacion(ruta),
                     None => Registro {
                         registrado: true,
@@ -494,11 +551,45 @@ mod pruebas {
             r"C:\Users\José Peña\AppData\Local\Engram\bin\engram.exe",
         ));
         d.raiz = r"C:\Users\José Peña\AppData\Local\Engram".to_string();
-        let propia = artefactos(&d).ruta_vbs;
+        let propia = ruta_vbs(&d);
         let servicio = ServicioWindows::nuevo(d);
         let falso = SistemaFalso::nuevo(Some(propia), std::rc::Rc::default());
         let r = servicio.esta_registrado(&falso);
         assert!(r.es_propio() && !r.sin_comprobar, "{r:?}");
+    }
+
+    /// Una entrada propia con `wscript.exe` a secas (la de las versiones anteriores) se reescribe con
+    /// la ruta completa y se cuenta; con la ruta ya puesta, o de otra instalación, no se toca.
+    #[test]
+    fn el_saneo_completa_el_programa_de_una_entrada_antigua() {
+        use crate::servicio::doble::SistemaFalso;
+        const COMPLETO: &str = r"C:\Windows\System32\wscript.exe";
+        let d = def(OrdenLanzada::demonio_de_rust(r"C:\Engram\bin\engram.exe"));
+        let vbs = ruta_vbs(&d);
+        let servicio = ServicioWindows::nuevo(d);
+        let sanear = |entrada: &str, programa: &'static str| {
+            let notas: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+            let falso = SistemaFalso::nuevo(Some(entrada.to_string()), std::rc::Rc::clone(&notas))
+                .con_wscript(COMPLETO, programa);
+            let mut avisos = Vec::new();
+            servicio
+                .sanear_entrada_huerfana(&falso, &mut |m| avisos.push(m.texto))
+                .unwrap();
+            let escrituras: Vec<String> = notas
+                .borrow()
+                .iter()
+                .filter(|n| n.starts_with("reg add"))
+                .cloned()
+                .collect();
+            (escrituras, avisos)
+        };
+        let (escrituras, avisos) = sanear(&vbs, "WScript.exe");
+        assert_eq!(escrituras.len(), 1);
+        assert!(escrituras[0].contains(&format!("/d {COMPLETO} \"{vbs}\"")));
+        assert!(avisos[0].contains("ruta completa"), "{avisos:?}");
+        assert_eq!(sanear(&vbs, COMPLETO), (vec![], vec![]));
+        let ajena = r"D:\Otra\data\daemon-launcher.vbs";
+        assert_eq!(sanear(ajena, "wscript.exe"), (vec![], vec![]));
     }
 
     #[test]
@@ -523,17 +614,21 @@ mod pruebas {
         if !cfg!(windows) {
             return; // `unir` usa las reglas del sistema anfitrión; el diferencial cubre el resto.
         }
-        let a = artefactos(&def(OrdenLanzada::demonio_de_rust(
+        let d = def(OrdenLanzada::demonio_de_rust(
             r"C:\Engram Raíz\bin\engram.exe",
-        )));
+        ));
+        let a = artefactos(&d, r"C:\Windows\System32\wscript.exe");
         assert!(a.contenido_vbs.contains(
             "WshShell.Run \"\"\"C:\\Engram Raíz\\bin\\engram.exe\"\" \"\"demonio\"\"\", 0, False\r\n"
         ));
         assert!(a.contenido_vbs.ends_with("False\r\n"));
         assert_eq!(
             a.valor_run,
-            "wscript.exe \"C:\\Engram Raíz\\data\\daemon-launcher.vbs\""
+            r#"C:\Windows\System32\wscript.exe "C:\Engram Raíz\data\daemon-launcher.vbs""#
         );
+        let con_espacios = artefactos(&d, r"D:\Mi Windows\wscript.exe").valor_run;
+        assert!(con_espacios.starts_with(r#""D:\Mi Windows\wscript.exe" ""#));
+        assert_eq!(instalacion_ajena(&con_espacios, &a.ruta_vbs), None);
         assert_eq!(a.args_reg_add[0], "add");
         assert_eq!(a.args_reg_add[7], a.valor_run);
     }

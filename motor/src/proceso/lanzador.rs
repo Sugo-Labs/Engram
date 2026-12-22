@@ -21,6 +21,8 @@
 //! Puerta pública (la reexporta [`super`]): [`lanzar`], [`lanzar_linea_cmd`] (solo Windows),
 //! [`lanzar_visible`], [`Resultado`], [`Desenlace`].
 
+#[cfg(windows)]
+use crate::programas_sistema;
 use std::ffi::OsStr;
 use std::io::Read;
 use std::path::Path;
@@ -113,7 +115,11 @@ where
 #[cfg(windows)]
 pub fn lanzar_linea_cmd(linea: &str, directorio: Option<&Path>, tope: Duration) -> Resultado {
     use std::os::windows::process::CommandExt;
-    let mut orden = Command::new("cmd");
+    let cmd = match programas_sistema::ruta(programas_sistema::CMD) {
+        Ok(ruta) => ruta,
+        Err(causa) => return Resultado::sin_lanzar(Desenlace::Fallo, causa),
+    };
+    let mut orden = Command::new(cmd);
     orden
         .args(["/d", "/s", "/c"])
         .raw_arg(format!("\"{linea}\""))
@@ -498,7 +504,7 @@ mod pruebas {
         let testigo = dir.join("testigo");
         let r = lanzar_linea_cmd("zzengramcebo", Some(&dir), AMPLIO);
         assert!(!testigo.exists(), "el cebo se ejecutó: {r:?}");
-        let mut control = Command::new("cmd");
+        let mut control = Command::new(programas_sistema::ruta(programas_sistema::CMD).unwrap());
         control
             .args(["/d", "/c", "zzengramcebo"])
             .env_remove("NoDefaultCurrentDirectoryInExePath")

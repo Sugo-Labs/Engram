@@ -2,7 +2,7 @@
 //! lanzador.
 //!
 //! Por qué: el arranque por sesión es `HKCU\…\Run` → `wscript.exe "<lanzador>.vbs"` y
-//! `engram servicio start` lanza por el mismo programa ([`PROGRAMA_LANZADOR`]). Windows está
+//! `engram servicio start` lanza por el mismo programa ([`WSCRIPT`]). Windows está
 //! retirando VBScript de forma progresiva; cuando falte, el arranque automático fallaría en
 //! silencio. Solo es aviso: el demonio sigue arrancando cuando un cliente lo usa (auto-arranque de
 //! la tubería), así que nada deja de funcionar, solo el arranque al iniciar sesión.
@@ -10,19 +10,16 @@
 //! Qué es puro y qué no: la comprobación [`arranque`] y [`veredicto`] (el orden: lo barato primero,
 //! para no consultar el registro en cada diagnóstico de una máquina sana, y el texto) no tocan el
 //! sistema; el mundo las alimenta por la costura [`LectorDeArranque`]. Lo que SÍ toca el sistema es
-//! el lector de producción ([`del_sistema`]): lee `SystemRoot`, `PATH` y `PATHEXT` directamente del
-//! entorno del proceso (no de la configuración del mundo ni de un doble) y consulta el registro por
-//! el servicio. Por eso las pruebas inyectan el lector entero y no sus piezas. La pregunta «¿hay
-//! arranque registrado?» la responde el servicio y la búsqueda del programa la del PATH
-//! ([`en_path`]).
+//! el lector de producción ([`del_sistema`]): mira el disco y consulta el registro por el servicio.
+//! Por eso las pruebas inyectan el lector entero y no sus piezas. La pregunta «¿hay arranque
+//! registrado?» la responde el servicio y dónde está el programa, `programas_sistema`.
 //!
 //! Puerta pública (del módulo padre): `arranque`, [`Arranque`], [`LectorDeArranque`].
 
 use super::informe::{Estado, Informe};
 use super::mundo::Mundo;
-use crate::instalador::ejecutables::en_path;
+use crate::programas_sistema::WSCRIPT;
 use crate::servicio::entorno::montaje_para;
-use crate::servicio::windows::PROGRAMA_LANZADOR;
 use crate::tuberia::Plataforma;
 use std::path::Path;
 use std::sync::Arc;
@@ -71,7 +68,7 @@ pub(super) fn arranque(mundo: &Mundo, informe: &mut Informe) {
         "Arranque automático del demonio (Windows)",
         Estado::Aviso,
         format!(
-            "el arranque automático no funcionará en este equipo porque Windows no tiene el componente de guiones ({PROGRAMA_LANZADOR}); Engram seguirá arrancando solo cuando un cliente lo use"
+            "el arranque automático no funcionará en este equipo porque Windows no tiene el componente de guiones ({WSCRIPT}); Engram seguirá arrancando solo cuando un cliente lo use"
         ),
         None,
     );
@@ -92,32 +89,13 @@ fn veredicto(
     }
 }
 
-/// ¿Hay un [`PROGRAMA_LANZADOR`] donde Windows lo buscaría? Lo lanzan el shell (clave `Run`) y
-/// `servicio start`, y ambos lo resuelven por la carpeta del sistema y luego el `PATH`: se mira
-/// `<SystemRoot>\System32` y el `PATH` con la búsqueda única del instalador ([`en_path`]), que
-/// descarta las entradas relativas (dependen de la carpeta actual). Las variables se leen del
-/// entorno del proceso con `std::env::var`, sin costura: no es comprobable con un doble.
+/// ¿Está [`WSCRIPT`] en la carpeta del sistema? De ahí lo lanzan la entrada de arranque y `servicio
+/// start`. Si Windows no dice cuál es esa carpeta no se avisa: sin dato no se acusa.
 fn lanzador_en_el_sistema() -> bool {
-    let sistema = std::env::var("SystemRoot")
-        .ok()
-        .map(|r| format!("{}\\System32", r.trim_end_matches(['\\', '/'])));
-    let buscar_en = [sistema, std::env::var("PATH").ok()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(";");
-    // `en_path` quiere el nombre sin extensión: añade las de `PATHEXT` que sabe lanzar.
-    let nombre = Path::new(PROGRAMA_LANZADOR)
-        .file_stem()
-        .and_then(|n| n.to_str())
-        .unwrap_or(PROGRAMA_LANZADOR);
-    en_path(
-        Plataforma::Windows,
-        Some(&buscar_en),
-        std::env::var("PATHEXT").ok().as_deref(),
-        nombre,
-    )
-    .is_some()
+    #[cfg(windows)]
+    return crate::programas_sistema::ruta(WSCRIPT).map_or(true, |r| r.is_file());
+    #[cfg(not(windows))]
+    return true;
 }
 
 /// ¿Hay arranque automático registrado en el sistema para la instalación `raiz`? Lo contesta el

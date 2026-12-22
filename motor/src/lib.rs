@@ -66,6 +66,7 @@
 //! - [`plazos`]: aritmética de duraciones e instantes que no entra en pánico.
 //! - [`preparacion`]: `engram preparar`, orquestador del corpus en una máquina nueva.
 //! - [`proceso`]: lanzar programas con tope de tiempo y conocer, vigilar y terminar procesos.
+//! - `programas_sistema`: ruta completa de los programas que trae Windows (nunca por su nombre).
 //! - [`salud`]: autodiagnóstico de integración (`health`).
 //! - [`saneado`]: neutralización del texto ajeno antes de enseñarlo.
 
@@ -81,6 +82,7 @@ pub mod argumentos;
 pub mod avisos;
 pub mod azar;
 mod biblioteca;
+pub use biblioteca::limitar_bibliotecas_al_sistema;
 pub mod bloque_semilla;
 pub mod canario;
 pub mod captura;
@@ -112,6 +114,7 @@ pub mod panico;
 pub mod plazos;
 pub mod preparacion;
 pub mod proceso;
+mod programas_sistema;
 pub mod puente;
 pub mod recall;
 pub mod recursos;

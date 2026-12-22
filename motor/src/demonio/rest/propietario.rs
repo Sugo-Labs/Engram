@@ -1,13 +1,15 @@
 //! De quién es el proceso que está al otro lado de una conexión de loopback.
 //!
-//! En Linux otro usuario del equipo puede leer la línea de órdenes del navegador, vale incluido, y
-//! canjearlo antes que él. Lo que no puede es abrir un socket a nombre del dueño del demonio: el
-//! núcleo publica en `/proc/net/tcp` y `/proc/net/tcp6` de qué usuario es cada uno, y ahí se busca
-//! la fila del cliente (la que tiene por dirección local la que aquí es remota).
+//! En Linux y en macOS otro usuario del equipo puede leer la línea de órdenes del navegador, vale
+//! incluido, y canjearlo antes que él. Lo que no puede es abrir un socket a nombre del dueño del
+//! demonio: el núcleo publica de qué usuario es cada uno, y ahí se busca la fila del cliente (la que
+//! tiene por dirección local la que aquí es remota). Linux lo publica en `/proc/net/tcp` y
+//! `/proc/net/tcp6`; macOS, en la lista que analiza [`pcblist`].
 //!
 //! Root cuenta como propio: puede leer la base de todas formas, y en WSL el navegador de Windows
 //! llega por un proceso de root. Una fila de root SIN inodo es otra cosa: así publica el núcleo un
-//! socket que su proceso ya ha cerrado, sin decir de quién era, de modo que se toma por ajeno.
+//! socket que su proceso ya ha cerrado, sin decir de quién era, de modo que se toma por ajeno. En
+//! macOS la que ya no tiene socket se pasa por alto, como si no estuviera.
 //!
 //! No saberlo no es una respuesta única, porque otro usuario puede provocarlo: con miles de sockets
 //! suyos la tabla pasa del tope, y agotando los descriptores del demonio no se puede ni abrir. Por eso
@@ -16,18 +18,30 @@
 //!
 //! Puerta pública: [`Propietario`] y [`del_otro_extremo`].
 
+#[cfg(any(target_os = "macos", test))]
+mod creciente;
+#[cfg(any(target_os = "macos", test))]
+mod pcblist;
+#[cfg(target_os = "macos")]
+mod sysctl;
+
 use crate::red::http::servidor::ContextoConexion;
 #[cfg(any(target_os = "linux", test))]
+use std::net::{Ipv4Addr, Ipv6Addr};
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+    net::{IpAddr, SocketAddr},
 };
 
 /// De quién es el socket del cliente, o por qué no se sabe.
 #[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(
-    not(any(target_os = "linux", test)),
-    expect(dead_code, reason = "solo Linux publica de quién es un socket")
+    not(any(target_os = "linux", target_os = "macos", test)),
+    expect(
+        dead_code,
+        reason = "solo Linux y macOS publican de quién es un socket"
+    )
 )]
 pub(super) enum Propietario {
     /// Del usuario del demonio o de root.
@@ -39,8 +53,10 @@ pub(super) enum Propietario {
     SinFila { en_wsl: bool },
     /// Alguna tabla no se ha podido leer entera, y en las demás no está. Lleva el motivo.
     Ilegible(String),
+    /// El usuario ha pedido que no se mire.
+    SinComprobar,
     /// Este sistema no publica de quién es un socket.
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     Desconocido,
 }
 
@@ -64,8 +80,48 @@ pub(super) fn del_otro_extremo(conexion: &ContextoConexion) -> Propietario {
     })
 }
 
+/// De quién es el socket que abrió esta conexión.
+#[cfg(target_os = "macos")]
+pub(super) fn del_otro_extremo(conexion: &ContextoConexion) -> Propietario {
+    en_la_lista(
+        conexion,
+        crate::tuberia::usuario::uid_real(),
+        sysctl::leer(c"net.inet.tcp.pcblist_n"),
+    )
+}
+
+/// De quién es, según la lista de conexiones de macOS (o el fallo al pedirla).
+#[cfg(any(target_os = "macos", test))]
+fn en_la_lista(conexion: &ContextoConexion, uid: u32, lista: io::Result<Vec<u8>>) -> Propietario {
+    let filas = match lista
+        .map_err(|e| e.to_string())
+        .and_then(|l| pcblist::filas(&l))
+    {
+        Ok(filas) => filas,
+        Err(motivo) => return Propietario::Ilegible(motivo),
+    };
+    let (cliente, servidor) = (canonica(conexion.remoto), canonica(conexion.local));
+    filas
+        .iter()
+        .filter(|f| f.local == cliente && f.remota == servidor)
+        .find_map(|f| f.uid)
+        .map_or(Propietario::SinFila { en_wsl: false }, |dueno| {
+            segun_uid(dueno, uid)
+        })
+}
+
+/// La regla, igual en todos los sistemas: propio si el socket (vivo) es del usuario `uid` o de root.
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
+fn segun_uid(dueno: u32, uid: u32) -> Propietario {
+    if dueno == uid || dueno == 0 {
+        Propietario::Propio
+    } else {
+        Propietario::Ajeno
+    }
+}
+
 /// De quién es el socket que abrió esta conexión: este sistema no lo publica.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(super) fn del_otro_extremo(_conexion: &ContextoConexion) -> Propietario {
     Propietario::Desconocido
 }
@@ -128,14 +184,12 @@ fn en_la_tabla(
         let cerrado = columnas.nth(1)? == "0";
         Some(match dueno {
             0 if cerrado => Propietario::Ajeno,
-            0 => Propietario::Propio,
-            d if d == uid => Propietario::Propio,
-            _ => Propietario::Ajeno,
+            _ => segun_uid(dueno, uid),
         })
     })
 }
 
-#[cfg(any(target_os = "linux", test))]
+#[cfg(any(target_os = "linux", target_os = "macos", test))]
 fn canonica(d: SocketAddr) -> (IpAddr, u16) {
     (d.ip().to_canonical(), d.port())
 }
@@ -238,6 +292,70 @@ mod pruebas {
             ),
             None
         );
+    }
+
+    /// `en_la_lista` con esa fila para el cliente, para el usuario 501.
+    fn en_macos(uid: u32, con_socket: bool) -> Propietario {
+        let c = conexion();
+        let (cliente, demonio) = (canonica(c.remoto), canonica(c.local));
+        let lista = pcblist::pruebas::lista(&[
+            // El otro lado de la misma conexión, que es del demonio y no dice nada del cliente.
+            pcblist::pruebas::conexion(demonio, cliente, 501, true, 0),
+            pcblist::pruebas::conexion(cliente, demonio, uid, con_socket, 0),
+        ]);
+        en_la_lista(&c, 501, Ok(lista))
+    }
+
+    #[test]
+    fn en_macos_el_usuario_de_la_fila_del_cliente_dice_de_quien_es() {
+        assert_eq!(en_macos(501, true), Propietario::Propio);
+        assert_eq!(en_macos(0, true), Propietario::Propio);
+        assert_eq!(en_macos(502, true), Propietario::Ajeno);
+        // Sin socket, el cero no es root: nadie dice de quién es.
+        assert_eq!(en_macos(0, false), Propietario::SinFila { en_wsl: false });
+    }
+
+    #[test]
+    fn en_macos_ni_la_ausencia_ni_una_lista_ilegible_pasan_por_propias() {
+        let vacia = pcblist::pruebas::lista(&[]);
+        assert_eq!(
+            en_la_lista(&conexion(), 501, Ok(vacia.clone())),
+            Propietario::SinFila { en_wsl: false }
+        );
+        for lista in [
+            Ok(vacia[..30].to_vec()),
+            Ok(Vec::new()),
+            Err(io::Error::from_raw_os_error(12)),
+        ] {
+            assert!(matches!(
+                en_la_lista(&conexion(), 501, lista),
+                Propietario::Ilegible(_)
+            ));
+        }
+    }
+
+    /// La lista del sistema de verdad: una conexión abierta por este proceso sale como propia, y la
+    /// misma con otro usuario por dueño del demonio, como ajena.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn en_macos_el_sistema_dice_que_una_conexion_de_este_proceso_es_propia() {
+        use std::net::{TcpListener, TcpStream};
+        for direccion in ["127.0.0.1:0", "[::1]:0"] {
+            let escucha = TcpListener::bind(direccion).unwrap();
+            let cliente = TcpStream::connect(escucha.local_addr().unwrap()).unwrap();
+            let (_servidor, remoto) = escucha.accept().unwrap();
+            let c = ContextoConexion {
+                remoto,
+                local: cliente.peer_addr().unwrap(),
+            };
+            assert_eq!(del_otro_extremo(&c), Propietario::Propio, "{direccion}");
+            let yo = crate::tuberia::usuario::uid_real();
+            // Lo de root es de todos: ahí no se puede ver un ajeno.
+            if yo != 0 {
+                let lista = sysctl::leer(c"net.inet.tcp.pcblist_n");
+                assert_eq!(en_la_lista(&c, yo + 1, lista), Propietario::Ajeno);
+            }
+        }
     }
 
     const NATIVO: &str = "6.8.0-49-generic\n";

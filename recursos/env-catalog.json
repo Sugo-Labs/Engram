@@ -976,6 +976,17 @@
       "requiereReinicio": "daemon"
     },
     {
+      "key": "ENGRAM_PANEL_SIN_COMPROBAR_DUENO",
+      "edicion": "avanzada",
+      "group": "panel / HTTP",
+      "type": "bool",
+      "default": false,
+      "label": "Abrir el panel sin comprobar el usuario",
+      "descripcion": "En macOS y en Linux el daemon comprueba que el navegador que abre el panel es de tu usuario, y si no puede saberlo no lo abre. Con esto en ON deja de comprobarlo: otro usuario de este equipo que consiga tu enlace antes de que lo uses podría entrar en tu panel. En Windows no cambia nada.",
+      "recomendacion": "Déjalo en OFF. Ponlo en ON solo si el panel te dice que no ha podido comprobar tu usuario y nadie más usa este equipo.",
+      "requiereReinicio": "daemon"
+    },
+    {
       "key": "ENGRAM_HIVE",
       "edicion": "libre",
       "group": "colmena",

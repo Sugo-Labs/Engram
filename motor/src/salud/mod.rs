@@ -21,6 +21,7 @@
 //! - `cableado` y `clientes`: configuración de los clientes, órdenes propias y ejecutable.
 //! - `traslado`: lo que queda de la 4.x tras un traslado (clientes que la siguen arrancando).
 //! - `arranque`: el programa que ejecuta el lanzador del arranque automático (solo Windows).
+//! - `skills_enlazadas`: skills de un proyecto enlazadas para todos (solo si las hay).
 //! - `medicion`: los turnos que el demonio dejó sin medir (solo en `engram verificar`).
 //!
 //! Uso: leer [`HechosCorpus`] dentro de la lectura del almacén y llamar a [`diagnosticar`] FUERA
@@ -45,6 +46,7 @@ pub mod medicion;
 mod motor;
 pub mod mundo;
 mod origen_trasladado;
+mod skills_enlazadas;
 mod traslado;
 
 pub use arranque::{Arranque, LectorDeArranque};
@@ -81,6 +83,7 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     hechos.comprobar_privacidad(&mut informe);
     clientes::clientes(mundo, &mut informe);
     traslado::traslado(mundo, &mut informe);
+    skills_enlazadas::skills_enlazadas(mundo, &mut informe);
     arranque::arranque(mundo, &mut informe);
     medicion::medicion(mundo, &mut informe);
     instalacion::canario(mundo, ahora, &mut informe);

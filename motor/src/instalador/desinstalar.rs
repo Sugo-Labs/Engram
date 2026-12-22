@@ -364,7 +364,6 @@ pub fn ejecutar(
             | Efecto::McpAntigravity { .. }
             | Efecto::Extension
             | Efecto::RetirarExtension
-            | Efecto::Skills { .. }
             | Efecto::SkillsIncrustadas { .. }
             | Efecto::HooksClaude { .. }
             | Efecto::Mcp { .. }

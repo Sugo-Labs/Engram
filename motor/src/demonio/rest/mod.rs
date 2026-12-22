@@ -7,7 +7,7 @@
 //!
 //! Un dueño por regla:
 //! - `perimetro`: la guarda (socket, `Host`, `Origin`) y de dónde se lee la sesión de la API.
-//! - `propietario`: de qué usuario es el proceso que llama (solo Linux lo dice).
+//! - `propietario`: de qué usuario es el proceso que llama (lo dicen Linux y macOS).
 //! - `doctor`: el diagnóstico de entorno, con caché, tope y un solo vuelo.
 //! - `estatico`: el panel incrustado.
 //! - `cabeceras`: qué cabeceras lleva cada clase de respuesta (política de contenido, caché, CORS).

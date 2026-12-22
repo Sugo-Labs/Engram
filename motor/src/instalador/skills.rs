@@ -1,36 +1,34 @@
-//! Enlace global de skills (`~/.claude/skills`).
+//! Skills de Engram en `~/.claude/skills`: las que lleva dentro el ejecutable, y solo esas.
 //!
-//! Un skill en `<workspace>/.claude/skills/` es de ámbito PROYECTO: Claude Code solo lo carga
-//! cuando el workspace activo es ese proyecto. El servidor MCP de Engram va a nivel USUARIO
-//! (transversal), así que desde otra carpeta se tienen las herramientas pero no el skill que las
-//! orquesta. Se enlaza cada skill en `~/.claude/skills/`: un ENLACE y no una copia, de modo que un
-//! cambio del skill se refleja solo, sin deriva.
+//! El servidor MCP de Engram va a nivel de USUARIO, así que la skill que orquesta sus herramientas
+//! tiene que estar disponible desde cualquier carpeta. Claude Code carga en todas partes lo que hay
+//! en `~/.claude/skills`, y ahí se deja un ENLACE por skill.
 //!
-//! Gate: la máquina usa Claude Code (existe `~/.claude`, válido también en setups
-//! multi-cliente) y el workspace tiene skills (subcarpetas con `SKILL.md`); nunca si el workspace
-//! YA es `~/.claude` (no enlazarse a sí mismo). Los skills son los del WORKSPACE donde se ejecuta
-//! el instalador, no los del repositorio (rareza R-4 de Node conservada: desde otro proyecto se
-//! enlazarían los skills de ese proyecto).
+//! Las skills incrustadas ([`crate::recursos::skills`]) y las órdenes del asistente como
+//! `/engram-panel` ([`crate::recursos::ordenes`]) comparten formato (una carpeta con `SKILL.md`,
+//! que Claude Code expone también como `/<nombre>`), y por eso la orden hereda sin código nuevo el
+//! registro, la idempotencia y la retirada de solo lo propio. El instalador las materializa en
+//! `<raíz>/skills/<nombre>/SKILL.md` (solo si el contenido cambió, así `instalar --apply` las
+//! renueva al actualizar el ejecutable) y enlaza `~/.claude/skills/<nombre>` ahí. En un clon de
+//! desarrollo se hace lo mismo, en una carpeta que git ignora: quien trabaja en el repositorio usa
+//! también las del ejecutable.
 //!
-//! Nunca se pisa nada del usuario: un directorio o fichero REAL en el destino es un conflicto que
-//! se avisa y no se toca; solo se rehace un enlace que apunta a otro sitio (rancio tras mover el
-//! repositorio), y de ese solo se retira el enlace, nunca su contenido.
+//! DIFERENCIA DELIBERADA CON NODE: las skills de la carpeta desde la que se lanza el instalador NO se
+//! enlazan. Node las enlazaba todas, y así un repositorio ajeno dejaba instrucciones suyas en todos
+//! los proyectos del usuario. Los enlaces que quedaron de entonces no se borran:
+//! [`enlaces_a_proyectos`] los reconoce para que `engram verificar` los enseñe, y al desinstalar se
+//! retiran los de las carpetas que esta instalación cableó ([`planificar_retirada`]).
 //!
-//! Las skills INCRUSTADAS en el ejecutable ([`crate::recursos::skills`]) y las órdenes del
-//! asistente como `/engram-panel` ([`crate::recursos::ordenes`]) comparten formato (una carpeta con
-//! `SKILL.md`, que Claude Code expone también como `/<nombre>`), y por eso la orden hereda sin
-//! código nuevo el registro, la idempotencia y la retirada de solo lo propio. Tienen su propio paso
-//! ([`planificar_incrustadas`]): el instalador las materializa en `<raíz>/skills/<nombre>/SKILL.md`
-//! (solo si el contenido cambió, así `instalar --apply` las renueva al actualizar el ejecutable) y
-//! enlaza `~/.claude/skills/<nombre>` ahí. Causa raíz: quien venía de la 4.x tenía ese enlace
-//! apuntando a la carpeta de Node, y la 5 no tenía carpeta de skills a la que reapuntarlo (las
-//! sirve como prompt MCP desde memoria), de modo que el enlace quedaba sobre una skill vieja o roto
-//! al borrar la 4.x. Aquí un enlace se REAPUNTA solo si es de una skill nuestra ([`reapuntable`]):
-//! la de la 4.x o uno roto; un enlace del usuario a otra cosa se enseña como «revisar a mano».
+//! Nunca se pisa nada del usuario: un directorio o fichero REAL en el destino, o un enlace a algo
+//! que no es de Engram, se avisa y no se toca. Un enlace se REAPUNTA solo si es de Engram
+//! ([`reapuntable`]): hacia una 4.x o hacia otra instalación, o roto; de ese se retira el enlace,
+//! nunca su contenido.
 //!
-//! Puerta pública: [`planificar`], [`aplicar`], [`decidir_enlace`], [`DecisionEnlace`],
-//! [`planificar_incrustadas`], [`aplicar_incrustadas`], [`planificar_retirada`],
-//! [`planificar_retirada_incrustadas`], [`aplicar_retirada`].
+//! Gate: la máquina usa Claude Code (existe `~/.claude`, válido también en setups multi-cliente).
+//!
+//! Puerta pública: [`decidir_enlace`], [`DecisionEnlace`], [`planificar_incrustadas`],
+//! [`aplicar_incrustadas`], [`planificar_retirada`], [`planificar_retirada_incrustadas`],
+//! [`aplicar_retirada`], [`enlaces_a_proyectos`], [`EnlaceAProyecto`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::consola::Nivel;
@@ -38,14 +36,14 @@ use super::contexto::Contexto;
 use super::enlace::{crear_enlace_de_carpeta, retirar_enlace};
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
-use super::estilo_ruta::{nombre_base, norm_path, resolver};
+use super::estilo_ruta::{norm_path, resolver};
 use crate::compat_js::nombres_de_carpeta;
 use crate::escritura_atomica;
 use crate::lectura_acotada::{leer_acotado, TOPE_CONFIGURACION};
 use crate::recursos;
-use crate::rutas::Rutas;
+use crate::rutas::{instalacion, Rutas};
 use crate::tuberia::Plataforma;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Qué hacer con el enlace global de un skill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,23 +52,12 @@ pub enum DecisionEnlace {
     Crear,
     /// Ya es un enlace al destino correcto: no tocar (idempotente).
     Mantener,
-    /// Es un enlace que apunta a OTRO sitio: rehacerlo.
+    /// Es un enlace de Engram que apunta a OTRO sitio, o uno roto: rehacerlo.
     Reenlazar,
     /// Hay un directorio o fichero REAL del usuario: no pisar, avisar.
     Conflicto,
-    /// Es un enlace del usuario a algo que no es una skill nuestra (solo en las skills
-    /// incrustadas, que son las que se reapuntan con criterio): no pisar, avisar.
+    /// Es un enlace del usuario a algo que no es de Engram: no pisar, avisar.
     Ajeno,
-}
-
-/// Quién fija qué enlaces se pueden rehacer: las skills del workspace rehacen cualquier enlace que
-/// apunte a otro sitio (rareza R-4 de Node conservada); las incrustadas, solo los suyos.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Regla {
-    /// Skills de `<workspace>/.claude/skills`.
-    Workspace,
-    /// Skills incrustadas en el ejecutable, materializadas en `<raíz>/skills`.
-    Incrustada,
 }
 
 /// Estado de lo que hay en la ruta del enlace.
@@ -83,39 +70,16 @@ pub struct EstadoDestino {
     pub objetivo_actual: Option<String>,
     /// ¿Existe aquello a lo que apunta? `false` en un enlace roto.
     pub objetivo_existe: bool,
-    /// ¿Lleva aquello a lo que apunta un `SKILL.md` (es una carpeta de skill)?
-    pub objetivo_es_skill: bool,
+    /// ¿Apunta a la carpeta de skills de una instalación o un clon de Engram, con el mismo nombre
+    /// que el enlace?
+    pub objetivo_de_engram: bool,
 }
 
-/// ¿Es el enlace de una skill NUESTRA, o sea, se puede reapuntar sin pisar nada del usuario? Sí si
-/// está roto (apunta a nada: no hay contenido de nadie que perder) o si apunta a una carpeta de skill
-/// que se llama igual que la nuestra (la de la 4.x o la de otra instalación). Un enlace a otra cosa
-/// (otro nombre, una carpeta sin `SKILL.md`) es del usuario.
-fn reapuntable(estado: &EstadoDestino, plataforma: Plataforma, nombre: &str) -> bool {
-    if !estado.objetivo_existe {
-        return true;
-    }
-    let actual = estado.objetivo_actual.as_deref().unwrap_or("");
-    estado.objetivo_es_skill && norm_path(&nombre_base(plataforma, actual)) == norm_path(nombre)
-}
-
-/// Decisión de [`decidir_enlace`] afinada por la [`Regla`]: con la incrustada, un enlace a otro
-/// sitio solo se rehace si es nuestro ([`reapuntable`]).
-fn decidir(
-    regla: Regla,
-    estado: &EstadoDestino,
-    objetivo_deseado: &str,
-    plataforma: Plataforma,
-    nombre: &str,
-) -> DecisionEnlace {
-    match decidir_enlace(estado, objetivo_deseado) {
-        DecisionEnlace::Reenlazar
-            if regla == Regla::Incrustada && !reapuntable(estado, plataforma, nombre) =>
-        {
-            DecisionEnlace::Ajeno
-        }
-        otra => otra,
-    }
+/// ¿Se puede reapuntar el enlace sin pisar nada del usuario? Sí si está roto (apunta a nada: no hay
+/// contenido de nadie que perder) o si lleva a la skill de Engram de otra instalación. Que la carpeta
+/// tenga un `SKILL.md` y el mismo nombre no basta: puede ser una skill suya.
+fn reapuntable(estado: &EstadoDestino) -> bool {
+    !estado.objetivo_existe || estado.objetivo_de_engram
 }
 
 /// Decisión PURA (sin entrada/salida) a partir del estado del destino y del objetivo deseado.
@@ -129,9 +93,79 @@ pub fn decidir_enlace(estado: &EstadoDestino, objetivo_deseado: &str) -> Decisio
     let actual = estado.objetivo_actual.as_deref().unwrap_or("");
     if norm_path(actual) == norm_path(objetivo_deseado) {
         DecisionEnlace::Mantener
-    } else {
+    } else if reapuntable(estado) {
         DecisionEnlace::Reenlazar
+    } else {
+        DecisionEnlace::Ajeno
     }
+}
+
+/// ¿Es `carpeta` la raíz de un Engram: un clon o una 4.x (su `package.json`) o una instalación (su
+/// marcador)?
+fn es_raiz_de_engram(carpeta: &Path) -> bool {
+    Rutas::desde_raiz(carpeta).es_repositorio() || instalacion::es_raiz(carpeta)
+}
+
+/// `X` si `destino` es `X/.claude/skills/<nombre>`, las skills propias de un proyecto.
+fn proyecto_de_la_skill<'a>(destino: &'a Path, nombre: &str) -> Option<&'a Path> {
+    let skills = carpeta_de(destino, nombre)?;
+    carpeta_de(carpeta_de(skills, "skills")?, ".claude")
+}
+
+/// La carpeta que contiene `ruta`, si `ruta` se llama `nombre`.
+fn carpeta_de<'a>(ruta: &'a Path, nombre: &str) -> Option<&'a Path> {
+    let suyo = ruta.file_name()?.to_string_lossy();
+    (norm_path(&suyo) == norm_path(nombre)).then(|| ruta.parent())?
+}
+
+/// ¿Lleva `destino` a la skill `nombre` de un Engram: `X/.claude/skills/<nombre>` (clon o 4.x) o
+/// `X/skills/<nombre>` (instalación), con `X` raíz de Engram?
+fn es_skill_de_engram(destino: &Path, nombre: &str) -> bool {
+    let materializada = || carpeta_de(carpeta_de(destino, nombre)?, "skills");
+    proyecto_de_la_skill(destino, nombre)
+        .or_else(materializada)
+        .is_some_and(es_raiz_de_engram)
+}
+
+/// Un enlace global a una skill que es de un proyecto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnlaceAProyecto {
+    /// Nombre de la skill (el del enlace).
+    pub nombre: String,
+    /// Carpeta del proyecto al que lleva.
+    pub proyecto: PathBuf,
+}
+
+/// Los enlaces de `<hogar>/.claude/skills` que llevan a la skill del mismo nombre de un proyecto
+/// ajeno a Engram: la forma exacta que dejaban las versiones que enlazaban las skills de la carpeta
+/// de trabajo. El usuario pudo hacer uno igual a mano, y por eso solo se enseñan.
+pub fn enlaces_a_proyectos(hogar: &Path) -> Vec<EnlaceAProyecto> {
+    let carpeta = hogar.join(".claude").join("skills");
+    let hogar = norm_path(&hogar.to_string_lossy());
+    nombres_de_carpeta(&carpeta)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|nombre| {
+            let destino = destino_del_enlace(&carpeta.join(&nombre))?;
+            let proyecto = proyecto_de_la_skill(&destino, &nombre)?;
+            let ajeno =
+                norm_path(&proyecto.to_string_lossy()) != hogar && !es_raiz_de_engram(proyecto);
+            ajeno.then(|| EnlaceAProyecto {
+                proyecto: proyecto.to_path_buf(),
+                nombre,
+            })
+        })
+        .collect()
+}
+
+/// A dónde lleva `enlace`, en absoluto; `None` si no es un enlace. Un destino relativo cuelga de la
+/// carpeta del enlace, no del directorio de trabajo.
+fn destino_del_enlace(enlace: &Path) -> Option<PathBuf> {
+    let destino = std::fs::read_link(enlace).ok()?;
+    Some(match enlace.parent() {
+        Some(carpeta) => carpeta.join(destino),
+        None => destino,
+    })
 }
 
 /// Lo que hay ahora mismo en la ruta de un enlace.
@@ -142,21 +176,18 @@ fn estado_del_destino(enlace: &str) -> EstadoDestino {
                 .ok()
                 .map(|p| p.to_string_lossy().into_owned())
                 .or_else(|| Some(String::new()));
-            // Un destino relativo cuelga de la carpeta del enlace, no del directorio de trabajo.
-            let absoluto = objetivo_actual
-                .as_deref()
-                .filter(|o| !o.is_empty())
-                .map(|o| match Path::new(enlace).parent() {
-                    Some(carpeta) => carpeta.join(o),
-                    None => Path::new(o).to_path_buf(),
-                });
+            let absoluto = destino_del_enlace(Path::new(enlace));
+            let nombre = Path::new(enlace)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             EstadoDestino {
                 existe: true,
                 es_enlace: m.file_type().is_symlink(),
                 objetivo_existe: absoluto.as_deref().is_some_and(Path::exists),
-                objetivo_es_skill: absoluto
+                objetivo_de_engram: absoluto
                     .as_deref()
-                    .is_some_and(|a| a.join("SKILL.md").is_file()),
+                    .is_some_and(|a| es_skill_de_engram(a, &nombre)),
                 objetivo_actual,
             }
         }
@@ -165,7 +196,7 @@ fn estado_del_destino(enlace: &str) -> EstadoDestino {
             es_enlace: false,
             objetivo_actual: None,
             objetivo_existe: false,
-            objetivo_es_skill: false,
+            objetivo_de_engram: false,
         },
     }
 }
@@ -195,32 +226,6 @@ fn mecanismo(plataforma: Plataforma) -> &'static str {
     }
 }
 
-/// Planifica la acción; `None` si no procede (ver el gate en la cabecera del módulo).
-pub fn planificar(entorno: &Entorno, workspace: &str) -> Option<Accion> {
-    let origen = entorno.unir(&[workspace, ".claude", "skills"]);
-    let destino = entorno.unir(&[&entorno.home, ".claude", "skills"]);
-    let nombres = skills_de(&origen);
-    let usa_claude = Path::new(&entorno.unir(&[&entorno.home, ".claude"])).exists();
-    if nombres.is_empty() || !usa_claude || norm_path(&origen) == norm_path(&destino) {
-        return None;
-    }
-    Some(Accion {
-        titulo: "Skills globales (~/.claude/skills)".to_string(),
-        descripcion: format!(
-            "enlazar {} skill(s) [{}] para usarlos desde CUALQUIER workspace ({}; idempotente)",
-            nombres.len(),
-            nombres.join(", "),
-            mecanismo(entorno.plataforma)
-        ),
-        efecto: Efecto::Skills {
-            origen,
-            destino: destino.clone(),
-        },
-        ruta: destino,
-        tipo: Tipo::Enlazar,
-    })
-}
-
 /// Carpeta donde se materializan las skills incrustadas, con la forma de rutas del entorno.
 fn carpeta_incrustadas(entorno: &Entorno) -> String {
     let carpeta = Rutas::desde_raiz(&entorno.raiz).carpeta_de_skills();
@@ -230,19 +235,11 @@ fn carpeta_incrustadas(entorno: &Entorno) -> String {
 /// Planifica el paso de las skills INCRUSTADAS: materializarlas en `<raíz>/skills` y enlazarlas en
 /// `~/.claude/skills`, más un «revisar a mano» por cada enlace del usuario que no se toca.
 ///
-/// Vacío si no procede: la máquina no usa Claude Code (sin `~/.claude`), la raíz es un clon de
-/// desarrollo (ahí las skills ya son las del repositorio y materializar ensuciaría su árbol) o el
-/// workspace aporta todas (las del workspace mandan en su nombre, para que los dos pasos no se
-/// disputen el mismo enlace en cada pasada).
-pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion> {
-    if Rutas::desde_raiz(&entorno.raiz).es_repositorio() {
-        return Vec::new();
-    }
-    let del_workspace = skills_de(&entorno.unir(&[workspace, ".claude", "skills"]));
+/// Vacío si la máquina no usa Claude Code (sin `~/.claude`).
+pub fn planificar_incrustadas(entorno: &Entorno) -> Vec<Accion> {
     let nombres: Vec<String> = recursos::skills_instalables()
         .into_iter()
         .map(|(nombre, _)| nombre.to_string())
-        .filter(|n| !del_workspace.contains(n))
         .collect();
     let origen = carpeta_incrustadas(entorno);
     let destino = entorno.unir(&[&entorno.home, ".claude", "skills"]);
@@ -253,7 +250,7 @@ pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion>
     let mut acciones = vec![Accion {
         titulo: "Skills de Engram (~/.claude/skills)".to_string(),
         descripcion: format!(
-            "materializar {} skill(s) [{}] en {origen} y enlazarlas en ~/.claude/skills ({}; idempotente: solo se reescribe lo que cambió, y un enlace roto o hacia la 4.x se reapunta; lo tuyo no se toca)",
+            "materializar {} skill(s) [{}] en {origen} y enlazarlas en ~/.claude/skills ({}; idempotente: solo se reescribe lo que cambió, y un enlace roto o hacia otra instalación de Engram se reapunta; lo tuyo no se toca)",
             nombres.len(),
             nombres.join(", "),
             mecanismo(entorno.plataforma)
@@ -271,16 +268,9 @@ pub fn planificar_incrustadas(entorno: &Entorno, workspace: &str) -> Vec<Accion>
         let enlace = entorno.unir(&[&destino, nombre]);
         let objetivo = objetivo_de(entorno, &origen, nombre);
         let estado = estado_del_destino(&enlace);
-        let decision = decidir(
-            Regla::Incrustada,
-            &estado,
-            &objetivo,
-            entorno.plataforma,
-            nombre,
-        );
-        // Invariante: un enlace que se rehace nunca es silencioso. Un enlace del usuario a otra
-        // carpeta suya con `SKILL.md` y el mismo nombre se reconoce como reapuntable (es
-        // indistinguible del de la 4.x), así que el plan dice de dónde a dónde antes de tocarlo.
+        let decision = decidir_enlace(&estado, &objetivo);
+        // Invariante: un enlace que se rehace nunca es silencioso: uno roto pudo ser del usuario, así
+        // que el plan dice de dónde a dónde antes de tocarlo.
         if decision == DecisionEnlace::Reenlazar {
             reapuntes.push(format!(
                 "«{nombre}» de {} a {objetivo}",
@@ -344,16 +334,6 @@ fn materializar(
     Ok(escritas)
 }
 
-/// Aplica el enlazado de las skills del workspace y cuenta lo hecho.
-///
-/// # Errors
-///
-/// [`ErrorInstalador`] de E/S si no se puede crear el destino, retirar un enlace previo o crear el
-/// enlace.
-pub fn aplicar(cx: &mut Contexto, origen: &str, destino: &str) -> Result<(), ErrorInstalador> {
-    enlazar(cx, origen, &skills_de(origen), destino, Regla::Workspace)
-}
-
 /// Aplica el paso de las skills incrustadas: materializa `nombres` en `origen` y las enlaza en
 /// `destino`.
 ///
@@ -372,18 +352,16 @@ pub fn aplicar_incrustadas(
         Nivel::Info,
         &format!("skills: {escritas} materializada(s) en {origen}."),
     );
-    enlazar(cx, origen, nombres, destino, Regla::Incrustada)
+    enlazar(cx, origen, nombres, destino)
 }
 
-/// Crea, reapunta o deja cada enlace de `nombres` (skills de `origen`) en `destino`, según la
-/// [`Regla`], y cuenta lo hecho. Único dueño del bucle: las dos familias de skills difieren solo en
-/// qué enlaces se pueden rehacer.
+/// Crea, reapunta o deja cada enlace de `nombres` (skills de `origen`) en `destino`, y cuenta lo
+/// hecho.
 fn enlazar(
     cx: &mut Contexto,
     origen: &str,
     nombres: &[String],
     destino: &str,
-    regla: Regla,
 ) -> Result<(), ErrorInstalador> {
     let (mut creados, mut reenlazados, mut mantenidos, mut conflictos) = (0, 0, 0, 0);
     std::fs::create_dir_all(destino).map_err(|e| ErrorInstalador::io(destino, e))?;
@@ -391,7 +369,7 @@ fn enlazar(
         let objetivo = objetivo_de(cx.entorno, origen, nombre);
         let enlace = cx.entorno.unir(&[destino, nombre]);
         let estado = estado_del_destino(&enlace);
-        match decidir(regla, &estado, &objetivo, cx.entorno.plataforma, nombre) {
+        match decidir_enlace(&estado, &objetivo) {
             DecisionEnlace::Mantener => mantenidos += 1,
             DecisionEnlace::Conflicto => {
                 conflictos += 1;
@@ -421,18 +399,14 @@ fn enlazar(
                     .map_err(|e| ErrorInstalador::io(&enlace, e))?;
                 if decision == DecisionEnlace::Reenlazar {
                     reenlazados += 1;
-                    // Nunca en silencio: puede ser un enlace del usuario (ver el plan). Solo en las
-                    // incrustadas: el reenlazado del workspace es el de Node (R-4) y su salida
-                    // está fijada por los vectores del instalador.
-                    if regla == Regla::Incrustada {
-                        cx.consola.log(
-                            Nivel::Aviso,
-                            &format!(
-                                "skill \"{nombre}\": enlace {enlace} reapuntado de {} a {objetivo}.",
-                                estado.objetivo_actual.as_deref().unwrap_or("?")
-                            ),
-                        );
-                    }
+                    // Nunca en silencio: un enlace roto pudo ser del usuario (ver el plan).
+                    cx.consola.log(
+                        Nivel::Aviso,
+                        &format!(
+                            "skill \"{nombre}\": enlace {enlace} reapuntado de {} a {objetivo}.",
+                            estado.objetivo_actual.as_deref().unwrap_or("?")
+                        ),
+                    );
                 } else {
                     creados += 1;
                 }
@@ -489,8 +463,8 @@ fn planificar_retirada_de(entorno: &Entorno, origen: String, a_que: &str) -> Opt
     })
 }
 
-/// Planifica la retirada de los enlaces globales de skills (inverso de [`planificar`]); `None` si
-/// no hay ninguno nuestro.
+/// Planifica la retirada de los enlaces a las skills de `workspace` que dejaron las versiones que las
+/// enlazaban; `None` si no hay ninguno.
 pub fn planificar_retirada(entorno: &Entorno, workspace: &str) -> Option<Accion> {
     planificar_retirada_de(
         entorno,
@@ -542,7 +516,7 @@ mod pruebas {
             es_enlace: enlace,
             objetivo_actual: objetivo.map(str::to_string),
             objetivo_existe: enlace && objetivo.is_some(),
-            objetivo_es_skill: false,
+            objetivo_de_engram: false,
         }
     }
 
@@ -570,7 +544,7 @@ mod pruebas {
         );
         assert_eq!(
             decidir_enlace(&estado(true, true, Some("C:\\otro\\a")), d),
-            DecisionEnlace::Reenlazar
+            DecisionEnlace::Ajeno
         );
         assert_eq!(
             decidir_enlace(&estado(true, false, None), d),
@@ -578,33 +552,24 @@ mod pruebas {
         );
     }
 
-    /// Un enlace a otro sitio: las skills del workspace lo rehacen siempre (R-4), las incrustadas
-    /// solo si es roto o es una skill de ese nombre; lo demás es del usuario.
+    /// Un enlace a otro sitio solo se rehace si está roto o es de Engram; lo demás es del usuario.
     #[test]
-    fn la_regla_incrustada_solo_reapunta_lo_nuestro() {
-        let p = Plataforma::Posix;
-        let nuestro = "/opt/engram/skills/a";
-        let enlace = |objetivo: &str, existe: bool, es_skill: bool| EstadoDestino {
+    fn solo_se_reapunta_lo_roto_o_lo_de_engram() {
+        let enlace = |existe: bool, de_engram: bool| EstadoDestino {
             existe: true,
             es_enlace: true,
-            objetivo_actual: Some(objetivo.to_string()),
+            objetivo_actual: Some("/n/.claude/skills/a".to_string()),
             objetivo_existe: existe,
-            objetivo_es_skill: es_skill,
+            objetivo_de_engram: de_engram,
         };
-        let vieja = enlace("/n/.claude/skills/a", true, true);
-        let rota = enlace("/n/.claude/skills/a", false, false);
-        let ajena = enlace("/mis/otra", true, true);
-        let sin_skill = enlace("/mis/a", true, false);
-        for (e, esperado) in [
-            (&vieja, DecisionEnlace::Reenlazar),
-            (&rota, DecisionEnlace::Reenlazar),
-            (&ajena, DecisionEnlace::Ajeno),
-            (&sin_skill, DecisionEnlace::Ajeno),
+        for (existe, de_engram, esperado) in [
+            (true, true, DecisionEnlace::Reenlazar),
+            (false, false, DecisionEnlace::Reenlazar),
+            (true, false, DecisionEnlace::Ajeno),
         ] {
-            assert_eq!(decidir(Regla::Incrustada, e, nuestro, p, "a"), esperado);
             assert_eq!(
-                decidir(Regla::Workspace, e, nuestro, p, "a"),
-                DecisionEnlace::Reenlazar
+                decidir_enlace(&enlace(existe, de_engram), "/opt/engram/skills/a"),
+                esperado
             );
         }
     }

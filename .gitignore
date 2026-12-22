@@ -93,6 +93,8 @@ tests/longmemeval/
 /bin/engram.exe
 /bin/engram-viejo-*
 /bin/.engram-nuevo-*
+# Skills que `engram instalar` saca del ejecutable; el original está en .claude/skills y recursos/.
+/skills/
 
 # Diario interno del traspaso: se queda en el equipo, no viaja en git.
 /MIGRACION.md

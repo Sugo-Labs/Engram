@@ -11,6 +11,10 @@
 mod ordenes;
 
 fn main() {
+    if let Err(motivo) = engram_motor::limitar_bibliotecas_al_sistema() {
+        eprintln!("engram: no arranco porque Windows no me deja limitar las bibliotecas a las del sistema: {motivo}");
+        std::process::exit(1);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     std::process::exit(ordenes::despachar(&args));
 }
