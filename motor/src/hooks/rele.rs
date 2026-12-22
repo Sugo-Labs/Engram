@@ -339,8 +339,8 @@ fn ejecutar(ctx: &mut Contexto, crudo: &str, perfil: &'static Perfil) -> Resulta
 /// cliente da a sus hooks, que el demonio no ve. Sirve para saber si hay una persona delante.
 const VARIABLE_DE_SUPERFICIE: &str = "CLAUDE_CODE_ENTRYPOINT";
 
-fn superficie_de<'a>(ctx: &'a Contexto, perfil: &Perfil) -> Option<&'a str> {
-    (perfil.cliente_id == Some(CLAUDE_CODE))
+pub(super) fn superficie_de<'a>(ctx: &'a Contexto, cliente: Option<&str>) -> Option<&'a str> {
+    (cliente == Some(CLAUDE_CODE))
         .then(|| ctx.config.texto(VARIABLE_DE_SUPERFICIE))
         .flatten()
 }
@@ -371,7 +371,7 @@ fn servir(ctx: &Contexto, crudo: &str, perfil: &Perfil) -> Resultado {
         // Se lee del evento YA preparado: el perfil de VS Code lo traduce desde `sessionId`.
         sesion: enviado.campo("session_id"),
         cliente_id: perfil.cliente_id,
-        superficie: superficie_de(ctx, perfil),
+        superficie: superficie_de(ctx, perfil.cliente_id),
         ambito: None,
     };
     match pedir_hook(ctx, &peticion) {

@@ -9,8 +9,8 @@
 use std::path::Path;
 
 use super::{
-    ambito_de, candidatos, carpeta_de, o_nada, parecidos, repaso, sesion_de, umbrales,
-    EntornoEvento, Entrada,
+    ambito_de, candidatos, carpeta_de, de_un_programa, o_nada, parecidos, repaso, sesion_de,
+    umbrales, EntornoEvento, Entrada,
 };
 use crate::almacen::marcas::ContextoDeMarcas;
 use crate::almacen::pendientes::estado::{anotar_comprobadas, anotar_dichas};
@@ -19,17 +19,14 @@ use crate::compat_js::{longitud_utf16, recortar_js};
 use crate::formato::agenda::{render_parecidos, render_primer_mensaje, render_tras_compactar};
 use crate::herramientas::contexto::Base;
 use crate::hooks::palabras_usuario::lo_escribe_el_cliente;
-use crate::json::Valor;
 use crate::pendientes::activos;
-use crate::pendientes::avisos::{comienzo, CAMPO_SIN_PERSONA};
+use crate::pendientes::avisos::comienzo;
 use crate::pendientes::eleccion::{
     anotar_parecidos, anotar_sin_decir, conviene_medir_parecido, elegir, mas_parecidos, Candidato,
     Exigencia,
 };
 use crate::pendientes::sesion::{self, Entrega, Recuerdo};
 
-/// Superficies de Claude Code que lanza un programa: `sdk-cli`, `sdk-ts`, `sdk-py`.
-const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
 /// Un mensaje más corto («hola», «sigue») no dice de qué va: compararlo solo daría ruido.
 const MENSAJE_COMPARABLE: usize = 25;
 /// Cuántos parecidos se dan cuando la lista ya se dijo.
@@ -69,11 +66,7 @@ fn con_alguien_delante<'a, B: Base>(
     e: &EntornoEvento<'_, B>,
     entrada: &Entrada<'a>,
 ) -> Option<(ContextoDeMarcas, &'a str)> {
-    let de_programa = entrada
-        .client_surface
-        .is_some_and(|s| s.starts_with(SUPERFICIE_DE_PROGRAMA))
-        || entrada.campo(CAMPO_SIN_PERSONA) == Some(&Valor::Booleano(true));
-    if de_programa || !activos(e.config) {
+    if de_un_programa(entrada) || !activos(e.config) {
         return None;
     }
     let mensaje = recortar_js(entrada.campo("prompt")?.como_texto()?);

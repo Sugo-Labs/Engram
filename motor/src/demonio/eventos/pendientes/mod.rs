@@ -35,6 +35,7 @@ use crate::error::ErrorAlmacen;
 use crate::herramientas::contexto::Base;
 use crate::hooks::antigravity::CONVERSACION_DESCONOCIDA;
 use crate::json::Valor;
+use crate::pendientes::avisos::CAMPO_SIN_PERSONA;
 use crate::pendientes::cercania::{DiscoReal, Lugar};
 use crate::pendientes::eleccion::{reunir, Candidato};
 use crate::pendientes::sesion;
@@ -44,6 +45,18 @@ use crate::rutas::ajena::carpeta_ajena;
 
 /// Un pendiente por el que se acaba de preguntar no se repite antes de esto.
 const SIN_REPETIR_MS: i64 = 10 * 60 * 1000;
+
+/// Superficies de Claude Code que lanza un programa: `sdk-cli`, `sdk-ts`, `sdk-py`.
+const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
+
+/// ¿La sesión la lanzó un programa? Entonces no hay nadie a quien decirle nada, y pedir otra respuesta
+/// al cerrar sustituiría a la que el programa está esperando.
+fn de_un_programa(entrada: &Entrada<'_>) -> bool {
+    entrada
+        .client_surface
+        .is_some_and(|s| s.starts_with(SUPERFICIE_DE_PROGRAMA))
+        || entrada.campo(CAMPO_SIN_PERSONA) == Some(&Valor::Booleano(true))
+}
 
 /// Las marcas de la sesión del evento. `None` si no dice cuál es: sin ella no se puede saber qué se
 /// ha dicho ya y se repetiría en cada mensaje.

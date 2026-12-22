@@ -44,6 +44,11 @@ fn la_orden_de_decirlos_lleva_la_misma_linea_que_el_primer_mensaje() {
 }
 
 #[test]
+fn la_linea_de_paso_nombra_la_herramienta() {
+    assert!(DE_PASO.contains("con `pending done` y su `proof`"));
+}
+
+#[test]
 fn la_pregunta_de_cierre_no_da_nada_por_hecho() {
     let t = pregunta_de_cierre(&[&candidato(1), &candidato(2)]);
     assert!(t.starts_with("📋 Puede que"), "{t}");

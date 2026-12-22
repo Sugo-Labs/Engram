@@ -6,8 +6,8 @@
 //! número, o con un parecido alto).
 
 use super::{
-    candidatos, o_nada, parecidos, repaso, sesion_de, umbrales, EntornoEvento, Entrada,
-    SIN_REPETIR_MS,
+    candidatos, de_un_programa, o_nada, parecidos, repaso, sesion_de, umbrales, EntornoEvento,
+    Entrada, SIN_REPETIR_MS,
 };
 use crate::almacen::marcas::ContextoDeMarcas;
 use crate::almacen::IdMemoria;
@@ -28,7 +28,9 @@ pub(in crate::demonio::eventos) fn cierre_turno<B: Base>(
     e: &EntornoEvento<'_, B>,
     entrada: &Entrada<'_>,
 ) -> String {
-    let Some(contexto) = sesion_de(entrada).filter(|_| activos(e.config)) else {
+    let Some(contexto) =
+        sesion_de(entrada).filter(|_| activos(e.config) && !de_un_programa(entrada))
+    else {
         return String::new();
     };
     let nada = Valor::Nulo;
@@ -86,29 +88,27 @@ fn decidir<B: Base>(
     preguntar_por_los_cumplidos(e, contexto, &mut candidatos, &recuerdo, turno)
 }
 
-/// Los que se le dieron para decir, si no consta que dijera al menos la mitad; vacío si consta. Uno
-/// que se ha cerrado en el turno ya no hay que decirlo.
+/// Los que le faltan por decir, si no consta que dijera al menos la mitad; vacío si consta. Uno que se
+/// ha cerrado en el turno ya no hay que decirlo.
 fn sin_decir<'a>(
     candidatos: &'a [Candidato],
     dichas: &Dichas,
     turno: &TurnoAcabado,
 ) -> Vec<Dicho<'a>> {
-    let vivos: Vec<Dicho<'a>> = candidatos
+    let (nombrados, faltan): (Vec<&Candidato>, Vec<&Candidato>) = candidatos
         .iter()
         .filter(|c| dichas.ids.contains(&c.id()))
+        .partition(|c| turno.nombrados.contains(&c.id()));
+    if nombrados.len() >= faltan.len() {
+        return Vec::new();
+    }
+    faltan
+        .into_iter()
         .map(|candidato| Dicho {
             candidato,
             preguntar: false,
         })
-        .collect();
-    let nombrados = vivos
-        .iter()
-        .filter(|d| turno.nombrados.contains(&d.candidato.id()))
-        .count();
-    if nombrados * 2 >= vivos.len() {
-        return Vec::new();
-    }
-    vivos
+        .collect()
 }
 
 fn preguntar_por_los_cumplidos<B: Base>(

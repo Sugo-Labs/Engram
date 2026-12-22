@@ -12,7 +12,7 @@ use super::primer_mensaje::linea_dicha;
 use crate::pendientes::eleccion::{Candidato, Dicho};
 
 /// Se añade a una evaluación que ya va a pedir otra respuesta: por sí sola no abre ninguna.
-pub const DE_PASO: &str = "\n\nSi has cumplido algo de la lista de pendientes, ciérralo ahora con `done` y su `proof`, sin escribir nada; díselo al usuario en una línea al empezar tu próxima respuesta.";
+pub const DE_PASO: &str = "\n\nSi has cumplido algo de la lista de pendientes, ciérralo ahora con `pending done` y su `proof`, sin escribir nada; díselo al usuario en una línea al empezar tu próxima respuesta.";
 
 fn linea(c: &Candidato) -> String {
     let mut linea = format!("#{} · {}", c.fila.id, c.fila.trigger);
@@ -37,11 +37,11 @@ pub fn nota_tras_commit(parecidos: &[&Candidato], en_subagente: bool) -> String 
     )
 }
 
-/// La lista otra vez, cuando al acabar el turno no consta que se dijera.
+/// Los que faltan por decir, cuando al acabar el turno no consta que se dijera la lista.
 pub fn orden_de_decirlos(dichos: &[Dicho<'_>], ahora: i64) -> String {
     let lista: Vec<String> = dichos.iter().map(|d| linea_dicha(d, ahora)).collect();
     format!(
-        "📋 Falta decirle al usuario sus pendientes. Díselos ahora en una lista corta con su #id, en su idioma, sin repetir lo que ya has contestado ni comentar esta nota:\n{}",
+        "📋 Falta decirle al usuario estos pendientes. Díselos ahora en una lista corta con su #id, en su idioma, sin repetir lo que ya has contestado ni comentar esta nota:\n{}",
         lista.join("\n")
     )
 }

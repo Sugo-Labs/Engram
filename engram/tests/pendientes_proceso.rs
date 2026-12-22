@@ -143,6 +143,10 @@ impl Escena {
 
     /// Acaba un turno en el que el asistente dijo `prosa` tras usar las `herramientas` (bloques JSON).
     fn acabar(&self, prosa: &str, herramientas: &[&str]) -> String {
+        self.acabar_en("cli", prosa, herramientas)
+    }
+
+    fn acabar_en(&self, superficie: &str, prosa: &str, herramientas: &[&str]) -> String {
         let bloques: Vec<String> = herramientas
             .iter()
             .map(|h| (*h).to_string())
@@ -161,9 +165,10 @@ impl Escena {
             .and_then(|mut f| f.write_all(turno.as_bytes()))
             .unwrap();
         let ruta = texto(&transcript.to_string_lossy());
-        dicho(&self.hook(
+        dicho(&self.hook_en(
             "stop",
             &format!(r#""transcript_path":{ruta},"stop_hook_active":false"#),
+            superficie,
         ))
     }
 
@@ -225,8 +230,10 @@ fn del_primer_mensaje_al_cierre_por_los_hooks_de_claude_code() {
     assert!(falta.starts_with("📋 Falta decirle"), "{falta}");
     assert!(!e.acabar("Hola otra vez.", &[]).contains('📋'));
 
-    // Los nombra en un turno con trabajo: se le pregunta, solo por ese.
-    let pregunta = e.acabar(&format!("He dejado listo el #{pie}."), &[editar()]);
+    // Los nombra en un turno con trabajo: se le pregunta, solo por ese, y no a una sesión de programa.
+    let listo = format!("He dejado listo el #{pie}.");
+    assert_eq!(e.acabar_en("sdk-cli", &listo, &[editar()]), "");
+    let pregunta = e.acabar(&listo, &[editar()]);
     assert!(
         pregunta.starts_with("📋 Puede que")
             && pregunta.contains(&format!("#{pie} · "))

@@ -192,6 +192,7 @@ impl Banco {
     fn aviso<const N: usize>(
         &self,
         ahora: i64,
+        superficie: &str,
         campos: [(&'static str, Valor); N],
         f: impl FnOnce(&EntornoEvento<'_, Mutex<Almacen>>, &Entrada<'_>) -> String,
     ) -> String {
@@ -202,6 +203,7 @@ impl Banco {
                 e,
                 &Entrada {
                     payload: Some(&p),
+                    client_surface: Some(superficie),
                     ..Entrada::default()
                 },
             )
@@ -213,11 +215,15 @@ impl Banco {
             mensaje: mensaje.into(),
             en_subagente: false,
         };
-        self.aviso(ahora, c.campos(), tras_commit)
+        self.aviso(ahora, "cli", c.campos(), tras_commit)
     }
 
     fn cierre(&self, ahora: i64, turno: &TurnoAcabado) -> String {
-        self.aviso(ahora, turno.campos(), cierre_turno)
+        self.cierre_en("cli", ahora, turno)
+    }
+
+    fn cierre_en(&self, superficie: &str, ahora: i64, turno: &TurnoAcabado) -> String {
+        self.aviso(ahora, superficie, turno.campos(), cierre_turno)
     }
 
     fn vivos(&self) -> Vec<crate::almacen::modelo::Pendiente> {
@@ -512,6 +518,37 @@ fn si_el_turno_acaba_sin_decirlos_se_piden_una_vez() {
         "{orden}"
     );
     assert_eq!(b.cierre(T0 + 3, &mudo), "", "no se insiste");
+}
+
+#[test]
+fn si_dijo_menos_de_la_mitad_se_le_piden_solo_los_que_faltan() {
+    let b = Banco::nuevo();
+    let ids: Vec<_> = (0..4)
+        .map(|i| b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {}))
+        .collect();
+    b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    let dijo_uno = TurnoAcabado {
+        nombrados: vec![ids[2]],
+        ..TurnoAcabado::default()
+    };
+    let orden = b.cierre(T0 + 2, &dijo_uno);
+    for (i, id) in ids.iter().enumerate() {
+        assert_eq!(orden.contains(&format!("#{id} ")), i != 2, "{orden}");
+    }
+}
+
+#[test]
+fn a_una_sesion_de_programa_no_se_le_pide_nada_al_cerrar() {
+    let (b, _) = con_la_lista_dicha();
+    let hecho = TurnoAcabado {
+        commits: vec![COMMIT_DEL_PIE.into()],
+        ..turno(T0 + 10 * MINUTO)
+    };
+    for superficie in ["sdk-cli", "sdk-ts", "sdk-py"] {
+        assert_eq!(b.cierre_en(superficie, T0 + 11 * MINUTO, &hecho), "");
+    }
+    // Ni se da por preguntado: a una persona se le pregunta igual.
+    assert_ne!(b.cierre(T0 + 11 * MINUTO, &hecho), "");
 }
 
 #[test]

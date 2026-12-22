@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use super::demonio::{con_limite, pedir_hook_sin_arrancar, Desenlace, Peticion};
 use super::orden_git::{asunto_en_la_salida, mensaje_de_commit, CONSOLAS};
-use super::rele::tope_bajo_el_host;
+use super::rele::{superficie_de, tope_bajo_el_host};
 use super::Contexto;
 use crate::compat_js::recortar_js;
 use crate::instalador::hooks_claude::timeout_de;
@@ -40,7 +40,7 @@ fn pedir(
                 sesion: enviado.campo("session_id"),
                 payload: &enviado,
                 cliente_id: Some(cliente),
-                superficie: None,
+                superficie: superficie_de(&ctx, Some(cliente)),
                 ambito: None,
             },
         )
