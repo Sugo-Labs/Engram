@@ -27,8 +27,9 @@ pub fn grafo(p: &Peticion) -> Resultado {
     mapa_del_corpus(&p.estado.base, p.params, &p.estado.opciones.config)
 }
 
-/// Núcleo de [`grafo`].
-pub(super) fn mapa_del_corpus<B: Base>(base: &B, params: &Valor, config: &Config) -> Resultado {
+/// Núcleo de [`grafo`]. Visible para el REST del panel (`POST /api/mapa`): los dos adaptadores
+/// llaman a este mismo cuerpo, así que no hay una segunda conversión que mantener.
+pub(crate) fn mapa_del_corpus<B: Base>(base: &B, params: &Valor, config: &Config) -> Resultado {
     let carpetas: Vec<String> = params
         .campo("carpetas")
         .and_then(Valor::como_lista)
@@ -49,8 +50,9 @@ pub fn grafo_entidad(p: &Peticion) -> Resultado {
     entidad_del_corpus(&p.estado.base, p.params)
 }
 
-/// Núcleo de [`grafo_entidad`].
-pub(super) fn entidad_del_corpus<B: Base>(base: &B, params: &Valor) -> Resultado {
+/// Núcleo de [`grafo_entidad`]. Visible para el REST del panel por la misma razón que
+/// [`mapa_del_corpus`].
+pub(crate) fn entidad_del_corpus<B: Base>(base: &B, params: &Valor) -> Resultado {
     let revision = params
         .campo("revision")
         .and_then(Valor::como_texto)

@@ -29,7 +29,7 @@ use super::pares::OrigenDeJwks;
 use crate::cifra::{base64_codificar, Jwks};
 use crate::json::{escribir, leer, Objeto, Valor};
 use crate::red::http::{pedir, Opciones, Peticion, Respuesta};
-use crate::red::{Plazos, Url};
+use crate::red::{codificar_componente, Plazos, Url};
 
 /// Plazo TOTAL de una petición al panel (conexión, TLS, envío y respuesta).
 pub const PLAZO_DEL_PANEL: Duration = Duration::from_secs(5);
@@ -57,21 +57,6 @@ fn otra(mensaje: impl Into<String>) -> ErrorDeRenovacion {
         causa: CausaDeFallo::Otra,
         mensaje: mensaje.into(),
     }
-}
-
-/// `encodeURIComponent`: deja tal cual las letras y cifras ASCII y `-_.!~*'()`, y el resto va en
-/// `%XX` (mayúsculas) de sus bytes UTF-8. El `node_id` lo asigna el panel; se codifica igual que
-/// Node para que un identificador con caracteres raros no cambie la ruta.
-fn codificar_componente(texto: &str) -> String {
-    let mut fuera = String::with_capacity(texto.len());
-    for b in texto.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            fuera.push(char::from(b));
-        } else {
-            fuera.push_str(&format!("%{b:02X}"));
-        }
-    }
-    fuera
 }
 
 /// Las opciones base de una petición al panel (plazo total [`PLAZO_DEL_PANEL`], respuesta
@@ -272,7 +257,7 @@ impl OrigenDeJwks for RenovadorDelPanel {
 
 #[cfg(test)]
 mod pruebas {
-    use super::{codificar_componente, opciones_con_secreto, opciones_del_panel};
+    use super::{opciones_con_secreto, opciones_del_panel};
     use crate::red::http::Opciones;
 
     /// Una redirección no se sigue SOLO si la petición lleva un secreto en el cuerpo (alta y
@@ -291,13 +276,5 @@ mod pruebas {
             },
             opciones_con_secreto()
         );
-    }
-
-    #[test]
-    fn codifica_como_encode_uri_component() {
-        assert_eq!(codificar_componente("nodo-1_a.b~c"), "nodo-1_a.b~c");
-        assert_eq!(codificar_componente("a/b c?d"), "a%2Fb%20c%3Fd");
-        assert_eq!(codificar_componente("ñ"), "%C3%B1");
-        assert_eq!(codificar_componente("!*'()"), "!*'()");
     }
 }

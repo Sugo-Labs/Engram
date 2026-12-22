@@ -10,6 +10,9 @@
 //! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que
 //! NO se regenera: si hay que tocarlo, se edita a mano revisando el diff.
 //!
+//! DIFERENCIA DELIBERADA CON NODE, las capas en las interfaces: el snapshot añade la lista `capas`
+//! junto a las preferencias. El oráculo se editó a propósito en el mismo commit.
+//!
 //! El oráculo ejecutó cada método sobre una base con datos de todas las clases (topics, sin topic
 //! nulo y vacío, compartidos, supersedidos, preferencias, pendientes de dos proyectos, handoff y
 //! traza de la colmena) a reloj congelado, y guarda el resultado ENTERO (o el error con el código

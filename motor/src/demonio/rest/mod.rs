@@ -6,21 +6,25 @@
 //! propio acceso a la base queda descartado: sería otro escritor del almacén.
 //!
 //! Un dueño por regla:
-//! - `perimetro`: la guarda (socket, `Host`, `Origin`) y la llave de la API.
+//! - `perimetro`: la guarda (socket, `Host`, `Origin`) y de dónde se lee la sesión de la API.
+//! - `propietario`: de qué usuario es el proceso que llama (solo Linux lo dice).
 //! - `doctor`: el diagnóstico de entorno, con caché, tope y un solo vuelo.
 //! - `estatico`: el panel incrustado.
+//! - `cabeceras`: qué cabeceras lleva cada clase de respuesta (política de contenido, caché, CORS).
 //! - `respuesta`: la forma de las respuestas JSON.
 //! - `rutas`: las rutas de la API, cada familia en su módulo.
-//! - este módulo: el orden del enrutado (guarda → CORS → preflight → estático → llave → rutas →
-//!   404).
+//! - este módulo: el orden del enrutado (guarda → CORS → preflight → estático → canje → sesión →
+//!   rutas → 404).
 //!
 //! Servidor HTTP: el de [`crate::red::http::servidor`], solo loopback.
 //!
 //! Puerta pública: [`ManejadorRest`], [`lanzar`] e [`incidencias_del_panel`].
 
+mod cabeceras;
 mod doctor;
 mod estatico;
 mod perimetro;
+mod propietario;
 mod respuesta;
 mod rutas;
 
@@ -51,20 +55,16 @@ pub fn incidencias_del_panel() -> u64 {
     INCIDENCIAS_DEL_PANEL.load(Ordering::Relaxed)
 }
 
-/// Cabecera `Access-Control-Allow-Methods`: `PUT` entra por la pestaña de configuración
-/// (`PUT /api/env`) y sin anunciarlo el navegador ni intentaría la petición real tras el preflight.
-const METODOS_PERMITIDOS: &str = "GET, POST, PUT, OPTIONS";
-
 /// Puerto por defecto del panel (el de Node) cuando `ENGRAM_HTTP_PORT` falta o no es válido.
 const PUERTO_POR_DEFECTO: f64 = 3001.0;
 
 /// Arranca el panel REST si el entorno lo pide (`ENGRAM_HTTP` a `1` o `true`), SOLO en loopback: las
-/// rutas mutan el corpus y su única autenticación es la llave del demonio, así que jamás se
+/// rutas mutan el corpus y su única autenticación es la sesión del panel, así que jamás se
 /// exponen a la red. Devuelve el servidor vivo (quien lo guarda lo cierra al apagar) y deja anotado
 /// su puerto para `admin.status`. Un fallo no es crítico: se registra y el demonio sigue sin REST.
 ///
-/// La línea del registro lleva la URL SIN la llave: el registro no es un sitio seguro para ella.
-/// La URL con llave la compone `engram panel` (`consola::panel`), que la lee de `daemon.token`.
+/// La línea del registro lleva la URL a secas, que no abre nada: la que sí abre lleva un vale y la
+/// compone `engram panel` (`consola::panel`), que lo pide por la tubería.
 ///
 /// `ENGRAM_HTTP_PORT`, por el lector único ([`crate::config::Config::numero`]): un entero de 0 a 65535 (el 0 pide
 /// uno efímero, útil en pruebas) o, ausente o no válido, 3001 con aviso.
@@ -120,31 +120,41 @@ impl ManejadorRest {
     /// real), y la `403` no lleva cabeceras CORS.
     fn enrutar(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
         if !perimetro::permitida(conexion, peticion) {
-            return error_json(
+            return cabeceras::de_la_api(error_json(
                 403,
                 "Origen u Host no permitido: el panel local solo acepta peticiones same-origin (127.0.0.1/localhost).",
-            );
+            ));
         }
         let respuesta = if peticion.metodo == MetodoHttp::Options {
             RespuestaHttp::vacia(204)
         } else {
-            self.ruta(peticion)
+            self.ruta(conexion, peticion)
         };
-        con_cors(respuesta, peticion)
+        cabeceras::con_cors(respuesta, peticion)
     }
 
-    /// Las rutas, por ruta y método exactos. El estático va ANTES de la llave y sin ella: el panel
-    /// tiene que cargar para poder leer la llave de su URL, y sus ficheros son la interfaz
+    /// Las rutas, por ruta y método exactos. El estático va ANTES de la sesión y sin ella: el
+    /// panel tiene que cargar para poder leer el vale de su URL, y sus ficheros son la interfaz
     /// incrustada en el ejecutable, sin datos del corpus ni de la configuración. Todo lo demás
-    /// (la API y lo desconocido) exige la llave: un `404` sin llave revelaría qué rutas existen.
-    fn ruta(&self, peticion: &PeticionHttp) -> RespuestaHttp {
+    /// (la API y lo desconocido) la exige: un `404` sin sesión revelaría qué rutas existen.
+    fn ruta(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
         if peticion.metodo == MetodoHttp::Get {
             if let Some(estatica) = estatico::servir(&peticion.ruta) {
-                return estatica;
+                return cabeceras::estatica(estatica);
             }
         }
-        if !perimetro::con_llave(peticion, self.estado.testigo().valor()) {
-            return sin_llave();
+        cabeceras::de_la_api(self.api(conexion, peticion))
+    }
+
+    /// La API (y lo desconocido), tras la sesión. El canje del vale va antes: es lo que la abre.
+    fn api(&self, conexion: &ContextoConexion, peticion: &PeticionHttp) -> RespuestaHttp {
+        if rutas::sesion::es_canje(peticion) {
+            return rutas::sesion::canjear(&self.estado, conexion, peticion);
+        }
+        let autorizada = perimetro::clave_de_sesion(peticion)
+            .is_some_and(|clave| self.estado.accesos.autorizar(&clave));
+        if !autorizada {
+            return sin_permiso(SIN_SESION);
         }
         if let Some(respuesta) = rutas::despachar(&self.estado, &self.doctor, peticion) {
             return respuesta;
@@ -160,30 +170,14 @@ impl ManejadorRest {
     }
 }
 
-/// La `401` de una petición sin la llave o con una que no es la de este demonio. El mensaje es fijo
-/// y no repite nada de lo recibido: ni la llave buena ni la que se mandó acaban en una respuesta.
-/// `WWW-Authenticate` es obligatoria en una `401` (RFC 7235) y dice qué esquema se espera.
-fn sin_llave() -> RespuestaHttp {
-    error_json(
-        401,
-        "Falta la llave del panel o no es la de este demonio: abre el panel con `engram panel`.",
-    )
-    .con_cabecera("WWW-Authenticate", perimetro::ESQUEMA_LLAVE)
-}
+/// El mensaje de una petición a la API sin sesión, o con una que ya no vale.
+const SIN_SESION: &str = "La sesión del panel no existe o ha caducado: vuelve a abrirlo con `engram panel` o desde la extensión.";
 
-/// Cabeceras CORS. Same-origin no necesita `Access-Control-Allow-Origin`; si el navegador manda
-/// `Origin` (siempre en los `POST`) se refleja, ya validado por la guarda. Nunca `*`: reabriría el
-/// CSRF desde cualquier web.
-fn con_cors(respuesta: RespuestaHttp, peticion: &PeticionHttp) -> RespuestaHttp {
-    let mut r = respuesta;
-    if let Some(origen) = peticion.cabeceras.obtener("origin") {
-        if !origen.is_empty() {
-            r = r.con_cabecera("Access-Control-Allow-Origin", origen);
-        }
-    }
-    r.con_cabecera("Vary", "Origin")
-        .con_cabecera("Access-Control-Allow-Methods", METODOS_PERMITIDOS)
-        .con_cabecera("Access-Control-Allow-Headers", "Content-Type")
+/// La `401`, con un mensaje fijo que no repite nada de lo recibido: ni un vale ni una clave acaban
+/// en una respuesta. `WWW-Authenticate` es obligatoria en una `401` (RFC 7235) y dice qué esquema se
+/// espera.
+fn sin_permiso(mensaje: &str) -> RespuestaHttp {
+    error_json(401, mensaje).con_cabecera("WWW-Authenticate", perimetro::ESQUEMA_SESION)
 }
 
 impl Manejador for ManejadorRest {

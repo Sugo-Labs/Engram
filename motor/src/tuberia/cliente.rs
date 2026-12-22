@@ -20,7 +20,7 @@
 //! saludos vencían, cada uno lanzaba su arranque y el siguiente intento destruía la
 //! conexión ya sana con llamadas en vuelo.
 //!
-//! Puerta pública: [`Cliente`], [`Opciones`], [`LlaveDemonio`], [`TIEMPO_LLAMADA`],
+//! Puerta pública: [`Cliente`], [`Opciones`], [`TIEMPO_LLAMADA`],
 //! [`TIEMPO_PRIMERA_LLAMADA`], [`TIEMPO_ESCRITURA`].
 
 use super::arranque::{esperar_con_retroceso, lanzar_demonio, PlanArranque, PRESUPUESTO_ARRANQUE};
@@ -30,7 +30,6 @@ use super::sesion::{Aviso, Sesion, TipoCliente, CAPACIDAD_DE_AVISOS};
 use super::transporte::Conexion;
 use super::usuario::nombre_usuario;
 use crate::actualizador::diario::Apertura;
-use crate::cifra::comparar_tiempo_constante;
 use crate::compat_js::recortar_js;
 use crate::config::Config;
 use crate::error::ErrorTuberia;
@@ -39,7 +38,6 @@ use crate::json::Valor;
 use crate::rutas::Rutas;
 use crate::sincro::bloquear;
 use std::ffi::OsString;
-use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -124,52 +122,14 @@ pub struct Cliente {
     primera_tool: AtomicBool,
 }
 
-/// La llave del demonio tal cual la lee un cliente de `daemon.token`: firma el saludo de la
-/// tubería y abre el REST local del panel (`Authorization: Bearer`). Es la MISMA en los dos sitios
-/// a propósito: quien puede leer el fichero ya puede leer la base, así que no amplía el perímetro.
-///
-/// Envoltorio y no `String` para que no se cuele en un registro ni en un mensaje: `Debug` no la
-/// enseña y la igualdad es en tiempo constante. Quien de verdad la necesita en claro (el saludo,
-/// la URL del panel) la pide con [`LlaveDemonio::texto`].
-#[derive(Clone)]
-pub struct LlaveDemonio(String);
-
-impl LlaveDemonio {
-    /// El valor en claro. Nunca debe ir a un registro ni a un mensaje de error.
-    pub fn texto(&self) -> &str {
-        &self.0
-    }
-
-    /// Una llave fabricada, para las pruebas de quien la recibe (la de verdad solo sale del
-    /// fichero).
-    #[cfg(test)]
-    pub(crate) fn de_prueba(texto: &str) -> LlaveDemonio {
-        LlaveDemonio(texto.to_string())
-    }
-}
-
-impl fmt::Debug for LlaveDemonio {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("LlaveDemonio(oculta)")
-    }
-}
-
-impl PartialEq for LlaveDemonio {
-    fn eq(&self, otra: &Self) -> bool {
-        comparar_tiempo_constante(self.0.as_bytes(), otra.0.as_bytes())
-    }
-}
-
-impl Eq for LlaveDemonio {}
-
 /// Lee `daemon.token`: el ÚNICO sitio del lado cliente que sabe cómo se lee (UTF-8 con
 /// sustitución, recorte de espacios de JavaScript). `None` si no existe o está vacío: la ausencia
 /// se trata como «sin demonio» (reintentable), lo que cubre también la ventana microscópica entre
 /// que el demonio abre su extremo y escribe el token; se relee en cada intento.
-fn leer_token(ruta: &std::path::Path) -> Option<LlaveDemonio> {
+fn leer_token(ruta: &std::path::Path) -> Option<String> {
     let texto = crate::lectura_acotada::leer_texto_laxo(ruta, super::saludo::TOPE_TESTIGO).ok()?;
     let t = recortar_js(&texto);
-    (!t.is_empty()).then(|| LlaveDemonio(t.to_string()))
+    (!t.is_empty()).then(|| t.to_string())
 }
 
 impl Cliente {
@@ -202,13 +162,6 @@ impl Cliente {
         };
         cliente.restablecer(None)?;
         Ok(cliente)
-    }
-
-    /// La llave del demonio de esta instancia, leída ahora de su `daemon.token` (la misma que
-    /// firmó el saludo, salvo que el demonio se haya reiniciado entretanto). `None` si el fichero
-    /// no existe o está vacío. La usa `engram panel` para componer la URL del panel.
-    pub fn llave(&self) -> Option<LlaveDemonio> {
-        leer_token(&self.instancia.ruta_token)
     }
 
     /// Cierto si hay una conexión viva.
@@ -398,7 +351,7 @@ impl Cliente {
         let restante = limite.saturating_duration_since(Instant::now());
         Sesion::establecer(
             conexion,
-            token.texto(),
+            &token,
             self.opciones.tipo,
             restante,
             self.avisos_tx.clone(),

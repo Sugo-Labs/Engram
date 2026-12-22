@@ -283,6 +283,12 @@ body {
 .pref-form-acciones { display: flex; gap: 8px; }
 
 .pref-listado { display: flex; flex-direction: column; gap: 10px; }
+.pref-capa { border: 1px solid var(--tarjeta-borde); border-radius: var(--radio); padding: 0 12px; }
+.pref-capa-cabecera { cursor: pointer; padding: 10px 0; word-break: break-word; }
+.pref-capa-nombre { font-weight: 600; }
+.pref-capa-freno { margin: 0 0 10px; word-break: break-word; }
+.pref-capa-cuerpo { display: flex; flex-direction: column; gap: 10px; }
+.pref-capa[open] { padding-bottom: 12px; }
 .pref-card {
     background: var(--tarjeta);
     border: 1px solid var(--tarjeta-borde);
@@ -526,3 +532,43 @@ body {
     .cfg-campo { width: 100%; }
     .cfg-input { width: 100%; }
 }
+
+/* ── Pestaña Mapa: el marco ocupa lo que queda de la ventana (la vista pinta en su propio lienzo) ── */
+.mapa-contenedor { margin: 16px 0; }
+.mapa-marco {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 230px);
+    min-height: 420px;
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    background: var(--fondo);
+}
+
+/* ── Spark localizado desde el mapa (aviso con enlace de vuelta) ── */
+.localizado {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: var(--acento-tenue);
+    border: 1px solid var(--acento);
+    border-radius: var(--radio);
+    padding: 10px 16px;
+    margin: 16px 0 0;
+}
+.localizado[hidden] { display: none; }
+.localizado a.boton { text-decoration: none; }
+
+/* ── Pantalla de bloqueo por inactividad (panel-bloqueo.js): sustituye a todo el panel ── */
+.bloqueo {
+    max-width: 520px;
+    margin: 18vh auto 0;
+    padding: 28px 32px;
+    background: var(--tarjeta);
+    border: 1px solid var(--tarjeta-borde);
+    border-radius: var(--radio);
+    text-align: center;
+}
+.bloqueo h1 { margin: 0 0 12px; font-size: 20px; color: var(--acento); }
+.bloqueo p { margin: 8px 0 0; color: var(--texto-tenue); }

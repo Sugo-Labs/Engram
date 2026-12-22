@@ -1,0 +1,1 @@
+[{"nombre":"base","cuando":null,"ficheros":[]},{"nombre":"php","cuando":"vas a escribir PHP","ficheros":[]},{"nombre":"rust","cuando":"vas a escribir Rust","ficheros":["*.rs","Cargo.toml"]}]

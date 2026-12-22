@@ -2,7 +2,7 @@
 //! [`super::reparto`]). Aquí solo viven los dos ayudantes que comparten.
 //!
 //! - `admin`: `admin.ping`, `admin.version`, `admin.reload`, `admin.shutdown`, `admin.tools`,
-//!   el rechazo de `auth` ya autenticado y el «no disponible todavía» de los métodos con base de datos.
+//!   `admin.panelVale`, el rechazo de `auth` ya autenticado y el «no disponible todavía» de los métodos con base de datos.
 //! - `status`: `admin.status`.
 //! - `colmena`: `admin.colmena.preguntar`, `admin.colmena.avalar` y `admin.colmena.reconectar`.
 //! - `entorno`: `admin.env` y `admin.envSet`.

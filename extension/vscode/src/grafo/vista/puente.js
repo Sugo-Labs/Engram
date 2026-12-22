@@ -1,9 +1,16 @@
 'use strict';
 /*
  * ÚNICO punto de la vista que toca algo de VS Code: `acquireVsCodeApi` (que solo puede llamarse una
- * vez por página, de ahí que viva aquí y no en cada módulo). Fuera de VS Code (banco de pruebas,
- * futuro panel web) la función no existe: el puente degrada a «enviar no hace nada» y la página
- * anfitriona puede definir su propio `acquireVsCodeApi` de doble antes de cargar este script.
+ * vez por página, de ahí que viva aquí y no en cada módulo). Fuera de VS Code (panel web, banco de
+ * pruebas) la página define su propio `acquireVsCodeApi` antes de cargar este script; sin él, «enviar
+ * no hace nada».
+ *
+ * A QUIÉN SE ESCUCHA: solo al anfitrión. Cualquier ventana que tenga una referencia a esta puede
+ * mandarle un evento `message`, y con él un mapa falso o un marco con la dirección que quiera.
+ *   - Si el objeto de `acquireVsCodeApi` trae `escuchar` (panel web y banco), el anfitrión está en la
+ *     propia página y entrega por llamada directa: no se atiende ningún evento `message`.
+ *   - En VS Code se atienden los de la ventana que contiene a esta, comprobando a la vez quién manda
+ *     (`source`) y desde qué origen (`origin`, único de cada webview).
  *
  * Protocolo de mensajes (vista <-> panel), formas exactas:
  *   panel -> vista: {type:'cargando'}
@@ -29,10 +36,24 @@
     }
 
     /**
+     * ¿Manda el evento la ventana que contiene a esta? VS Code redefine `window.parent` dentro del
+     * webview, así que se mira al revés: que esta sea uno de los marcos del que manda.
+     * @param {MessageEvent} e
+     * @returns {boolean}
+     */
+    function esDelAnfitrion(e) {
+        var emisor = e.source;
+        if (!emisor || e.origin !== g.origin) return false;
+        for (var i = 0; i < emisor.length; i++) if (emisor[i] === g) return true;
+        return false;
+    }
+
+    /**
      * @param {function(Object): void} manejador Recibe cada mensaje panel -> vista.
      */
     function escuchar(manejador) {
-        g.addEventListener('message', function (e) { manejador(e.data); });
+        if (api && typeof api.escuchar === 'function') api.escuchar(manejador);
+        else g.addEventListener('message', function (e) { if (esDelAnfitrion(e)) manejador(e.data); });
     }
 
     (g.GrafoVista = g.GrafoVista || {}).puente = { enviar: enviar, escuchar: escuchar };

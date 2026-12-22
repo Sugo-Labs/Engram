@@ -2,17 +2,18 @@
 //! temporizador necesitan ver, en una sola estructura detrás de un `Arc`.
 //!
 //! Qué vive aquí (la sección 5 de la especificación del demonio): el registro, el testigo, el
-//! almacén, las conexiones, las sesiones, los oídos, el puente con la Colmena, el temporizador de
-//! descarga, el reloj de toques con su temporizador, la cola de las medidas de los turnos y los
-//! contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta estructura solo las
-//! reúne y guarda las banderas del ciclo de vida. No hay un cerrojo global: dos conexiones no se
-//! bloquean entre sí salvo en el instante de tocar el mismo mapa.
+//! almacén, las conexiones, las sesiones, los oídos, los accesos del panel, el puente con la Colmena,
+//! el temporizador de descarga, el reloj de toques con su temporizador, la cola de las medidas de los
+//! turnos y los contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta
+//! estructura solo las reúne y guarda las banderas del ciclo de vida. No hay un cerrojo global: dos
+//! conexiones no se bloquean entre sí salvo en el instante de tocar el mismo mapa.
 //!
 //! Por qué `Estado` no deriva `Debug`: contiene el testigo de autenticación, que no debe poder
 //! acabar en un registro ni en un mensaje de error por un `{:?}` descuidado.
 //!
 //! Puerta pública: [`Estado`], [`GuardaPeticion`], [`GuardaDespacho`].
 
+use super::accesos::AccesosDelPanel;
 use super::base_datos::BaseDelDemonio;
 use super::colmena::ColmenaDelDemonio;
 use super::conexiones::Conexiones;
@@ -49,6 +50,8 @@ pub struct Estado {
     pub sesiones: Sesiones,
     /// Oídos registrados.
     pub oidos: RegistroOidos,
+    /// Vales de apertura y sesiones del panel REST.
+    pub accesos: AccesosDelPanel,
     /// El puente con la Colmena: el único que crea su enlace, lo para y le habla.
     pub colmena: ColmenaDelDemonio,
     pub(super) temporizador: Temporizador,
@@ -192,6 +195,7 @@ impl Estado {
             conexiones: Conexiones::new(),
             sesiones: Sesiones::new(),
             oidos: RegistroOidos::new(),
+            accesos: AccesosDelPanel::default(),
             colmena,
             temporizador,
             reloj: Reloj::new(),

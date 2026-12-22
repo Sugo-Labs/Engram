@@ -6,11 +6,15 @@
  * con textContent — NUNCA con innerHTML — para no interpretar HTML incrustado (anti-XSS)
  * y conservarlo verbatim.
  *
- * UI de PESTAÑAS (3 secciones, mostradas/ocultas por JS; enrutado por hash para que F5
- * conserve la pestaña):
+ * UI de PESTAÑAS (5 secciones, mostradas/ocultas por JS; enrutado por hash para que F5
+ * conserve la pestaña; sin hash o con uno desconocido, #mapa):
+ *   #mapa         → la vista del mapa de la extensión en un marco (/panel/mapa/). Lo suyo vive en
+ *                   panel-mapa.js y mapa/anfitrion-web.js; aquí solo el alta de la pestaña y el
+ *                   contrato window.EngramPanelApi que usa esa página.
  *   #sparks       → métricas + filtros (búsqueda/proyecto/topic/tipo/visibilidad) + tabla
  *                   con selección múltiple + botonera de colmena. Modelo en memoria: una
- *                   carga (GET /mcp/list_memories) y los filtros re-renderizan sin red.
+ *                   carga (GET /mcp/list_memories, PEREZOSA: la primera vez que se entra en la pestaña) y
+ *                   los filtros re-renderizan sin red. Puede llegar con un Spark localizado desde el mapa.
  *   #preferencias → alta/edición/borrado de preferencias (endpoints /mcp/*_preference).
  *   #config       → TODAS las variables del `.env` con su estado real (GET /api/env), agrupadas
  *                   por dominio, editables in situ (PUT /api/env) y con su utilidad, default y
@@ -40,6 +44,12 @@ var seleccionados = new Set();
 // maestro y su sincronización, que gobiernan SOLO la página visible (no todo el filtrado).
 var paginaActual = 1;
 var filasVisibles = [];
+// Carga perezosa del listado: sparksListos cuando ya llegó y cargaSparks mientras viaja.
+var sparksListos = false;
+var cargaSparks = null;
+// Spark que el mapa pidió localizar (o null). Es ESTADO, no un filtro del DOM, para que valga igual
+// si el listado aún no ha llegado cuando se pide: render() lo aplica al pintar.
+var localizadoId = null;
 
 // Etiquetas es_ES legibles para el `type` de cada Spark. Mapa con FALLBACK al valor crudo:
 // un tipo nuevo que aún no esté aquí se muestra tal cual (no rompe la UI). 'prospective' es
@@ -61,6 +71,7 @@ function $(id) { return document.getElementById(id); }
 
 function mostrarError(msg) {
     var b = $('banner-error');
+    if (!b) return; // el bloqueo ha vaciado la página: lo que falle después ya no tiene dónde salir
     b.textContent = 'Error: ' + msg;
     b.hidden = false;
 }
@@ -81,64 +92,48 @@ function mostrarOk(msg) {
     _okTimer = setTimeout(function () { b.hidden = true; b.textContent = ''; _okTimer = null; }, 3000);
 }
 
-// ── Llave del demonio ─────────────────────────────────────────────────────────
-// PORQUÉ: la API del panel exige la llave del demonio en `Authorization: Bearer` (sin ella
-// cualquier proceso de la máquina, u otro usuario de una máquina compartida, leería y escribiría
-// el corpus por 127.0.0.1). `engram panel` la pone en el FRAGMENTO de la URL (#llave=...), que el
-// navegador no manda al servidor. Al cargar se recoge, se guarda en sessionStorage (sobrevive a F5
-// en esta pestaña y muere al cerrarla) y se borra de la barra de direcciones con replaceState, para
-// que no quede en el historial ni en un marcador. Si el almacén está bloqueado (iframe de terceros
-// en el IDE) se queda solo en memoria. Se recoge ANTES del enrutado por hash, que usa el mismo
-// fragmento para las pestañas.
-var LLAVE_SS = 'engram-llave';
-var PREFIJO_LLAVE = 'llave=';
-var MENSAJE_SIN_LLAVE = 'Falta la llave del panel o ya no vale (el demonio se reinició). '
-    + 'Abre el panel con `engram panel`.';
-var llavePanel = recogerLlave();
+// ── Apertura y sesión ─────────────────────────────────────────────────────────
+// `engram panel` y la extensión abren el panel con un vale de un solo uso y las carpetas de trabajo en
+// el FRAGMENTO de la dirección (#vale=...), que el navegador no manda al servidor. Se recogen ANTES del
+// enrutado por hash, que usa el mismo fragmento para las pestañas, y se borran de la barra ANTES de
+// canjear el vale: ni uno ni otras deben quedar en el historial ni en un marcador.
+/** El vale con el que se abrió ESTA carga, o null (recarga, o dirección abierta a mano). */
+var valeDeApertura = recogerApertura();
+/** La sesión con el demonio (panel-sesion.js, su dueño). */
+var sesion = EngramPanelSesion.crear({
+    ventana: window, almacen: almacenSesion, vale: valeDeApertura,
+    // Se mira ahora: al armar el bloqueo, una apertura nueva reescribe la marca.
+    anteriorVigente: EngramPanelBloqueo.actividadVigente(window, almacenSesion()) !== null
+});
 
-/** La llave del fragmento (y la guarda) o, si no viene, la de esta pestaña. '' si no hay. */
-function recogerLlave() {
-    var h = (location.hash || '').replace(/^#/, '');
-    if (h.indexOf(PREFIJO_LLAVE) === 0) {
-        var llave = h.slice(PREFIJO_LLAVE.length);
-        history.replaceState(null, '', location.pathname + location.search);
-        if (llave) {
-            try { window.sessionStorage.setItem(LLAVE_SS, llave); } catch (e) { /* solo en memoria */ }
-            return llave;
-        }
-    }
-    try { return window.sessionStorage.getItem(LLAVE_SS) || ''; } catch (e) { return ''; }
+/** sessionStorage de esta pestaña, o null si el navegador lo bloquea (acceder ya puede lanzar). */
+function almacenSesion() {
+    try { return window.sessionStorage; } catch (e) { return null; }
 }
 
-/** El servidor rechazó la llave: se olvida (no se reintenta con una que ya no vale). */
-function olvidarLlave() {
-    llavePanel = '';
-    try { window.sessionStorage.removeItem(LLAVE_SS); } catch (e) { /* nada guardado */ }
+/** Lee el fragmento de una apertura, guarda sus carpetas (panel-mapa.js, su dueño) y limpia la barra. */
+function recogerApertura() {
+    var f = EngramPanelMapa.leerFragmento(location.hash);
+    if (f.vale === null) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    EngramPanelMapa.fijarCarpetas(almacenSesion(), f.carpetas);
+    return f.vale || null;
 }
 
 /**
- * fetch JSON con manejo de error unificado: lanza si la respuesta no es OK o si el
- * cuerpo trae {isError:true} (convención de los endpoints /mcp/*). Toda petición lleva la
- * llave del demonio; sin llave, o con un 401, lanza MENSAJE_SIN_LLAVE sin más.
+ * Bloqueo por inactividad (dueño del plazo y de la pantalla: panel-bloqueo.js; null si no hay sesión
+ * que proteger).
  */
-function fetchJSON(url, opts) {
-    if (!llavePanel) return Promise.reject(new Error(MENSAJE_SIN_LLAVE));
-    var base = opts || {};
-    var cabeceras = Object.assign({}, base.headers || {}, { Authorization: 'Bearer ' + llavePanel });
-    return fetch(url, Object.assign({}, base, { headers: cabeceras })).then(function (res) {
-        if (res.status === 401) {
-            olvidarLlave();
-            throw new Error(MENSAJE_SIN_LLAVE);
-        }
-        return res.json().catch(function () { return null; }).then(function (json) {
-            if (!res.ok || (json && json.isError)) {
-                var msg = (json && json.error) ? json.error : ('HTTP ' + res.status);
-                throw new Error(msg);
-            }
-            return json;
-        });
-    });
+var bloqueo = null;
+
+/** Olvida todo lo de esta pestaña: la sesión (que además se cierra), las carpetas y el marco del mapa. */
+function olvidarSesion() {
+    sesion.cerrar();
+    EngramPanelMapa.olvidarCarpetas(almacenSesion());
 }
+
+/** fetch JSON a la API con la sesión del panel (ver panel-sesion.js, su dueño). */
+function fetchJSON(url, opts) { return sesion.pedir(url, opts); }
 
 /** YYYY-MM-DD a partir del ISO (los renders del proyecto muestran la fecha, no la hora). */
 function fecha(iso) { return (iso || '').slice(0, 10); }
@@ -146,18 +141,19 @@ function fecha(iso) { return (iso || '').slice(0, 10); }
 // ══════════════════════════════════════════════════════════════════════════════
 // Enrutado por pestañas (hash → sección visible)
 // ══════════════════════════════════════════════════════════════════════════════
-var PESTANAS = ['sparks', 'preferencias', 'config', 'estado'];
+// 'mapa' va la primera y es la de por defecto (decisión de producto: al abrir el panel se ve el mapa).
+var PESTANAS = ['mapa', 'sparks', 'preferencias', 'config', 'estado'];
 // Sub-pestañas de Estado (hash compuesto #estado/<sub>). El orden = el de la sub-nav del HTML.
 var SUBESTADOS = ['salud', 'daemon', 'colmena', 'entorno'];
 
 /**
- * Parte el hash en {tab, sub}. Formato: #tab o #tab/sub. `tab` cae a 'sparks' si falta o es
+ * Parte el hash en {tab, sub}. Formato: #tab o #tab/sub. tab cae a 'mapa' si falta o es
  * desconocido; `sub` se devuelve crudo (lo valida subEstadoActual con su propio default).
  */
 function parseHash() {
     var h = (location.hash || '').replace(/^#/, '');
     var partes = h.split('/');
-    var tab = PESTANAS.indexOf(partes[0]) !== -1 ? partes[0] : 'sparks';
+    var tab = PESTANAS.indexOf(partes[0]) !== -1 ? partes[0] : 'mapa';
     return { tab: tab, sub: partes[1] || '' };
 }
 
@@ -172,8 +168,9 @@ function subEstadoActual() {
 
 /**
  * Muestra una pestaña principal (oculta el resto) y marca su enlace activo. Carga PEREZOSA:
- * Preferencias pide sus datos al entrar; Estado delega en mostrarSubEstado, que solo carga la
- * SUB-pestaña activa (no las cuatro). Sparks ya se carga en el arranque.
+ * Mapa crea su marco la primera vez (y lo conserva); Sparks pide el listado la primera vez que se
+ * entra (arrancar en el mapa no paga un listado que quizá no se mire); Preferencias pide sus datos
+ * al entrar; Estado delega en mostrarSubEstado, que solo carga la SUB-pestaña activa (no las cuatro).
  */
 function mostrarPestana(nombre) {
     for (var i = 0; i < PESTANAS.length; i++) {
@@ -183,7 +180,9 @@ function mostrarPestana(nombre) {
         if (p === nombre) enlace.classList.add('activa');
         else enlace.classList.remove('activa');
     }
-    if (nombre === 'preferencias') cargarPreferencias();
+    if (nombre === 'mapa') EngramPanelMapa.asegurarMarco($('mapa-contenedor'), document);
+    else if (nombre === 'sparks') mostrarSparks();
+    else if (nombre === 'preferencias') cargarPreferencias();
     else if (nombre === 'config') cargarConfig();
     else if (nombre === 'estado') mostrarSubEstado(subEstadoActual());
 }
@@ -212,7 +211,15 @@ function cargarSubEstado(sub) {
     else if (sub === 'entorno') cargarEntorno();
 }
 
-function onHashChange() { mostrarPestana(pestanaActual()); }
+/**
+ * Un fragmento con vale es otra apertura en esta misma pestaña, y cambiar el fragmento no recarga la
+ * página: se recarga para empezar de cero. Es además la única salida de un panel bloqueado, cuyo
+ * contenido ya no existe; cualquier otro cambio se ignora entonces.
+ */
+function onHashChange() {
+    if (EngramPanelMapa.leerFragmento(location.hash).vale !== null) location.reload();
+    else if (!(bloqueo && bloqueo.bloqueado())) mostrarPestana(pestanaActual());
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Cabecera: chip de colmena (visible en todas las pestañas)
@@ -255,6 +262,23 @@ function pintarChipColmena(st) {
 // ══════════════════════════════════════════════════════════════════════════════
 // Pestaña SPARKS
 // ══════════════════════════════════════════════════════════════════════════════
+/**
+ * Entrada de la pestaña Sparks: la primera vez pide el listado; las siguientes solo repinta (el
+ * listado ya está en memoria y repintar aplica un Spark localizado desde el mapa). Un fallo se
+ * muestra y se olvida el intento, de modo que volver a entrar en la pestaña reintenta.
+ */
+function mostrarSparks() {
+    if (sparksListos) { render(); return; }
+    if (cargaSparks) return; // ya en vuelo: render() lo pinta al terminar.
+    cargaSparks = cargarSparks().then(function () {
+        sparksListos = true;
+    }).catch(function (e) {
+        mostrarError('No se pudo cargar el corpus: ' + e.message);
+    }).then(function () {
+        cargaSparks = null;
+    });
+}
+
 function cargarSparks() {
     // Una sola llamada: es local, no hay coste de red. SIN filtro `type` ⇒ el server
     // devuelve TODOS los tipos; aquí se EXCLUYEN las preferencias (tienen su propia
@@ -401,6 +425,10 @@ function poblarTipos() {
 
 /** Sparks que pasan los filtros actuales (búsqueda + proyecto + topic + tipo + visibilidad). */
 function filtrados() {
+    // Localizado desde el mapa: solo ese Spark (el resto de filtros no pueden esconderlo).
+    if (localizadoId !== null) {
+        return sparks.filter(function (s) { return s.id === localizadoId; });
+    }
     var q = $('busqueda').value.trim().toLowerCase();
     var proyecto = $('filtro-proyecto').value;
     var topic = $('filtro-topic').value;
@@ -431,12 +459,15 @@ function filtrados() {
 /** Resetea a la página 1 y repinta. Lo usan los cambios de filtro/búsqueda (el conjunto
  *  filtrado cambia, así que la página vigente deja de tener sentido). */
 function paginarYRender() {
+    // Tocar un filtro o la búsqueda es pedir otra cosa: se suelta el Spark localizado.
+    localizadoId = null;
     paginaActual = 1;
     render();
 }
 
 function render() {
     renderMetricas();
+    pintarLocalizado();
     var cuerpo = $('cuerpo-listado');
     cuerpo.textContent = '';
 
@@ -461,6 +492,53 @@ function render() {
     // La selección por fila SÍ persiste entre re-renders y entre páginas (Set `seleccionados`);
     // el check maestro se reevalúa a partir de ella (marcado solo si toda la PÁGINA visible lo está).
     sincronizarCheckMaestro();
+}
+
+/**
+ * Aviso del Spark localizado desde el mapa, con el enlace para volver. Si el número no está en el
+ * listado (es una preferencia, o se retiró desde que se pintó el mapa) lo dice: dejar una tabla
+ * vacía sin explicación parecería un fallo.
+ */
+function pintarLocalizado() {
+    var aviso = $('sparks-localizado');
+    aviso.hidden = localizadoId === null;
+    if (localizadoId === null) return;
+    var presente = sparks.some(function (s) { return s.id === localizadoId; });
+    $('sparks-localizado-texto').textContent = presente
+        ? 'Spark ' + localizadoId + ' localizado desde el mapa.'
+        : 'El Spark ' + localizadoId + ' no está en el listado (puede ser una preferencia o haberse retirado).';
+}
+
+/**
+ * Contrato con la página del mapa (misma procedencia, ver panel-mapa.js): lo único de panel.js que
+ * el anfitrión web de esa página usa. Así la sesión, su olvido ante un 401 y el enrutado siguen
+ * teniendo UN dueño y la página del mapa no lee sessionStorage por su cuenta.
+ */
+window.EngramPanelApi = {
+    /** fetch JSON con la sesión del panel (rechaza con cómo volver a abrirlo si no hay). */
+    fetchJSON: fetchJSON,
+    /** Carpetas de trabajo con las que se abrió el panel (vacío si se abrió a mano). */
+    carpetas: function () { return EngramPanelMapa.carpetas(almacenSesion()); },
+    /** Lleva a la pestaña Sparks con ese número localizado y su detalle abierto. */
+    abrirSpark: abrirSpark,
+    /**
+     * Engancha al bloqueo por inactividad la ventana de la página del mapa: los eventos de dentro
+     * de un marco no suben a la página, así que el marco avisa por aquí de que hay un usuario.
+     */
+    vigilarActividad: function (ventana) { if (bloqueo) bloqueo.vigilar(ventana); }
+};
+
+/**
+ * Lleva a Sparks con ese id localizado. Cambia de pestaña por el hash (el botón Atrás vuelve al mapa)
+ * y, si ya se está en Sparks, repinta directamente porque el hash no cambia y no habría evento.
+ * @param {number} id Id del Spark que pulsó el usuario en el mapa.
+ */
+function abrirSpark(id) {
+    localizadoId = id;
+    expandedId = id;
+    paginaActual = 1;
+    if (pestanaActual() === 'sparks') mostrarPestana('sparks');
+    else location.hash = '#sparks';
 }
 
 /**
@@ -677,11 +755,15 @@ function cambiarVisibilidad(ids, visibility) {
 // Pestaña PREFERENCIAS
 // ══════════════════════════════════════════════════════════════════════════════
 var preferencias = [];        // Preferencias cargadas (type='preference').
+var prefCapas = [];           // Capas en el orden del demonio, como { nombre, cuando, ficheros }.
+// Lo que el usuario abrió o cerró, por nombre de capa: cada pintado reconstruye los bloques.
+var capasAbiertas = new Map();
 var prefEditandoId = null;    // id de la preferencia en edición inline (o null).
 
 function cargarPreferencias() {
     return fetchJSON('/mcp/get_preferences').then(function (data) {
         preferencias = (data && Array.isArray(data.preferences)) ? data.preferences : [];
+        prefCapas = (data && Array.isArray(data.capas)) ? data.capas : [];
         renderPreferencias();
     }).catch(function (e) {
         mostrarError('No se pudieron cargar las preferencias: ' + e.message);
@@ -694,13 +776,49 @@ function renderPreferencias() {
     var cont = $('pref-listado');
     cont.textContent = '';
     $('pref-vacio').hidden = n !== 0;
-    for (var i = 0; i < n; i++) {
-        var p = preferencias[i];
+    EngramPanelCapas.agruparPorCapa(preferencias, prefCapas).forEach(function (grupo) {
+        cont.appendChild(construirBloqueCapa(grupo));
+    });
+}
+
+/** Bloque plegable de una capa: cabecera, su freno si lo tiene y sus tarjetas. */
+function construirBloqueCapa(grupo) {
+    var bloque = document.createElement('details');
+    bloque.className = 'pref-capa';
+    var guardado = capasAbiertas.get(grupo.nombre);
+    bloque.open = guardado === undefined ? EngramPanelCapas.abiertaDeEntrada(grupo) : guardado;
+    bloque.addEventListener('toggle', function () { capasAbiertas.set(grupo.nombre, bloque.open); });
+
+    var cabecera = document.createElement('summary');
+    cabecera.className = 'pref-capa-cabecera';
+    var nombre = document.createElement('span');
+    nombre.className = 'pref-capa-nombre';
+    nombre.textContent = EngramPanelCapas.titulo(grupo);
+    var resumen = document.createElement('span');
+    resumen.className = 'pref-nota';
+    resumen.textContent = ' · ' + EngramPanelCapas.resumen(grupo);
+    cabecera.appendChild(nombre);
+    cabecera.appendChild(resumen);
+    bloque.appendChild(cabecera);
+
+    var avisoFreno = EngramPanelCapas.freno(grupo);
+    if (avisoFreno) {
+        var freno = document.createElement('p');
+        freno.className = 'pref-capa-freno pref-nota';
+        freno.textContent = avisoFreno;
+        bloque.appendChild(freno);
+    }
+
+    var cuerpo = document.createElement('div');
+    cuerpo.className = 'pref-capa-cuerpo';
+    grupo.preferencias.forEach(function (p) {
         // La tarjeta en edición se sustituye por su formulario inline (mismo id).
-        cont.appendChild(prefEditandoId === p.id
+        cuerpo.appendChild(prefEditandoId === p.id
             ? construirTarjetaPrefEdicion(p)
             : construirTarjetaPref(p));
-    }
+    });
+    bloque.appendChild(cuerpo);
+    return bloque;
 }
 
 function construirTarjetaPref(p) {
@@ -717,14 +835,6 @@ function construirTarjetaPref(p) {
 
     var meta = document.createElement('div');
     meta.className = 'pref-meta';
-    // La capa a la que pertenece (`base` si no tiene otra): el modelo la carga bajo demanda y el
-    // usuario tiene que ver dónde vive cada regla.
-    if (p.capa) {
-        var capaSpan = document.createElement('span');
-        capaSpan.className = 'pref-capa';
-        capaSpan.textContent = 'capa ' + p.capa;
-        meta.appendChild(capaSpan);
-    }
     var fechaTxt = fecha(p.created_at_iso);
     if (fechaTxt) {
         var f = document.createElement('span');
@@ -1656,6 +1766,8 @@ function cablear() {
     // búsqueda RESETEA a la página 1 (paginarYRender): la página vigente pierde sentido cuando
     // el conjunto filtrado cambia bajo los pies.
     $('busqueda').addEventListener('input', paginarYRender);
+    // «Ver todos»: suelta el Spark localizado sin tocar el resto de filtros.
+    $('sparks-ver-todos').addEventListener('click', paginarYRender);
     // Cambiar de proyecto RECALCULA los topics disponibles (cascada) antes de pintar.
     $('filtro-proyecto').addEventListener('change', function () {
         poblarTopics();
@@ -1742,9 +1854,16 @@ function cablear() {
 
 // ── Arranque ───────────────────────────────────────────────────────────────────
 cablear();
-if (!llavePanel) mostrarError(MENSAJE_SIN_LLAVE); // sin llave ninguna carga puede ir bien
-cargarEstadoColmena();               // chip de cabecera (todas las pestañas)
-cargarSparks().catch(function (e) {  // la pestaña por defecto es Sparks: se carga ya
-    mostrarError('No se pudo cargar el corpus: ' + e.message);
-});
-mostrarPestana(pestanaActual());     // enruta a la pestaña del hash (default #sparks)
+if (sesion.hay()) {
+    bloqueo = EngramPanelBloqueo.iniciar({
+        ventana: window, documento: document, olvidar: olvidarSesion, alActuar: sesion.actividad,
+        almacen: almacenSesion, aperturaNueva: valeDeApertura !== null
+    });
+}
+sesion.abierta.catch(function (e) { mostrarError(e.message); }); // sin sesión ninguna carga puede ir bien
+// Pestaña restaurada con el plazo ya vencido: iniciar() la bloquea ANTES de este punto, y no se pide
+// ni se pinta nada del corpus (el DOM ya es el aviso y la sesión se cerró).
+if (!(bloqueo && bloqueo.bloqueado())) {
+    cargarEstadoColmena();           // chip de cabecera (todas las pestañas)
+    mostrarPestana(pestanaActual()); // enruta a la pestaña del hash (default #mapa); cada una carga lo suyo
+}

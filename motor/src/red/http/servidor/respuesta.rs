@@ -67,6 +67,11 @@ impl RespuestaHttp {
                 texto.push_str("\r\n");
             }
         }
+        // `nosniff` en TODA respuesta, también en los rechazos que da el propio servidor: sin él un
+        // navegador puede reinterpretar un cuerpo por su contenido y no por su `Content-Type` (un
+        // JSON o un texto que pasa por script o por HTML). Se emite aquí, único punto por el que
+        // sale cada respuesta, y no en cada constructor, para que ninguna ruta nueva lo olvide.
+        texto.push_str("X-Content-Type-Options: nosniff\r\n");
         // 204 y 304 no llevan `Content-Length` (RFC 9110 §8.6).
         if self.estado != 204 && self.estado != 304 {
             texto.push_str(&format!("Content-Length: {}\r\n", self.cuerpo.len()));
@@ -90,11 +95,13 @@ fn motivo(estado: u16) -> &'static str {
         200 => "OK",
         204 => "No Content",
         400 => "Bad Request",
+        401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         408 => "Request Timeout",
         413 => "Content Too Large",
         414 => "URI Too Long",
+        415 => "Unsupported Media Type",
         431 => "Request Header Fields Too Large",
         500 => "Internal Server Error",
         501 => "Not Implemented",

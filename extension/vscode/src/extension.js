@@ -87,9 +87,8 @@ async function activate(context) {
   // Las preferencias llegan ESTRUCTURADAS (con id, para editar/borrar) vía
   // admin.snapshot — la tool get_preferences devuelve markdown, inservible para la UI.
   prefsProvider = new PrefsTreeProvider(async () => {
-    if (!core || !core.instalado) return [];
-    const snap = await core.snapshot();
-    return Array.isArray(snap.preferencias) ? snap.preferencias : [];
+    if (!core || !core.instalado) return null;
+    return cargarPrefs();
   });
   // createTreeView (no registerTreeDataProvider) para poder fijar .description con el
   // filtro activo (B5) y enfocar vistas desde el buscador (B4).
@@ -441,11 +440,15 @@ function registrarComandos(context) {
   reg('sugoEngram.abrirPanel', () => {
     requireCore();
     PanelWebEngram.show({
+      extensionUri: context.extensionUri,
       // (a→b/c) Estado HTTP del daemon (arrancándolo si hace falta) para decidir la pantalla.
       obtenerHttp: async () => {
         await core.ensureDaemon();
-        return conUrlDelPanel(await esperarHttpDaemon(5, 1000));
+        return esperarHttpDaemon(5, 1000);
       },
+      // Una dirección nueva por llamada (abre el panel una sola vez), con las carpetas abiertas para que
+      // el mapa encienda sus proyectos, igual que la pestaña suelta. La compone el motor.
+      pedirUrl: () => core.urlPanel(carpetasAbiertas()),
       // (c→b) Activar el REST: confirmación modal (toca el .env del proyecto y reinicia el
       // daemon) → escritura del .env por el motor → reinicio → devolver el estado HTTP resultante.
       activarHttp: async () => {
@@ -465,7 +468,7 @@ function registrarComandos(context) {
         await core.stopDaemon();
         await core.ensureDaemon();
         // Tras un reinicio el margen es mayor: arranque frío = cargar el embebedor.
-        return conUrlDelPanel(await esperarHttpDaemon(15, 1000));
+        return esperarHttpDaemon(15, 1000);
       },
       abrirExterno: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
       log,
@@ -574,7 +577,7 @@ function registrarComandos(context) {
       value: pref.lesson || '',
     });
     if (lesson == null) return;
-    const plan = prefsPlan.planRetocar(await cargarPrefs(), pref.id, undefined, lesson);
+    const plan = prefsPlan.planRetocar((await cargarPrefs()).preferencias, pref.id, undefined, lesson);
     if (!plan) { vscode.window.showInformationMessage(`Preferencia #${pref.id} sin cambios.`); return; }
     await aplicarPlanDePrefs(plan);
     vscode.window.showInformationMessage(`Preferencia #${pref.id} actualizada.`);
@@ -640,14 +643,10 @@ function registrarComandos(context) {
 // con la 0.5.0 recién instalada). Se devuelve el último estado leído: si de verdad está
 // desactivado (sin ENGRAM_HTTP en el .env), todos los intentos coinciden y el panel
 // muestra la pantalla de activación igual que antes — solo que ahora sin falsos negativos.
-// Añade al estado HTTP la URL del panel con la llave del demonio (`core.urlPanel()`, es decir
-// `engram panel --json`). PORQUÉ: la API del panel exige la llave (Authorization: Bearer) y el
-// panel la lee del fragmento de su URL; quien la compone es el motor, dueño de dónde está y cómo
-// se lee `daemon.token`. Sin panel activo no hay nada que pedir. La URL lleva la llave: no se
-// registra en el canal de salida.
-async function conUrlDelPanel(http) {
-  if (!http || !http.enabled) return http;
-  return Object.assign({}, http, { url: await core.urlPanel() });
+// Rutas absolutas de las carpetas del espacio de trabajo abierto: única fuente de «qué proyectos
+// están abiertos», común al mapa de la pestaña suelta y al del panel (ambos deben encender los mismos).
+function carpetasAbiertas() {
+  return (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
 }
 
 async function esperarHttpDaemon(intentos, pausaMs) {
@@ -799,21 +798,26 @@ async function aplicarPlanDePrefs(params) {
   return core.admin('preferenciasAplicar', params);
 }
 
-// Carga la lista ESTRUCTURADA de preferencias (con id/capa/fechas) vía admin.snapshot.
+// Carga las preferencias ESTRUCTURADAS (con id/capa/fechas) y la lista de capas vía
+// admin.snapshot. `capas` falta con un motor anterior.
 async function cargarPrefs() {
   const snap = await core.snapshot();
-  return Array.isArray(snap.preferencias) ? snap.preferencias : [];
+  return {
+    preferencias: Array.isArray(snap.preferencias) ? snap.preferencias : [],
+    capas: snap.capas,
+  };
 }
 
 // Abre (o reenfoca) el editor de preferencias y le cablea los callbacks de mutación.
-// Cada callback muta vía tool, refresca el árbol de prefs y devuelve la lista FRESCA
+// Cada callback muta vía tool, refresca el árbol de prefs y devuelve los datos FRESCOS
 // para que el panel re-renderice sus tarjetas (o null si la acción se canceló).
 async function abrirEditorPrefs(focusId) {
-  const prefs = await cargarPrefs();
-  PrefsEditorPanel.show(prefs, {
+  const datos = await cargarPrefs();
+  PrefsEditorPanel.show(datos, {
+    extensionUri: _extensionContext.extensionUri,
     focusId,
     onSave: async ({ id, trigger, lesson }) => {
-      const plan = prefsPlan.planRetocar(await cargarPrefs(), id, trigger, lesson);
+      const plan = prefsPlan.planRetocar((await cargarPrefs()).preferencias, id, trigger, lesson);
       if (plan) await aplicarPlanDePrefs(plan);
       prefsProvider.refresh();
       return cargarPrefs();
@@ -1097,7 +1101,7 @@ function abrirGrafo(context) {
   GrafoPanel.show({
     context,
     admin: (m, p) => { requireCore(); return core.admin(m, p); },
-    carpetas: () => (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+    carpetas: carpetasAbiertas,
     abrirDetalle: (id) => abrirDetalleSpark({ id }),
     log,
   });

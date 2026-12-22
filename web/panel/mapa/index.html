@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<!--
+  Página del mapa del Panel local: la MISMA vista de la extensión de VS Code (sus ficheros los
+  incrusta el demonio desde la carpeta de la vista, su único dueño; aquí no se copia nada) en su
+  propia página, que el panel enseña en un marco del mismo origen. Va aparte porque la vista es
+  dueña de su página (sus estilos tocan html y body) y pisaría los del panel.
+
+  El ORDEN de los scripts es el de SCRIPTS_VISTA (grafoPanel.js, su dueño) y lo vigila una prueba:
+  si cambia allí, esta lista se actualiza con él. anfitrion-web.js va el PRIMERO porque define
+  acquireVsCodeApi, que puente.js llama nada más cargar.
+
+  Ni scripts, ni estilos, ni manejadores en línea: la política de contenido con la que el demonio
+  sirve esta página (rest/cabeceras.rs) no los deja pasar. Los colores están en tema.css.
+-->
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Mapa del corpus</title>
+<link rel="stylesheet" href="/panel/mapa/mapa.css">
+<link rel="stylesheet" href="/panel/mapa/tema.css">
+</head>
+<body class="engram-oscuro">
+<div id="grafo"></div>
+<script src="/panel/mapa/anfitrion-web.js"></script>
+<script src="/panel/mapa/puente.js"></script>
+<script src="/panel/mapa/estilo.js"></script>
+<script src="/panel/mapa/paleta.js"></script>
+<script src="/panel/mapa/luces.js"></script>
+<script src="/panel/mapa/camara.js"></script>
+<script src="/panel/mapa/geometria.js"></script>
+<script src="/panel/mapa/modelo.js"></script>
+<script src="/panel/mapa/dibujo.js"></script>
+<script src="/panel/mapa/pintorGpu.js"></script>
+<script src="/panel/mapa/pintor.js"></script>
+<script src="/panel/mapa/leyenda.js"></script>
+<script src="/panel/mapa/etiqueta.js"></script>
+<script src="/panel/mapa/interaccion.js"></script>
+<script src="/panel/mapa/mapa.js"></script>
+<script src="/panel/mapa/arranque.js"></script>
+</body>
+</html>

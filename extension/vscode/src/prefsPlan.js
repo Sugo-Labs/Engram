@@ -51,9 +51,4 @@ function planBorrar(id) {
   return paramsDe([{ op: 'retirar', id, motivo: MOTIVO_BORRADO }]);
 }
 
-/** Nombre de la capa de una preferencia tal como la manda el snapshot (`base` si no trae). */
-function capaDe(pref) {
-  return pref && typeof pref.capa === 'string' && pref.capa ? pref.capa : 'base';
-}
-
-module.exports = { ORIGEN, planCrear, planRetocar, planBorrar, capaDe };
+module.exports = { ORIGEN, planCrear, planRetocar, planBorrar };

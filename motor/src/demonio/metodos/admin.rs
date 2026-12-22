@@ -1,9 +1,9 @@
 //! Métodos `admin.*` que no necesitan nada más que el estado: sondeo, versión, recarga, apagado,
-//! lista de herramientas y el rechazo fijo de `auth` repetido. Los métodos con base de datos del
-//! panel están en [`super::panel`].
+//! lista de herramientas, vale de apertura del panel y el rechazo fijo de `auth` repetido. Los
+//! métodos con base de datos del panel están en [`super::panel`].
 //!
 //! Puerta pública: [`ping`], [`version`], [`reload`], [`respuesta_reload`], [`shutdown`], [`tools`],
-//! [`ya_autenticado`], [`no_implementado`].
+//! [`panel_vale`], [`ya_autenticado`], [`no_implementado`].
 
 use crate::compat_js::{a_cadena_js, ahora_ms, es_verdadero_js};
 use crate::demonio::herramientas;
@@ -98,6 +98,28 @@ pub fn shutdown(p: &Peticion) -> Resultado {
 pub fn tools(_p: &Peticion) -> Resultado {
     let lista = herramientas::lista().map_err(|e| ErrorTuberia::Internal(e.to_string()))?;
     Ok(objeto([("tools", Valor::Lista(lista.to_vec()))]))
+}
+
+/// `admin.panelVale`: `{vale}`, un vale nuevo para abrir el panel una vez
+/// ([`crate::demonio::accesos`]). Llega por la tubería, ya autenticada: quien lo pide es el dueño.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::Internal`] si el panel no está en marcha o el sistema no da aleatorio. Nunca
+/// `bad_request`: ese código es el del método que un demonio más antiguo no conoce, y quien llama lo
+/// lee así.
+pub fn panel_vale(p: &Peticion) -> Resultado {
+    if p.estado.puerto_rest().is_none() {
+        return Err(ErrorTuberia::Internal(
+            "el panel no está en marcha".to_string(),
+        ));
+    }
+    let vale = p
+        .estado
+        .accesos
+        .emitir_vale()
+        .map_err(|e| ErrorTuberia::Internal(e.to_string()))?;
+    Ok(objeto([("vale", Valor::Texto(vale.texto()))]))
 }
 
 /// Error `not_implemented` de un método (o herramienta, o evento) pendiente de portar. UN solo

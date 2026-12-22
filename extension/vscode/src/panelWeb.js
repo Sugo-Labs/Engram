@@ -11,20 +11,20 @@ const DOC_URL = 'https://github.com/Sugo-Labs/Engram/blob/master/extension/vscod
 // (cargando → embebido | desactivado | error) y hablar con el HOST por postMessage.
 //
 // DI estricto: este módulo NO conoce el core. La extensión le inyecta callbacks async
-// (obtenerHttp/activarHttp/abrirExterno/log); aquí solo se orquestan y se renderiza.
+// (obtenerHttp/activarHttp/pedirUrl/abrirExterno/log); aquí solo se orquestan y se renderiza.
 //
 // PORQUÉ el sondeo va en el HOST y NUNCA con fetch() desde el webview: un fetch() lanzado
 // desde el documento del webview viaja con Origin `vscode-webview://…`, que la guarda
-// same-origin de src/http-server.js responde con 403. En cambio (verificado):
+// de mismo origen del REST responde con 403. En cambio (verificado):
 //   (a) la navegación GET del iframe NO lleva cabecera Origin → pasa la guarda;
 //   (b) los fetch() de panel.js DENTRO del iframe son same-origin (http://127.0.0.1:puerto).
 // Por eso quien comprueba que el REST responde 200 es el proceso Node de la extensión
 // (módulo node:http), no el JS del webview.
 //
-// La LLAVE: la API del panel exige la llave del demonio (Authorization: Bearer). El host recibe
-// en `url` la dirección con la llave en el fragmento (`/#llave=…`, compuesta por el motor con
-// `engram panel --json`) y es ESA la que carga el iframe y la que se abre en el navegador: el
-// panel la recoge del fragmento. El sondeo pide `/`, que es estático y no la necesita.
+// La DIRECCIÓN: lleva un vale que abre el panel UNA vez (la compone el motor con `engram panel
+// --json`), así que no se guarda ni se reutiliza. Se pide una nueva cada vez que el documento del marco
+// se monta (también cuando el editor lo recarga al llevar la pestaña a otra ventana, ver panelMarco.js) y
+// cada vez que se abre en el navegador. No debe ir al log. El sondeo pide `/`, que es estático y no la necesita.
 class PanelWebEngram {
   // Un único panel reutilizado (como SparkPanel): reabrir el comando lo reenfoca y refresca.
   static _current = null;
@@ -33,10 +33,13 @@ class PanelWebEngram {
    * Abre (o reenfoca) el panel embebido y arranca su máquina de estados.
    *
    * @param {Object} cbs Callbacks inyectados por la extensión (todos async salvo abrirExterno).
-   * @param {() => Promise<{enabled: boolean, port?: number, url?: string}>} cbs.obtenerHttp
-   *   Resuelve el estado HTTP del daemon (arrancándolo si hace falta). `{enabled:true, port, url}`
-   *   = REST vivo; `url` lleva la llave del demonio en el fragmento.
-   * @param {() => Promise<{enabled: boolean, port?: number, url?: string}|null>} cbs.activarHttp Escribe
+   * @param {import('vscode').Uri} cbs.extensionUri Raíz de la extensión, de donde salen los scripts
+   *   del documento del marco.
+   * @param {() => Promise<{enabled: boolean, port?: number}>} cbs.obtenerHttp Resuelve el estado HTTP
+   *   del daemon (arrancándolo si hace falta). `{enabled:true, port}` = REST vivo.
+   * @param {() => Promise<string>} cbs.pedirUrl Pide al motor una dirección nueva, que abre el panel
+   *   una sola vez. Rechaza con el motivo si no la hay.
+   * @param {() => Promise<{enabled: boolean, port?: number}|null>} cbs.activarHttp Escribe
    *   ENGRAM_HTTP=1 y reinicia el daemon; devuelve el estado HTTP resultante, o `null` si el
    *   usuario canceló la confirmación (el panel se queda en su pantalla).
    * @param {(url: string) => any} cbs.abrirExterno Abre una URL en el navegador del sistema.
@@ -55,7 +58,11 @@ class PanelWebEngram {
       'engramPanelWeb',
       'Panel Engram',
       col,
-      { enableScripts: true, retainContextWhenHidden: true },
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(cbs.extensionUri, 'src')],
+      },
     );
     PanelWebEngram._current = new PanelWebEngram(panel, cbs);
     PanelWebEngram._current._flujo();
@@ -66,8 +73,6 @@ class PanelWebEngram {
     this._panel = panel;
     this._cbs = cbs || {};
     this._port = null;
-    // URL del panel CON la llave (fragmento #llave=…). Nunca va al log.
-    this._url = null;
     this._disposed = false;
     // Token de sondeo: cada re-ejecución del flujo lo incrementa para que los sondeos en
     // curso (setTimeout recursivo) se auto-invaliden y no pisen el render de otro estado.
@@ -81,20 +86,32 @@ class PanelWebEngram {
   // Sólo escribe el HTML si el panel sigue vivo (un await puede resolver tras cerrarlo).
   _render(html) { if (!this._disposed) this._panel.webview.html = html; }
 
-  _urlActual() { return this._url; }
+  // Pide una dirección nueva y se la da a `usar`; si el motor no la da, lo cuenta en pantalla.
+  async _conDireccionNueva(usar) {
+    let url;
+    try {
+      url = await this._cbs.pedirUrl();
+    } catch (e) {
+      this._log(`pedirUrl falló: ${e.message || e}`);
+      this._render(this._htmlError(`No se pudo abrir el panel: ${e.message || e}`));
+      return;
+    }
+    if (!this._disposed) usar(url);
+  }
 
-  // Mensajes del webview → acciones del host. Los botones postean {type, url?}.
+  // Mensajes del webview → acciones del host. Los botones postean {type}.
   _onMensaje(msg) {
     if (!msg || !msg.type) return;
     if (msg.type === 'activar') {
       this._activar();
     } else if (msg.type === 'reintentar') {
       this._flujo();
+    } else if (msg.type === 'montado') {
+      this._conDireccionNueva((url) => this._panel.webview.postMessage({ type: 'direccion', url }));
     } else if (msg.type === 'abrirExterno') {
-      const url = msg.url || this._urlActual();
-      if (url && typeof this._cbs.abrirExterno === 'function') {
+      this._conDireccionNueva((url) => {
         Promise.resolve(this._cbs.abrirExterno(url)).catch((e) => this._log(`abrirExterno falló: ${e.message || e}`));
-      }
+      });
     }
   }
 
@@ -114,7 +131,6 @@ class PanelWebEngram {
     info = info || { enabled: false };
     if (info.enabled) {
       this._port = info.port;
-      this._url = info.url || null;
       this._sondearYMostrar(info.port);
     } else {
       this._render(this._htmlDesactivado());
@@ -136,7 +152,6 @@ class PanelWebEngram {
     if (!res) { this._render(this._htmlDesactivado()); return; } // usuario canceló el modal
     if (res.enabled) {
       this._port = res.port;
-      this._url = res.url || null;
       this._sondearYMostrar(res.port);
     } else {
       this._render(this._htmlError('El daemon se reinició, pero su panel REST sigue desactivado.'));
@@ -144,16 +159,11 @@ class PanelWebEngram {
   }
 
   // Estado (b): sondear el REST DESDE EL HOST (ver cabecera de la clase) y, al responder
-  // 200, embeber el iframe con la URL CON llave. Reintentos cada 500 ms, timeout 1500 ms por
-  // intento, tope 20 s. Los textos visibles usan la dirección SIN llave.
+  // 200, pintar el documento del marco, que pedirá su dirección al montarse. Reintentos cada 500 ms,
+  // timeout 1500 ms por intento, tope 20 s. Los textos visibles usan la dirección sin vale.
   _sondearYMostrar(port) {
     const token = ++this._sondeoToken;
     const url = 'http://127.0.0.1:' + Number(port) + '/';
-    const conLlave = this._url;
-    if (!conLlave) {
-      this._render(this._htmlError('El motor no devolvió la URL del panel con su llave.'));
-      return;
-    }
     this._render(this._htmlCargando(`Conectando con el panel local (${url})…`));
     const inicio = Date.now();
     const MAX_MS = 20000;
@@ -162,7 +172,7 @@ class PanelWebEngram {
       if (this._disposed || token !== this._sondeoToken) return; // sondeo obsoleto
       this._sondearUnaVez(port).then((ok) => {
         if (this._disposed || token !== this._sondeoToken) return;
-        if (ok) { this._render(this._htmlIframe(conLlave)); return; }
+        if (ok) { this._render(this._htmlMarco()); return; }
         if (Date.now() - inicio >= MAX_MS) {
           this._render(this._htmlError(
             `El panel local no respondió en ${MAX_MS / 1000} s (${url}). ¿Arrancó el daemon el REST?`,
@@ -192,7 +202,7 @@ class PanelWebEngram {
   // ── HTML ────────────────────────────────────────────────────────────────────
 
   // Chrome común de las pantallas informativas (cargando/desactivado/error). El script
-  // cablea cualquier botón [data-accion] a un postMessage {type, url?} (webview → host).
+  // cablea cualquier botón [data-accion] a un postMessage {type} (webview → host).
   _shell(inner) {
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -229,7 +239,7 @@ class PanelWebEngram {
   <script>
     const vscode = acquireVsCodeApi();
     for (const b of document.querySelectorAll('button[data-accion]')) {
-      b.addEventListener('click', () => vscode.postMessage({ type: b.dataset.accion, url: b.dataset.url || undefined }));
+      b.addEventListener('click', () => vscode.postMessage({ type: b.dataset.accion }));
     }
   </script>
 </body></html>`;
@@ -255,12 +265,11 @@ class PanelWebEngram {
     );
   }
 
-  // (d) Error/timeout: motivo + reintentar + (si hay URL con llave) abrir en el navegador. Sin
-  // llave no se ofrece: el panel abierto sin ella no podría cargar nada.
+  // (d) Error/timeout: motivo + reintentar + (si el REST llegó a estar en marcha) abrir en el
+  // navegador.
   _htmlError(motivo) {
-    const url = this._urlActual();
-    const externo = url
-      ? `<button class="ghost" data-accion="abrirExterno" data-url="${escapeHtml(url)}">Abrir en el navegador</button>`
+    const externo = this._port
+      ? '<button class="ghost" data-accion="abrirExterno">Abrir en el navegador</button>'
       : '';
     return this._shell(
       '<h1>No se pudo cargar el panel</h1>'
@@ -269,17 +278,24 @@ class PanelWebEngram {
     );
   }
 
-  // (b) Panel embebido a sangre completa. CSP restrictiva que sólo permite el iframe al
-  // loopback (frame-src http://127.0.0.1:*); el resto de fuentes, denegadas.
-  _htmlIframe(url) {
+  // (b) Panel embebido a sangre completa. CSP restrictiva que sólo permite los scripts propios y el
+  // iframe al loopback (frame-src http://127.0.0.1:*); el resto de fuentes, denegadas. La dirección del
+  // iframe no va aquí: la pide panelMarco.js al montarse.
+  _htmlMarco() {
+    const webview = this._panel.webview;
+    const script = (...tramos) => {
+      const uri = webview.asWebviewUri(vscode.Uri.joinPath(this._cbs.extensionUri, 'src', ...tramos));
+      return `<script src="${escapeHtml(uri.toString())}"></script>`;
+    };
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src http://127.0.0.1:*; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src http://127.0.0.1:*; style-src 'unsafe-inline'; script-src ${webview.cspSource};">
 <style>
   html, body { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden;
                background: var(--vscode-editor-background); }
   iframe { border: 0; margin: 0; padding: 0; height: 100%; width: 100%; display: block; }
 </style></head><body>
-  <iframe src="${escapeHtml(url)}" title="Panel Engram"></iframe>
+${script('grafo', 'vista', 'puente.js')}
+${script('panelMarco.js')}
 </body></html>`;
   }
 }

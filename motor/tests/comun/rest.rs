@@ -3,8 +3,8 @@
 //! rutas hostiles que un cliente cortés nunca enviaría. Una sola copia para las pruebas de
 //! rutas y las diferenciales.
 //!
-//! La API exige la llave del demonio (auditoría M7-05): [`pedir`] la manda siempre, como hace el
-//! panel; [`pedir_sin_llave`] y [`enviar`] mandan solo lo que se les da.
+//! La API exige una sesión del panel: [`servir`] abre una y [`pedir`] la manda siempre, como hace el
+//! panel; [`pedir_sin_sesion`] y [`enviar`] mandan solo lo que se les da.
 
 #![expect(
     clippy::unwrap_used,
@@ -14,6 +14,7 @@
 use super::armado::Armado;
 use super::cruda::json;
 use super::herramientas::{con_variables, UnCubo};
+use engram_motor::demonio::accesos::{AccesosDelPanel, Canje};
 use engram_motor::demonio::rest::ManejadorRest;
 use engram_motor::demonio::Documentos;
 use engram_motor::json::Valor;
@@ -45,11 +46,16 @@ impl Recibida {
     }
 }
 
-/// Un REST en marcha y la llave del demonio que lo sirve.
+/// Cuerpo de una respuesta como JSON.
+pub fn cuerpo(r: &Recibida) -> Valor {
+    json(&r.texto())
+}
+
+/// Un REST en marcha y una sesión abierta en él.
 pub struct Rest {
     servidor: ServidorHttp,
-    /// La llave del demonio (su `daemon.token`).
-    pub llave: String,
+    /// Clave de la sesión que manda [`pedir`].
+    pub sesion: String,
 }
 
 impl Rest {
@@ -65,7 +71,16 @@ pub fn servir(a: &Armado) -> Rest {
     Rest {
         servidor: ServidorHttp::iniciar(0, LimitesServidor::default(), Arc::new(manejador))
             .unwrap(),
-        llave: a.testigo(),
+        sesion: abrir_sesion(&a.d().estado().accesos),
+    }
+}
+
+/// La clave de una sesión nueva, por el camino de producción (vale y canje) pero sin HTTP.
+pub fn abrir_sesion(accesos: &AccesosDelPanel) -> String {
+    let vale = accesos.emitir_vale().unwrap();
+    match accesos.canjear(&vale).unwrap() {
+        Canje::Abierta(clave) => clave.texto(),
+        otro => panic!("el vale recién emitido no abre sesión: {otro:?}"),
     }
 }
 
@@ -95,15 +110,15 @@ pub fn enviar(rest: &Rest, peticion: &[u8]) -> Recibida {
     }
 }
 
-/// Petición con `Host` correcto, la llave del demonio, `Connection: close` y, si hay `cuerpo`, su
+/// Petición con `Host` correcto, la sesión abierta por [`servir`], `Connection: close` y, si hay `cuerpo`, su
 /// `Content-Length`.
 pub fn pedir(rest: &Rest, metodo: &str, ruta: &str, extra: &str, cuerpo: Option<&str>) -> Recibida {
-    let con_llave = format!("Authorization: Bearer {}\r\n{extra}", rest.llave);
-    pedir_sin_llave(rest, metodo, ruta, &con_llave, cuerpo)
+    let con_sesion = format!("Authorization: Bearer {}\r\n{extra}", rest.sesion);
+    pedir_sin_sesion(rest, metodo, ruta, &con_sesion, cuerpo)
 }
 
-/// Como [`pedir`], pero sin añadir la llave: la cabecera `Authorization`, si alguna, va en `extra`.
-pub fn pedir_sin_llave(
+/// Como [`pedir`], pero sin añadir la sesión: la cabecera `Authorization`, si alguna, va en `extra`.
+pub fn pedir_sin_sesion(
     rest: &Rest,
     metodo: &str,
     ruta: &str,

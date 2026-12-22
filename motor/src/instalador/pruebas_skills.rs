@@ -143,7 +143,7 @@ fn la_segunda_pasada_no_escribe_nada() {
     let texto = aplicar(&m, plan(&m));
     assert!(texto.contains("0 materializada(s)"), "{texto}");
     assert!(
-        texto.contains("0 creados · 0 re-enlazados · 1 ya OK"),
+        texto.contains("0 creados · 0 re-enlazados · 2 ya OK"),
         "{texto}"
     );
     assert_eq!(
@@ -203,7 +203,15 @@ fn no_procede_sin_claude_con_la_skill_en_el_workspace_ni_en_un_clon() {
             .join("SKILL.md"),
         "# del workspace\n",
     );
-    assert!(plan(&m).is_empty());
+    // Manda en SU nombre: la skill del workspace no se materializa, pero la orden `engram-panel`
+    // (que el workspace no aporta) sí.
+    let acciones = plan(&m);
+    assert_eq!(acciones.len(), 1, "{acciones:?}");
+    assert!(
+        acciones[0].descripcion.contains("[engram-panel]"),
+        "{}",
+        acciones[0].descripcion
+    );
 
     let m = Maquina::nueva("sk-clon", true);
     escribir_en(
@@ -241,4 +249,102 @@ fn un_enlace_que_se_reapunta_se_dice_en_el_plan_y_al_aplicar() {
     // Sin nada que reapuntar, no se menciona.
     let m = Maquina::nueva("sk-sin-reapunte", true);
     assert!(!plan(&m)[0].descripcion.contains("reapuntará"));
+}
+
+const ORDEN: &str = "engram-panel";
+
+/// `~/.claude/skills/engram-panel`.
+fn enlace_orden(m: &Maquina) -> PathBuf {
+    Path::new(&m.entorno.home)
+        .join(".claude")
+        .join("skills")
+        .join(ORDEN)
+}
+
+/// Criterio 20 (instalar): tras instalar, `/engram-panel` existe en `~/.claude/skills` (Claude
+/// Code expone cada skill como orden con su nombre), apunta a la copia materializada y su texto
+/// llama a ESTE ejecutable con `panel` y ninguna opción (las que hay enseñan la dirección que abre el
+/// panel, que quedaría en la conversación): ni la marca sin resolver ni una dirección. Segunda pasada: no reescribe nada (idempotente).
+#[test]
+fn instalar_deja_la_orden_engram_panel_con_la_ruta_del_ejecutable() {
+    let m = Maquina::nueva("orden-panel", true);
+    aplicar(&m, plan(&m));
+    let texto = std::fs::read_to_string(enlace_orden(&m).join("SKILL.md")).unwrap();
+    assert!(texto.contains("name: engram-panel"), "{texto}");
+    assert!(
+        texto.contains(&m.entorno.ejecutable_instalado()),
+        "la orden no compone la ruta: usa el ejecutable instalado\n{texto}"
+    );
+    assert!(texto.contains("\" panel`"), "{texto}");
+    assert!(!texto.contains(recursos::MARCA_EJECUTABLE), "{texto}");
+    assert!(
+        !texto.contains("#vale=") && !texto.contains("127.0.0.1"),
+        "la orden no guarda ni compone la dirección: {texto}"
+    );
+    let fichero = materializada(&m)
+        .parent()
+        .unwrap()
+        .join(ORDEN)
+        .join("SKILL.md");
+    let antes = std::fs::metadata(&fichero).unwrap().modified().unwrap();
+    let segunda = aplicar(&m, plan(&m));
+    assert!(segunda.contains("0 materializada(s)"), "{segunda}");
+    assert_eq!(
+        std::fs::metadata(&fichero).unwrap().modified().unwrap(),
+        antes
+    );
+}
+
+/// Criterio 20 (desinstalar): no queda la orden ni su copia, y lo ajeno de la misma carpeta
+/// (otra skill del usuario) sigue donde estaba.
+#[test]
+fn desinstalar_retira_la_orden_sin_tocar_ficheros_ajenos_de_la_carpeta() {
+    let m = Maquina::nueva("orden-panel-fuera", true);
+    let ajena = Path::new(&m.entorno.home)
+        .join(".claude")
+        .join("skills")
+        .join("mia");
+    escribir_en(&ajena.join("SKILL.md"), "# mía\n");
+    aplicar(&m, plan(&m));
+    assert!(enlace_orden(&m).join("SKILL.md").is_file());
+    let retirada = plan_retirada::planificar(&m.entorno, None, false, true);
+    aplicar(&m, retirada.acciones);
+    assert!(std::fs::symlink_metadata(enlace_orden(&m)).is_err());
+    assert!(!Path::new(&m.entorno.raiz).join("skills").exists());
+    assert_eq!(
+        std::fs::read_to_string(ajena.join("SKILL.md")).unwrap(),
+        "# mía\n"
+    );
+}
+
+/// Una carpeta del usuario llamada `engram-panel` no se pisa: sale «revisar a mano» y se
+/// conserva; al desinstalar tampoco se toca (no es un enlace nuestro).
+#[test]
+fn una_orden_engram_panel_del_usuario_no_se_pisa_ni_se_retira() {
+    let m = Maquina::nueva("orden-panel-ajena", true);
+    escribir_en(&enlace_orden(&m).join("SKILL.md"), "# mi orden\n");
+    let acciones = plan(&m);
+    assert!(
+        acciones.iter().any(|a| a.tipo == Tipo::Manual),
+        "{acciones:?}"
+    );
+    aplicar(&m, acciones);
+    assert_eq!(
+        std::fs::read_to_string(enlace_orden(&m).join("SKILL.md")).unwrap(),
+        "# mi orden\n"
+    );
+    let retirada = plan_retirada::planificar(&m.entorno, None, false, true);
+    aplicar(&m, retirada.acciones);
+    assert_eq!(
+        std::fs::read_to_string(enlace_orden(&m).join("SKILL.md")).unwrap(),
+        "# mi orden\n"
+    );
+}
+
+/// La orden NO es un prompt MCP: lleva la ruta del ejecutable de esta máquina y solo tiene
+/// sentido instalada; el servidor sigue sirviendo solo las skills de producto.
+#[test]
+fn la_orden_no_se_sirve_como_prompt_mcp() {
+    assert!(recursos::skills().iter().all(|(n, _)| *n != ORDEN));
+    assert!(recursos::ordenes().iter().any(|(n, _)| *n == ORDEN));
 }

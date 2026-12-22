@@ -7,7 +7,10 @@ mod comun;
 use comun::armado::Armado;
 use comun::cruda::json;
 use comun::herramientas::{con_variables, herramienta, UnCubo};
-use comun::rest::{con_rest, enviar, http_del_estado, pedir, pedir_sin_llave, servir};
+use comun::rest::{
+    abrir_sesion, con_rest, cuerpo, enviar, http_del_estado, pedir, pedir_sin_sesion, servir,
+};
+use engram_motor::demonio::accesos::{Canje, ClaveDeAcceso};
 use engram_motor::demonio::Documentos;
 use engram_motor::json::Valor;
 use std::sync::Arc;
@@ -19,18 +22,18 @@ fn demonio(nombre: &str) -> Armado {
 }
 
 #[test]
-fn sirve_el_panel_incrustado_sin_llave() {
+fn sirve_el_panel_incrustado_sin_sesion() {
     let a = demonio("rest-panel");
     let s = servir(&a);
-    // El panel tiene que cargar para poder leer la llave de su URL: lo estático va sin ella.
-    let raiz = pedir_sin_llave(&s, "GET", "/", "", None);
+    // El panel tiene que cargar para poder leer el vale de su URL: lo estático va sin sesión.
+    let raiz = pedir_sin_sesion(&s, "GET", "/", "", None);
     assert_eq!(raiz.estado, 200);
     assert_eq!(
         raiz.cabecera("content-type"),
         Some("text/html; charset=utf-8")
     );
     assert!(!raiz.cuerpo.is_empty());
-    let css = pedir_sin_llave(&s, "GET", "/panel/panel.css", "", None);
+    let css = pedir_sin_sesion(&s, "GET", "/panel/panel.css", "", None);
     assert_eq!(css.estado, 200);
     for fichero in [
         "/panel/panel.js",
@@ -38,7 +41,7 @@ fn sirve_el_panel_incrustado_sin_llave() {
         "/panel/index.html",
     ] {
         assert_eq!(
-            pedir_sin_llave(&s, "GET", fichero, "", None).estado,
+            pedir_sin_sesion(&s, "GET", fichero, "", None).estado,
             200,
             "{fichero}"
         );
@@ -51,11 +54,14 @@ fn sirve_el_panel_incrustado_sin_llave() {
 }
 
 #[test]
-fn la_api_exige_la_llave_del_demonio() {
-    let a = demonio("rest-llave");
+fn la_api_exige_una_sesion_y_la_llave_del_demonio_no_lo_es() {
+    let a = demonio("rest-sesion");
     let s = servir(&a);
-    let mala = format!("Authorization: Bearer {}\r\n", "0".repeat(64));
-    let otro_esquema = format!("Authorization: Basic {}\r\n", s.llave);
+    let inventada = format!("Authorization: Bearer {}\r\n", "0".repeat(64));
+    let otro_esquema = format!("Authorization: Basic {}\r\n", s.sesion);
+    let llave = format!("Authorization: Bearer {}\r\n", a.testigo());
+    let vale = a.d().estado().accesos.emitir_vale().unwrap();
+    let sin_canjear = format!("Authorization: Bearer {}\r\n", vale.texto());
     let rutas: [(&str, &str, Option<&str>); 6] = [
         ("GET", "/mcp/health", None),
         ("GET", "/mcp/list_memories", None),
@@ -69,26 +75,127 @@ fn la_api_exige_la_llave_del_demonio() {
         ("GET", "/nada", None),
     ];
     for (metodo, ruta, cuerpo) in rutas {
-        for extra in ["", mala.as_str(), otro_esquema.as_str()] {
-            let r = pedir_sin_llave(&s, metodo, ruta, extra, cuerpo);
+        for extra in [
+            "",
+            inventada.as_str(),
+            otro_esquema.as_str(),
+            llave.as_str(),
+            sin_canjear.as_str(),
+        ] {
+            let r = pedir_sin_sesion(&s, metodo, ruta, extra, cuerpo);
             assert_eq!(r.estado, 401, "{metodo} {ruta} con {extra:?}");
             assert_eq!(r.cabecera("content-type"), Some("application/json"));
             assert_eq!(r.cabecera("www-authenticate"), Some("Bearer"));
             assert!(r.texto().contains("engram panel"), "{}", r.texto());
             assert!(r.texto().contains("\"isError\":true"), "{}", r.texto());
-            // Ni la llave buena ni la mandada vuelven en la respuesta.
-            assert!(!r.texto().contains(&s.llave) && !r.texto().contains("0000000000"));
+            // Nada de lo mandado vuelve en la respuesta.
+            for secreto in [&s.sesion, &a.testigo(), &vale.texto(), "0000000000"] {
+                assert!(!r.texto().contains(secreto));
+            }
         }
     }
     // Una 401 no deja rastro: el `.env` sigue sin la variable que el PUT quería escribir.
     let env = std::fs::read_to_string(a.dir.join(".env")).unwrap_or_default();
     assert!(!env.contains("ENGRAM_RERANKER"), "{env}");
-    // Con la llave buena, la API responde.
+    // Con una sesión abierta, la API responde.
     assert_eq!(pedir(&s, "GET", "/mcp/health", "", None).estado, 200);
     assert_eq!(pedir(&s, "GET", "/mcp/list_memories", "", None).estado, 200);
     assert_eq!(pedir(&s, "GET", "/nada", "", None).estado, 404);
-    // La llave del registro del demonio tampoco aparece.
-    assert!(!a.log().contains(&s.llave));
+    // En el registro del demonio tampoco queda nada de eso.
+    for secreto in [&s.sesion, &a.testigo(), &vale.texto()] {
+        assert!(!a.log().contains(secreto));
+    }
+}
+
+/// Cabeceras de endurecimiento: `nosniff` en TODA respuesta (estático, API y rechazos) y
+/// `no-store` solo en la API (lo estático se puede cachear: no lleva datos del corpus).
+#[test]
+fn las_respuestas_llevan_nosniff_y_la_api_ademas_no_store() {
+    let a = demonio("rest-cabeceras");
+    let s = servir(&a);
+    for fichero in ["/", "/panel/panel.js", "/panel/nada-de-esto"] {
+        let r = pedir_sin_sesion(&s, "GET", fichero, "", None);
+        assert_eq!(
+            r.cabecera("x-content-type-options"),
+            Some("nosniff"),
+            "{fichero}"
+        );
+        assert_eq!(r.cabecera("cache-control"), None, "{fichero}");
+    }
+    let sin_sesion = pedir_sin_sesion(&s, "GET", "/mcp/health", "", None);
+    let buena = pedir(&s, "GET", "/mcp/health", "", None);
+    let desconocida = pedir(&s, "GET", "/nada", "", None);
+    let ajena = pedir(
+        &s,
+        "GET",
+        "/mcp/health",
+        "Origin: http://evil.example\r\n",
+        None,
+    );
+    for (nombre, r) in [
+        ("401", sin_sesion),
+        ("200", buena),
+        ("404", desconocida),
+        ("403", ajena),
+    ] {
+        assert_eq!(
+            r.cabecera("x-content-type-options"),
+            Some("nosniff"),
+            "{nombre}"
+        );
+        assert_eq!(r.cabecera("cache-control"), Some("no-store"), "{nombre}");
+    }
+}
+
+/// Las cabeceras de aislamiento, leídas del cable: las páginas llevan su política de contenido, no
+/// mandan `Referer` y no guardan relación con quien las abre; lo demás no lo puede cargar otra web.
+/// Las páginas NO llevan `Cross-Origin-Resource-Policy`: el editor las enseña en un marco suyo.
+#[test]
+fn cada_clase_de_respuesta_lleva_sus_cabeceras_de_aislamiento() {
+    const DE_PAGINA: [(&str, &str); 3] = [
+        (
+            "content-security-policy",
+            "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; \
+             connect-src 'self'; frame-src 'self'; worker-src 'none'; base-uri 'none'; \
+             form-action 'none'; frame-ancestors 'self' vscode-webview: vscode-file:",
+        ),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-opener-policy", "same-origin"),
+    ];
+    const DE_LO_DEMAS: (&str, &str) = ("cross-origin-resource-policy", "same-origin");
+    let a = demonio("rest-aislamiento");
+    let s = servir(&a);
+    for pagina in [
+        "/",
+        "/panel/index.html",
+        "/panel/mapa/",
+        "/panel/mapa/index.html",
+    ] {
+        let r = pedir_sin_sesion(&s, "GET", pagina, "", None);
+        assert_eq!(r.estado, 200, "{pagina}");
+        for (nombre, valor) in DE_PAGINA {
+            assert_eq!(r.cabecera(nombre), Some(valor), "{pagina}");
+        }
+        assert_eq!(r.cabecera(DE_LO_DEMAS.0), None, "{pagina}");
+    }
+    let ajena = "Origin: http://evil.example\r\n";
+    for (ruta, extra, estado) in [
+        ("/panel/panel.js", "", 200),
+        ("/panel/mapa/mapa.css", "", 200),
+        ("/panel/nada-de-esto", "", 404),
+        ("/mcp/health", "", 200),
+        ("/nada", "", 404),
+        ("/mcp/health", ajena, 403),
+    ] {
+        let r = pedir(&s, "GET", ruta, extra, None);
+        assert_eq!(r.estado, estado, "{ruta}");
+        assert_eq!(r.cabecera(DE_LO_DEMAS.0), Some(DE_LO_DEMAS.1), "{ruta}");
+        for (nombre, _) in DE_PAGINA {
+            assert_eq!(r.cabecera(nombre), None, "{ruta}: {nombre}");
+        }
+    }
+    let sin_sesion = pedir_sin_sesion(&s, "GET", "/mcp/health", "", None);
+    assert_eq!(sin_sesion.cabecera(DE_LO_DEMAS.0), Some(DE_LO_DEMAS.1));
 }
 
 #[test]
@@ -314,11 +421,6 @@ fn configuracion_del_entorno() {
     // Sin cuerpo: el mismo rechazo de política, no un 500.
     let r = pedir(&s, "PUT", "/api/env", "", Some(""));
     assert_eq!(r.estado, 400);
-}
-
-/// Cuerpo de una respuesta como JSON.
-fn cuerpo(r: &comun::rest::Recibida) -> Valor {
-    json(&r.texto())
 }
 
 fn guardar_sparks(a: &Armado, textos: &[(&str, &str)]) {
@@ -681,7 +783,7 @@ Authorization: Bearer {}
 Connection: close
 
 ",
-        a.testigo()
+        abrir_sesion(&a.d().estado().accesos)
     );
     let mut s = std::net::TcpStream::connect(("127.0.0.1", puerto)).unwrap();
     std::io::Write::write_all(&mut s, texto.as_bytes()).unwrap();
@@ -749,11 +851,15 @@ fn engram_panel_sondea_y_lanza_sobre_un_demonio_de_verdad() {
         Ok(())
     };
     let abiertos = RefCell::new(Vec::<String>::new());
-    let abrir = |u: &str| abiertos.borrow_mut().push(u.to_string());
+    let abrir = |u: &str| {
+        abiertos.borrow_mut().push(u.to_string());
+        Ok(())
+    };
     let mundo = Mundo {
         sondear: &sondear,
         lanzar: &lanzar,
         abrir: &abrir,
+        directorio_actual: &|| None,
         espera_arranque: Duration::from_secs(10),
         pausa: Duration::from_millis(50),
     };
@@ -761,16 +867,26 @@ fn engram_panel_sondea_y_lanza_sobre_un_demonio_de_verdad() {
     let codigo = ejecutar(&[], &mundo, &mut out, &mut err);
     assert_eq!(codigo, 0, "{}", String::from_utf8_lossy(&err));
 
-    // La URL impresa es la del panel del demonio, con su llave en el fragmento, y responde.
-    let (puerto, llave) = match sondear_demonio(&bd, &config) {
-        Sondeo::ConPanel { puerto, llave } => (puerto, llave),
+    // Lo impreso es la dirección a secas; la que se abre lleva un vale de ese demonio, que abre una
+    // sesión, y no la llave.
+    let puerto = match sondear_demonio(&bd, &config) {
+        Sondeo::ConPanel { puerto, .. } => puerto,
         otro => panic!("{otro:?}"),
     };
-    assert_eq!(llave.texto(), armado.borrow().testigo());
-    let esperada = format!("http://127.0.0.1:{puerto}/#llave={}", llave.texto());
+    let base = format!("http://127.0.0.1:{puerto}/");
     let salida = String::from_utf8(out).unwrap();
-    assert!(salida.contains(&esperada), "{salida}");
-    assert_eq!(*abiertos.borrow(), vec![esperada]);
+    assert!(salida.contains(&base) && !salida.contains('#'), "{salida}");
+    let abierta = abiertos.borrow().join(" ");
+    let vale = abierta.strip_prefix(&format!("{base}#vale=")).unwrap();
+    let llave = armado.borrow().testigo();
+    assert!(!abierta.contains(&llave) && !salida.contains(&llave));
+    let canje = armado
+        .borrow()
+        .d()
+        .estado()
+        .accesos
+        .canjear(&ClaveDeAcceso::leer(vale).unwrap());
+    assert!(matches!(canje, Ok(Canje::Abierta(_))));
     let texto = format!(
         "GET / HTTP/1.1
 Host: 127.0.0.1:{puerto}
@@ -789,4 +905,164 @@ Connection: close
     let mut sin = Armado::nuevo("rest-panel-sin");
     sin.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
     assert_eq!(sondear_demonio(&sin.bd, &sin.config), Sondeo::SinPanel);
+}
+
+/// Los scripts de la vista del mapa se sirven sin sesión bajo `/panel/mapa/`, con su tipo y los
+/// mismos bytes que su único dueño (la carpeta de la vista de la extensión): la tabla no es una copia.
+#[test]
+fn la_vista_del_mapa_se_sirve_sin_sesion_con_su_tipo() {
+    let a = demonio("rest-vista-mapa");
+    let s = servir(&a);
+    let vista = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../extension/vscode/src/grafo/vista");
+    for (fichero, tipo) in [
+        ("puente.js", "text/javascript; charset=utf-8"),
+        ("arranque.js", "text/javascript; charset=utf-8"),
+        ("mapa.css", "text/css; charset=utf-8"),
+    ] {
+        let r = pedir_sin_sesion(&s, "GET", &format!("/panel/mapa/{fichero}"), "", None);
+        assert_eq!(r.estado, 200, "{fichero}");
+        assert_eq!(r.cabecera("content-type"), Some(tipo), "{fichero}");
+        assert_eq!(r.cuerpo, std::fs::read(vista.join(fichero)).unwrap());
+    }
+    // La página del mapa y su anfitrión web (de `web/panel/mapa`, no de la vista) también van sin
+    // sesión: un marco no puede mandar cabeceras; `/panel/mapa/` sin nombre sirve la página.
+    let panel_mapa = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/panel/mapa");
+    for (ruta, origen, tipo) in [
+        ("/panel/mapa/", "index.html", "text/html; charset=utf-8"),
+        (
+            "/panel/mapa/index.html",
+            "index.html",
+            "text/html; charset=utf-8",
+        ),
+        (
+            "/panel/mapa/anfitrion-web.js",
+            "anfitrion-web.js",
+            "text/javascript; charset=utf-8",
+        ),
+    ] {
+        let r = pedir_sin_sesion(&s, "GET", ruta, "", None);
+        assert_eq!(r.estado, 200, "{ruta}");
+        assert_eq!(r.cabecera("content-type"), Some(tipo), "{ruta}");
+        assert_eq!(r.cuerpo, std::fs::read(panel_mapa.join(origen)).unwrap());
+    }
+}
+
+/// El recorrido de directorios no escapa por las rutas nuevas: ni hacia fuera del panel ni hacia
+/// carpetas hermanas de la vista que la tabla no incrusta.
+#[test]
+fn el_recorrido_de_directorios_no_escapa_por_la_vista_del_mapa() {
+    let a = demonio("rest-traversal-mapa");
+    let s = servir(&a);
+    for ruta in [
+        "/panel/mapa/../../Cargo.toml",
+        "/panel/mapa/%2e%2e/%2e%2e/.env",
+        "/panel/mapa/..%2f..%2fCargo.toml",
+        "/panel/mapa/pintor/../../x",
+        "/panel/mapa/../../extension/vscode/package.json",
+        "/panel/mapa/nada.js",
+        "/panel/mapa/pintor/../../../Cargo.toml",
+    ] {
+        let r = pedir(&s, "GET", ruta, "", None);
+        assert_eq!(r.estado, 404, "{ruta}");
+        assert!(!r.texto().contains("[package]"), "{ruta}");
+    }
+}
+
+/// `POST /api/mapa` y `/api/mapa/entidad` exigen sesión como el resto de la API.
+#[test]
+fn las_rutas_del_mapa_exigen_sesion() {
+    let a = demonio("rest-mapa-sesion");
+    let s = servir(&a);
+    for ruta in ["/api/mapa", "/api/mapa/entidad"] {
+        let r = pedir_sin_sesion(&s, "POST", ruta, "", Some("{}"));
+        assert_eq!(r.estado, 401, "{ruta}");
+        assert_eq!(r.cabecera("www-authenticate"), Some("Bearer"), "{ruta}");
+        let mala = format!("Authorization: Bearer {}\r\n", "0".repeat(64));
+        assert_eq!(
+            pedir_sin_sesion(&s, "POST", ruta, &mala, Some("{}")).estado,
+            401
+        );
+    }
+}
+
+/// El resultado de un método de la tubería (`admin.*`), sin el sobre.
+fn resultado_de_la_tuberia(a: &Armado, metodo: &str, params: Valor) -> Valor {
+    let mut c = a.cruda_autenticada();
+    let m = c.llamar(1.0, metodo, params);
+    assert!(m.campo("result").is_some(), "{metodo} falló: {m:?}");
+    m.campo("result").cloned().unwrap_or(Valor::Nulo)
+}
+
+/// El REST devuelve EXACTAMENTE lo que `admin.grafo` para la misma base y las mismas carpetas
+/// (los dos llaman al mismo núcleo), y las carpetas mal formadas se ignoran como allí.
+#[test]
+fn el_mapa_por_rest_es_el_de_admin_grafo() {
+    let a = demonio("rest-mapa");
+    guardar_sparks(
+        &a,
+        &[
+            ("riego por goteo", "huerto"),
+            ("poda de invierno", "huerto"),
+            ("abono", "suelo"),
+        ],
+    );
+    let s = servir(&a);
+    let carpeta = a.dir.to_string_lossy().replace('\\', "\\\\");
+    for cuerpo_rest in [
+        "{}".to_string(),
+        String::new(),
+        format!(r#"{{"carpetas":["{carpeta}"]}}"#),
+        // Mal formadas: no es lista / elementos que no son texto. Se ignoran, no fallan.
+        r#"{"carpetas":"no es lista"}"#.to_string(),
+        r#"{"carpetas":[1,null,{"a":2}]}"#.to_string(),
+        "esto no es json".to_string(),
+    ] {
+        let r = pedir(&s, "POST", "/api/mapa", "", Some(&cuerpo_rest));
+        assert_eq!(r.estado, 200, "{cuerpo_rest}: {}", r.texto());
+        assert_eq!(r.cabecera("content-type"), Some("application/json"));
+        let rest = cuerpo(&r);
+        // Un cuerpo vacío o no JSON equivale a `{}` en el REST; en la tubería, a sin parámetros.
+        let params = if cuerpo_rest.starts_with('{') {
+            json(&cuerpo_rest)
+        } else {
+            Valor::Nulo
+        };
+        let tuberia = resultado_de_la_tuberia(&a, "admin.grafo", params);
+        assert_eq!(rest, tuberia, "{cuerpo_rest}");
+        assert_eq!(
+            rest.campo("nodos")
+                .and_then(Valor::como_lista)
+                .map(<[_]>::len),
+            Some(3)
+        );
+    }
+}
+
+/// `POST /api/mapa/entidad`: los pares de la revisión vigente y `{"caducado": true}` para una vieja
+/// o ausente, igual que `admin.grafoEntidad`.
+#[test]
+fn la_entidad_por_rest_es_la_de_admin_grafo_entidad() {
+    let a = demonio("rest-mapa-entidad");
+    guardar_sparks(&a, &[("riego por goteo", "huerto"), ("poda", "huerto")]);
+    let s = servir(&a);
+    let mapa = cuerpo(&pedir(&s, "POST", "/api/mapa", "", Some("{}")));
+    let revision = mapa.campo("revision").and_then(Valor::como_texto).unwrap();
+    let vigente = format!(r#"{{"revision":"{revision}"}}"#);
+    let r = pedir(&s, "POST", "/api/mapa/entidad", "", Some(&vigente));
+    assert_eq!(r.estado, 200, "{}", r.texto());
+    let rest = cuerpo(&r);
+    assert!(rest.campo("entidad").is_some(), "{}", r.texto());
+    assert_eq!(
+        rest,
+        resultado_de_la_tuberia(&a, "admin.grafoEntidad", json(&vigente))
+    );
+    for vieja in [r#"{"revision":"vieja"}"#, "{}", r#"{"revision":7}"#] {
+        let r = pedir(&s, "POST", "/api/mapa/entidad", "", Some(vieja));
+        assert_eq!(r.estado, 200, "{vieja}");
+        assert_eq!(cuerpo(&r).campo("caducado"), Some(&Valor::Booleano(true)));
+    }
+    // Solo `POST`: la lectura de la ruta no existe.
+    assert_eq!(pedir(&s, "GET", "/api/mapa", "", None).estado, 404);
+    assert_eq!(pedir(&s, "GET", "/api/mapa/entidad", "", None).estado, 404);
 }

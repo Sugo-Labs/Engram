@@ -29,6 +29,7 @@ use crate::almacen::preferencias::{leer_conjunto_fechado, nombre_visible};
 use crate::almacen::{IdMemoria, Lectura};
 use crate::compat_js::{a_numero_js, ahora_ms, es_entero_js};
 use crate::config::Config;
+use crate::demonio::metodos::preferencias::capas_a_json;
 use crate::demonio::reparto::{Peticion, Resultado};
 use crate::error::{ErrorAlmacen, ErrorTuberia};
 use crate::herramientas::entorno::ttl_handoff_ms;
@@ -268,6 +269,7 @@ struct Lectas {
     recientes: Vec<FilaListado>,
     pendientes: Vec<Valor>,
     preferencias: Vec<Valor>,
+    capas: Valor,
     handoff: Valor,
     compartidas: Compartidas,
     colmena: ActividadColmena,
@@ -299,6 +301,7 @@ fn leer_snapshot(
     // Filas planas con ids (`get_preferences` devuelve markdown): la interfaz edita y borra sin
     // parsear texto. Salen del dueño del conjunto, en su orden canónico y con la capa de cada una.
     let (conjunto, fechas) = leer_conjunto_fechado(l)?;
+    let capas = capas_a_json(&conjunto.capas);
     let preferencias = conjunto
         .entradas
         .into_iter()
@@ -349,6 +352,7 @@ fn leer_snapshot(
         recientes,
         pendientes,
         preferencias,
+        capas,
         handoff,
         compartidas: conteo_de_compartidas(l)?,
         colmena: actividad(l, Some(ACTIVIDAD_RECIENTE))?,
@@ -356,7 +360,7 @@ fn leer_snapshot(
 }
 
 /// `admin.snapshot`: la foto completa para el árbol de la extensión (estadísticas con todos los
-/// topics, Sparks recientes, pendientes, preferencias, handoff, recuento de compartición y
+/// topics, Sparks recientes, pendientes, preferencias y sus capas, handoff, recuento de compartición y
 /// actividad federada). `recent_limit` (entero positivo, 10 por defecto) y `project_scope` (texto;
 /// `null` o ausente = todos los proyectos).
 ///
@@ -395,6 +399,7 @@ pub(super) fn foto<B: Base>(base: &B, params: &Valor, config: &Config, ahora: i6
         ("sparksRecientes", Valor::Lista(stubs)),
         ("pendientes", Valor::Lista(l.pendientes)),
         ("preferencias", Valor::Lista(l.preferencias)),
+        ("capas", l.capas),
         ("handoff", l.handoff),
         (
             "share",

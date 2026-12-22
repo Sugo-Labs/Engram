@@ -5,49 +5,23 @@
 //! se sale; aquí NO se toca el disco jamás, la ruta pedida se normaliza y se busca por igualdad
 //! exacta en la tabla. Lo que no esté en la tabla no existe, sea cual sea la ruta.
 //!
-//! La tabla se incrusta con `include_bytes!` (sin script de construcción): un ejecutable
-//! autosuficiente que no depende de dónde esté instalada la carpeta `web/panel`. El riesgo de ese
-//! diseño es que la tabla y la carpeta diverjan (un fichero nuevo del panel que nadie incrusta); lo
-//! caza la prueba `la_tabla_coincide_con_la_carpeta`, que compara nombres y bytes.
+//! La tabla vive en [`tabla`] y se incrusta con `include_bytes!`: un ejecutable autosuficiente que
+//! no depende de dónde esté instalada la carpeta `web/panel` ni la de la vista del mapa. Aquí solo
+//! queda el enrutado: normalizar la ruta pedida y buscarla por igualdad exacta.
 //!
 //! Puerta pública: [`servir`].
 
+mod tabla;
+
+use self::tabla::FICHEROS;
 use super::respuesta::error_json;
 use crate::red::http::servidor::{decodificar_componente, RespuestaHttp};
 
-/// Un fichero incrustado del panel.
-struct Fichero {
-    /// Ruta relativa dentro de `web/panel`.
-    ruta: &'static str,
-    /// `Content-Type` (lista blanca: solo los tipos que el panel usa).
-    tipo: &'static str,
-    /// Contenido.
-    bytes: &'static [u8],
-}
-
-/// Ruta (relativa a `web/panel`) del documento que sirve `GET /`.
+/// Ruta (relativa a `/panel/`) del documento que sirve `GET /`.
 const INDICE: &str = "index.html";
 
 /// Prefijo de URL bajo el que cuelgan los demás ficheros.
 const PREFIJO: &str = "/panel/";
-
-macro_rules! fichero {
-    ($ruta:literal, $tipo:literal) => {
-        Fichero {
-            ruta: $ruta,
-            tipo: $tipo,
-            bytes: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../web/panel/", $ruta)),
-        }
-    };
-}
-
-/// Todos los ficheros de `web/panel`.
-const FICHEROS: &[Fichero] = &[
-    fichero!("index.html", "text/html; charset=utf-8"),
-    fichero!("panel.css", "text/css; charset=utf-8"),
-    fichero!("panel.js", "text/javascript; charset=utf-8"),
-    fichero!("paginacion.js", "text/javascript; charset=utf-8"),
-];
 
 /// ¿Esta ruta de URL (ya normalizada) pide un fichero del panel? Si lo es, devuelve la respuesta
 /// (`200` o el `404` de lo que no está en la tabla); si no, `None` y el enrutador sigue.
@@ -57,7 +31,7 @@ pub(super) fn servir(ruta_url: &str) -> Option<RespuestaHttp> {
     }
     let pedida = ruta_url.strip_prefix(PREFIJO)?;
     Some(match relativa(pedida) {
-        Some(limpia) => respuesta_de(&limpia),
+        Some(limpia) => respuesta_o_indice(&limpia, pedida.ends_with('/')),
         None => no_encontrado(),
     })
 }
@@ -90,6 +64,19 @@ fn relativa(pedida: &str) -> Option<String> {
     Some(tramos.join("/"))
 }
 
+/// Como [`respuesta_de`], pero una carpeta pedida con barra final sirve su `index.html` si no hay un
+/// fichero con ese nombre (`/panel/mapa/`: el marco del panel apunta ahí para que las rutas
+/// relativas de la página queden bajo `mapa/`). El fichero va primero porque Node ignora la barra
+/// final de un fichero (`/panel/panel.css/` sirve la hoja) y el diferencial lo exige. La raíz del
+/// panel (`/panel/`) no tiene página propia: `/` ya sirve la suya y sigue siendo 404.
+fn respuesta_o_indice(limpia: &str, con_barra_final: bool) -> RespuestaHttp {
+    if limpia.is_empty() || !con_barra_final || FICHEROS.iter().any(|f| f.ruta == limpia) {
+        return respuesta_de(limpia);
+    }
+    respuesta_de(&format!("{limpia}/{INDICE}"))
+}
+
+/// La respuesta de una ruta de la tabla (o el `404` si no está).
 fn respuesta_de(ruta: &str) -> RespuestaHttp {
     match FICHEROS.iter().find(|f| f.ruta == ruta) {
         Some(f) => RespuestaHttp::nueva(200, f.tipo, f.bytes.to_vec()),
@@ -97,6 +84,7 @@ fn respuesta_de(ruta: &str) -> RespuestaHttp {
     }
 }
 
+/// El `404` JSON de lo que no está en la tabla.
 fn no_encontrado() -> RespuestaHttp {
     error_json(404, "No encontrado")
 }
@@ -104,32 +92,6 @@ fn no_encontrado() -> RespuestaHttp {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use std::fs;
-    use std::path::Path;
-
-    #[test]
-    fn la_tabla_coincide_con_la_carpeta() {
-        let carpeta = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/panel");
-        let mut en_disco: Vec<String> = fs::read_dir(&carpeta)
-            .unwrap()
-            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        en_disco.sort();
-        let mut en_tabla: Vec<&str> = FICHEROS.iter().map(|f| f.ruta).collect();
-        en_tabla.sort_unstable();
-        assert_eq!(
-            en_disco, en_tabla,
-            "fichero de web/panel sin incrustar (o sobrante)"
-        );
-        for f in FICHEROS {
-            assert_eq!(
-                fs::read(carpeta.join(f.ruta)).unwrap(),
-                f.bytes,
-                "{}",
-                f.ruta
-            );
-        }
-    }
 
     #[test]
     fn sirve_raiz_y_ficheros_con_su_tipo() {
@@ -148,6 +110,55 @@ mod pruebas {
         // Una barra doble DENTRO de la ruta sí se colapsa (como `path.resolve`).
         assert_eq!(servir("/panel/x//..//panel.css").unwrap().estado, 200);
         assert!(servir("/mcp/stats").is_none());
+    }
+
+    /// La vista del mapa se sirve bajo `/panel/mapa/` con el tipo de cada fichero.
+    #[test]
+    fn sirve_la_vista_del_mapa_con_su_tipo() {
+        let js = servir("/panel/mapa/puente.js").unwrap();
+        assert_eq!(js.estado, 200);
+        assert_eq!(js.cabeceras[0].1, "text/javascript; charset=utf-8");
+        let css = servir("/panel/mapa/mapa.css").unwrap();
+        assert_eq!(css.cabeceras[0].1, "text/css; charset=utf-8");
+        // La carpeta del mapa sirve su página (criterio 1); la raíz del panel, que no tiene
+        // página, y una carpeta sin página siguen en 404.
+        let pagina = servir("/panel/mapa/").unwrap();
+        assert_eq!(pagina.estado, 200);
+        assert_eq!(pagina.cabeceras[0].1, "text/html; charset=utf-8");
+        assert_eq!(servir("/panel/").unwrap().estado, 404);
+        assert_eq!(servir("/panel/nada/").unwrap().estado, 404);
+        // Un fichero con barra final se sirve como en Node (el diferencial lo exige).
+        assert_eq!(servir("/panel/panel.css/").unwrap().estado, 200);
+        // El anfitrión web es de web/panel/mapa, no de la vista: cuelga del mismo prefijo.
+        assert_eq!(servir("/panel/mapa/anfitrion-web.js").unwrap().estado, 200);
+        // El panel no ve los de la vista sin su prefijo.
+        assert_eq!(servir("/panel/puente.js").unwrap().estado, 404);
+    }
+
+    /// Con el módulo del pintor compilado antes que el motor, se sirve con `application/wasm`
+    /// (criterio 2).
+    #[cfg(pintor_incrustado)]
+    #[test]
+    fn con_pintor_compilado_se_sirve_el_wasm() {
+        let wasm = servir("/panel/mapa/pintor/engram_pintor_bg.wasm").unwrap();
+        assert_eq!(wasm.estado, 200);
+        assert_eq!(wasm.cabeceras[0].1, "application/wasm");
+        let js = servir("/panel/mapa/pintor/engram_pintor.js").unwrap();
+        assert_eq!(js.estado, 200);
+        assert_eq!(js.cabeceras[0].1, "text/javascript; charset=utf-8");
+    }
+
+    /// Sin el pintor compilado el motor compila igual y esas rutas dan 404: la vista cae al 2D por
+    /// su camino normal de fallo del módulo (criterio 2).
+    #[cfg(not(pintor_incrustado))]
+    #[test]
+    fn sin_pintor_compilado_el_wasm_da_404() {
+        for ruta in [
+            "/panel/mapa/pintor/engram_pintor_bg.wasm",
+            "/panel/mapa/pintor/engram_pintor.js",
+        ] {
+            assert_eq!(servir(ruta).unwrap().estado, 404, "{ruta}");
+        }
     }
 
     /// El panel se sirve desde el ejecutable de Rust: ningún texto suyo manda al usuario a órdenes

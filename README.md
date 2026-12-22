@@ -87,6 +87,8 @@ Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale co
 
 El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
+Con Claude Code también deja la orden `/engram-panel`, que abre el Panel local en el navegador del sistema sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
+
 ### Requisitos
 
 | Componente | Requisito |
@@ -240,7 +242,7 @@ Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, 
 
 ### Panel local
 
-`engram panel` abre en el navegador la vista local de tu corpus: Sparks con búsqueda y filtros, preferencias, configuración del motor y estado. Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Toda petición a su API exige la llave del demonio, que `engram panel` pone en la URL que abre; si llamas al REST desde tus propios scripts, envía `Authorization: Bearer <contenido de daemon.token>` (fichero junto a la base). La extensión de VS Code lo embebe en una pestaña del editor.
+`engram panel` abre en el navegador la vista local de tu corpus: Sparks con búsqueda y filtros, preferencias, configuración del motor y estado. Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. La sesión se cierra al bloquear el panel, tras 35 minutos sin usarlo o a las 12 horas, y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
 
 ### Actualizar
 

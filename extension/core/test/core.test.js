@@ -233,7 +233,87 @@ test('urlPanel() pide la URL a engram panel --json; sin panel activo rechaza con
     await assert.rejects(core.urlPanel(), /ENGRAM_HTTP=1/);
 });
 
-test('comprobarMotor() pregunta al ejecutable y nunca rechaza', { skip: motivoSinPuerta }, async () => {
+test('urlPanel(carpetas) pasa una --carpeta por ruta, tal cual, y sin carpetas no pasa ninguna', async () => {
+    // Ejecutable falso: `panel` devuelve como «url» los argumentos que recibió, para verlos exactos.
+    const raiz = raizFalsa();
+    try {
+        writeFileSync(join(raiz, 'panel'), "console.log(JSON.stringify({ url: JSON.stringify(process.argv.slice(2)) }));\n");
+        const core = new EngramCore({ projectRoot: raiz });
+        const rutas = ['C:\\Mis Proyectos\\a&b', '/x/ñ'];
+        assert.deepEqual(JSON.parse(await core.urlPanel(rutas)),
+            ['--json', '--carpeta', rutas[0], '--carpeta', rutas[1]]);
+        assert.deepEqual(JSON.parse(await core.urlPanel()), ['--json']);
+        assert.deepEqual(JSON.parse(await core.urlPanel([])), ['--json']);
+    } finally {
+        borrarCarpetaTemporal(raiz);
+    }
+});
+
+/**
+ * Ejecutable falso de `panel` que cuenta sus llamadas (una línea por llamada en `llamadas.txt`) y
+ * responde según FALSO_PANEL: `viejo` rechaza `--carpeta` como un motor anterior (código de uso y
+ * «opción desconocida» por stderr), `caido` falla por otra causa aunque se le pida `--carpeta`.
+ */
+function panelFalsoConLlamadas(raiz) {
+    writeFileSync(join(raiz, 'panel'), `
+const fs = require('fs'), path = require('path');
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(__dirname, 'llamadas.txt'), JSON.stringify(args) + '\\n');
+const modo = process.env.FALSO_PANEL;
+if (modo === 'viejo' && args.includes('--carpeta')) {
+  console.error('engram panel: opción desconocida «--carpeta»\\nprueba \`engram panel --help\`');
+  process.exit(2);
+}
+if (modo === 'caido') { console.error('No se pudo lanzar el demonio: boom'); process.exit(1); }
+console.log(JSON.stringify({ url: JSON.stringify(args) }));
+`);
+}
+
+const llamadasPanel = (raiz) => readFileSync(join(raiz, 'llamadas.txt'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+test('urlPanel(carpetas): un motor que no conoce --carpeta se reintenta sin carpetas y sin error', async () => {
+    const raiz = raizFalsa();
+    const antes = process.env.FALSO_PANEL;
+    try {
+        panelFalsoConLlamadas(raiz);
+        process.env.FALSO_PANEL = 'viejo';
+        const core = new EngramCore({ projectRoot: raiz });
+        assert.deepEqual(JSON.parse(await core.urlPanel(['/x/a'])), ['--json']);
+        assert.deepEqual(llamadasPanel(raiz), [['--json', '--carpeta', '/x/a'], ['--json']]);
+    } finally {
+        if (antes === undefined) delete process.env.FALSO_PANEL; else process.env.FALSO_PANEL = antes;
+        borrarCarpetaTemporal(raiz);
+    }
+});
+
+test('urlPanel(carpetas): un motor que la acepta recibe una sola llamada', async () => {
+    const raiz = raizFalsa();
+    try {
+        panelFalsoConLlamadas(raiz);
+        const core = new EngramCore({ projectRoot: raiz });
+        await core.urlPanel(['/x/a']);
+        assert.equal(llamadasPanel(raiz).length, 1);
+    } finally {
+        borrarCarpetaTemporal(raiz);
+    }
+});
+
+test('urlPanel(carpetas): un fallo por otra causa se propaga sin reintento', async () => {
+    const raiz = raizFalsa();
+    const antes = process.env.FALSO_PANEL;
+    try {
+        panelFalsoConLlamadas(raiz);
+        process.env.FALSO_PANEL = 'caido';
+        const core = new EngramCore({ projectRoot: raiz });
+        await assert.rejects(core.urlPanel(['/x/a']), /boom/);
+        assert.equal(llamadasPanel(raiz).length, 1);
+    } finally {
+        if (antes === undefined) delete process.env.FALSO_PANEL; else process.env.FALSO_PANEL = antes;
+        borrarCarpetaTemporal(raiz);
+    }
+});
+
+test('comprobarMotor() pregunta al ejecutable y nunca rechaza',{ skip: motivoSinPuerta }, async () => {
     // Raíz temporal con el ejecutable real y el llavero vacío de pruebas (ver `arnes.mjs`): contesta
     // «no se pudo» (cerrado) SIN abrir la red; la prueba no sale a Internet.
     const core = nuevoCore(inst.dbNueva());

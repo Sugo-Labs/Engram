@@ -1,6 +1,6 @@
 'use strict';
 // Pruebas del aviso de visibilidad de buscarView.js sin VS Code: se sustituye el módulo `vscode`
-// por un doble vacío (el aviso no lo usa) y se simula la vista.
+// por un doble con lo justo para montar la página (el aviso no lo usa) y se simula la vista.
 // Ejecutar: node --test test/buscarVisibilidad.test.js
 
 const test = require('node:test');
@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const cargarOriginal = Module._load;
 Module._load = function (peticion, ...resto) {
-  return peticion === 'vscode' ? {} : cargarOriginal.call(this, peticion, ...resto);
+  return peticion === 'vscode' ? { Uri: { joinPath: () => '' } } : cargarOriginal.call(this, peticion, ...resto);
 };
 const { BuscarViewProvider } = require(path.join(__dirname, '..', 'src', 'buscarView'));
 Module._load = cargarOriginal;
@@ -20,7 +20,7 @@ function vistaDoble() {
   let alCambiar = () => {};
   const v = {
     visible: true,
-    webview: { options: null, html: '', onDidReceiveMessage: () => {}, postMessage: () => {} },
+    webview: { options: null, html: '', asWebviewUri: () => '', onDidReceiveMessage: () => {}, postMessage: () => {} },
     onDidChangeVisibility: (f) => { alCambiar = f; },
     cambiar(visible) { v.visible = visible; alCambiar(); },
   };

@@ -15,7 +15,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Vista Estado**: instalación, demonio (pid/uptime/embedder/http/sesiones), Colmena,
   servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
-- **Vista Preferencias**: lista tus preferencias con la capa de cada una (la base o una capa por tema), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
+- **Vista Preferencias**: lista tus preferencias en un bloque plegable por capa (primero las generales, abiertas), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
 - **Status bar**: `N sparks · demonio ✓/✗`; click enfoca la vista.
 - **Mapa del corpus**: una pestaña con tus Sparks en 3D y sus relaciones (con la tarjeta gráfica y respaldo en 2D); ver la sección «Mapa del corpus».
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,
@@ -92,10 +92,11 @@ Si el REST está **desactivado**, el panel lo detecta y ofrece un botón **«Act
 demonio»**: con un clic escribe `ENGRAM_HTTP=1` en el `.env` del proyecto y reinicia el demonio
 para servir el panel. Como el acceso es loopback, el panel **no queda expuesto a la red**.
 
-Los datos del panel solo se sirven con la **llave del demonio** (la de `daemon.token`, legible
-solo por tu usuario): la extensión pide la URL al motor (`engram panel --json`), que la lleva en
-el fragmento (`#llave=…`), así que otro proceso o usuario de la máquina no puede leer ni
-modificar tu corpus por ese puerto.
+Los datos del panel solo se sirven con una **sesión**: cada vez que se abre, la extensión pide al
+motor (`engram panel --json`) una dirección que vale para una sola apertura y caduca a los 2
+minutos, y el panel la canjea por su sesión. Así, otro proceso o usuario de la máquina no puede leer
+ni modificar tu corpus por ese puerto. La sesión caduca tras 35 minutos sin usar el panel o a las 12
+horas; basta con volver a abrirlo.
 
 ## Mapa del corpus
 

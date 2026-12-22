@@ -33,7 +33,7 @@ class BuscarViewProvider {
     this._onVisibilidad(true);
     webviewView.onDidChangeVisibility(() => this._onVisibilidad(webviewView.visible));
     webviewView.webview.options = { enableScripts: true, localResourceRoots: [this._extensionUri] };
-    webviewView.webview.html = this._html();
+    webviewView.webview.html = this._html(webviewView.webview);
     webviewView.webview.onDidReceiveMessage(async (msg) => {
       if (!msg) return;
       if (msg.type === 'buscar') {
@@ -55,7 +55,8 @@ class BuscarViewProvider {
 
   // HTML autocontenido (sin libs): input + grupos. El render de resultados usa
   // textContent (nunca innerHTML con datos del corpus) → sin riesgo de XSS.
-  _html() {
+  _html(webview) {
+    const puente = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'src', 'grafo', 'vista', 'puente.js'));
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -95,9 +96,10 @@ class BuscarViewProvider {
   <div class="search"><input id="q" type="text" placeholder="Buscar Sparks, topics, preferencias…" autofocus></div>
   <div class="status" id="status"></div>
   <div id="out"></div>
+  <script src="${puente}"></script>
   <script>
-    const vscode = acquireVsCodeApi();
-    document.getElementById('lanzadera').addEventListener('click', () => vscode.postMessage({ type: 'abrirPanel' }));
+    const puente = GrafoVista.puente;
+    document.getElementById('lanzadera').addEventListener('click', () => puente.enviar({ type: 'abrirPanel' }));
     const q = document.getElementById('q');
     const out = document.getElementById('out');
     const status = document.getElementById('status');
@@ -106,7 +108,7 @@ class BuscarViewProvider {
       const query = q.value.trim();
       if (!query) { out.innerHTML = ''; status.textContent = ''; return; }
       status.textContent = 'buscando…';
-      vscode.postMessage({ type: 'buscar', query });
+      puente.enviar({ type: 'buscar', query });
     }
     q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(lanzar, 300); });
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); lanzar(); } });
@@ -116,7 +118,7 @@ class BuscarViewProvider {
       el.className = 'item';
       const m = document.createElement('span'); m.textContent = texto; el.appendChild(m);
       if (sub) { const s = document.createElement('span'); s.className = 'sub'; s.textContent = sub; el.appendChild(s); }
-      el.addEventListener('click', () => vscode.postMessage({ type: 'abrir', kind, item: payload }));
+      el.addEventListener('click', () => puente.enviar({ type: 'abrir', kind, item: payload }));
       return el;
     }
     function grupo(titulo, filas) {
@@ -126,8 +128,7 @@ class BuscarViewProvider {
       for (const f of filas) g.appendChild(item(f.texto, f.sub, f.kind, f.payload));
       return g;
     }
-    window.addEventListener('message', (ev) => {
-      const m = ev.data;
+    puente.escuchar((m) => {
       if (!m || m.type !== 'resultados') return;
       out.innerHTML = '';
       const gr = m.grupos || {};

@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <!--
-  SUGO Engram — Panel local (UI estática servida por src/http-server.js en loopback).
+  SUGO Engram — Panel local (UI estática que sirve el demonio en loopback).
   Vanilla JS estricto (sin frameworks, sin CDN, sin fuentes externas): 100% autocontenido.
   El pintado del contenido del corpus usa DOM API (textContent), NUNCA innerHTML con datos:
   triggers/lessons pueden contener HTML y no deben interpretarse (anti-XSS + fidelidad).
 
-  UI de PESTAÑAS (Sparks · Preferencias · Config · Estado): cada pestaña es una <section> que
-  el JS muestra/oculta. El enrutado va por hash (#sparks/#preferencias/#config/#estado) para
-  que F5 y los enlaces conserven la pestaña; default #sparks. El panel se ve en navegador y
+  UI de PESTAÑAS (Mapa · Sparks · Preferencias · Config · Estado): cada pestaña es una <section>
+  que el JS muestra/oculta. El enrutado va por hash (#mapa/#sparks/#preferencias/#config/#estado)
+  para que F5 y los enlaces conserven la pestaña; default #mapa. El panel se ve en navegador y
   embebido en un iframe del IDE, así que la maqueta es responsive simple (no depende del ancho
   completo).
 -->
@@ -27,6 +27,7 @@
     <!-- Barra de pestañas: <a href="#..."> para que el hash gobierne el enrutado (F5 / back
          conservan la pestaña). La clase .activa la fija el JS al cambiar el hash. -->
     <nav class="pestanas" aria-label="Secciones del panel">
+        <a href="#mapa" class="pestana" id="pestana-mapa">Mapa</a>
         <a href="#sparks" class="pestana" id="pestana-sparks">Sparks</a>
         <a href="#preferencias" class="pestana" id="pestana-preferencias">Preferencias</a>
         <a href="#config" class="pestana" id="pestana-config">Config</a>
@@ -37,8 +38,23 @@
     <div id="banner-error" class="banner-error" hidden></div>
     <div id="banner-ok" class="banner-ok" hidden></div>
 
+    <!-- ══════════════════════════ Pestaña MAPA ══════════════════════════ -->
+    <!-- El mapa es la MISMA vista de la extensión de VS Code, en su propia página (/panel/mapa/):
+         sus estilos son dueños de html y body y pisarían los del panel si se metiera aquí tal cual.
+         panel-mapa.js crea el marco la primera vez que se entra y lo conserva al cambiar de pestaña. -->
+    <section id="tab-mapa" class="tab" aria-label="Mapa del corpus">
+        <div id="mapa-contenedor" class="mapa-contenedor"></div>
+    </section>
+
     <!-- ══════════════════════════ Pestaña SPARKS ══════════════════════════ -->
-    <section id="tab-sparks" class="tab" aria-label="Sparks del corpus">
+    <section id="tab-sparks" class="tab" aria-label="Sparks del corpus" hidden>
+        <!-- Spark localizado desde el mapa: panel.js lo muestra solo en ese caso. -->
+        <div id="sparks-localizado" class="localizado" hidden>
+            <span id="sparks-localizado-texto"></span>
+            <a id="sparks-volver" href="#mapa" class="boton">← Volver al mapa</a>
+            <button type="button" id="sparks-ver-todos" class="boton boton-sutil">Ver todos</button>
+        </div>
+
         <div class="metricas" aria-label="Métricas del corpus">
             <div class="metrica">
                 <span class="metrica-valor" id="m-total">–</span>
@@ -109,11 +125,12 @@
     <section id="tab-preferencias" class="tab" aria-label="Preferencias del usuario" hidden>
         <div class="pref-cabecera">
             <span id="pref-contador" class="pref-contador">–</span>
-            <span class="pref-nota">Reglas que el asistente recibe en CADA sesión.</span>
+            <span class="pref-nota">Las generales se cargan siempre; las demás, cuando el asistente trabaja en su tema.</span>
         </div>
 
         <form id="pref-form" class="pref-form" aria-label="Nueva preferencia">
             <h2 class="pref-form-titulo">Nueva preferencia</h2>
+            <p class="pref-nota">Se crea en las generales, que se cargan siempre.</p>
             <textarea id="pref-nuevo-trigger" class="control pref-textarea" rows="2"
                 placeholder="Disparador (¿cuándo aplica?) — ej.: cómo dirigirse al usuario"></textarea>
             <textarea id="pref-nuevo-lesson" class="control pref-textarea" rows="3"
@@ -218,6 +235,14 @@
     <!-- paginacion.js define el global EngramPaginacion (lógica pura de paginado); DEBE cargar
          ANTES que panel.js, que lo consume en render(). -->
     <script src="/panel/paginacion.js"></script>
+    <!-- panel-mapa.js (fragmento de la dirección y marco del mapa) también ANTES que panel.js. -->
+    <script src="/panel/panel-mapa.js"></script>
+    <!-- panel-capas.js (las preferencias agrupadas por capas) también ANTES que panel.js. -->
+    <script src="/panel/panel-capas.js"></script>
+    <!-- panel-sesion.js (la sesión con el demonio) también ANTES que panel.js, que la abre. -->
+    <script src="/panel/panel-sesion.js"></script>
+    <!-- panel-bloqueo.js (bloqueo por inactividad) también ANTES que panel.js, que lo arma. -->
+    <script src="/panel/panel-bloqueo.js"></script>
     <script src="/panel/panel.js"></script>
 </body>
 </html>

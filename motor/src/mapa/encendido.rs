@@ -35,8 +35,9 @@ pub const MAX_ENTRADAS: usize = 500;
 pub struct Encendido {
     /// Claves de casado de los proyectos encendidos, ordenadas.
     pub claves: BTreeSet<String>,
-    /// Rutas ignoradas: pasan del tope de carpetas, del tope de largo o no son absolutas (una ruta
-    /// relativa se resolvería contra el directorio del demonio, que no es el del usuario).
+    /// Rutas ignoradas: pasan del tope de carpetas, del tope de largo, no son absolutas (una ruta
+    /// relativa se resolvería contra el directorio del demonio, que no es el del usuario) o son de
+    /// red o de dispositivo (ver [`es_ruta_de_red`]).
     pub rutas_ignoradas: usize,
     /// Carpetas cuyo listado se cortó en [`MAX_ENTRADAS`]: pueden quedar subproyectos sin ver.
     pub listados_truncados: usize,
@@ -52,7 +53,10 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
         ..Encendido::default()
     };
     for carpeta in carpetas.iter().take(MAX_CARPETAS) {
-        if carpeta.chars().count() > MAX_CARACTERES_RUTA || !Path::new(carpeta).is_absolute() {
+        if carpeta.chars().count() > MAX_CARACTERES_RUTA
+            || !Path::new(carpeta).is_absolute()
+            || es_ruta_de_red(carpeta)
+        {
             salida.rutas_ignoradas += 1;
             continue;
         }
@@ -68,6 +72,28 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
         }
     }
     salida
+}
+
+/// `true` si la ruta es de red o de dispositivo: UNC (`\\servidor\recurso`, `//servidor/recurso`)
+/// y las formas `\\?\UNC\…` y `\\.\…`.
+///
+/// PORQUÉ: las carpetas llegan por la API (entrada no fiable) y `read_dir` sobre una ruta UNC hace
+/// que, en Windows, el demonio abra una conexión SMB saliente hacia el servidor que diga quien
+/// llama (fuga de credenciales NTLM y sondeo de red). Se rechaza por la forma textual de la ruta,
+/// sin tocar el sistema de ficheros, y en todas las plataformas para que el criterio no dependa de
+/// dónde corra el demonio. Una unidad con letra (`C:\…`, también una de red montada) y su forma
+/// de ruta larga `\\?\C:\…` son locales para el sistema operativo y siguen valiendo.
+fn es_ruta_de_red(ruta: &str) -> bool {
+    let normal = ruta.replace('/', "\\");
+    let Some(resto) = normal.strip_prefix("\\\\") else {
+        return false;
+    };
+    // Único prefijo de doble barra permitido: `\\?\` seguido de una unidad con letra.
+    let Some(tras_interrogante) = resto.strip_prefix("?\\") else {
+        return true;
+    };
+    let mut c = tras_interrogante.chars();
+    !(c.next().is_some_and(|l| l.is_ascii_alphabetic()) && c.next() == Some(':'))
 }
 
 /// Añade a `claves` los proyectos cuyo nombre tiene una subcarpeta directa de `carpeta`.
@@ -209,6 +235,42 @@ mod pruebas {
         let r = encender(&cfg, &[larga, "alfa".to_owned(), texto(&buena)], &todos);
         assert_eq!(r.rutas_ignoradas, 2);
         assert_eq!(r.claves, todos);
+    }
+
+    #[test]
+    fn las_rutas_de_red_y_de_dispositivo_se_ignoran_sin_tocar_la_red() {
+        let t = Carpeta::nueva();
+        let home = crear(t.ruta(), "casa");
+        let cfg = entorno(&home);
+        let todos = proyectos(&["alfa"]);
+        let de_red = [
+            r"\\servidor\recurso\alfa",
+            "//servidor/recurso/alfa",
+            r"\\?\UNC\servidor\recurso\alfa",
+            r"\\.\pipe\alfa",
+            "//?/UNC/servidor/recurso/alfa",
+        ];
+        for ruta in de_red {
+            let r = encender(&cfg, &[ruta.to_owned()], &todos);
+            assert_eq!(r.rutas_ignoradas, 1, "{ruta} debía ignorarse");
+            assert!(r.claves.is_empty());
+        }
+    }
+
+    /// Una unidad con letra sigue valiendo, también en la forma `\\?\C:\` (sufijo de ruta larga).
+    #[cfg(windows)]
+    #[test]
+    fn las_unidades_con_letra_siguen_valiendo_tambien_con_prefijo_de_ruta_larga() {
+        let t = Carpeta::nueva();
+        let home = crear(t.ruta(), "casa");
+        let carpeta = crear(t.ruta(), "alfa");
+        let todos = proyectos(&["alfa"]);
+        let normal = texto(&carpeta);
+        for ruta in [normal.clone(), format!(r"\\?\{normal}")] {
+            let r = encender(&entorno(&home), std::slice::from_ref(&ruta), &todos);
+            assert_eq!(r.rutas_ignoradas, 0, "{ruta}");
+            assert_eq!(r.claves, todos, "{ruta}");
+        }
     }
 
     #[test]

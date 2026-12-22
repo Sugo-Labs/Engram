@@ -17,9 +17,13 @@
 //! sobre la vigente en la misma transacción) y `resumen` (texto opcional; por defecto, la
 //! descripción del plan). Respuesta: `{revision}` con la revisión nueva.
 //!
-//! Puerta pública: [`aplicar`] y [`aplicar_en_persona`].
+//! Es también el dueño de cómo se cuentan las capas a una interfaz ([`capas_a_json`]), que REST y
+//! `admin.snapshot` comparten.
+//!
+//! Puerta pública: [`aplicar`], [`aplicar_en_persona`] y [`capas_a_json`].
 
 use super::herramienta::regenerar_espejo;
+use crate::almacen::capas::{Capa, CAPA_BASE};
 use crate::almacen::preferencias::{
     aplicar_en_persona as aplicar_en_la_base, Aplicado, Origen, Plan, Resumen, Revision,
 };
@@ -28,6 +32,32 @@ use crate::demonio::estado::Estado;
 use crate::demonio::reparto::{Peticion, Resultado};
 use crate::error::{ErrorAlmacen, ErrorTuberia};
 use crate::json::{objeto, Valor};
+
+/// Las capas en el orden canónico (la base primero y luego `capas`, ya por nombre), cada una como
+/// `{nombre, cuando, ficheros}`. La base no tiene fila en el registro: va con `cuando` nulo, porque
+/// se carga siempre, y sin ficheros.
+pub(in crate::demonio) fn capas_a_json(capas: &[Capa]) -> Valor {
+    let capa = |nombre: &str, cuando: Valor, ficheros: Vec<Valor>| {
+        objeto([
+            ("nombre", Valor::Texto(nombre.to_owned())),
+            ("cuando", cuando),
+            ("ficheros", Valor::Lista(ficheros)),
+        ])
+    };
+    let base = capa(CAPA_BASE, Valor::Nulo, Vec::new());
+    let registradas = capas.iter().map(|c| {
+        capa(
+            c.nombre.como_texto(),
+            Valor::Texto(c.cuando.como_texto().to_owned()),
+            c.ficheros
+                .como_lista()
+                .iter()
+                .map(|p| Valor::Texto(p.como_texto().to_owned()))
+                .collect(),
+        )
+    });
+    Valor::Lista(std::iter::once(base).chain(registradas).collect())
+}
 
 /// Aplica `plan` por la puerta humana y regenera el espejo de preferencias. Dueño único de «aplicar
 /// y volcar el fichero» para quien actúa en persona: el método de la tubería y las rutas REST.

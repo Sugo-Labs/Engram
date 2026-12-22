@@ -8,14 +8,19 @@
 //!   puerta humana, origen `panel`).
 //! - [`entorno`]: `GET`/`PUT /api/env`.
 //! - [`demonio`]: `GET /api/daemon/status`.
+//! - [`mapa`]: `POST /api/mapa` y `/api/mapa/entidad`, el mapa del corpus.
 //! - [`salud`]: `GET /mcp/health` y `GET /api/doctor`.
+//! - [`sesion`]: `POST /api/sesion` (el canje del vale, que el enrutador atiende sin sesión),
+//!   `/api/sesion/latido` y `/api/sesion/cerrar`.
 
 mod colmena;
 mod demonio;
 mod entorno;
+mod mapa;
 mod memoria;
 mod preferencias;
 mod salud;
+pub(super) mod sesion;
 
 use super::doctor::ServicioDoctor;
 use super::respuesta::error_json;
@@ -53,6 +58,10 @@ pub(super) fn despachar(
         (MetodoHttp::Get, "/api/doctor") => Some(salud::doctor(doctor)),
         (MetodoHttp::Get, "/api/env") => Some(entorno::leer(estado)),
         (MetodoHttp::Put, "/api/env") => Some(entorno::escribir(estado, p)),
+        (MetodoHttp::Post, "/api/sesion/latido") => Some(sesion::latido()),
+        (MetodoHttp::Post, "/api/sesion/cerrar") => Some(sesion::cerrar(estado, p)),
+        (MetodoHttp::Post, "/api/mapa") => Some(mapa::mapa(estado, p)),
+        (MetodoHttp::Post, "/api/mapa/entidad") => Some(mapa::entidad(estado, p)),
         _ => None,
     }
 }

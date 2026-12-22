@@ -16,10 +16,11 @@ mod comun;
 use comun::armado::Armado;
 use comun::cruda::{json, Cruda};
 use comun::herramientas::{con_variables, herramienta, UnCubo};
+use comun::rest::{cuerpo, pedir, servir};
 use engram_motor::almacen::preferencias::{aplicar, Origen, Plan, Resumen, Revision};
 use engram_motor::almacen::{Almacen, ModoAlmacen, Opciones};
 use engram_motor::demonio::Documentos;
-use engram_motor::json::{leer, Valor};
+use engram_motor::json::{escribir, leer, Valor};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -201,4 +202,26 @@ fn el_panel_ensena_la_capa_de_cada_preferencia_en_orden_canonico() {
             ("rust".to_owned(), "Al escribir Rust".to_owned()),
         ]
     );
+}
+
+/// Nombres y orden de la frontera: las pruebas del panel y de la extensión leen este mismo fichero
+/// como lo que les llega del demonio.
+#[test]
+fn el_panel_y_la_extension_reciben_la_lista_de_capas_del_mismo_dueno() {
+    let plan = r#"[
+        {"op":"crear_capa","nombre":"rust","cuando":"vas a escribir Rust","ficheros":["*.rs","Cargo.toml"]},
+        {"op":"crear_capa","nombre":"php","cuando":"vas a escribir PHP","ficheros":[]},
+        {"op":"crear","capa":"rust","trigger":"Al escribir Rust","lesson":"Sin unwrap."}
+    ]"#;
+    let (a, _) = montar("pr-capas-lista", plan);
+    let esperado = include_str!("datos/capas_para_interfaces.json").trim_end();
+
+    let mut c = a.cruda_autenticada();
+    let r = c.llamar(1.0, "admin.snapshot", json("{}"));
+    let capas = r.campo("result").and_then(|r| r.campo("capas")).unwrap();
+    assert_eq!(escribir(capas).unwrap(), esperado);
+
+    let s = servir(&a);
+    let g = cuerpo(&pedir(&s, "GET", "/mcp/get_preferences", "", None));
+    assert_eq!(escribir(g.campo("capas").unwrap()).unwrap(), esperado);
 }

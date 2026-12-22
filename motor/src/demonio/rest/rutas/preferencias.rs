@@ -28,7 +28,7 @@ use crate::almacen::preferencias::{
 };
 use crate::compat_js::{es_entero_js, iso_desde_ms, recortar_js};
 use crate::demonio::estado::Estado;
-use crate::demonio::metodos::preferencias::aplicar_en_persona;
+use crate::demonio::metodos::preferencias::{aplicar_en_persona, capas_a_json};
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Objeto, Valor};
 use crate::red::http::servidor::{PeticionHttp, RespuestaHttp};
@@ -53,7 +53,7 @@ fn lectura_fallida(mensaje: &str) -> RespuestaHttp {
 
 /// `GET /mcp/get_preferences`: la lista ESTRUCTURADA (no el markdown de la herramienta) en el orden
 /// canónico del conjunto, con la `capa` de cada preferencia (`base` para la implícita) y las
-/// fechas en ISO (`null` si no hay marca). No se arrastran campos de colmena ni de supersesión:
+/// fechas en ISO (`null` si no hay marca), más la lista de `capas` ([`capas_a_json`]). No se arrastran campos de colmena ni de supersesión:
 /// no aplican a una preferencia (carril PUSH, fuera del KNN).
 pub(super) fn preferencias(estado: &Estado) -> RespuestaHttp {
     let (conjunto, fechas) = match estado.base.con(|a| a.leer(leer_conjunto_fechado)) {
@@ -67,6 +67,7 @@ pub(super) fn preferencias(estado: &Estado) -> RespuestaHttp {
             Valor::Texto(iso_desde_ms(ms))
         }
     };
+    let capas = capas_a_json(&conjunto.capas);
     let lista = conjunto
         .entradas
         .into_iter()
@@ -92,7 +93,10 @@ pub(super) fn preferencias(estado: &Estado) -> RespuestaHttp {
             ])
         })
         .collect();
-    json(200, &objeto([("preferences", Valor::Lista(lista))]))
+    json(
+        200,
+        &objeto([("preferences", Valor::Lista(lista)), ("capas", capas)]),
+    )
 }
 
 /// `assertNonEmptyString`: texto con algo más que espacios, o el mensaje de Node.

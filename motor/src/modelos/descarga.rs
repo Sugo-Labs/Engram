@@ -31,7 +31,7 @@ use crate::modelos::oficial::{oficial_de, Oficial};
 use crate::modelos::sello;
 use crate::red::descarga::{self, Resultado};
 use crate::red::http::{ErrorHttp, Opciones, Progreso};
-use crate::red::url::Url;
+use crate::red::url::{codificar_componente, Url};
 use crate::rutas::Rutas;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -100,20 +100,6 @@ impl fmt::Display for ErrorDescarga {
 
 impl std::error::Error for ErrorDescarga {}
 
-/// Codifica un segmento de ruta como `encodeURIComponent`: solo quedan sin tocar las letras y
-/// cifras ASCII y `-_.!~*'()`.
-fn codificar_segmento(s: &str) -> String {
-    let mut fuera = String::with_capacity(s.len());
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            fuera.push(char::from(b));
-        } else {
-            fuera.push_str(&format!("%{b:02X}"));
-        }
-    }
-    fuera
-}
-
 /// Servidor base según `MODEL_ENDPOINT` y `HF_ENDPOINT` (en ese orden; la primera que sea una URL
 /// válida), sin barra final.
 fn endpoint(config: &Config) -> String {
@@ -152,15 +138,15 @@ pub fn url_de_uri(uri: &str, config: &Config) -> Result<String, ErrorDescarga> {
     }
     let fichero = fichero
         .split('/')
-        .map(codificar_segmento)
+        .map(codificar_componente)
         .collect::<Vec<_>>()
         .join("/");
     Ok(format!(
         "{}/{}/{}/resolve/{}/{}?download=true",
         endpoint(config),
-        codificar_segmento(usuario),
-        codificar_segmento(repo),
-        codificar_segmento(rama),
+        codificar_componente(usuario),
+        codificar_componente(repo),
+        codificar_componente(rama),
         fichero
     ))
 }

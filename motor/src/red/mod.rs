@@ -28,4 +28,4 @@ pub mod websocket;
 
 pub use conexion::{Conexion, ErrorConexion, Plazos};
 pub use flujo::Flujo;
-pub use url::{ErrorUrl, Esquema, Url};
+pub use url::{codificar_componente, ErrorUrl, Esquema, Url};
