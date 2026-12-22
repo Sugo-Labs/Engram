@@ -15,7 +15,7 @@ const DOC_URL = 'https://github.com/Sugo-Labs/Engram/blob/master/extension/vscod
 //
 // PORQUÉ el sondeo va en el HOST y NUNCA con fetch() desde el webview: un fetch() lanzado
 // desde el documento del webview viaja con Origin `vscode-webview://…`, que la guarda
-// same-origin de src/http-server.js responde con 403. En cambio (verificado):
+// de mismo origen del REST responde con 403. En cambio (verificado):
 //   (a) la navegación GET del iframe NO lleva cabecera Origin → pasa la guarda;
 //   (b) los fetch() de panel.js DENTRO del iframe son same-origin (http://127.0.0.1:puerto).
 // Por eso quien comprueba que el REST responde 200 es el proceso Node de la extensión

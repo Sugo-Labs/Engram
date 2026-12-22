@@ -811,6 +811,7 @@ async function cargarPrefs() {
 async function abrirEditorPrefs(focusId) {
   const prefs = await cargarPrefs();
   PrefsEditorPanel.show(prefs, {
+    extensionUri: _extensionContext.extensionUri,
     focusId,
     onSave: async ({ id, trigger, lesson }) => {
       const plan = prefsPlan.planRetocar(await cargarPrefs(), id, trigger, lesson);

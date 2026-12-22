@@ -1,6 +1,6 @@
 //! Métodos `admin.*` que no necesitan nada más que el estado: sondeo, versión, recarga, apagado,
-//! lista de herramientas, vale de apertura del panel y el rechazo fijo de `auth` repetido. Los métodos con base de datos del
-//! panel están en [`super::panel`].
+//! lista de herramientas, vale de apertura del panel y el rechazo fijo de `auth` repetido. Los
+//! métodos con base de datos del panel están en [`super::panel`].
 //!
 //! Puerta pública: [`ping`], [`version`], [`reload`], [`respuesta_reload`], [`shutdown`], [`tools`],
 //! [`panel_vale`], [`ya_autenticado`], [`no_implementado`].

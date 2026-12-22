@@ -25,7 +25,11 @@ class PrefsEditorPanel {
       'engramPrefsEditor',
       'Preferencias — Engram',
       col,
-      { enableScripts: true, retainContextWhenHidden: true }
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(opts.extensionUri, 'src')],
+      }
     );
     PrefsEditorPanel._current = new PrefsEditorPanel(panel);
     PrefsEditorPanel._current._update(prefs, opts);
@@ -41,7 +45,8 @@ class PrefsEditorPanel {
     this._panel.webview.onDidReceiveMessage((msg) => this._onMsg(msg));
   }
 
-  _update(prefs, { focusId, onSave, onDelete, onCreate } = {}) {
+  _update(prefs, { extensionUri, focusId, onSave, onDelete, onCreate } = {}) {
+    this._extensionUri = extensionUri;
     this._prefs = Array.isArray(prefs) ? prefs : [];
     this._focusId = focusId != null ? focusId : null;
     this._cb = { onSave, onDelete, onCreate };
@@ -97,6 +102,8 @@ class PrefsEditorPanel {
   }
 
   _html() {
+    const puente = this._panel.webview.asWebviewUri(
+      vscode.Uri.joinPath(this._extensionUri, 'src', 'grafo', 'vista', 'puente.js'));
     const tarjetas = this._prefs.map((p) => this._tarjeta(p)).join('');
     const vacio = this._prefs.length ? '' : '<p class="empty">Aún no hay preferencias. Crea la primera abajo.</p>';
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
@@ -152,8 +159,9 @@ class PrefsEditorPanel {
     <textarea class="lesson" rows="4" placeholder="La regla / preferencia concreta…"></textarea>
     <div class="actions"><button class="create" disabled>Crear preferencia</button></div>
   </div>
+  <script src="${puente}"></script>
   <script>
-    const vscode = acquireVsCodeApi();
+    const puente = GrafoVista.puente;
     const errBox = document.getElementById('err');
     function mostrarError(m) { errBox.textContent = '⚠️ ' + m; errBox.style.display = 'block'; }
     function limpiarError() { errBox.style.display = 'none'; }
@@ -191,12 +199,12 @@ class PrefsEditorPanel {
       if (ev.target.classList.contains('save')) {
         limpiarError();
         card.querySelector('.save').disabled = true;
-        vscode.postMessage({ type: 'save', id,
+        puente.enviar({ type: 'save', id,
           trigger: card.querySelector('.trigger').value,
           lesson: card.querySelector('.lesson').value });
       } else if (ev.target.classList.contains('del')) {
         limpiarError();
-        vscode.postMessage({ type: 'delete', id });
+        puente.enviar({ type: 'delete', id });
       }
     });
 
@@ -205,13 +213,13 @@ class PrefsEditorPanel {
       const card = document.getElementById('pref-nueva');
       const btn = card.querySelector('.create');
       btn.disabled = true;
-      vscode.postMessage({ type: 'create',
+      puente.enviar({ type: 'create',
         trigger: card.querySelector('.trigger').value,
         lesson: card.querySelector('.lesson').value });
     });
 
-    window.addEventListener('message', (ev) => {
-      const m = ev.data || {};
+    puente.escuchar((msg) => {
+      const m = msg || {};
       if (m.type === 'error') {
         mostrarError(m.message || 'error desconocido');
         // Re-habilita los botones para reintentar.
