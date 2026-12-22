@@ -399,14 +399,18 @@ fn la_carpeta_abierta_se_dice_al_empezar_la_sesion_y_calla_al_cerrarla() {
     let datos = raiz.join("data");
     let avisos = |modo: u32, pares: &[(&str, &str)]| {
         std::fs::set_permissions(&datos, std::fs::Permissions::from_mode(modo)).unwrap();
-        con_entorno(&raiz, pares, super::avisos::avisos_de_arranque).0
+        con_entorno(&raiz, pares, super::avisos::aviso_de_carpeta_abierta).0
     };
-    let abierta = avisos(0o755, &[]);
-    assert_eq!(abierta.len(), 1, "{abierta:?}");
+    let abierta = avisos(0o755, &[]).unwrap();
     let ruta = datos.to_string_lossy();
-    assert!(abierta[0].contains(&*ruta) && abierta[0].contains("engram instalar --apply"));
-    assert!(avisos(0o755, &[("ENGRAM_DISABLE_STARTUP_NOTICES", "1")]).is_empty());
-    assert_eq!(avisos(0o700, &[]), Vec::<String>::new());
+    assert!(abierta.contains(&*ruta) && abierta.contains("engram instalar --apply"));
+    for interruptor in [
+        "ENGRAM_DISABLE_UPDATE_CHECK",
+        "ENGRAM_DISABLE_STARTUP_NOTICES",
+    ] {
+        assert_eq!(avisos(0o755, &[(interruptor, "1")]), None, "{interruptor}");
+    }
+    assert_eq!(avisos(0o700, &[]), None);
     let _ = std::fs::remove_dir_all(&raiz);
 }
 

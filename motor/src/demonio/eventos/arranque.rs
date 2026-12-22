@@ -1,17 +1,20 @@
 //! El arranque de una sesión (`SessionStartHandler` de Node): anota la interacción en la tabla de
 //! sesiones, deriva su evento virtual (`BOOT`, `FIRST_MSG`, `REST`) e inyecta el bloque de
 //! arranque SOLO en la primera materialización de la sesión (o tras compactar): reflejos del ADN,
-//! puntero a las preferencias, pendientes del proyecto, handoff de la sesión anterior y avisos.
+//! puntero a las preferencias, aviso de carpeta abierta, pendientes del proyecto, handoff de la sesión
+//! anterior y demás avisos.
 //!
 //! Decisiones que se conservan de Node, con su porqué:
 //! - El bloque cabe bajo el tope por evento del cliente (9 800 unidades UTF-16 de un tope de
 //!   10 000): pasarse no da error, TRUNCA, y unas preferencias truncadas se pierden. Por eso las
 //!   preferencias y el ADN de referencia no se empujan (un puntero dice dónde cargarlos) y las
 //!   pendientes se recortan a menos ítems antes de dejar fuera un ítem partido.
-//! - El orden es el de la urgencia de lo que sigue: lo que el agente debe retomar (pendientes y
-//!   handoff) va ANTES de los avisos, porque los reflejos ocupan casi todo el tope y lo último en
-//!   llegar es lo que no cabe. Una sección que no cabe entera no calla: deja una línea índice que
-//!   dice que existe y cómo leerla, porque callar hacía concluir «no hay nada pendiente».
+//! - El orden es el de la urgencia de lo que sigue: el aviso de carpeta abierta a otras cuentas
+//!   llega siempre, así que va delante y lo demás se reparte lo que quede; después, lo que el agente
+//!   debe retomar (pendientes y handoff), ANTES de los demás avisos, porque los reflejos ocupan casi
+//!   todo el tope y lo último en llegar es lo que no cabe. Una sección que no cabe entera no calla:
+//!   deja una línea índice que dice que existe y cómo leerla, porque callar hacía concluir «no hay
+//!   nada pendiente».
 //! - Con `resume` la conversación reanudada ya lleva los reflejos del arranque original: se omiten
 //!   (el puntero, las pendientes y el handoff sí, porque el estado pudo cambiar entre sesiones).
 //! - El ámbito de las pendientes y del handoff sale del `cwd` del `payload` y MANDA sobre el del
@@ -29,7 +32,7 @@
 //!
 //! Puerta pública: [`arrancar`], [`Arranque`], [`Origen`], [`ResultadoArranque`].
 
-use super::avisos::avisos_de_arranque;
+use super::avisos::{aviso_de_carpeta_abierta, avisos_de_arranque};
 use super::EntornoEvento;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
@@ -247,8 +250,8 @@ fn hay_arranque_virtual(ev: &crate::almacen::sesiones::ResultadoToque) -> bool {
     ev.virtual_event == "BOOT" || ev.also_boot
 }
 
-/// El bloque de la primera materialización: reflejos (salvo al reanudar), puntero, pendientes,
-/// handoff, los avisos que quepan y, en el carril sin tope, las preferencias.
+/// El bloque de la primera materialización: reflejos (salvo al reanudar), puntero, aviso de carpeta
+/// abierta, pendientes, handoff, los avisos que quepan y, en el carril sin tope, las preferencias.
 fn bloque_de_arranque<B: Base>(
     e: &EntornoEvento<'_, B>,
     a: &Arranque<'_>,
@@ -285,6 +288,10 @@ fn bloque_de_arranque<B: Base>(
         PUNTERO_PULL
     });
 
+    if let Some(aviso) = aviso_de_carpeta_abierta(e) {
+        texto.push_str(SEPARADOR);
+        texto.push_str(&aviso);
+    }
     match seccion_de_pendientes(e, ambito, &texto) {
         Ok(Some(trozo)) => texto.push_str(&trozo),
         Ok(None) => {}
@@ -299,7 +306,7 @@ fn bloque_de_arranque<B: Base>(
             "[SessionStartHandler] warn: bloque de handoff omitido: {m}"
         )),
     }
-    // Los avisos son lo último que se pierde sin daño: cada uno entra solo si cabe y el que no cabe
+    // Estos avisos son lo último que se pierde sin daño: cada uno entra solo si cabe y el que no cabe
     // se omite ENTERO (partido, el modelo leería media frase como si fuera una orden completa).
     for aviso in avisos_de_arranque(e) {
         let trozo = format!("{SEPARADOR}{aviso}");

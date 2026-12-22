@@ -239,6 +239,44 @@ fn con_reflejos_y_avisos_las_pendientes_propias_entran_y_el_total_cabe() {
     assert!(largo(&t) <= TOPE, "el bloque mide {}", largo(&t));
 }
 
+/// El aviso de seguridad no compite por el hueco: con las pendientes llenando el bloque sigue
+/// entrando, y con la carpeta cerrada no cambia ni un carácter.
+#[cfg(unix)]
+#[test]
+fn la_carpeta_abierta_llega_aunque_las_pendientes_llenen_el_bloque() {
+    use std::os::unix::fs::PermissionsExt;
+    let b = Banco::nuevo();
+    for i in 0..3 {
+        pendiente_de_relleno(&b, i);
+    }
+    let datos = b.raiz.join("data");
+    let poner = |modo: u32| {
+        std::fs::set_permissions(&datos, std::fs::Permissions::from_mode(modo)).unwrap();
+    };
+    let cerrada = b.arranque("startup", T0, &[]);
+    assert!(!cerrada.contains("🔒"), "{cerrada}");
+
+    poner(0o755);
+    let abierta = b.arranque("startup", T0, &[]);
+    assert!(
+        abierta.contains("la carpeta está abierta a otras cuentas")
+            && abierta.contains(&*datos.to_string_lossy())
+            && abierta.contains("`engram instalar --apply`"),
+        "{abierta}"
+    );
+    assert!(largo(&abierta) <= TOPE, "mide {}", largo(&abierta));
+    for interruptor in [
+        "ENGRAM_DISABLE_UPDATE_CHECK",
+        "ENGRAM_DISABLE_STARTUP_NOTICES",
+    ] {
+        let callada = b.arranque("startup", T0, &[(interruptor, "1")]);
+        assert_eq!(callada, cerrada, "{interruptor}");
+    }
+
+    poner(0o700);
+    assert_eq!(b.arranque("startup", T0, &[]), cerrada);
+}
+
 #[test]
 fn las_pendientes_propias_que_no_caben_dejan_su_linea_indice() {
     let b = Banco::con_hueco(200);
