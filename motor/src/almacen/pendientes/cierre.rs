@@ -48,7 +48,9 @@ const ARCHIVAR: &str = concat!(
     columnas_comunes!(),
     ", carpeta_origen, COALESCE(espera, 'asistente'), condicion, despues_de, ?2, ?3, ?4, ?5 FROM memories LEFT JOIN pendientes_estado ON memory_id = id WHERE id = ?1"
 );
-const PODAR: &str = "DELETE FROM pendientes_cerradas WHERE cerrada_en < ?1";
+/// Un cerrado al que se llega por «después de» desde uno vivo se queda: es lo que dice si el vivo sigue
+/// esperando a otro o ya le toca ([`super::cadena`]). `UNION` sin repetidos: un círculo también acaba.
+const PODAR: &str = "DELETE FROM pendientes_cerradas WHERE cerrada_en < ?1 AND id NOT IN (WITH RECURSIVE cadena(id) AS (SELECT despues_de FROM pendientes_estado WHERE despues_de IS NOT NULL UNION SELECT k.despues_de FROM cadena JOIN pendientes_cerradas k ON k.id = cadena.id WHERE k.despues_de IS NOT NULL) SELECT id FROM cadena)";
 const DEVOLVER: &str = concat!(
     "INSERT INTO memories (id, type, evidence, content_hash, wake_origin, wake_session, ",
     columnas_comunes!(),
@@ -145,7 +147,7 @@ pub(crate) enum ResultadoReapertura {
 }
 
 /// `quien` cierra un pendiente: copia al histórico y borra la fila viva en un solo acto. De paso, poda los
-/// cerrados hace más de 180 días.
+/// cerrados hace más de 180 días de los que ya no depende ninguno vivo.
 ///
 /// # Errors
 ///

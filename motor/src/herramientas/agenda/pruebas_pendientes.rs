@@ -318,6 +318,45 @@ fn los_cerrados_hace_mas_de_medio_año_se_van_al_cerrar_otro() {
 }
 
 #[test]
+fn un_cerrado_del_que_depende_uno_vivo_no_se_poda() {
+    let b = Banco::nuevo();
+    let primero = b.apuntar("primero", "");
+    let segundo = b.apuntar("segundo", &format!(r#","after":{primero}"#));
+    let tercero = b.apuntar("tercero", &format!(r#","after":{segundo}"#));
+    let cuarto = b.apuntar("cuarto", &format!(r#","after":{tercero}"#));
+    let suelto = b.apuntar("suelto", "");
+    for id in [segundo, tercero, suelto] {
+        b.bien(&format!(r#"{{"op":"cancel","id":{id}}}"#));
+    }
+    b.a_las(T0 + 181 * DIA);
+    let hoy = b.apuntar("tarea de hoy", "");
+    b.hecho(hoy);
+    assert!(!b.cerrado(suelto));
+    assert_eq!(b.esperando(cuarto), Some(idm(primero)));
+    b.hecho(primero);
+    assert_eq!(
+        b.relevos(),
+        [(idm(cuarto), idm(primero), Cierre::Hecho)],
+        "y se sabe quién lo liberó"
+    );
+}
+
+#[test]
+fn uno_sustituido_no_es_de_los_que_esperan() {
+    let b = Banco::nuevo();
+    let primero = b.apuntar("primero", "");
+    let viejo = b.apuntar("segundo", &format!(r#","after":{primero}"#));
+    let nuevo = b.apuntar("segundo nuevo", &format!(r#","after":{primero}"#));
+    assert_eq!((viejo, nuevo), (2, 3));
+    b.sql("UPDATE memories SET superseded_by = 3 WHERE id = 2");
+    let t = b.hecho(primero);
+    assert!(
+        t.contains(&format!("#{nuevo} · ")) && !t.contains(&format!("#{viejo} · ")),
+        "{t}"
+    );
+}
+
+#[test]
 fn una_señal_de_limite_se_borra_sin_historico_y_no_sale_en_las_listas() {
     let b = Banco::nuevo();
     let v = EmbebedorSintetico

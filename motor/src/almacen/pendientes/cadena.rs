@@ -44,7 +44,7 @@ macro_rules! espera_de {
 }
 pub(super) use {cadena_de, espera_de};
 
-const ESPERAN_POR: &str = concat!("SELECT id, trigger, condicion FROM pendientes_estado JOIN memories ON id = memory_id WHERE despues_de IS NOT NULL AND type = '", tipo_pendiente!(), "' AND ", espera_de!(), " = ?1 ORDER BY id");
+const ESPERAN_POR: &str = concat!("SELECT id, trigger, condicion FROM pendientes_estado JOIN memories ON id = memory_id WHERE despues_de IS NOT NULL AND type = '", tipo_pendiente!(), "' AND superseded_by IS NULL AND ", espera_de!(), " = ?1 ORDER BY id");
 /// Lo que liberó a cada uno es el último cierre de su cadena, esté donde esté en ella.
 const RELEVOS: &str = concat!("SELECT memory_id, anterior, c.cierre FROM (SELECT memory_id, dicha_en, (", cadena_de!(), "SELECT k.id FROM cadena JOIN pendientes_cerradas k ON k.id = cadena.id ORDER BY k.cerrada_en DESC, cadena.n LIMIT 1) AS anterior FROM pendientes_estado WHERE despues_de IS NOT NULL AND ", espera_de!(), " IS NULL) JOIN pendientes_cerradas c ON c.id = anterior JOIN memories m ON m.id = memory_id WHERE m.type = '", tipo_pendiente!(), "' AND m.superseded_by IS NULL AND (dicha_en IS NULL OR c.cerrada_en > dicha_en) ORDER BY memory_id");
 const LO_QUE_FALTA: &str = concat!(
