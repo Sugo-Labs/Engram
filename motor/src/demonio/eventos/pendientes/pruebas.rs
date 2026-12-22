@@ -18,24 +18,24 @@ use crate::herramientas::EntornoHerramientas;
 use crate::json::{escribir, leer, objeto};
 use crate::pendientes::avisos::{payload, CommitGuardado, TurnoAcabado};
 
-const T0: i64 = 1_780_000_000_000;
+pub(in crate::demonio::eventos) const T0: i64 = 1_780_000_000_000;
 const MINUTO: i64 = 60_000;
-const PIE: &str = "Arreglar el pie de la web en la vista móvil";
+pub(in crate::demonio::eventos) const PIE: &str = "Arreglar el pie de la web en la vista móvil";
 /// Comparte casi todas las palabras con [`PIE`]: el embebedor sintético compara palabras.
 const COMMIT_DEL_PIE: &str = "Arreglar el pie de la web en la vista móvil estrecha";
-const TITULAR: &str = "Pendientes de web";
+pub(in crate::demonio::eventos) const TITULAR: &str = "Pendientes de web";
 
-struct Banco {
+pub(in crate::demonio::eventos) struct Banco {
     carpeta: Carpeta,
-    raiz: PathBuf,
-    web: String,
-    base: Mutex<Almacen>,
+    pub(in crate::demonio::eventos) raiz: PathBuf,
+    pub(in crate::demonio::eventos) web: String,
+    pub(in crate::demonio::eventos) base: Mutex<Almacen>,
     /// El modelo de parecidos está cargado.
     modelo: bool,
 }
 
 impl Banco {
-    fn nuevo() -> Banco {
+    pub(in crate::demonio::eventos) fn nuevo() -> Banco {
         fijar_reloj(T0);
         let carpeta = Carpeta::nueva();
         let raiz = carpeta.fichero("raiz");
@@ -64,7 +64,19 @@ impl Banco {
         }
     }
 
-    fn apuntar(&self, titulo: &str, cambio: impl FnOnce(&mut NuevaPendiente<'_>)) -> IdMemoria {
+    /// El ADN real: sin él el arranque falla y no ocupa nada.
+    pub(in crate::demonio::eventos) fn copiar_adn(&self) {
+        let adn = "recursos/adn.json";
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        std::fs::create_dir_all(self.raiz.join("recursos")).unwrap();
+        std::fs::copy(repo.join(adn), self.raiz.join(adn)).unwrap();
+    }
+
+    pub(in crate::demonio::eventos) fn apuntar(
+        &self,
+        titulo: &str,
+        cambio: impl FnOnce(&mut NuevaPendiente<'_>),
+    ) -> IdMemoria {
         let vector = EmbebedorSintetico.vector_de_documento(titulo).unwrap();
         let mut n = NuevaPendiente {
             trigger: titulo,
@@ -110,14 +122,16 @@ impl Banco {
         let r = f(&e);
         let registro = e.registro();
         assert!(
-            !registro.iter().any(|l| l.contains("[pendientes]")),
+            !registro
+                .iter()
+                .any(|l| l.contains("[pendientes]") || l.contains("[traspaso]")),
             "{registro:?}"
         );
         r
     }
 
     /// El evento de un mensaje, con la superficie y los campos extra dados.
-    fn mensaje_de(
+    pub(in crate::demonio::eventos) fn mensaje_de(
         &self,
         ahora: i64,
         prompt: &str,
@@ -144,14 +158,23 @@ impl Banco {
         })
     }
 
-    fn mensaje(&self, ahora: i64, prompt: &str) -> String {
+    pub(in crate::demonio::eventos) fn mensaje(&self, ahora: i64, prompt: &str) -> String {
         self.mensaje_de(ahora, prompt, Some("cli"), "", &[])
     }
 
-    fn empezar(&self, ahora: i64, origen: &str) -> String {
+    pub(in crate::demonio::eventos) fn empezar(&self, ahora: i64, origen: &str) -> String {
+        self.empezar_en("s1", ahora, origen)
+    }
+
+    pub(in crate::demonio::eventos) fn empezar_en(
+        &self,
+        sesion: &str,
+        ahora: i64,
+        origen: &str,
+    ) -> String {
         let p = objeto([
             ("source", Valor::Texto(origen.into())),
-            ("session_id", Valor::Texto("s1".into())),
+            ("session_id", Valor::Texto(sesion.into())),
             ("cwd", Valor::Texto(self.web.clone())),
         ]);
         self.evento(ahora, &[], |e| {
@@ -327,15 +350,7 @@ fn al_compactar_vuelven_como_contexto_y_al_limpiar_se_dicen_otra_vez() {
 #[test]
 fn si_el_arranque_viaja_en_el_mismo_mensaje_y_no_caben_los_dos_esperan_al_siguiente() {
     let b = Banco::nuevo();
-    let adn = "recursos/adn.json";
-    std::fs::create_dir_all(b.raiz.join("recursos")).unwrap();
-    std::fs::copy(
-        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join(adn),
-        b.raiz.join(adn),
-    )
-    .unwrap();
+    b.copiar_adn();
     b.apuntar(PIE, |_| {});
     let primero = b.mensaje(T0, "Mira el catálogo de productos");
     assert!(

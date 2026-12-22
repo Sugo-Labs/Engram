@@ -2,7 +2,8 @@
 //! sesiones, deriva su evento virtual (`BOOT`, `FIRST_MSG`, `REST`) e inyecta el bloque de
 //! arranque SOLO en la primera materialización de la sesión (o tras compactar): reflejos del ADN,
 //! puntero a las preferencias, aviso de carpeta abierta, handoff de la sesión anterior y demás avisos.
-//! Los pendientes no van aquí: se dicen con el primer mensaje ([`super::pendientes`]).
+//! Los pendientes no van aquí: se dicen con el primer mensaje ([`super::pendientes`]). El handoff que
+//! no cabe tampoco: llega entero con el siguiente mensaje ([`super::traspaso`]).
 //!
 //! Decisiones que se conservan de Node, con su porqué:
 //! - El bloque cabe bajo el tope por evento del cliente (9 800 unidades UTF-16 de un tope de
@@ -32,25 +33,20 @@
 //! Puerta pública: [`arrancar`], [`Arranque`], [`Origen`], [`ResultadoArranque`].
 
 use super::avisos::{aviso_de_carpeta_abierta, avisos_de_arranque};
+use super::traspaso;
 use super::EntornoEvento;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
-use crate::almacen::pendientes::handoff::{esta_vivo, leer_handoff, listar_handoffs_vivos};
 use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::sesiones::{tocar, Toque};
 use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
 use crate::espejo_preferencias::{regenerar_de_base, Espejo};
-use crate::formato::agenda::{
-    linea_de_otros_traspasos, render_handoff, LINEA_DE_TRASPASO_QUE_NO_CABE,
-};
 use crate::formato::preferencias::render_base_e_indice;
 use crate::herramientas::contexto::Base;
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 
 /// Tope de salida por evento del cliente con su margen (`BOOT_OUTPUT_CAP`).
 pub(super) const TOPE_DE_SALIDA: usize = 9800;
-/// Proyectos que se nombran en la línea de los handoffs de otros proyectos (`BOOT_INDEX_HEAD`).
-const PROYECTOS_NOMBRADOS: usize = 3;
 /// Separador entre secciones de los bloques de arranque.
 /// La línea en blanco previa es obligatoria: pegado a un párrafo, Markdown lee `---` como
 /// subrayado de encabezado. Ninguna sección termina en salto de línea.
@@ -289,13 +285,8 @@ fn bloque_de_arranque<B: Base>(
         texto.push_str(SEPARADOR);
         texto.push_str(&aviso);
     }
-    match seccion_de_handoff(e, ambito, &texto) {
-        Ok(Some(trozo)) => texto.push_str(&trozo),
-        Ok(None) => {}
-        Err(m) => e.avisar(format!(
-            "[SessionStartHandler] warn: bloque de handoff omitido: {m}"
-        )),
-    }
+    let trozo = traspaso::seccion_del_arranque(e, a, ambito, &texto);
+    texto.push_str(&trozo);
     // Estos avisos son lo último que se pierde sin daño: cada uno entra solo si cabe y el que no cabe
     // se omite ENTERO (partido, el modelo leería media frase como si fuera una orden completa).
     for aviso in avisos_de_arranque(e) {
@@ -311,50 +302,4 @@ fn bloque_de_arranque<B: Base>(
         texto.push_str(&render_base_e_indice(&conjunto));
     }
     Ok(texto)
-}
-
-/// `linea` precedida del separador, o `None` si no cabe bajo el tope detrás de `previo`.
-fn linea_si_cabe(previo: &str, linea: &str) -> Option<String> {
-    (largo(previo) + largo(SEPARADOR) + largo(linea) <= TOPE_DE_SALIDA)
-        .then(|| format!("{SEPARADOR}{linea}"))
-}
-
-/// El handoff vigente del proyecto, entero o nada: es un bloque pequeño y no se recorta a medias.
-/// Si existe pero no cabe, una línea índice; si el proyecto no tiene y otros ámbitos sí, una línea
-/// con ellos (el ámbito del cliente puede no ser el que guardó el estado). El plazo de vida es el
-/// del dueño del handoff.
-fn seccion_de_handoff<B: Base>(
-    e: &EntornoEvento<'_, B>,
-    ambito: Option<&str>,
-    previo: &str,
-) -> Result<Option<String>, String> {
-    let (ahora, ttl) = (e.ahora, e.herramientas.ttl_handoff_ms);
-    let (propio, vivos) = e
-        .base
-        .con(|x| {
-            x.leer(|l| {
-                let propio =
-                    leer_handoff(l, ambito)?.filter(|h| esta_vivo(h.updated_at, ahora, ttl));
-                let vivos = if propio.is_none() {
-                    listar_handoffs_vivos(l, ahora, ttl)?
-                } else {
-                    Vec::new()
-                };
-                Ok((propio, vivos))
-            })
-        })
-        .map_err(|x| x.mensaje_cliente())?;
-    let Some(h) = propio else {
-        return Ok(linea_de_otros_traspasos(&vivos, PROYECTOS_NOMBRADOS)
-            .and_then(|linea| linea_si_cabe(previo, &linea)));
-    };
-    let cabecera = format!("{SEPARADOR}## 🔄 Handoff de la sesión anterior\n\n");
-    let bloque = render_handoff(&h);
-    Ok(
-        if largo(previo) + largo(&cabecera) + largo(&bloque) <= TOPE_DE_SALIDA {
-            Some(format!("{cabecera}{bloque}"))
-        } else {
-            linea_si_cabe(previo, LINEA_DE_TRASPASO_QUE_NO_CABE)
-        },
-    )
 }

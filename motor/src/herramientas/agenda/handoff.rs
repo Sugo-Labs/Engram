@@ -19,7 +19,7 @@
 use super::super::contexto::{Base, Contexto};
 use super::super::respuesta::Respuesta;
 use crate::almacen::pendientes::handoff::{
-    esta_vivo, guardar_handoff, leer_handoff, limpiar_handoff, listar_handoffs_vivos,
+    guardar_handoff, leer_handoff_vivo, limpiar_handoff, listar_handoffs_vivos,
 };
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
 use crate::formato::agenda::{indice_de_handoffs, render_handoff};
@@ -61,8 +61,7 @@ pub fn handoff<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
             let (ahora, ttl) = (cx.ahora, cx.entorno.ttl_handoff_ms);
             let leido = cx.base.con(|a| {
                 a.leer(|l| {
-                    let propio = leer_handoff(l, scope.as_deref())?
-                        .filter(|h| esta_vivo(h.updated_at, ahora, ttl));
+                    let propio = leer_handoff_vivo(l, scope.as_deref(), ahora, ttl)?;
                     if propio.is_some() {
                         return Ok((propio, Vec::new()));
                     }

@@ -18,7 +18,7 @@
 //!
 //! Puerta pública: [`MARGEN_REPOSICION_MS`], [`render_pendientes`], [`GrupoDeAmbito`],
 //! [`otros_ambitos`], [`indice_de_ambitos`], [`render_vencida`], [`render_handoff`],
-//! [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`] y lo que se
+//! [`bloque_de_traspaso`], [`linea_de_traspaso_anunciado`], [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`] y lo que se
 //! reexporta de los tres ficheros de arriba.
 
 mod lista;
@@ -37,8 +37,8 @@ pub use seguimiento::{nota_tras_commit, orden_de_decirlos, pregunta_de_cierre, D
 use super::spark::fecha_corta;
 use crate::almacen::modelo::{Memoria, Pendiente, PendienteVencida};
 use crate::compat_js::{
-    cortar_utf16, es_espacio_js, fecha_corta_local, hora_local, longitud_utf16, redondear_js,
-    ZonaHoraria,
+    colapsar_espacios_js, cortar_utf16, es_espacio_js, fecha_corta_local, hora_local,
+    longitud_utf16, recortar_js, redondear_js, ZonaHoraria,
 };
 use crate::vocabulario::clave_de_ambito;
 
@@ -185,7 +185,23 @@ pub fn indice_de_handoffs(filas: &[Memoria]) -> String {
         .join("\n")
 }
 
-/// Línea de arranque cuando el handoff del proyecto existe pero no cabe entero bajo el tope: avisa
+/// El handoff de la sesión anterior con su encabezado, como lo recibe el modelo sin pedirlo.
+pub fn bloque_de_traspaso(h: &Memoria) -> String {
+    format!(
+        "## 🔄 Handoff de la sesión anterior\n\n{}",
+        render_handoff(h)
+    )
+}
+
+/// Línea de arranque cuando el handoff no cabe entero: de qué va y cuándo llega.
+pub fn linea_de_traspaso_anunciado(h: &Memoria) -> String {
+    format!(
+        "🔄 Traspaso de la sesión anterior: «{}» · entero con el próximo mensaje del usuario (o `handoff get`)",
+        colapsar_espacios_js(recortar_js(&h.trigger))
+    )
+}
+
+/// Línea de arranque cuando no cabe ni [`linea_de_traspaso_anunciado`], o no se puede prometer: avisa
 /// de que está y de cómo leerlo, para que el agente no concluya que no hay traspaso.
 pub const LINEA_DE_TRASPASO_QUE_NO_CABE: &str =
     "🔄 Hay un traspaso de este proyecto que no cabe aquí → `handoff get`";

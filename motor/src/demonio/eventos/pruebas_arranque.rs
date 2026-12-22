@@ -31,6 +31,10 @@ const MARCA_DE_REFLEJOS: &str = "REFLEJOS DE SUGO ENGRAM";
 const LINEA_DE_UN_TRASPASO_QUE_NO_CABE: &str =
     "🔄 Hay un traspaso de este proyecto que no cabe aquí → `handoff get`";
 
+fn anuncio(resumen: &str) -> String {
+    format!("🔄 Traspaso de la sesión anterior: «{resumen}» · entero con el próximo mensaje del usuario (o `handoff get`)")
+}
+
 /// Una raíz con el ADN real y una base nueva, cada una en su carpeta temporal.
 struct Banco {
     _carpeta: Carpeta,
@@ -225,14 +229,14 @@ fn los_pendientes_no_van_en_el_arranque() {
 
 /// Con los reflejos del genoma, un traspaso largo no cabe entero: tiene que quedar dicho que existe.
 #[test]
-fn con_los_reflejos_de_verdad_un_traspaso_largo_deja_su_linea_y_el_total_cabe() {
+fn con_los_reflejos_de_verdad_un_traspaso_largo_se_anuncia_y_el_total_cabe() {
     let b = Banco::nuevo()
         .con_aviso_de_version()
         .con_aviso_de_traspaso();
     b.handoff(&"r".repeat(140), &"d".repeat(TRASPASO_REAL), Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains(MARCA_DE_REFLEJOS), "faltan los reflejos");
-    assert!(t.contains(LINEA_DE_UN_TRASPASO_QUE_NO_CABE), "{t}");
+    assert!(t.contains(&anuncio(&"r".repeat(140))), "{t}");
     assert!(largo(&t) <= TOPE, "el bloque mide {}", largo(&t));
 }
 
@@ -348,8 +352,8 @@ fn los_handoffs_caducados_no_cuentan_ni_como_propios_ni_como_ajenos() {
 }
 
 #[test]
-fn un_handoff_propio_que_no_cabe_deja_su_linea_indice() {
-    let b = Banco::con_hueco(300);
+fn un_handoff_propio_cuyo_anuncio_tampoco_cabe_deja_la_linea_corta() {
+    let b = Banco::con_hueco(200);
     b.handoff(&"r".repeat(140), &"d".repeat(1_000), Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains(LINEA_DE_UN_TRASPASO_QUE_NO_CABE), "{t}");
@@ -363,7 +367,20 @@ fn un_handoff_propio_que_cabe_sale_entero_sin_linea_indice() {
     b.handoff("Handoff que cabe", &"d".repeat(TRASPASO_REAL), Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains("Handoff de la sesión anterior"), "{t}");
-    assert!(!t.contains(LINEA_DE_UN_TRASPASO_QUE_NO_CABE), "{t}");
+    assert!(
+        !t.contains("🔄 Hay un") && !t.contains("🔄 Traspaso"),
+        "{t}"
+    );
+}
+
+/// Sin tope no hay nada que aplazar: ni un anuncio ni una marca.
+#[test]
+fn el_carril_sin_tope_lo_lleva_entero_aunque_no_quepa_en_el_del_otro() {
+    let b = Banco::con_hueco(300);
+    let detalle = "d".repeat(TRASPASO_REAL);
+    b.handoff("Traspaso largo", &detalle, Some(AMBITO));
+    let t = b.arranque_en_linea();
+    assert!(t.contains(&detalle) && !t.contains("🔄 Traspaso"), "{t}");
 }
 
 #[test]

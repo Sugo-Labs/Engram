@@ -14,7 +14,7 @@
 mod cierre_turno;
 mod primer_mensaje;
 #[cfg(test)]
-mod pruebas;
+pub(super) mod pruebas;
 mod tras_commit;
 
 use std::collections::{HashMap, HashSet};

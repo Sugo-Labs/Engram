@@ -96,8 +96,8 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 
 | Evento | Orden | Timeout | Qué aporta |
 |--------|-------|---------|------------|
-| `SessionStart` | `engram hook session-start` | 30 s | Reflejos del ADN (salvo en `resume`, que ya los lleva) y handoff en el arranque; si no caben, una línea que dice que existen |
-| `UserPromptSubmit` | `engram hook user-prompt` | 15 s | Consciencia temporal, taps, canario y pendientes: la lista en el primer mensaje y, después, los que se parezcan a lo que se pide (ver «Pendientes») |
+| `SessionStart` | `engram hook session-start` | 30 s | Reflejos del ADN (salvo en `resume`, que ya los lleva) y handoff; si el handoff no cabe entero, una línea con su resumen (ver «Traspaso») |
+| `UserPromptSubmit` | `engram hook user-prompt` | 15 s | Consciencia temporal, taps, canario, el handoff que no cupo en el arranque y pendientes: la lista en el primer mensaje y, después, los que se parezcan a lo que se pide (ver «Pendientes») |
 | `PreToolUse` | `engram hook pretooluse` | 5 s | Tap «recall antes de investigar» y guardas de las capas de preferencias: freno de escritura y guarda de turno (matcher: el del ADN más las herramientas vigiladas) |
 | `PostToolUse` | `engram hook posttooluse` | 5 s | Tap de captura en caliente y marca de la capa cargada tras `get_preferences(capa)`. Con `Bash` y `PowerShell`, solo mira si la orden guardó un commit |
 | `PostToolUseFailure` | `engram hook posttoolusefailure` | 5 s | Tap «¿hemos visto este error?» |
@@ -111,6 +111,21 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 | `PostModelSwitch` | `engram hook postmodelswitch` | 10 s | Modelo real de la sesión |
 
 La línea de estado de coste de contexto de Claude Code es `engram statusline`.
+
+### Traspaso
+
+El handoff del proyecto llega siempre al modelo sin que tenga que pedirlo:
+
+| Momento | Qué recibe el modelo |
+|---|---|
+| `SessionStart`, si cabe bajo el tope de 9.800 caracteres | El handoff entero |
+| `SessionStart`, si no cabe | `🔄 Traspaso de la sesión anterior: «<resumen>» · entero con el próximo mensaje del usuario (o handoff get)`. Si tampoco cabe esa línea o el evento no dice qué sesión es, una más corta que remite a `handoff get` |
+| Siguiente mensaje del usuario | El handoff entero, una vez, antes de los pendientes |
+
+- Vale para cualquier `source`, también `compact` y `resume`, y para un mensaje de menos de 5 caracteres.
+- Entre el anuncio y la entrega solo se guarda una marca de la sesión con el proyecto, no el texto: llega el handoff vigente, y si se borró o caducó no se dice nada. Cada arranque pone o quita la marca.
+- Es contexto de trabajo: llega también a las sesiones lanzadas por un programa y con `ENGRAM_PENDIENTES_DISABLE=1`. No se gasta en un turno que escribe el propio cliente (el aviso de una tarea en segundo plano, el mensaje de otra sesión).
+- Si el arranque viaja en el mismo mensaje y no caben los dos, espera al siguiente, como los pendientes. Hora, toque, handoff de tamaño máximo y bloque de pendientes suman unos 8.000 de los 9.800.
 
 ### Pendientes
 
@@ -208,7 +223,7 @@ Dos detalles del formato: los eventos de herramienta (`PostToolUse`) van **agrup
 
 Cómo encajan:
 
-- **Arranque persistente.** `systemMessage` se queda en la conversación entre turnos; `ephemeralMessage` se descarta al acabar el turno. Por eso el arranque va como sistema, una sola vez (deduplicado contra la tabla de sesiones), y el bloque de turno como efímero. Si alguna superficie no dispara `SessionStart`, `PreInvocation` siembra el mismo arranque en la primera llamada de la conversación (plan B), con la misma deduplicación: los dos caminos nunca suman dos arranques. Si `initialNumSteps` baja de un turno al siguiente (el host resumió o recortó la conversación), se vuelve a sembrar.
+- **Arranque persistente.** `systemMessage` se queda en la conversación entre turnos; `ephemeralMessage` se descarta al acabar el turno. Por eso el arranque va como sistema, una sola vez (deduplicado contra la tabla de sesiones), y el bloque de turno como efímero. Si alguna superficie no dispara `SessionStart`, `PreInvocation` siembra el mismo arranque en la primera llamada de la conversación (plan B), con la misma deduplicación: los dos caminos nunca suman dos arranques. El arranque no tiene aquí tope de tamaño, así que lleva siempre el handoff entero y el bloque de turno no lo repite. Si `initialNumSteps` baja de un turno al siguiente (el host resumió o recortó la conversación), se vuelve a sembrar.
 - **Buzón de toques.** `PostToolUse` no puede inyectar: decide el toque (fallo de la herramienta, lectura de una fuente o commit recién guardado que se parece a un pendiente) y lo escribe en un fichero efímero por conversación; el `PreInvocation` que corre justo después lo recoge, lo borra y lo inyecta.
 - **Cierre.** `Stop` no bloquea nunca, sea cual sea la razón de terminación: este host rechaza la respuesta vacía, así que obligar a continuar costaría una invocación completa del modelo por turno, y su transcript no tiene el formato que analiza la sonda. Solo anota en el registro del canario una línea por cierre (`type: "antigravity_stop"`, `session_id`, `reason`) y responde `{}`. Quien mida el termómetro de utilidad lo hace a posteriori sobre ese registro.
 - **Pendientes.** Hay lista en el primer mensaje, parecidos en los siguientes y nota tras un commit. No hay recordatorio al acabar el turno, porque `Stop` no puede pedir nada. A una conversación abierta por un programa (`SYSTEM_SDK` al comienzo del transcript: así empiezan los subagentes) no se le dan; una lanzada con `agy -p` desde otro programa no se distingue de la de una persona.

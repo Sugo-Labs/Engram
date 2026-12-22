@@ -168,11 +168,15 @@ impl Escena {
     }
 
     fn pending(&self, c: &mut Cruda, args: &str) -> (String, bool) {
+        self.herramienta(c, "pending", args)
+    }
+
+    fn herramienta(&self, c: &mut Cruda, nombre: &str, args: &str) -> (String, bool) {
         let r = c.llamar(
             1.0,
             "tool.call",
             json(&format!(
-                r#"{{"name":"pending","args":{args},"session_id":"S1","client_scope":"web","client_cwd":{}}}"#,
+                r#"{{"name":"{nombre}","args":{args},"session_id":"S1","client_scope":"web","client_cwd":{}}}"#,
                 texto(&self.web.to_string_lossy())
             )),
         );
@@ -264,6 +268,76 @@ fn del_primer_mensaje_al_cierre_por_los_hooks_de_claude_code() {
         tras.contains(&format!("(1 de 2)\n#{} · {FOTO}", e.ids[2]))
             && tras.contains(&format!("#{cajas} · {CAJAS} · pospuesto")),
         "{tras}"
+    );
+}
+
+/// Un traspaso de tamaño máximo no cabe en el arranque: se anuncia y llega entero con el mensaje.
+#[test]
+fn el_traspaso_que_no_cabe_en_el_arranque_llega_con_el_primer_mensaje() {
+    let e = Escena::montar("pend-traspaso", &[PIE], &[]);
+    let (resumen, detalle) = ("r".repeat(150), "d".repeat(1_500));
+    let mut c = e.p.sesion();
+    let set = format!(r#"{{"op":"set","resumen":"{resumen}","detalle":"{detalle}"}}"#);
+    let (t, error) = e.herramienta(&mut c, "handoff", &set);
+    assert!(!error, "{t}");
+
+    let arranque = dicho(&e.hook("session-start", r#""source":"startup""#));
+    assert!(
+        arranque.contains(&format!(
+            "🔄 Traspaso de la sesión anterior: «{resumen}» · entero con el próximo mensaje del usuario"
+        )) && !arranque.contains(&detalle),
+        "{arranque}"
+    );
+    assert!(arranque.encode_utf16().count() <= 9_800);
+
+    let primero = e.mensaje("Vamos a mirar el catálogo de productos");
+    let traspaso = primero.find(&detalle);
+    assert!(
+        traspaso.is_some() && traspaso < primero.find("Pendientes de web"),
+        "{primero}"
+    );
+    assert!(primero.encode_utf16().count() <= 9_800);
+    assert!(!e.mensaje("sigue con el catálogo").contains(&detalle));
+}
+
+/// Antigravity: el arranque no tiene tope, así que lo lleva entero en el mensaje que se queda en la
+/// conversación y el bloque del turno no lo repite.
+#[test]
+fn antigravity_recibe_el_traspaso_entero_en_el_arranque_y_una_sola_vez() {
+    let e = Escena::montar("pend-agy-traspaso", &[], &[]);
+    let detalle = "d".repeat(1_500);
+    let mut c = e.p.sesion();
+    let set = format!(r#"{{"op":"set","resumen":"Migrar el espejo","detalle":"{detalle}"}}"#);
+    let (t, error) = e.herramienta(&mut c, "handoff", &set);
+    assert!(!error, "{t}");
+    let entrada = format!(
+        r#"{{"conversationId":"c-traspaso","workspacePaths":[{}],"lastUserInput":"Mira el catálogo de productos"}}"#,
+        texto(&e.web.to_string_lossy())
+    );
+    let arranque = e.hook_con("antigravity-session", &entrada, &[]);
+    assert!(
+        arranque.contains("systemMessage") && arranque.matches(&detalle).count() == 1,
+        "{arranque}"
+    );
+    for _ in 0..2 {
+        let turno = e.hook_con("antigravity-pre", &entrada, &[]);
+        assert!(
+            turno.contains("ephemeralMessage") && !turno.contains(&detalle),
+            "{turno}"
+        );
+    }
+    // Sin `SessionStart` lo siembra el primer turno, en el mensaje que se queda.
+    let otra = entrada.replace("c-traspaso", "c-sin-inicio");
+    let pasos = json(&e.hook_con("antigravity-pre", &otra, &[]));
+    let pasos = pasos
+        .campo("injectSteps")
+        .and_then(Valor::como_lista)
+        .unwrap();
+    let lo_lleva = |p: &Valor| escribir(p).unwrap().contains(&detalle);
+    assert!(pasos[0].campo("systemMessage").is_some());
+    assert_eq!(
+        pasos.iter().map(lo_lleva).collect::<Vec<_>>(),
+        [true, false]
     );
 }
 

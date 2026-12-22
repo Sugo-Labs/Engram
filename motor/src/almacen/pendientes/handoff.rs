@@ -11,7 +11,7 @@
 //! hay un puñado de filas (una por proyecto con trabajo a medias), se leen todas y se filtran en
 //! memoria, y la clave de casado sigue teniendo una sola fuente.
 //!
-//! Puerta pública: [`guardar_handoff`], [`leer_handoff`], [`listar_handoffs`],
+//! Puerta pública: [`guardar_handoff`], [`leer_handoff`], [`leer_handoff_vivo`], [`listar_handoffs`],
 //! [`listar_handoffs_vivos`], [`esta_vivo`], [`limpiar_handoff`], [`barrer_handoffs`] y
 //! [`ResultadoLimpieza`].
 
@@ -229,6 +229,20 @@ pub fn leer_handoff(
     ambito: Option<&str>,
 ) -> Result<Option<Memoria>, ErrorAlmacen> {
     Ok(filas_del_slot(l, ambito, true)?.into_iter().next())
+}
+
+/// [`leer_handoff`] si [`esta_vivo`]: uno pasado de plazo cuenta como inexistente.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la lectura en SQLite.
+pub fn leer_handoff_vivo(
+    l: &Lectura<'_>,
+    ambito: Option<&str>,
+    ahora: i64,
+    ttl_ms: f64,
+) -> Result<Option<Memoria>, ErrorAlmacen> {
+    Ok(leer_handoff(l, ambito)?.filter(|h| esta_vivo(h.updated_at, ahora, ttl_ms)))
 }
 
 /// Borra FÍSICAMENTE el handoff de un proyecto (`clearHandoff`), al retomar el trabajo. Borra TODAS

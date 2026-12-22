@@ -21,6 +21,7 @@
 //! - [`guardas`]: el freno de escritura y la guarda de turno de las capas de preferencias.
 //! - [`despacho`]: el `enum` cerrado de eventos ([`Evento`]) y su ejecución.
 //! - `pendientes`: decirlos con el primer mensaje, sugerirlos tras un commit y preguntar al acabar.
+//! - `traspaso`: el handoff de la sesión anterior, en el arranque o con el siguiente mensaje.
 //! - `vencidas`: el toque de pendientes vencidas del turno.
 //! - [`zona`]: la zona del usuario y la línea de hora.
 //!
@@ -45,6 +46,7 @@ pub mod modelo;
 mod pendientes;
 pub mod prompt;
 pub mod subagente;
+mod traspaso;
 mod vencidas;
 pub mod zona;
 
@@ -61,3 +63,5 @@ mod diferencial;
 mod pruebas;
 #[cfg(test)]
 mod pruebas_arranque;
+#[cfg(test)]
+mod pruebas_traspaso;
