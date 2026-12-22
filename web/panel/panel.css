@@ -283,6 +283,12 @@ body {
 .pref-form-acciones { display: flex; gap: 8px; }
 
 .pref-listado { display: flex; flex-direction: column; gap: 10px; }
+.pref-capa { border: 1px solid var(--tarjeta-borde); border-radius: var(--radio); padding: 0 12px; }
+.pref-capa-cabecera { cursor: pointer; padding: 10px 0; word-break: break-word; }
+.pref-capa-nombre { font-weight: 600; }
+.pref-capa-freno { margin: 0 0 10px; word-break: break-word; }
+.pref-capa-cuerpo { display: flex; flex-direction: column; gap: 10px; }
+.pref-capa[open] { padding-bottom: 12px; }
 .pref-card {
     background: var(--tarjeta);
     border: 1px solid var(--tarjeta-borde);

@@ -24,6 +24,10 @@
 //! catalogadas en [`DIVERGENCIAS`] (cada una con su motivo y lo que Rust debe hacer en su lugar).
 //! Ni el puerto 3001 ni el demonio de la máquina intervienen: puerto 0, carpeta temporal, pipe propio.
 //!
+//! DIFERENCIA DELIBERADA CON NODE, las capas en las interfaces: `get_preferences` añade la lista
+//! `capas` y el panel las enseña en un bloque plegable cada una. Esos cuerpos, `index.html`,
+//! `panel.js` y `panel.css` se editaron en el oráculo en el mismo commit.
+//!
 //! DIFERENCIA DELIBERADA CON NODE, la sesión del panel: el REST de Rust exige
 //! `Authorization: Bearer <sesión>` en la API y Node no exige nada. Cada petición del oráculo se
 //! repite aquí con una sesión abierta añadida tras la línea de petición ([`con_sesion`]); Node la

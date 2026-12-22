@@ -46,6 +46,11 @@ impl Recibida {
     }
 }
 
+/// Cuerpo de una respuesta como JSON.
+pub fn cuerpo(r: &Recibida) -> Valor {
+    json(&r.texto())
+}
+
 /// Un REST en marcha y una sesión abierta en él.
 pub struct Rest {
     servidor: ServidorHttp,

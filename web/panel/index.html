@@ -130,6 +130,7 @@
 
         <form id="pref-form" class="pref-form" aria-label="Nueva preferencia">
             <h2 class="pref-form-titulo">Nueva preferencia</h2>
+            <p class="pref-nota">Se crea en las generales, que se cargan siempre.</p>
             <textarea id="pref-nuevo-trigger" class="control pref-textarea" rows="2"
                 placeholder="Disparador (¿cuándo aplica?) — ej.: cómo dirigirse al usuario"></textarea>
             <textarea id="pref-nuevo-lesson" class="control pref-textarea" rows="3"
@@ -236,6 +237,8 @@
     <script src="/panel/paginacion.js"></script>
     <!-- panel-mapa.js (fragmento de la dirección y marco del mapa) también ANTES que panel.js. -->
     <script src="/panel/panel-mapa.js"></script>
+    <!-- panel-capas.js (las preferencias agrupadas por capas) también ANTES que panel.js. -->
+    <script src="/panel/panel-capas.js"></script>
     <!-- panel-sesion.js (la sesión con el demonio) también ANTES que panel.js, que la abre. -->
     <script src="/panel/panel-sesion.js"></script>
     <!-- panel-bloqueo.js (bloqueo por inactividad) también ANTES que panel.js, que lo arma. -->

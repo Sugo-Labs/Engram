@@ -750,11 +750,15 @@ function cambiarVisibilidad(ids, visibility) {
 // Pestaña PREFERENCIAS
 // ══════════════════════════════════════════════════════════════════════════════
 var preferencias = [];        // Preferencias cargadas (type='preference').
+var prefCapas = [];           // Capas en el orden del demonio, como { nombre, cuando, ficheros }.
+// Lo que el usuario abrió o cerró, por nombre de capa: cada pintado reconstruye los bloques.
+var capasAbiertas = new Map();
 var prefEditandoId = null;    // id de la preferencia en edición inline (o null).
 
 function cargarPreferencias() {
     return fetchJSON('/mcp/get_preferences').then(function (data) {
         preferencias = (data && Array.isArray(data.preferences)) ? data.preferences : [];
+        prefCapas = (data && Array.isArray(data.capas)) ? data.capas : [];
         renderPreferencias();
     }).catch(function (e) {
         mostrarError('No se pudieron cargar las preferencias: ' + e.message);
@@ -767,13 +771,49 @@ function renderPreferencias() {
     var cont = $('pref-listado');
     cont.textContent = '';
     $('pref-vacio').hidden = n !== 0;
-    for (var i = 0; i < n; i++) {
-        var p = preferencias[i];
+    EngramPanelCapas.agruparPorCapa(preferencias, prefCapas).forEach(function (grupo) {
+        cont.appendChild(construirBloqueCapa(grupo));
+    });
+}
+
+/** Bloque plegable de una capa: cabecera, su freno si lo tiene y sus tarjetas. */
+function construirBloqueCapa(grupo) {
+    var bloque = document.createElement('details');
+    bloque.className = 'pref-capa';
+    var guardado = capasAbiertas.get(grupo.nombre);
+    bloque.open = guardado === undefined ? EngramPanelCapas.abiertaDeEntrada(grupo) : guardado;
+    bloque.addEventListener('toggle', function () { capasAbiertas.set(grupo.nombre, bloque.open); });
+
+    var cabecera = document.createElement('summary');
+    cabecera.className = 'pref-capa-cabecera';
+    var nombre = document.createElement('span');
+    nombre.className = 'pref-capa-nombre';
+    nombre.textContent = EngramPanelCapas.titulo(grupo);
+    var resumen = document.createElement('span');
+    resumen.className = 'pref-nota';
+    resumen.textContent = ' · ' + EngramPanelCapas.resumen(grupo);
+    cabecera.appendChild(nombre);
+    cabecera.appendChild(resumen);
+    bloque.appendChild(cabecera);
+
+    var avisoFreno = EngramPanelCapas.freno(grupo);
+    if (avisoFreno) {
+        var freno = document.createElement('p');
+        freno.className = 'pref-capa-freno pref-nota';
+        freno.textContent = avisoFreno;
+        bloque.appendChild(freno);
+    }
+
+    var cuerpo = document.createElement('div');
+    cuerpo.className = 'pref-capa-cuerpo';
+    grupo.preferencias.forEach(function (p) {
         // La tarjeta en edición se sustituye por su formulario inline (mismo id).
-        cont.appendChild(prefEditandoId === p.id
+        cuerpo.appendChild(prefEditandoId === p.id
             ? construirTarjetaPrefEdicion(p)
             : construirTarjetaPref(p));
-    }
+    });
+    bloque.appendChild(cuerpo);
+    return bloque;
 }
 
 function construirTarjetaPref(p) {
@@ -790,14 +830,6 @@ function construirTarjetaPref(p) {
 
     var meta = document.createElement('div');
     meta.className = 'pref-meta';
-    // La capa a la que pertenece (`base` si no tiene otra): el modelo la carga bajo demanda y el
-    // usuario tiene que ver dónde vive cada regla.
-    if (p.capa) {
-        var capaSpan = document.createElement('span');
-        capaSpan.className = 'pref-capa';
-        capaSpan.textContent = 'capa ' + p.capa;
-        meta.appendChild(capaSpan);
-    }
     var fechaTxt = fecha(p.created_at_iso);
     if (fechaTxt) {
         var f = document.createElement('span');

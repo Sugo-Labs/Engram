@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const RAIZ_PANEL = path.join(__dirname, '..');
 
 /** Los scripts del panel, en el orden en que los enlaza index.html (lo cruza una prueba). */
-const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
+const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-capas.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
 
 /** Hora (ms) con la que arranca el reloj controlado: las pruebas fabrican con ella marcas pasadas o futuras. */
 const RELOJ_INICIAL = 1700000000000;

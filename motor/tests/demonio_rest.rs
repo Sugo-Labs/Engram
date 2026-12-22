@@ -8,7 +8,7 @@ use comun::armado::Armado;
 use comun::cruda::json;
 use comun::herramientas::{con_variables, herramienta, UnCubo};
 use comun::rest::{
-    abrir_sesion, con_rest, enviar, http_del_estado, pedir, pedir_sin_sesion, servir,
+    abrir_sesion, con_rest, cuerpo, enviar, http_del_estado, pedir, pedir_sin_sesion, servir,
 };
 use engram_motor::demonio::accesos::{Canje, ClaveDeAcceso};
 use engram_motor::demonio::Documentos;
@@ -421,11 +421,6 @@ fn configuracion_del_entorno() {
     // Sin cuerpo: el mismo rechazo de política, no un 500.
     let r = pedir(&s, "PUT", "/api/env", "", Some(""));
     assert_eq!(r.estado, 400);
-}
-
-/// Cuerpo de una respuesta como JSON.
-fn cuerpo(r: &comun::rest::Recibida) -> Valor {
-    json(&r.texto())
 }
 
 fn guardar_sparks(a: &Armado, textos: &[(&str, &str)]) {
