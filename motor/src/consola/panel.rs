@@ -3,32 +3,34 @@
 //! El panel lo sirve el propio demonio (con `ENGRAM_HTTP`), el único proceso dueño del almacén:
 //! un segundo servidor con su propio acceso a la base sería otro escritor sobre el mismo corpus,
 //! justo lo que el demonio vino a evitar. Esta orden solo se asegura de que el demonio esté en
-//! marcha con el panel activo, imprime la URL y abre el navegador.
+//! marcha con el panel activo y abre el navegador.
 //!
-//! La URL lleva la llave del demonio en el FRAGMENTO (`/#llave=<llave>`): la API del panel la exige
-//! (auditoría M7-05) y el fragmento es lo único de una URL que el navegador NO manda al servidor,
-//! así que la llave no viaja en la línea de petición ni acaba en un registro. El panel la recoge de
-//! ahí al cargar y la quita de la barra de direcciones. La llave la lee [`Cliente::llave`], el
-//! dueño de cómo se lee `daemon.token`; aquí solo se compone la URL ([`url`], dueño único).
+//! La dirección que se abre lleva un VALE en el fragmento (`/#vale=<vale>`): un permiso de un solo uso
+//! que caduca a los dos minutos y que el panel cambia por su sesión nada más cargar
+//! ([`crate::demonio::accesos`]). La dirección acaba en la línea de órdenes del navegador, que en
+//! algunos sistemas leen los demás usuarios, así que la llave del demonio no va nunca en ella. El vale
+//! se pide por la tubería, ya autenticada; aquí solo se compone la dirección ([`url`], dueño único).
+//!
+//! Por eso mismo la dirección con vale NO se imprime cuando se abre el navegador (la salida de un
+//! proceso lanzado por un asistente queda en su historial): solo la enseñan `--no-open` y `--json`,
+//! que existen para dársela a quien la va a abrir.
 //!
 //! Las carpetas de trabajo (para que el mapa del panel encienda sus proyectos) viajan en ese mismo
-//! fragmento, `&carpetas=<ruta con %>` repetido: son rutas del equipo y por eso van donde la llave
+//! fragmento, `&carpetas=<ruta con %>` repetido: son rutas del equipo y por eso van donde el vale
 //! (no en la petición ni en registros). Salen de `--carpeta` (la extensión pasa las del espacio de
 //! trabajo abierto) o, sin ella, del directorio actual desde el que se lanza la orden.
 //!
 //! Casos, tras sondear SIN arrancar nada (consultar no debe resucitar un demonio parado):
-//! - demonio vivo con panel: imprime la URL (y abre el navegador salvo `--no-open`);
+//! - demonio vivo con panel: abre el navegador (o da la dirección con `--no-open` o `--json`);
 //! - demonio vivo sin panel: dice cómo activarlo y sale con 1 (no hay URL que dar; reiniciarlo por
 //!   su cuenta sería una decisión que no le toca a una orden de consulta);
+//! - demonio de una versión anterior, que no sabe emitir vales: dice que hay que reiniciarlo y sale
+//!   con 1 (nunca se vuelve a poner la llave en la dirección);
 //! - sin demonio: lo lanza desligado (`engram demonio` con `ENGRAM_HTTP=1`), espera con tope a que
 //!   el panel conteste y entonces como el primer caso.
 //!
 //! Todo lo que toca el mundo (sondear, lanzar, abrir el navegador, dormir) entra inyectado
 //! ([`Mundo`]): la lógica de decisión se prueba sin procesos ni red.
-//!
-//! Con `--no-url` (la usa la orden `/engram-panel` de Claude Code) se abre el navegador SIN imprimir
-//! la dirección: solo «Panel abierto…» o el motivo del fallo. Se combina con `--carpeta`, no con
-//! `--json` ni `--no-open`.
 //!
 //! Códigos de salida: 0 hecho, 1 el panel no está disponible, 2 error de uso.
 
@@ -40,6 +42,7 @@ use std::time::{Duration, Instant};
 use crate::argumentos::{Gramatica, Opcion};
 use crate::config::Config;
 use crate::consola::instalacion::config_de_consola_del_proceso;
+use crate::demonio::accesos::ClaveDeAcceso;
 use crate::error::ErrorTuberia;
 use crate::json::Valor;
 use crate::json::{escribir, objeto};
@@ -48,7 +51,7 @@ use crate::red::codificar_componente;
 use crate::rutas::Rutas;
 use crate::tuberia::arranque::lanzar_desligado;
 use crate::tuberia::sesion::TipoCliente;
-use crate::tuberia::{Cliente, LlaveDemonio, Opciones, TIEMPO_LLAMADA};
+use crate::tuberia::{Cliente, Opciones, TIEMPO_LLAMADA};
 
 /// Espera máxima a que un demonio recién lanzado tenga el panel en marcha.
 const ESPERA_ARRANQUE: Duration = Duration::from_secs(15);
@@ -59,15 +62,17 @@ const PAUSA_SONDEO: Duration = Duration::from_millis(200);
 /// Lo que dice el sondeo del demonio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sondeo {
-    /// Hay demonio y su panel escucha en `puerto`; `llave` abre su API.
+    /// Hay demonio y su panel escucha en `puerto`; `vale` lo abre una vez.
     ConPanel {
         /// Puerto del panel en `127.0.0.1`.
         puerto: u16,
-        /// Llave del demonio (`Debug` no la enseña).
-        llave: LlaveDemonio,
+        /// Vale de apertura recién emitido (`Debug` no lo enseña).
+        vale: ClaveDeAcceso,
     },
     /// Hay demonio, pero su panel está desactivado o no pudo arrancar.
     SinPanel,
+    /// Hay demonio con panel, pero es de una versión que no sabe emitir vales.
+    DemonioAntiguo,
     /// Nadie escucha.
     SinDemonio,
     /// Algo escucha pero no responde como un demonio (token ajeno, protocolo distinto, avería).
@@ -98,34 +103,33 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
 )
 .con_detalle(
     "El panel lo sirve el demonio (con ENGRAM_HTTP=1) sobre el mismo almacén; esta orden se asegura de
-que esté en marcha, imprime la URL y abre el navegador.",
+que esté en marcha y abre el navegador. La dirección que lo abre vale para una sola apertura y caduca
+a los 2 minutos: solo se enseña con --no-open o --json.",
 )
 .con_opciones(&[
-    Opcion::bandera("no-open", "No abre el navegador: solo imprime la URL."),
+    Opcion::bandera("no-open", "No abre el navegador: imprime la dirección que lo abre."),
     Opcion::valor(
         "carpeta",
         "ruta",
         "Carpeta de trabajo cuyo proyecto se enciende en el mapa (repetible). Sin ella, el directorio actual.",
     ),
     Opcion::bandera(
-        "no-url",
-        "Abre el navegador SIN imprimir la dirección (lleva la llave): para quien lanza la orden desde un asistente, cuya salida queda en el historial de la conversación.",
-    ),
-    Opcion::bandera(
         "json",
         "Solo imprime {\"url\": …} en una línea (para la extensión); no abre el navegador.",
     ),
-])
-.con_excluyentes(&[&["no-url", "json"], &["no-url", "no-open"]]);
+]);
 
-/// URL del panel de un demonio que escucha en `puerto`, con su llave en el fragmento (ver la
-/// cabecera del módulo). Dueño único de la forma: el panel (`web/panel/panel.js`) lee `#llave=`.
-/// La llave es hexadecimal (la genera el demonio), así que no necesita codificarse; cada carpeta
-/// sí, con [`codificar_componente`], para que un `&`, un `#` o un espacio de su nombre no rompan el
-/// fragmento. Una ruta por parámetro (formato que lee `web/panel/panel-mapa.js`); sin carpetas, la
-/// forma antigua `#llave=<llave>`.
-pub fn url(puerto: u16, llave: &LlaveDemonio, carpetas: &[String]) -> String {
-    let mut direccion = format!("http://127.0.0.1:{puerto}/#llave={}", llave.texto());
+/// Dirección del panel de un demonio que escucha en `puerto`, sin nada que lo abra.
+fn direccion_base(puerto: u16) -> String {
+    format!("http://127.0.0.1:{puerto}/")
+}
+
+/// Dirección que abre el panel UNA vez, con su vale en el fragmento (ver la cabecera del módulo).
+/// Dueño único de la forma: el panel (`web/panel/panel-mapa.js`) lee `vale=` y `carpetas=`. El vale es
+/// hexadecimal y no necesita codificarse; cada carpeta sí, con [`codificar_componente`], para que un
+/// `&`, un `#` o un espacio de su nombre no rompan el fragmento. Una ruta por parámetro.
+pub fn url(puerto: u16, vale: &ClaveDeAcceso, carpetas: &[String]) -> String {
+    let mut direccion = format!("{}#vale={}", direccion_base(puerto), vale.texto());
     for carpeta in carpetas {
         direccion.push_str("&carpetas=");
         direccion.push_str(&codificar_componente(carpeta));
@@ -146,7 +150,7 @@ fn esperar_arranque(mundo: &Mundo<'_>) -> Sondeo {
     }
 }
 
-/// Ejecuta la orden. `err` recibe los motivos de un fallo; `out`, la URL y los avisos.
+/// Ejecuta la orden. `err` recibe los motivos de un fallo; `out`, la dirección y los avisos.
 pub fn ejecutar(
     args: &[String],
     mundo: &Mundo<'_>,
@@ -173,7 +177,7 @@ pub fn ejecutar(
         sondeo = esperar_arranque(mundo);
     }
     match sondeo {
-        Sondeo::ConPanel { puerto, llave } => {
+        Sondeo::ConPanel { puerto, vale } => {
             // `--carpeta` manda; sin ella, el directorio actual. Una ruta vacía no enciende nada.
             let mut carpetas: Vec<String> = a
                 .valores("carpeta")
@@ -183,7 +187,7 @@ pub fn ejecutar(
             if carpetas.is_empty() {
                 carpetas.extend((mundo.directorio_actual)().filter(|c| !c.is_empty()));
             }
-            let direccion = url(puerto, &llave, &carpetas);
+            let direccion = url(puerto, &vale, &carpetas);
             if json {
                 return match escribir(&objeto([("url", Valor::Texto(direccion))])) {
                     Ok(linea) => {
@@ -196,31 +200,42 @@ pub fn ejecutar(
                     }
                 };
             }
-            // `--no-url`: la dirección lleva la llave y la salida de un proceso lanzado por un
-            // asistente queda en el historial de su conversación (donde cualquiera con acceso al
-            // historial podría usarla mientras el demonio siga vivo). Solo se cuenta el resultado.
-            if a.hay("no-url") {
-                return match (mundo.abrir)(&direccion) {
-                    Ok(()) => {
-                        let _ = writeln!(out, "Panel abierto en el navegador.");
-                        0
-                    }
-                    Err(e) => {
-                        let _ = writeln!(err, "No se pudo abrir el navegador: {e}");
-                        1
-                    }
-                };
+            if a.hay("no-open") {
+                let _ = writeln!(out, "Panel de Engram en {direccion}");
+                let _ = writeln!(
+                    out,
+                    "Es un panel LOCAL (solo esta máquina). Esta dirección vale para una sola apertura y \
+                     caduca a los 2 minutos."
+                );
+                return 0;
             }
-            let _ = writeln!(out, "Panel de Engram en {direccion}");
+            match (mundo.abrir)(&direccion) {
+                Ok(()) => {
+                    let _ = writeln!(
+                        out,
+                        "Panel abierto en el navegador: {}\nSi no lo ves, \
+                         `engram panel --no-open` te da una dirección para abrirlo tú.",
+                        direccion_base(puerto)
+                    );
+                    0
+                }
+                Err(e) => {
+                    let _ = writeln!(
+                        err,
+                        "No se pudo abrir el navegador: {e}. Pide la dirección con `engram panel \
+                         --no-open` y ábrela tú."
+                    );
+                    1
+                }
+            }
+        }
+        Sondeo::DemonioAntiguo => {
             let _ = writeln!(
-                out,
-                "Es un panel LOCAL (solo esta máquina). La URL lleva la llave de este arranque del \
-                 demonio: no la compartas; cambia cada vez que el demonio se reinicia."
+                err,
+                "El demonio en marcha es de una versión anterior a esta orden y no sabe abrir el panel \
+                 así. Reinícialo con `engram servicio restart` y vuelve a intentarlo."
             );
-            if !a.hay("no-open") {
-                let _ = (mundo.abrir)(&direccion);
-            }
-            0
+            1
         }
         Sondeo::SinPanel => {
             let _ = writeln!(
@@ -245,35 +260,41 @@ pub fn ejecutar(
     }
 }
 
-/// Lee `http` de un `admin.status`: `{enabled: true, port}` es panel; cualquier otra forma, no.
-/// Con panel hace falta la `llave` que abre su API; sin ella (el `daemon.token` desapareció entre
-/// la respuesta y la lectura) no hay URL útil que dar y es un fallo. También lo es una llave que no
-/// sea hexadecimal (el demonio solo las genera así): la URL acaba en la línea de órdenes de
-/// la orden que abre el navegador (en macOS y Linux, sin intérprete), donde un `&` o un `|` de un
-/// fichero manipulado se ejecutaría como orden si algún día volviera a pasar por una consola.
-fn sondeo_de_estado(estado: &Valor, llave: Option<LlaveDemonio>) -> Sondeo {
-    let http = estado.campo("http");
-    let activo = http.and_then(|h| h.campo("enabled")) == Some(&Valor::Booleano(true));
-    let puerto = http
-        .and_then(|h| h.campo("port"))
+/// Lee `http` de un `admin.status`: el puerto del panel si está en marcha
+/// (`{enabled: true, port}`); cualquier otra forma es que no lo está.
+fn puerto_del_estado(estado: &Valor) -> Option<u16> {
+    let http = estado.campo("http")?;
+    if http.campo("enabled") != Some(&Valor::Booleano(true)) {
+        return None;
+    }
+    http.campo("port")
         .and_then(Valor::como_numero)
-        .filter(|p| (1.0..=f64::from(u16::MAX)).contains(p) && p.fract() == 0.0);
-    let llave = llave.filter(|l| l.texto().bytes().all(|b| b.is_ascii_hexdigit()));
-    match (activo, puerto, llave) {
-        (true, Some(p), Some(llave)) => Sondeo::ConPanel {
-            puerto: p as u16,
-            llave,
+        .filter(|p| (1.0..=f64::from(u16::MAX)).contains(p) && p.fract() == 0.0)
+        .map(|p| p as u16)
+}
+
+/// Lo que se sabe con el panel escuchando en `puerto` y la respuesta a `admin.panelVale`. El vale se
+/// lee en su forma exacta: la dirección acaba en la línea de órdenes de la orden que abre el
+/// navegador, donde un `&` o un `|` se ejecutaría como orden si algún día pasara por una consola.
+fn sondeo_con_vale(puerto: u16, respuesta: Result<Valor, ErrorTuberia>) -> Sondeo {
+    match respuesta {
+        Ok(r) => match r
+            .campo("vale")
+            .and_then(Valor::como_texto)
+            .and_then(ClaveDeAcceso::leer)
+        {
+            Some(vale) => Sondeo::ConPanel { puerto, vale },
+            None => Sondeo::Fallo("el demonio no ha dado un vale para abrir el panel".to_string()),
         },
-        (true, Some(_), None) => Sondeo::Fallo(
-            "el demonio sirve el panel, pero su daemon.token falta o no tiene la forma de una llave"
-                .to_string(),
-        ),
-        _ => Sondeo::SinPanel,
+        // El método no falla nunca con este código: es la respuesta a un método desconocido.
+        Err(ErrorTuberia::BadRequest(_)) => Sondeo::DemonioAntiguo,
+        Err(e) => Sondeo::Fallo(e.to_string()),
     }
 }
 
-/// Sondeo real: conecta como cliente de consola SIN arrancar nada y pregunta `admin.status`. Pública
-/// para que las pruebas con un demonio de verdad compartan EL sondeo de producción, no una copia.
+/// Sondeo real: conecta como cliente de consola SIN arrancar nada, pregunta `admin.status` y, con el
+/// panel en marcha, pide un vale. Pública para que las pruebas con un demonio de verdad compartan EL
+/// sondeo de producción, no una copia.
 pub fn sondear_demonio(ruta_bd: &Path, config: &Config) -> Sondeo {
     let mut o = Opciones::nuevas(ruta_bd, TipoCliente::Cli);
     o.arrancar_demonio = false;
@@ -283,19 +304,16 @@ pub fn sondear_demonio(ruta_bd: &Path, config: &Config) -> Sondeo {
         Err(ErrorTuberia::SinDaemon(_)) => return Sondeo::SinDemonio,
         Err(e) => return Sondeo::Fallo(e.to_string()),
     };
-    let r = cliente.llamar(
-        "admin.status",
-        Valor::Objeto(Default::default()),
-        TIEMPO_LLAMADA,
-    );
-    // Se lee con la conexión aún abierta: el demonio que acaba de contestar sigue vivo y su
-    // `daemon.token` es el bueno (salvo un reinicio justo en este instante).
-    let llave = cliente.llave();
-    cliente.cerrar();
-    match r {
-        Ok(estado) => sondeo_de_estado(&estado, llave),
+    let pedir = |metodo| cliente.llamar(metodo, Valor::Objeto(Default::default()), TIEMPO_LLAMADA);
+    let sondeo = match pedir("admin.status") {
+        Ok(estado) => match puerto_del_estado(&estado) {
+            Some(puerto) => sondeo_con_vale(puerto, pedir("admin.panelVale")),
+            None => Sondeo::SinPanel,
+        },
         Err(e) => Sondeo::Fallo(e.to_string()),
-    }
+    };
+    cliente.cerrar();
+    sondeo
 }
 
 /// Lanza `engram demonio` desligado y con el panel activo. Se le pasa la MISMA base que usa esta
@@ -332,9 +350,7 @@ fn orden_de_abrir(url: &str) -> (&'static str, Vec<String>) {
     }
 }
 
-/// Abre la URL, desligado del proceso. Devuelve el motivo si no se pudo lanzar el navegador: con la
-/// URL impresa quien llama lo ignora (la tiene a mano); con `--no-url` es lo único que queda por
-/// contar.
+/// Abre la URL, desligado del proceso. Devuelve el motivo si no se pudo lanzar el navegador.
 fn abrir_real(url: &str) -> Result<(), String> {
     let (programa, args) = orden_de_abrir(url);
     let mut orden = Command::new(programa);
@@ -381,10 +397,17 @@ mod pruebas {
     use crate::json::leer;
     use std::cell::{Cell, RefCell};
 
+    /// El vale de las pruebas: 64 dígitos reconocibles en una salida.
+    const VALE: &str = "ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+
+    fn vale() -> ClaveDeAcceso {
+        ClaveDeAcceso::leer(VALE).unwrap()
+    }
+
     fn con_panel(puerto: u16) -> Sondeo {
         Sondeo::ConPanel {
             puerto,
-            llave: LlaveDemonio::de_prueba("ab12"),
+            vale: vale(),
         }
     }
 
@@ -394,6 +417,7 @@ mod pruebas {
         lanzados: Cell<usize>,
         abiertos: RefCell<Vec<String>>,
         lanzar_falla: bool,
+        abrir_falla: bool,
         directorio: Option<String>,
     }
 
@@ -404,6 +428,7 @@ mod pruebas {
                 lanzados: Cell::new(0),
                 abiertos: RefCell::new(Vec::new()),
                 lanzar_falla: false,
+                abrir_falla: false,
                 directorio: None,
             }
         }
@@ -427,7 +452,11 @@ mod pruebas {
             };
             let abrir = |u: &str| {
                 self.abiertos.borrow_mut().push(u.to_string());
-                Ok(())
+                if self.abrir_falla {
+                    Err("sin navegador".to_string())
+                } else {
+                    Ok(())
+                }
             };
             let directorio = || self.directorio.clone();
             let mundo = Mundo {
@@ -449,24 +478,45 @@ mod pruebas {
         }
     }
 
+    /// Lo que imprime un proceso lanzado por un asistente queda en el historial de la conversación: al
+    /// abrir el navegador no sale ni el vale ni las carpetas, solo la dirección que no abre nada.
     #[test]
-    fn con_el_panel_en_marcha_imprime_la_url_y_abre_el_navegador() {
-        let f = Falso::con(vec![con_panel(3001)]);
-        let (c, out, _) = f.correr(&[]);
-        assert_eq!(c, 0);
-        assert!(out.contains("http://127.0.0.1:3001/#llave=ab12"));
+    fn al_abrir_el_navegador_no_se_imprime_la_direccion_que_abre_el_panel() {
+        let mut f = Falso::con(vec![Sondeo::SinDemonio, con_panel(4242)]);
+        f.directorio = Some("/aqui".to_string());
+        let (c, out, err) = f.correr(&[]);
+        assert_eq!(c, 0, "{err}");
+        for salida in [&out, &err] {
+            assert!(
+                !salida.contains(VALE) && !salida.contains('#') && !salida.contains("aqui"),
+                "{salida}"
+            );
+        }
+        assert!(
+            out.contains("Panel abierto en el navegador: http://127.0.0.1:4242/\n"),
+            "{out}"
+        );
         assert_eq!(
             *f.abiertos.borrow(),
-            vec!["http://127.0.0.1:3001/#llave=ab12"]
+            vec![format!(
+                "http://127.0.0.1:4242/#vale={VALE}&carpetas=%2Faqui"
+            )],
+            "la dirección completa sí llega al navegador"
         );
-        assert_eq!(f.lanzados.get(), 0, "no se lanza nada si ya está en marcha");
-        let (c, _, _) = f.correr(&["--no-open"]);
+    }
+
+    #[test]
+    fn con_el_panel_en_marcha_no_se_lanza_nada_y_no_open_da_la_direccion() {
+        let f = Falso::con(vec![con_panel(3001)]);
+        let (c, out, _) = f.correr(&["--no-open"]);
         assert_eq!(c, 0);
-        assert_eq!(
-            f.abiertos.borrow().len(),
-            1,
-            "--no-open no abre el navegador"
+        assert!(out.contains(&format!("http://127.0.0.1:3001/#vale={VALE}\n")));
+        assert!(
+            out.contains("Esta dirección vale para una sola apertura y caduca a los 2 minutos."),
+            "{out}"
         );
+        assert!(f.abiertos.borrow().is_empty(), "--no-open no abre nada");
+        assert_eq!(f.lanzados.get(), 0);
     }
 
     #[test]
@@ -480,7 +530,7 @@ mod pruebas {
         let (c, out, _) = f.correr(&["--no-open"]);
         assert_eq!(c, 0);
         assert_eq!(f.lanzados.get(), 1);
-        assert!(out.contains("http://127.0.0.1:4242/#llave=ab12"));
+        assert!(out.contains(&format!("http://127.0.0.1:4242/#vale={VALE}")));
     }
 
     #[test]
@@ -488,21 +538,26 @@ mod pruebas {
         let f = Falso::con(vec![Sondeo::SinDemonio, con_panel(4242)]);
         let (c, out, err) = f.correr(&["--json"]);
         assert_eq!(c, 0);
-        assert_eq!(out, "{\"url\":\"http://127.0.0.1:4242/#llave=ab12\"}\n");
+        assert_eq!(
+            out,
+            format!("{{\"url\":\"http://127.0.0.1:4242/#vale={VALE}\"}}\n")
+        );
         assert!(err.contains("lo lanzo"), "el aviso va a la salida de error");
         assert!(f.abiertos.borrow().is_empty());
     }
 
-    /// Criterio 15 (consola): las carpetas viajan en el fragmento, una por parámetro y con %,
-    /// tal como las lee `web/panel/panel-mapa.js`; sin carpetas la forma antigua no cambia.
+    /// Las carpetas viajan en el fragmento, una por parámetro y con %, tal como las lee
+    /// `web/panel/panel-mapa.js`.
     #[test]
     fn la_url_lleva_las_carpetas_codificadas_una_por_parametro() {
-        let llave = LlaveDemonio::de_prueba("ab12");
-        assert_eq!(url(3001, &llave, &[]), "http://127.0.0.1:3001/#llave=ab12");
+        assert_eq!(
+            url(3001, &vale(), &[]),
+            format!("http://127.0.0.1:3001/#vale={VALE}")
+        );
         let carpetas = vec!["C:\\Mis Proyectos\\a&b#c".to_string(), "/x/ñ".to_string()];
         assert_eq!(
-            url(3001, &llave, &carpetas),
-            "http://127.0.0.1:3001/#llave=ab12&carpetas=C%3A%5CMis%20Proyectos%5Ca%26b%23c&carpetas=%2Fx%2F%C3%B1"
+            url(3001, &vale(), &carpetas),
+            format!("http://127.0.0.1:3001/#vale={VALE}&carpetas=C%3A%5CMis%20Proyectos%5Ca%26b%23c&carpetas=%2Fx%2F%C3%B1")
         );
     }
 
@@ -513,7 +568,7 @@ mod pruebas {
         let (c, out, _) = f.correr(&["--no-open", "--carpeta", "/a b", "--carpeta", "/c"]);
         assert_eq!(c, 0);
         assert!(
-            out.contains("#llave=ab12&carpetas=%2Fa%20b&carpetas=%2Fc"),
+            out.contains(&format!("#vale={VALE}&carpetas=%2Fa%20b&carpetas=%2Fc")),
             "{out}"
         );
         assert!(!out.contains("aqui"), "{out}");
@@ -527,104 +582,47 @@ mod pruebas {
         assert_eq!(c, 0);
         assert_eq!(
             out,
-            "{\"url\":\"http://127.0.0.1:3001/#llave=ab12&carpetas=%2Faqui\"}\n"
+            format!("{{\"url\":\"http://127.0.0.1:3001/#vale={VALE}&carpetas=%2Faqui\"}}\n")
         );
     }
 
-    /// Criterio 21: con `--no-url` (la opción de la orden `/engram-panel`) el navegador se abre y
-    /// NI la salida estándar NI la de error llevan la dirección ni la llave: lo que imprime un
-    /// proceso lanzado por el asistente queda en el historial de la conversación.
+    /// Un navegador que no se pudo lanzar no puede quedar en silencio: el motivo sale por la salida de
+    /// error, sin la dirección que lleva el vale, y el código es 1.
     #[test]
-    fn con_no_url_se_abre_el_navegador_sin_imprimir_la_direccion_ni_la_llave() {
-        let mut f = Falso::con(vec![Sondeo::SinDemonio, con_panel(4242)]);
-        f.directorio = Some("/aqui".to_string());
-        let (c, out, err) = f.correr(&["--no-url"]);
-        assert_eq!(c, 0, "{err}");
-        for salida in [&out, &err] {
-            assert!(
-                !salida.contains("ab12")
-                    && !salida.contains("127.0.0.1")
-                    && !salida.contains("aqui"),
-                "{salida}"
-            );
-        }
-        assert!(out.contains("Panel abierto en el navegador"), "{out}");
-        assert_eq!(
-            *f.abiertos.borrow(),
-            vec!["http://127.0.0.1:4242/#llave=ab12&carpetas=%2Faqui"],
-            "la dirección completa sí llega al navegador"
-        );
-    }
-
-    /// Criterio 22 con `--no-url`: el panel apagado conserva su explicación y el código de error;
-    /// el sondeo que falla tampoco calla.
-    #[test]
-    fn con_no_url_el_panel_apagado_explica_como_encenderlo_y_sale_con_error() {
-        let f = Falso::con(vec![Sondeo::SinPanel]);
-        let (c, out, err) = f.correr(&["--no-url"]);
-        assert_eq!(c, 1);
-        assert!(err.contains("ENGRAM_HTTP=1"), "{err}");
-        assert!(out.is_empty() && f.abiertos.borrow().is_empty());
-        let f = Falso::con(vec![Sondeo::Fallo("token ajeno".to_string())]);
-        let (c, _, err) = f.correr(&["--no-url"]);
-        assert_eq!(c, 1);
-        assert!(err.contains("token ajeno"));
-    }
-
-    /// `--no-url` es incompatible con las opciones que existen para ENSEÑAR la dirección
-    /// (`--json`) o para NO abrir (`--no-open`: sin dirección ni navegador no queda nada que hacer).
-    #[test]
-    fn no_url_no_se_combina_con_json_ni_con_no_open() {
-        for otra in ["--json", "--no-open"] {
-            let f = Falso::con(vec![con_panel(3001)]);
-            let (c, out, err) = f.correr(&["--no-url", otra]);
-            assert_eq!(c, 2, "{otra}");
-            assert!(err.contains("no se combinan") && out.is_empty(), "{err}");
-            assert!(f.abiertos.borrow().is_empty());
-        }
-    }
-
-    /// Sin la dirección impresa, un navegador que no se pudo lanzar no puede quedar en silencio:
-    /// el motivo sale por la salida de error y el código es 1.
-    #[test]
-    fn con_no_url_un_navegador_que_no_se_lanza_dice_el_motivo() {
-        let sondear = || con_panel(3001);
-        let lanzar = || Ok(());
-        let abrir = |_: &str| Err("sin navegador".to_string());
-        let directorio = || None;
-        let mundo = Mundo {
-            sondear: &sondear,
-            lanzar: &lanzar,
-            abrir: &abrir,
-            directorio_actual: &directorio,
-            espera_arranque: Duration::from_millis(1),
-            pausa: Duration::from_millis(1),
-        };
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let c = ejecutar(&["--no-url".to_string()], &mundo, &mut out, &mut err);
-        let (out, err) = (
-            String::from_utf8(out).unwrap(),
-            String::from_utf8(err).unwrap(),
-        );
+    fn un_navegador_que_no_se_lanza_dice_el_motivo() {
+        let mut f = Falso::con(vec![con_panel(3001)]);
+        f.abrir_falla = true;
+        let (c, out, err) = f.correr(&[]);
         assert_eq!(c, 1);
         assert!(err.contains("sin navegador"), "{err}");
-        assert!(
-            !out.contains("abierto") && !err.contains("ab12"),
-            "{out}{err}"
-        );
+        assert!(out.is_empty() && !err.contains(VALE), "{out}{err}");
+    }
+
+    /// Un demonio que no sabe emitir vales: se dice que hay que reiniciarlo, sin abrir ni dar ninguna
+    /// dirección en ningún modo.
+    #[test]
+    fn un_demonio_anterior_a_los_vales_pide_reiniciarlo() {
+        for args in [&[][..], &["--no-open"], &["--json"]] {
+            let f = Falso::con(vec![Sondeo::DemonioAntiguo]);
+            let (c, out, err) = f.correr(args);
+            assert_eq!(c, 1, "{args:?}");
+            assert!(err.contains("engram servicio restart"), "{err}");
+            assert!(out.is_empty() && f.abiertos.borrow().is_empty());
+            assert_eq!(f.lanzados.get(), 0);
+        }
     }
 
     #[test]
     fn abrir_el_navegador_no_pasa_por_un_interprete_de_ordenes() {
         // El fragmento lleva `&` y `%`: cmd los leería como separador y como variable.
-        let (programa, _) = orden_de_abrir("http://127.0.0.1:1/#llave=ab&carpetas=%25x%25");
+        let (programa, _) = orden_de_abrir("http://127.0.0.1:1/#vale=ab&carpetas=%25x%25");
         assert_ne!(programa, "cmd");
     }
 
     #[test]
-    fn la_llave_no_se_ve_en_debug() {
+    fn el_vale_no_se_ve_en_debug() {
         let texto = format!("{:?}", con_panel(1));
-        assert!(!texto.contains("ab12"), "{texto}");
+        assert!(!texto.contains(VALE), "{texto}");
     }
 
     #[test]
@@ -677,41 +675,42 @@ mod pruebas {
 
     #[test]
     fn lee_el_puerto_del_estado_del_demonio() {
-        let ver =
-            |t: &str| sondeo_de_estado(&leer(t).unwrap(), Some(LlaveDemonio::de_prueba("ab12")));
-        assert_eq!(
-            ver(r#"{"http":{"enabled":true,"port":3001}}"#),
-            con_panel(3001)
-        );
-        // Con panel pero sin llave legible (o con una que no es hexadecimal) no hay URL útil; sin
-        // panel, la llave no importa.
-        let panel = leer(r#"{"http":{"enabled":true,"port":3001}}"#).unwrap();
+        let ver = |t: &str| puerto_del_estado(&leer(t).unwrap());
+        assert_eq!(ver(r#"{"http":{"enabled":true,"port":3001}}"#), Some(3001));
+        for sin_panel in [
+            r#"{"http":{"enabled":false}}"#,
+            r#"{"http":{"enabled":false,"port":3001}}"#,
+            r#"{"http":{"enabled":true}}"#,
+            r#"{"http":{"enabled":true,"port":0}}"#,
+            r#"{"http":{"enabled":true,"port":70000}}"#,
+            r#"{"http":{"enabled":true,"port":3001.5}}"#,
+            r#"{}"#,
+        ] {
+            assert_eq!(ver(sin_panel), None, "{sin_panel}");
+        }
+    }
+
+    #[test]
+    fn la_respuesta_del_vale_decide_si_hay_direccion() {
+        let con = |vale: &str| Ok(objeto([("vale", Valor::Texto(vale.to_string()))]));
+        assert_eq!(sondeo_con_vale(3001, con(VALE)), con_panel(3001));
+        for malo in ["", "ab&calc", &VALE[1..]] {
+            assert!(matches!(sondeo_con_vale(3001, con(malo)), Sondeo::Fallo(_)));
+        }
         assert!(matches!(
-            sondeo_de_estado(&panel, Some(LlaveDemonio::de_prueba("ab&calc"))),
+            sondeo_con_vale(3001, Ok(objeto([]))),
             Sondeo::Fallo(_)
         ));
+        let desconocido = ErrorTuberia::BadRequest("método desconocido".to_string());
+        assert_eq!(
+            sondeo_con_vale(3001, Err(desconocido)),
+            Sondeo::DemonioAntiguo
+        );
+        let apagado = ErrorTuberia::Internal("apagado".to_string());
         assert!(matches!(
-            sondeo_de_estado(
-                &leer(r#"{"http":{"enabled":true,"port":3001}}"#).unwrap(),
-                None
-            ),
-            Sondeo::Fallo(_)
+            sondeo_con_vale(3001, Err(apagado)),
+            Sondeo::Fallo(motivo) if motivo.contains("apagado")
         ));
-        assert_eq!(
-            sondeo_de_estado(&leer(r#"{"http":{"enabled":false}}"#).unwrap(), None),
-            Sondeo::SinPanel
-        );
-        assert_eq!(ver(r#"{"http":{"enabled":false}}"#), Sondeo::SinPanel);
-        assert_eq!(ver(r#"{"http":{"enabled":true}}"#), Sondeo::SinPanel);
-        assert_eq!(
-            ver(r#"{"http":{"enabled":true,"port":0}}"#),
-            Sondeo::SinPanel
-        );
-        assert_eq!(
-            ver(r#"{"http":{"enabled":true,"port":70000}}"#),
-            Sondeo::SinPanel
-        );
-        assert_eq!(ver(r#"{}"#), Sondeo::SinPanel);
     }
 
     #[test]

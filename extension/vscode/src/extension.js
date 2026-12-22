@@ -441,11 +441,15 @@ function registrarComandos(context) {
   reg('sugoEngram.abrirPanel', () => {
     requireCore();
     PanelWebEngram.show({
+      extensionUri: context.extensionUri,
       // (a→b/c) Estado HTTP del daemon (arrancándolo si hace falta) para decidir la pantalla.
       obtenerHttp: async () => {
         await core.ensureDaemon();
-        return conUrlDelPanel(await esperarHttpDaemon(5, 1000));
+        return esperarHttpDaemon(5, 1000);
       },
+      // Una dirección nueva por llamada (abre el panel una sola vez), con las carpetas abiertas para que
+      // el mapa encienda sus proyectos, igual que la pestaña suelta. La compone el motor.
+      pedirUrl: () => core.urlPanel(carpetasAbiertas()),
       // (c→b) Activar el REST: confirmación modal (toca el .env del proyecto y reinicia el
       // daemon) → escritura del .env por el motor → reinicio → devolver el estado HTTP resultante.
       activarHttp: async () => {
@@ -465,7 +469,7 @@ function registrarComandos(context) {
         await core.stopDaemon();
         await core.ensureDaemon();
         // Tras un reinicio el margen es mayor: arranque frío = cargar el embebedor.
-        return conUrlDelPanel(await esperarHttpDaemon(15, 1000));
+        return esperarHttpDaemon(15, 1000);
       },
       abrirExterno: (url) => vscode.env.openExternal(vscode.Uri.parse(url)),
       log,
@@ -640,18 +644,6 @@ function registrarComandos(context) {
 // con la 0.5.0 recién instalada). Se devuelve el último estado leído: si de verdad está
 // desactivado (sin ENGRAM_HTTP en el .env), todos los intentos coinciden y el panel
 // muestra la pantalla de activación igual que antes — solo que ahora sin falsos negativos.
-// Añade al estado HTTP la URL del panel con la llave del demonio (`core.urlPanel()`, es decir
-// `engram panel --json`). PORQUÉ: la API del panel exige la llave (Authorization: Bearer) y el
-// panel la lee del fragmento de su URL; quien la compone es el motor, dueño de dónde está y cómo
-// se lee `daemon.token`. Sin panel activo no hay nada que pedir. La URL lleva la llave: no se
-// registra en el canal de salida. Las carpetas abiertas se le dan al motor para que las ponga en el
-// fragmento junto a la llave (así el mapa del panel enciende los proyectos del espacio de trabajo,
-// igual que la pestaña suelta); la forma de la dirección sigue teniendo un solo dueño, el motor.
-async function conUrlDelPanel(http) {
-  if (!http || !http.enabled) return http;
-  return Object.assign({}, http, { url: await core.urlPanel(carpetasAbiertas()) });
-}
-
 // Rutas absolutas de las carpetas del espacio de trabajo abierto: única fuente de «qué proyectos
 // están abiertos», común al mapa de la pestaña suelta y al del panel (ambos deben encender los mismos).
 function carpetasAbiertas() {

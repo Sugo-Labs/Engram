@@ -20,6 +20,8 @@ const { NOMBRE: NOMBRE_PINTOR } = require('./construir-pintor');
 /** Tope del .wasm del pintor (spec 5.1.0, criterio 42): 300 KB, sin comprimir. */
 const PINTOR_MAX_BYTES = 300 * 1024;
 const CARPETA_PINTOR = 'extension/src/grafo/vista/pintor/';
+/** Script del documento que embebe el panel local. */
+const MARCO_DEL_PANEL = 'extension/src/panelMarco.js';
 
 /**
  * Comprueba una VSIX ya leída. Pura: no toca disco ni lanza procesos (así se prueba con un zip
@@ -54,6 +56,8 @@ function verificarVsix({ zip, nombreFichero, ejecutable, version, nombres }) {
     .map((f) => 'extension/src/grafo/' + f)
     .concat(ESTILOS_VISTA.concat(SCRIPTS_VISTA).map((f) => 'extension/src/grafo/vista/' + f));
   for (const f of vista) if (!porNombre.has(f)) fallos.push('falta ' + f + ' (vista del mapa)');
+  // Lo carga el documento del panel embebido, no un require: sin él la pestaña sale en blanco.
+  if (!porNombre.has(MARCO_DEL_PANEL)) fallos.push('falta ' + MARCO_DEL_PANEL + ' (panel embebido)');
 
   // Causa: el módulo no se versiona (lo genera scripts/construir-pintor.js): si el empaquetado se hace
   // sin compilarlo, la VSIX pasaría todo lo demás y el mapa caería siempre al lienzo 2D sin que nadie

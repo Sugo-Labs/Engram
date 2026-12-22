@@ -75,7 +75,7 @@ test('la página trae las variables de color que la vista espera, tomadas de la 
 
 test('estándares del código nuevo: sin plantillas de texto (acentos graves); sin tablas HTML en las páginas', () => {
   // Solo los ficheros NUEVOS: el panel anterior (panel.js, index.html) cita órdenes entre acentos graves en comentarios.
-  for (const f of [path.join('mapa', 'anfitrion-web.js'), 'panel-mapa.js', 'panel-bloqueo.js', path.join('mapa', 'index.html')]) {
+  for (const f of [path.join('mapa', 'anfitrion-web.js'), 'panel-mapa.js', 'panel-sesion.js', 'panel-bloqueo.js', path.join('mapa', 'index.html')]) {
     assert.equal(fs.readFileSync(path.join(RAIZ_PANEL, f), 'utf8').includes('`'), false, f + ' lleva acentos graves');
   }
   for (const f of [path.join('mapa', 'index.html'), 'index.html']) {

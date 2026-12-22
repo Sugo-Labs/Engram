@@ -85,6 +85,7 @@ pub(super) const FICHEROS: &[Fichero] = &[
     panel!("paginacion.js", JS),
     panel!("panel-mapa.js", JS),
     panel!("panel-bloqueo.js", JS),
+    panel!("panel-sesion.js", JS),
     // La página del mapa y su anfitrión web son de web/panel/mapa; el resto de `mapa/` es la vista.
     fichero!("mapa/index.html", HTML, "web/panel/mapa/index.html"),
     fichero!(

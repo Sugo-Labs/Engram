@@ -536,10 +536,11 @@ export class EngramCore extends EventEmitter {
     }
 
     /**
-     * URL del panel local vía `engram panel --json`: `http://127.0.0.1:<puerto>/#llave=<llave>`.
-     * PORQUÉ el ejecutable y no componerla aquí: la API del panel exige la llave del demonio, y
-     * dónde está y cómo se lee (`daemon.token`) tiene un solo dueño en el motor; la extensión
-     * no la lee por su cuenta. La URL lleva la llave: no debe ir a un registro.
+     * Dirección que abre el panel local UNA vez, vía `engram panel --json`:
+     * `http://127.0.0.1:<puerto>/#vale=<vale>`. Hay que pedir una nueva por cada apertura: el vale se
+     * gasta al cargar y caduca a los dos minutos. PORQUÉ el ejecutable y no componerla aquí: el vale lo
+     * emite el demonio y la forma de la dirección tiene un solo dueño en el motor. No debe ir a un
+     * registro.
      *
      * Las carpetas de trabajo se las damos al ejecutable (`--carpeta`, una por ruta, sin codificar) y
      * es ÉL quien las pone en el fragmento: la forma de la dirección (orden, codificación con %) tiene
@@ -553,7 +554,7 @@ export class EngramCore extends EventEmitter {
      * La detección es por el texto del rechazo porque el motor no expone sus capacidades por
      * otra vía que esta orden usase ya.
      * @param {string[]} [carpetas=[]] Rutas absolutas de las carpetas abiertas en el editor.
-     * @returns {Promise<string>} La URL con la llave (y las carpetas) en el fragmento.
+     * @returns {Promise<string>} La URL con el vale (y las carpetas) en el fragmento.
      * @throws {Error} Si el demonio no sirve el panel o la salida no trae la URL (con lo que dijo
      *         el ejecutable por stderr).
      */

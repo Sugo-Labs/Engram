@@ -48,6 +48,7 @@ const PINTOR = [[PINTOR_JS, Buffer.from('j')], [PINTOR_WASM, Buffer.alloc(222000
 const buena = () => [
   ['extension/package.json', pkg('5.0.0')], ['extension/motor/engram.exe', EXE],
   ['extension/dist-core/index.js', Buffer.from('x')], ['extension/src/extension.js', Buffer.from('y')],
+  ['extension/src/panelMarco.js', Buffer.from('z')],
   ...VISTA.map((n) => [n, Buffer.from('v')]), ...PINTOR,
 ];
 const verificar = (entradas, extra = {}) => verificarVsix({
@@ -89,6 +90,11 @@ test('a la VSIX le falta un script de la vista y el fallo nombra el fichero', ()
   assert.ok(fallos[0].includes(falta), fallos[0]);
 });
 
+test('a la VSIX le falta el script del panel embebido y el fallo lo nombra', () => {
+  const fallos = verificar(buena().filter(([n]) => n !== 'extension/src/panelMarco.js'));
+  assert.deepStrictEqual(fallos, ['falta extension/src/panelMarco.js (panel embebido)']);
+});
+
 // Criterio 42: el módulo no se versiona, así que una VSIX empaquetada sin compilarlo pasaría todo lo
 // demás y el mapa caería siempre al 2D sin avisar. El tope impide que el módulo engorde sin decidirlo.
 test('la VSIX exige el módulo del pintor con GPU y limita el tamaño de su .wasm a 300 KB', () => {
@@ -116,7 +122,8 @@ test('el empaquetado deja fuera el crate y el verificador conoce los nombres que
 test('en POSIX el motor se llama engram sin sufijo', () => {
   const n = { vsix: 'sugo-engram-linux-x64-5.0.0.vsix', ejecutable: 'engram-5.0.0-x86_64-unknown-linux-gnu' };
   const z = fabricarZip([['extension/package.json', pkg('5.0.0')], ['extension/motor/engram', EXE],
-    ['extension/dist-core/index.js', Buffer.from('x')], ...VISTA.map((n) => [n, Buffer.from('v')]), ...PINTOR]);
+    ['extension/dist-core/index.js', Buffer.from('x')], ['extension/src/panelMarco.js', Buffer.from('z')],
+    ...VISTA.map((n) => [n, Buffer.from('v')]), ...PINTOR]);
   assert.deepStrictEqual(verificarVsix({ zip: z, nombreFichero: n.vsix, ejecutable: EXE, version: '5.0.0', nombres: n }), []);
 });
 

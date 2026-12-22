@@ -47,6 +47,8 @@ mod vectores_rfc8439;
 mod x25519;
 
 pub use aleatorio::{bytes_aleatorios, uuid_v4, uuid_v4_desde_bytes};
+// Interno del crate: el azar en un arreglo fijo lo usan las claves de aquí y los accesos del panel.
+pub(crate) use aleatorio::bytes_aleatorios_fijos;
 pub use algoritmo::Algoritmo;
 pub use base64::{
     base64_codificar, base64_decodificar, base64url_codificar, base64url_decodificar,

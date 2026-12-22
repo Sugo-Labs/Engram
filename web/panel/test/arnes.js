@@ -1,6 +1,6 @@
 'use strict';
 // Arnés de pruebas del Panel local SIN navegador ni dependencias: carga los scripts reales de
-// `web/panel` (paginacion.js, panel-mapa.js, panel.js) en un contexto aislado de `vm` con un DOM
+// `web/panel` (los de SCRIPTS_PANEL) en un contexto aislado de `vm` con un DOM
 // de dobles mínimos. Existe porque panel.js es un script plano de navegador con efectos al cargar
 // (cablea el DOM, pide a la API): la única forma de probar su enrutado y su carga perezosa sin
 // jsdom es darle un `document` y un `fetch` que graban lo que se les hace. No simula layout ni
@@ -11,6 +11,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const RAIZ_PANEL = path.join(__dirname, '..');
+
+/** Los scripts del panel, en el orden en que los enlaza index.html (lo cruza una prueba). */
+const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
 
 /** Hora (ms) con la que arranca el reloj controlado: las pruebas fabrican con ella marcas pasadas o futuras. */
 const RELOJ_INICIAL = 1700000000000;
@@ -117,6 +120,9 @@ function almacen(inicial) {
  * @param {number} [opciones.hora] Hora (ms) con la que arranca el reloj; por defecto RELOJ_INICIAL.
  * @param {(url: string, opts: Object) => {status?: number, json?: *}} [opciones.responder] Respuesta
  *        de la API doble; por defecto `{}` con 200 y, para list_memories, un corpus vacío.
+ * @param {{status?: number, json?: *}} [opciones.canje] Respuesta al canje del vale; por defecto lo
+ *        acepta con la sesión `sesion-de-<vale>`.
+ * @param {boolean} [opciones.sinRed] Toda petición falla como sin conexión.
  * @returns {Object} Entorno: `ctx` (globales de panel.js), `elemento(id)`, `fetches`, `reemplazos`...
  */
 function cargarPanel(opciones) {
@@ -164,9 +170,14 @@ function cargarPanel(opciones) {
     if (url.indexOf('/mcp/list_memories') === 0) return { json: { memories: [] } };
     return { json: {} };
   };
+  // El canje no pasa por `responder`: casi ninguna prueba va de él y todas las que abren con vale lo
+  // necesitan bien.
+  const respuestaAlCanje = (opts) => o.canje || { json: { sesion: 'sesion-de-' + JSON.parse(opts.body).vale } };
   const fetchDoble = (url, opts) => {
-    fetches.push({ url, opts: opts || {} });
-    const r = (o.responder || respuestaPorDefecto)(url, opts || {}) || respuestaPorDefecto(url);
+    fetches.push({ url, opts: opts || {}, hashAlSalir: ubicacion._hash });
+    if (o.sinRed) return Promise.reject(new Error('sin red'));
+    const r = url === '/api/sesion' ? respuestaAlCanje(opts)
+      : (o.responder || respuestaPorDefecto)(url, opts || {}) || respuestaPorDefecto(url);
     const estado = r.status || 200;
     return Promise.resolve({ ok: estado >= 200 && estado < 300, status: estado, json: () => Promise.resolve(r.json) });
   };
@@ -195,7 +206,7 @@ function cargarPanel(opciones) {
   sandbox.globalThis = sandbox;
   sandbox.addEventListener = (tipo, f) => { (oyentesVentana[tipo] = oyentesVentana[tipo] || []).push(f); };
   vm.createContext(sandbox);
-  for (const fichero of ['paginacion.js', 'panel-mapa.js', 'panel-bloqueo.js', 'panel.js']) {
+  for (const fichero of SCRIPTS_PANEL) {
     vm.runInContext(fs.readFileSync(path.join(RAIZ_PANEL, fichero), 'utf8'), sandbox, { filename: fichero });
   }
 
@@ -221,17 +232,19 @@ function cargarPanel(opciones) {
     /** Espera a que se vacíen las promesas pendientes (las cargas perezosas son asíncronas). */
     reposo: () => new Promise((r) => setImmediate(r)),
     /** Las llamadas a la API que pidieron el listado de Sparks. */
-    peticionesListado: () => fetches.filter((f) => f.url.indexOf('/mcp/list_memories') === 0)
+    peticionesListado: () => fetches.filter((f) => f.url.indexOf('/mcp/list_memories') === 0),
+    /** Las llamadas a esa ruta exacta. */
+    peticionesA: (ruta) => fetches.filter((f) => f.url === ruta)
   };
 }
 
 /**
- * sessionStorage de una pestaña ya abierta con llave y actividad reciente (marca = la hora de
+ * sessionStorage de una pestaña ya abierta con sesión y actividad reciente (marca = la hora de
  * arranque del reloj). Sin la marca el bloqueo trata la pestaña como restaurada de un origen
- * dudoso y la bloquea, así que las pruebas que parten de una sesión con llave la necesitan.
+ * dudoso y la bloquea, así que las pruebas que parten de una pestaña ya abierta la necesitan.
  */
-function sesionAbierta(llave) {
-  return { 'engram-llave': llave, 'engram-ultima-actividad': String(RELOJ_INICIAL) };
+function sesionAbierta(clave) {
+  return { 'engram-sesion': clave, 'engram-ultima-actividad': String(RELOJ_INICIAL) };
 }
 
-module.exports = { cargarPanel, crearReloj, sesionAbierta, Elemento, RAIZ_PANEL, RELOJ_INICIAL };
+module.exports = { cargarPanel, crearReloj, sesionAbierta, Elemento, RAIZ_PANEL, RELOJ_INICIAL, SCRIPTS_PANEL };

@@ -38,7 +38,7 @@
      *
      * @param {Object} deps
      * @param {(ruta: string, cuerpo: Object) => Promise<*>} deps.pedir POST JSON a la API del panel
-     *        (lleva la llave). null si la página se abrió suelta, sin el panel: la vista lo dirá.
+     *        (lleva la sesión). null si la página se abrió suelta, sin el panel: la vista lo dirá.
      * @param {() => string[]} deps.carpetas Carpetas de trabajo con las que se abrió el panel.
      * @param {(msg: Object) => void} deps.emitir Entrega un mensaje a la vista.
      * @param {(id: number) => void} deps.abrirSpark Lleva al Spark id en la pestaña Sparks.

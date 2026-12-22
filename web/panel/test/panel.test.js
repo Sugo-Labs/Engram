@@ -1,14 +1,14 @@
 'use strict';
 // Pruebas del Panel local (criterios 7, 8, 10, 12 de la especificación del mapa en el panel):
 // enrutado por hash con Mapa primera, listado de Sparks perezoso, localizar un Spark desde el mapa
-// y recogida de la llave y las carpetas del fragmento. Corren sin navegador sobre el arnés de dobles.
+// y recogida del vale y las carpetas del fragmento. Corren sin navegador sobre el arnés de dobles.
 // Ejecutar: node --test web/panel/test/*.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { cargarPanel, sesionAbierta, RAIZ_PANEL } = require('./arnes');
+const { cargarPanel, sesionAbierta, RAIZ_PANEL, SCRIPTS_PANEL } = require('./arnes');
 
 const PESTANAS = ['mapa', 'sparks', 'preferencias', 'config', 'estado'];
 
@@ -24,8 +24,8 @@ const CORPUS = [
 ];
 const conCorpus = (url) => (url.indexOf('/mcp/list_memories') === 0 ? { json: { memories: CORPUS } } : { json: {} });
 
-test('criterio 7: sin hash, o con uno desconocido o solo con la llave, se ve la pestaña Mapa', async () => {
-  for (const hash of ['', '#', '#nada', '#llave=abc', '#llave=abc&carpetas=%2Fx']) {
+test('criterio 7: sin hash, o con uno desconocido o solo con el vale, se ve la pestaña Mapa', async () => {
+  for (const hash of ['', '#', '#nada', '#vale=abc', '#vale=abc&carpetas=%2Fx']) {
     const p = cargarPanel({ hash });
     await p.reposo();
     assert.deepEqual(visibles(p), ['mapa'], 'hash ' + JSON.stringify(hash));
@@ -159,56 +159,58 @@ test('criterio 10: un Spark que no está en el listado se dice, no se deja la pe
   assert.deepEqual(p.ctx.filtrados().map((s) => s.id), []);
 });
 
-test('criterio 12: la llave y las carpetas del fragmento se retiran de la barra y se guardan', async () => {
-  const p = cargarPanel({ hash: '#llave=abc123&carpetas=%2Funo%20dos&carpetas=D%3A%5Cotra' });
+test('criterio 12: el vale y las carpetas del fragmento se retiran de la barra; se guardan las carpetas y la sesión, no el vale', async () => {
+  const p = cargarPanel({ hash: '#vale=abc123&carpetas=%2Funo%20dos&carpetas=D%3A%5Cotra' });
   await p.reposo();
   assert.deepEqual(p.reemplazos, ['/'], 'se borra el fragmento entero');
   assert.equal(p.ubicacion.hash, '');
-  assert.equal(p.session.getItem('engram-llave'), 'abc123');
+  assert.equal(p.session.getItem('engram-sesion'), 'sesion-de-abc123');
   assert.deepEqual(p.ctx.EngramPanelApi.carpetas(), ['/uno dos', 'D:\\otra']);
   // Recargar (F5): sin fragmento, todo sale de sessionStorage.
   const q = cargarPanel({ hash: '', session: Object.fromEntries(p.session.datos) });
   assert.deepEqual(q.ctx.EngramPanelApi.carpetas(), ['/uno dos', 'D:\\otra']);
 });
 
-test('criterio 12: el formato antiguo (#llave=…) sigue valiendo y no deja carpetas', async () => {
-  const p = cargarPanel({ hash: '#llave=solo' });
-  assert.equal(p.session.getItem('engram-llave'), 'solo');
+test('criterio 12: una dirección sin carpetas no deja ninguna', async () => {
+  const p = cargarPanel({ hash: '#vale=solo', session: { 'engram-carpetas': '["/vieja"]' } });
   assert.deepEqual(p.ctx.EngramPanelApi.carpetas(), []);
 });
 
 test('criterio 12: carpetas mal formadas se ignoran sin tumbar el panel', async () => {
-  const p = cargarPanel({ hash: '#llave=k&carpetas=%E0%A4%A&carpetas=&carpetas=%2Fbuena&basura&carpetas' });
+  const p = cargarPanel({ hash: '#vale=k&carpetas=%E0%A4%A&carpetas=&carpetas=%2Fbuena&basura&carpetas' });
+  await p.reposo();
   assert.deepEqual(p.ctx.EngramPanelApi.carpetas(), ['/buena']);
-  assert.equal(p.session.getItem('engram-llave'), 'k');
+  assert.equal(p.session.getItem('engram-sesion'), 'sesion-de-k');
 });
 
-test('criterio 12: la llave que ya no vale (401) se olvida y las carpetas se conservan para el siguiente intento', async () => {
-  const p = cargarPanel({ hash: '#llave=k&carpetas=%2Fx', responder: () => ({ status: 401, json: {} }) });
-  await assert.rejects(() => p.ctx.EngramPanelApi.fetchJSON('/api/mapa'), /Falta la llave/);
-  assert.equal(p.session.getItem('engram-llave'), null);
+test('criterio 12: la sesión que ya no vale (401) se olvida y las carpetas se conservan', async () => {
+  const p = cargarPanel({ hash: '#vale=k&carpetas=%2Fx', responder: () => ({ status: 401, json: {} }) });
+  await assert.rejects(() => p.ctx.EngramPanelApi.fetchJSON('/api/mapa'), /no tiene una sesión abierta o ha caducado/);
+  assert.equal(p.session.getItem('engram-sesion'), null);
+  assert.deepEqual(p.ctx.EngramPanelApi.carpetas(), ['/x']);
 });
 
-test('la llave nunca se escribe en el almacén local ni en la barra', async () => {
-  const p = cargarPanel({ hash: '#llave=secreta&carpetas=%2Fx' });
+test('ni el vale ni la sesión se escriben en el almacén local ni en la barra', async () => {
+  const p = cargarPanel({ hash: '#vale=secreta&carpetas=%2Fx' });
   await p.reposo();
   assert.equal([...p.local.datos.values()].some((v) => v.includes('secreta')), false);
   assert.ok(p.reemplazos.every((u) => !u.includes('secreta')));
 });
 
-test('la API del panel para el anfitrión web manda la llave en la cabecera', async () => {
-  const p = cargarPanel({ hash: '#llave=k1', responder: () => ({ json: { ok: 1 } }) });
+test('la API del panel para el anfitrión web manda la sesión en la cabecera', async () => {
+  const p = cargarPanel({ hash: '#vale=k1', responder: () => ({ json: { ok: 1 } }) });
   const r = await p.ctx.EngramPanelApi.fetchJSON('/api/mapa', { method: 'POST', body: '{}' });
   assert.deepEqual(r, { ok: 1 });
   const f = p.fetches.find((x) => x.url === '/api/mapa');
-  assert.equal(f.opts.headers.Authorization, 'Bearer k1');
+  assert.equal(f.opts.headers.Authorization, 'Bearer sesion-de-k1');
 });
 
 test('la barra de pestañas de index.html abre con Mapa y el resto sigue en su orden', () => {
   const html = fs.readFileSync(path.join(RAIZ_PANEL, 'index.html'), 'utf8');
   const enlaces = [...html.matchAll(/<a href="#(\w+)" class="pestana"/g)].map((m) => m[1]);
   assert.deepEqual(enlaces, PESTANAS);
-  assert.ok(html.indexOf('/panel/panel-mapa.js') < html.indexOf('/panel/panel.js'), 'panel-mapa.js carga antes que panel.js');
+  const scripts = [...html.matchAll(/<script src="\/panel\/([^"]+)"><\/script>/g)].map((m) => m[1]);
+  assert.deepEqual(scripts, SCRIPTS_PANEL, 'el arnés carga lo mismo que la página, y en su orden');
 });
 
 test('todo id que panel.js y panel-mapa.js buscan por nombre existe en index.html (el arnés los inventaría)', () => {

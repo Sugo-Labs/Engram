@@ -60,7 +60,7 @@ const vscodeStub = {
   ViewColumn: { Beside: -2, One: 1, Active: -1 },
   ProgressLocation: { Notification: 15, Window: 10 }, // F1: withProgress de repararCheck.
   ConfigurationTarget: { Global: 1, Workspace: 2 },
-  Uri: { file: (p) => ({ fsPath: p }) },
+  Uri: { file: (p) => ({ fsPath: p }), joinPath: (u, ...t) => ({ fsPath: path.join(u.fsPath, ...t) }) },
   window: {
     createOutputChannel: (name) => {
       const ch = { name, lines: [], appendLine: (s) => ch.lines.push(s), show() {}, dispose() {}, clear() {} };
@@ -89,6 +89,8 @@ const vscodeStub = {
           html: '',
           _handler: null,
           _posted: [],
+          cspSource: 'csp-de-prueba',
+          asWebviewUri: (u) => 'webview:' + u.fsPath.replace(/\\/g, '/'),
           onDidReceiveMessage(fn) { panel.webview._handler = fn; return { dispose() {} }; },
           postMessage(m) { panel.webview._posted.push(m); return Promise.resolve(true); },
         },
@@ -649,7 +651,7 @@ export class EngramCore extends EventEmitter {
   async doctor() { throw new Error('sin datos'); }
   async comprobarMotor() { llamadas.push(['comprobarMotor']); return globalThis.__veredicto || { estado: 'al_dia', instalada: '5.0.0', nueva: null, motivo: null }; }
   async serviceStatus() { throw new Error('sin datos'); }
-  async urlPanel(carpetas) { llamadas.push(['urlPanel', carpetas]); return 'http://127.0.0.1:' + globalThis.__puerto + '/#llave=abc'; }
+  async urlPanel(carpetas) { llamadas.push(['urlPanel', carpetas]); return 'http://127.0.0.1:' + globalThis.__puerto + '/#vale=v' + llamadas.filter((l) => l[0] === 'urlPanel').length; }
 }
 `);
     // Servidor local mínimo: el panel sondea el REST con http.get hasta ver un 200.
@@ -1068,12 +1070,19 @@ export class EngramCore extends EventEmitter {
     assert(llamadas.findIndex((l) => l[0] === 'stopDaemon') > iEnv,
       'el reinicio del demonio viene DESPUÉS de escribir el .env');
     assert(!fs.existsSync(path.join(EMPTY_ROOT, '.env')), 'la extensión no escribe ningún .env por su cuenta');
-    // La API del panel exige la llave del demonio: el iframe carga la URL que compone el motor
-    // (`engram panel --json`), con la llave en el fragmento.
-    const limiteIframe = Date.now() + 5000;
-    while (!/<iframe/.test(panel.webview.html || '') && Date.now() < limiteIframe) await new Promise((r) => setTimeout(r, 50));
-    assert(llamadas.some((l) => l[0] === 'urlPanel') && /<iframe src="http:\/\/127\.0\.0\.1:\d+\/#llave=abc"/.test(panel.webview.html || ''),
-      'el panel embebido carga la URL con la llave del demonio');
+    // La dirección abre el panel una sola vez: el documento no la lleva escrita y se la da el anfitrión,
+    // recién pedida al motor (`engram panel --json`), cada vez que se monta.
+    const limiteMarco = Date.now() + 5000;
+    while (!/panelMarco\.js/.test(panel.webview.html || '') && Date.now() < limiteMarco) await new Promise((r) => setTimeout(r, 50));
+    assert(/panelMarco\.js/.test(panel.webview.html || '') && !/#vale=/.test(panel.webview.html) && !llamadas.some((l) => l[0] === 'urlPanel'),
+      'el documento del panel embebido no lleva la dirección que lo abre');
+    const direcciones = () => panel.webview._posted.filter((m) => m.type === 'direccion').map((m) => m.url);
+    for (let i = 1; i <= 2; i++) {
+      await panel.webview._handler({ type: 'montado' });
+      while (direcciones().length < i && Date.now() < limiteMarco) await new Promise((r) => setTimeout(r, 20));
+    }
+    assert(direcciones().length === 2 && /#vale=v1$/.test(direcciones()[0]) && /#vale=v2$/.test(direcciones()[1]),
+      'cada montaje del documento (también al recargarlo el editor) recibe una dirección nueva');
     const pedida = llamadas.find((l) => l[0] === 'urlPanel');
     assert(pedida && JSON.stringify(pedida[1]) === JSON.stringify([path.join(tmp, 'proyecto-a'), path.join(tmp, 'proyecto b')]),
       'la URL del panel se pide con las carpetas del espacio de trabajo abierto');

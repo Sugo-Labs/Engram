@@ -42,8 +42,7 @@ pub mod usuario;
 
 pub use ambito::{ambito_del_proceso, resolver_ambito};
 pub use cliente::{
-    Cliente, LlaveDemonio, Opciones, TIEMPO_CONEXION, TIEMPO_ESCRITURA, TIEMPO_LLAMADA,
-    TIEMPO_PRIMERA_LLAMADA,
+    Cliente, Opciones, TIEMPO_CONEXION, TIEMPO_ESCRITURA, TIEMPO_LLAMADA, TIEMPO_PRIMERA_LLAMADA,
 };
 pub use compat_node::{ContextoRutas, Plataforma};
 pub use sesion::{Aviso, Sesion, TipoCliente};

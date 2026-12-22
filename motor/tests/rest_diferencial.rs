@@ -24,10 +24,12 @@
 //! catalogadas en [`DIVERGENCIAS`] (cada una con su motivo y lo que Rust debe hacer en su lugar).
 //! Ni el puerto 3001 ni el demonio de la máquina intervienen: puerto 0, carpeta temporal, pipe propio.
 //!
-//! La llave (D-714): el REST de Rust exige `Authorization: Bearer <llave>` en la API y Node no
-//! tiene llave. Cada petición del oráculo se repite aquí con la llave del demonio añadida tras la
-//! línea de petición ([`con_llave`]); Node la habría ignorado, así que lo comparado sigue siendo el
-//! contrato. Lo que pasa SIN llave lo fijan las pruebas de `demonio_rest.rs`.
+//! DIFERENCIA DELIBERADA CON NODE, la sesión del panel: el REST de Rust exige
+//! `Authorization: Bearer <sesión>` en la API y Node no exige nada. Cada petición del oráculo se
+//! repite aquí con una sesión abierta añadida tras la línea de petición ([`con_sesion`]); Node la
+//! habría ignorado, así que lo comparado sigue siendo el contrato. Lo que pasa SIN sesión lo fijan las
+//! pruebas de `demonio_rest.rs` y `demonio_rest_sesion.rs`. Los ficheros del panel que cambian por ella
+//! (`index.html`, `panel.js`) se editaron en el oráculo en el mismo commit.
 
 mod comun;
 
@@ -249,11 +251,11 @@ const DIVERGENCIAS: &[Divergencia] = &[
     },
 ];
 
-/// `crudo` con `Authorization: Bearer <llave>` justo tras la línea de petición. Un texto sin salto
+/// `crudo` con `Authorization: Bearer <sesión>` justo tras la línea de petición. Un texto sin salto
 /// de línea (ninguno del oráculo) se deja tal cual.
-fn con_llave(crudo: &str, llave: &str) -> String {
+fn con_sesion(crudo: &str, sesion: &str) -> String {
     match crudo.split_once("\r\n") {
-        Some((linea, resto)) => format!("{linea}\r\nAuthorization: Bearer {llave}\r\n{resto}"),
+        Some((linea, resto)) => format!("{linea}\r\nAuthorization: Bearer {sesion}\r\n{resto}"),
         None => crudo.to_string(),
     }
 }
@@ -317,7 +319,7 @@ fn el_rest_responde_como_el_de_node() {
         std::thread::sleep(std::time::Duration::from_millis(2));
         let nombre = paso.campo("nombre").and_then(Valor::como_texto).unwrap();
         let crudo = paso.campo("crudo").and_then(Valor::como_texto).unwrap();
-        let crudo = con_llave(&crudo.replace("{P}", &puerto.to_string()), &s.llave);
+        let crudo = con_sesion(&crudo.replace("{P}", &puerto.to_string()), &s.sesion);
         let r = enviar(&s, crudo.as_bytes());
         let divergencia = DIVERGENCIAS.iter().find(|d| d.nombre == nombre);
         if let Some(d) = divergencia {

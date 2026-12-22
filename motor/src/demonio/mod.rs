@@ -25,6 +25,7 @@
 //! - [`eventos`]: la lógica de los eventos de hook que tocan la base (`hook.event`).
 //! - [`reparto`] y [`metodos`]: la tabla de métodos y sus manejadores.
 //! - [`rest`]: el REST local y la entrega del panel web (porte de `src/http-server.js`).
+//! - [`accesos`]: los vales de apertura y las sesiones del panel (quién puede entrar en ese REST).
 //! - [`herramientas`]: la lista de herramientas MCP (dato común con Node).
 //! - [`estado`], [`conexiones`], [`sesiones`], [`oidos`]: el estado en memoria.
 //! - [`descarga`] y [`temporizador`]: la descarga por inactividad.
@@ -38,6 +39,7 @@
 //!
 //! Puerta pública: [`Demonio`], [`Opciones`], [`Modelos`], [`servir_proceso`], [`PROTO`].
 
+pub mod accesos;
 pub mod aceptador;
 pub mod base_datos;
 pub mod cerrojo_base;

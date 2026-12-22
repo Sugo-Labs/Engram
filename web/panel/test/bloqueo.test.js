@@ -1,12 +1,12 @@
 'use strict';
 // Pruebas del bloqueo del Panel por inactividad: plazo, qué cuenta como actividad (página y marco
-// del mapa), vuelta de suspensión, olvido de la llave y las carpetas, DOM vaciado y reapertura.
+// del mapa), vuelta de suspensión, cierre de la sesión y olvido de las carpetas, DOM vaciado y reapertura.
 // Corren sin navegador sobre el arnés, con reloj y temporizadores controlados.
 // Ejecutar: node --test web/panel/test/*.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { cargarPanel, Elemento } = require('./arnes');
+const { cargarPanel, sesionAbierta, Elemento } = require('./arnes');
 
 const MIN = 60 * 1000;
 const PLAZO = 30 * MIN;
@@ -14,9 +14,9 @@ const TITULO_AVISO = 'Panel bloqueado por inactividad';
 const SPARKS = [{ id: 42, trigger: 'secreto-del-corpus', type: 'memory', topic: 'b', project_scope: 'p2', lesson: 'leccion-reservada', evidence: 'e' }];
 const conCorpus = (url) => (url.indexOf('/mcp/list_memories') === 0 ? { json: { memories: SPARKS } } : { json: {} });
 
-/** Panel con llave y carpetas guardadas, sparks pintados y el marco del mapa creado. */
+/** Panel con sesión y carpetas guardadas, sparks pintados y el marco del mapa creado. */
 async function panelAbierto() {
-  const p = cargarPanel({ hash: '#llave=k1&carpetas=%2Funo', responder: conCorpus });
+  const p = cargarPanel({ hash: '#vale=k1&carpetas=%2Funo', responder: conCorpus });
   p.ubicacion.hash = '#sparks';
   await p.reposo();
   p.ubicacion.hash = '#mapa';
@@ -29,7 +29,7 @@ async function panelAbierto() {
 const bloqueado = (p) => p.cuerpo.textoCompleto().indexOf(TITULO_AVISO) !== -1;
 
 test('el plazo es una constante nombrada de 30 minutos', () => {
-  const { EngramPanelBloqueo } = cargarPanel({ hash: '#llave=k' }).ctx;
+  const { EngramPanelBloqueo } = cargarPanel({ hash: '#vale=k' }).ctx;
   assert.equal(EngramPanelBloqueo.PLAZO_INACTIVIDAD_MS, PLAZO);
 });
 
@@ -37,17 +37,17 @@ test('sin actividad: a los 29:59 sigue abierto y al cumplirse el plazo se bloque
   const p = await panelAbierto();
   p.reloj.avanzar(PLAZO - 1000);
   assert.ok(!bloqueado(p));
-  assert.equal(p.session.getItem('engram-llave'), 'k1');
+  assert.equal(p.session.getItem('engram-sesion'), 'sesion-de-k1');
   p.reloj.avanzar(1000);
   assert.ok(bloqueado(p));
 });
 
-test('al bloquear, la llave y las carpetas desaparecen de memoria y de sessionStorage', async () => {
+test('al bloquear, la sesión y las carpetas desaparecen de memoria y de sessionStorage', async () => {
   const p = await panelAbierto();
-  assert.equal(p.session.getItem('engram-llave'), 'k1');
+  assert.equal(p.session.getItem('engram-sesion'), 'sesion-de-k1');
   assert.deepEqual(p.ctx.EngramPanelApi.carpetas(), ['/uno']);
   p.reloj.avanzar(PLAZO);
-  assert.equal(p.session.getItem('engram-llave'), null);
+  assert.equal(p.session.getItem('engram-sesion'), null);
   assert.equal(p.session.getItem('engram-carpetas'), null);
   assert.deepEqual([...p.session.datos.keys()], []);
   assert.equal(p.ctx.EngramPanelApi.carpetas().length, 0);
@@ -127,7 +127,24 @@ test('un temporizador tardío (pestaña dormida) también compara con la hora re
   assert.ok(bloqueado(p));
 });
 
-test('tras el bloqueo ninguna petición posterior manda la llave', async () => {
+test('al bloquear se le pide al demonio que cierre la sesión, y sin red se bloquea igual', async () => {
+  const p = await panelAbierto();
+  p.reloj.avanzar(PLAZO);
+  const cierres = p.peticionesA('/api/sesion/cerrar');
+  assert.equal(cierres.length, 1);
+  assert.equal(cierres[0].opts.method, 'POST');
+  assert.equal(cierres[0].opts.headers.Authorization, 'Bearer sesion-de-k1');
+  assert.equal(cierres[0].opts.keepalive, true, 'sale aunque la página se vaya');
+
+  const q = cargarPanel({ session: sesionAbierta('k'), sinRed: true });
+  await q.reposo();
+  q.reloj.avanzar(PLAZO);
+  await q.reposo();
+  assert.ok(bloqueado(q));
+  assert.equal(q.session.getItem('engram-sesion'), null);
+});
+
+test('tras el bloqueo ninguna petición posterior manda la sesión', async () => {
   const p = await panelAbierto();
   p.reloj.avanzar(PLAZO);
   const antes = p.fetches.length;
@@ -138,30 +155,30 @@ test('tras el bloqueo ninguna petición posterior manda la llave', async () => {
   assert.ok(bloqueado(p));
 });
 
-test('abrir de nuevo el panel con una dirección con llave lo desbloquea con normalidad', async () => {
+test('abrir de nuevo el panel con una dirección con vale lo desbloquea con normalidad', async () => {
   const p = await panelAbierto();
   p.reloj.avanzar(PLAZO);
   // Pestaña nueva (engram panel o la extensión): página recién cargada con su fragmento.
-  const q = cargarPanel({ hash: '#llave=k2&carpetas=%2Fdos', responder: conCorpus });
+  const q = cargarPanel({ hash: '#vale=k2&carpetas=%2Fdos', responder: conCorpus });
   await q.reposo();
   await q.ctx.EngramPanelApi.fetchJSON('/mcp/health');
   const ultima = q.fetches[q.fetches.length - 1];
-  assert.equal(ultima.opts.headers.Authorization, 'Bearer k2');
+  assert.equal(ultima.opts.headers.Authorization, 'Bearer sesion-de-k2');
   assert.ok(!bloqueado(q));
   q.reloj.avanzar(25 * MIN - 1000);
   assert.ok(!bloqueado(q), 'el plazo cuenta desde la actividad guardada, no desde la carga');
 });
 
-test('en la misma pestaña bloqueada, una dirección con llave recarga la página para desbloquearla', async () => {
+test('en la misma pestaña bloqueada, una dirección con vale recarga la página para desbloquearla', async () => {
   const p = await panelAbierto();
   p.reloj.avanzar(PLAZO);
   p.ubicacion.hash = '#sparks';
   assert.equal(p.recargas.length, 0, 'un cambio de pestaña no recarga');
-  p.ubicacion.hash = '#llave=k3';
+  p.ubicacion.hash = '#vale=k3';
   assert.equal(p.recargas.length, 1);
 });
 
-test('sin llave no se arma ningún bloqueo', async () => {
+test('sin sesión no se arma ningún bloqueo', async () => {
   const p = cargarPanel({ hash: '' });
   await p.reposo();
   assert.equal(p.reloj.pendientes.length, 0);
@@ -172,25 +189,25 @@ test('Elemento del arnés: cuerpo disponible', () => {
 });
 
 // ── Pestaña restaurada: el plazo cuenta desde la última actividad REAL guardada en sessionStorage ──
-// Causa: el navegador restaura la sesión con el sessionStorage (llave incluida) y el reloj en
+// Causa: el navegador restaura la pestaña con el sessionStorage (la sesión incluida) y el reloj en
 // memoria arrancaba de cero, así que una pestaña abandonada días antes volvía desbloqueada.
 
 const { RELOJ_INICIAL } = require('./arnes');
 const MARCA = 'engram-ultima-actividad';
 
-/** Pestaña restaurada: sin fragmento, con la llave y la marca de actividad que guardó la vida anterior. */
+/** Pestaña restaurada: sin fragmento, con la sesión y la marca de actividad que guardó la vida anterior. */
 const restaurada = (marca) => {
-  const sesion = { 'engram-llave': 'k1', 'engram-carpetas': '/uno' };
+  const sesion = { 'engram-sesion': 'k1', 'engram-carpetas': '/uno' };
   if (marca !== undefined) sesion[MARCA] = String(marca);
   return cargarPanel({ hash: '', session: sesion, responder: conCorpus });
 };
 
-test('restaurada con el plazo vencido: se bloquea al cargar, sin pedir datos y sin llave ni carpetas', async () => {
+test('restaurada con el plazo vencido: se bloquea al cargar, sin pedir datos y sin sesión ni carpetas', async () => {
   const p = restaurada(RELOJ_INICIAL - PLAZO - 1);
   await p.reposo();
   assert.ok(bloqueado(p));
-  assert.equal(p.fetches.length, 0, 'ni una petición a la API');
-  assert.deepEqual([...p.session.datos.keys()], [], 'ni llave, ni carpetas, ni la marca');
+  assert.deepEqual(p.fetches.map((f) => f.url), ['/api/sesion/cerrar'], 'solo cierra la sesión');
+  assert.deepEqual([...p.session.datos.keys()], [], 'ni sesión, ni carpetas, ni la marca');
   assert.equal(p.ctx.EngramPanelApi.carpetas().length, 0);
 });
 
@@ -198,7 +215,7 @@ test('restaurada dentro del plazo: sigue abierta y el plazo cuenta desde la últ
   const p = restaurada(RELOJ_INICIAL - 20 * MIN);
   await p.reposo();
   assert.ok(!bloqueado(p));
-  assert.equal(p.session.getItem('engram-llave'), 'k1');
+  assert.equal(p.session.getItem('engram-sesion'), 'k1');
   p.reloj.avanzar(10 * MIN - 1000);
   assert.ok(!bloqueado(p), 'faltaban 10 minutos, no 30');
   p.reloj.avanzar(1000);
@@ -211,8 +228,8 @@ test('restaurada justo en el límite del plazo: bloqueada', async () => {
   assert.ok(bloqueado(p));
 });
 
-test('apertura nueva con llave en la dirección: actividad nueva aunque quedara una marca vieja', async () => {
-  const p = cargarPanel({ hash: '#llave=k2', session: { [MARCA]: String(RELOJ_INICIAL - 5 * PLAZO) }, responder: conCorpus });
+test('apertura nueva con vale en la dirección: actividad nueva aunque quedara una marca vieja', async () => {
+  const p = cargarPanel({ hash: '#vale=k2', session: { [MARCA]: String(RELOJ_INICIAL - 5 * PLAZO) }, responder: conCorpus });
   await p.reposo();
   assert.ok(!bloqueado(p));
   assert.equal(p.session.getItem(MARCA), String(RELOJ_INICIAL));
@@ -228,8 +245,8 @@ test('marca ausente, ilegible o en el futuro: se bloquea (no se puede probar que
     const p = restaurada(marca);
     await p.reposo();
     assert.ok(bloqueado(p), 'marca ' + String(marca) + ' debía bloquear');
-    assert.equal(p.fetches.length, 0);
-    assert.equal(p.session.getItem('engram-llave'), null);
+    assert.deepEqual(p.fetches.map((f) => f.url), ['/api/sesion/cerrar']);
+    assert.equal(p.session.getItem('engram-sesion'), null);
   }
 });
 
@@ -253,7 +270,7 @@ test('pestaña con actividad reciente guardada y recargada: el plazo cuenta desd
   p.dispararVentana('keydown'); // escribe la marca (pasó más que el intervalo)
   const guardada = p.session.getItem(MARCA);
   assert.equal(guardada, String(RELOJ_INICIAL + 20 * MIN));
-  const q = cargarPanel({ hash: '', hora: RELOJ_INICIAL + 25 * MIN, session: { 'engram-llave': 'k1', [MARCA]: guardada }, responder: conCorpus });
+  const q = cargarPanel({ hash: '', hora: RELOJ_INICIAL + 25 * MIN, session: { 'engram-sesion': 'k1', [MARCA]: guardada }, responder: conCorpus });
   await q.reposo();
   assert.ok(!bloqueado(q));
   q.reloj.avanzar(25 * MIN - 1000);

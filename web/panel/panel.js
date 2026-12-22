@@ -91,89 +91,44 @@ function mostrarOk(msg) {
     _okTimer = setTimeout(function () { b.hidden = true; b.textContent = ''; _okTimer = null; }, 3000);
 }
 
-// ── Llave del demonio ─────────────────────────────────────────────────────────
-// PORQUÉ: la API del panel exige la llave del demonio en `Authorization: Bearer` (sin ella
-// cualquier proceso de la máquina, u otro usuario de una máquina compartida, leería y escribiría
-// el corpus por 127.0.0.1). `engram panel` la pone en el FRAGMENTO de la URL (#llave=...), que el
-// navegador no manda al servidor. Al cargar se recoge, se guarda en sessionStorage (sobrevive a F5
-// en esta pestaña y muere al cerrarla) y se borra de la barra de direcciones con replaceState, para
-// que no quede en el historial ni en un marcador. Si el almacén está bloqueado (iframe de terceros
-// en el IDE) se queda solo en memoria. Se recoge ANTES del enrutado por hash, que usa el mismo
-// fragmento para las pestañas.
-var LLAVE_SS = 'engram-llave';
-var MENSAJE_SIN_LLAVE = 'Falta la llave del panel o ya no vale (el demonio se reinició). '
-    + 'Abre el panel con `engram panel`.';
-/** true si ESTA carga trajo la llave en la dirección (apertura nueva): para el bloqueo es actividad nueva. */
-var aperturaNueva = false;
-var llavePanel = recogerLlave();
+// ── Apertura y sesión ─────────────────────────────────────────────────────────
+// `engram panel` y la extensión abren el panel con un vale de un solo uso y las carpetas de trabajo en
+// el FRAGMENTO de la dirección (#vale=...), que el navegador no manda al servidor. Se recogen ANTES del
+// enrutado por hash, que usa el mismo fragmento para las pestañas, y se borran de la barra ANTES de
+// canjear el vale: ni uno ni otras deben quedar en el historial ni en un marcador.
+/** El vale con el que se abrió ESTA carga, o null (recarga, o dirección abierta a mano). */
+var valeDeApertura = recogerApertura();
+/** La sesión con el demonio (panel-sesion.js, su dueño). */
+var sesion = EngramPanelSesion.crear({ ventana: window, almacen: almacenSesion, vale: valeDeApertura });
 
 /** sessionStorage de esta pestaña, o null si el navegador lo bloquea (acceder ya puede lanzar). */
 function almacenSesion() {
     try { return window.sessionStorage; } catch (e) { return null; }
 }
 
-/**
- * La llave del fragmento (y la guarda) o, si no viene, la de esta pestaña. '' si no hay. El mismo
- * fragmento puede traer las carpetas de trabajo (&carpetas=…, ver panel-mapa.js, su dueño): se
- * guardan aquí y se borran de la barra junto con la llave, para que tampoco queden en el historial.
- */
-function recogerLlave() {
+/** Lee el fragmento de una apertura, guarda sus carpetas (panel-mapa.js, su dueño) y limpia la barra. */
+function recogerApertura() {
     var f = EngramPanelMapa.leerFragmento(location.hash);
-    if (f.llave !== null) {
-        history.replaceState(null, '', location.pathname + location.search);
-        EngramPanelMapa.fijarCarpetas(almacenSesion(), f.carpetas);
-        if (f.llave) {
-            aperturaNueva = true;
-            try { window.sessionStorage.setItem(LLAVE_SS, f.llave); } catch (e) { /* solo en memoria */ }
-            return f.llave;
-        }
-    }
-    try { return window.sessionStorage.getItem(LLAVE_SS) || ''; } catch (e) { return ''; }
-}
-
-/** El servidor rechazó la llave: se olvida (no se reintenta con una que ya no vale). */
-function olvidarLlave() {
-    llavePanel = '';
-    try { window.sessionStorage.removeItem(LLAVE_SS); } catch (e) { /* nada guardado */ }
+    if (f.vale === null) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    EngramPanelMapa.fijarCarpetas(almacenSesion(), f.carpetas);
+    return f.vale || null;
 }
 
 /**
- * Bloqueo por inactividad (dueño del plazo y de la pantalla: panel-bloqueo.js; null si no hay llave
- * que proteger). Aquí solo vive lo que es de panel.js: olvidar la llave y, con ella, todo el estado
- * de la sesión (las carpetas y el marco del mapa, que guarda panel-mapa.js). Desde ese momento
- * fetchJSON rechaza sin tocar la red, así que ninguna petición posterior manda la llave.
+ * Bloqueo por inactividad (dueño del plazo y de la pantalla: panel-bloqueo.js; null si no hay sesión
+ * que proteger).
  */
 var bloqueo = null;
 
-/** Olvida la sesión entera de esta pestaña: llave, carpetas y marco del mapa. */
+/** Olvida todo lo de esta pestaña: la sesión (que además se cierra), las carpetas y el marco del mapa. */
 function olvidarSesion() {
-    olvidarLlave();
+    sesion.cerrar();
     EngramPanelMapa.olvidarCarpetas(almacenSesion());
 }
 
-/**
- * fetch JSON con manejo de error unificado: lanza si la respuesta no es OK o si el
- * cuerpo trae {isError:true} (convención de los endpoints /mcp/*). Toda petición lleva la
- * llave del demonio; sin llave, o con un 401, lanza MENSAJE_SIN_LLAVE sin más.
- */
-function fetchJSON(url, opts) {
-    if (!llavePanel) return Promise.reject(new Error(MENSAJE_SIN_LLAVE));
-    var base = opts || {};
-    var cabeceras = Object.assign({}, base.headers || {}, { Authorization: 'Bearer ' + llavePanel });
-    return fetch(url, Object.assign({}, base, { headers: cabeceras })).then(function (res) {
-        if (res.status === 401) {
-            olvidarLlave();
-            throw new Error(MENSAJE_SIN_LLAVE);
-        }
-        return res.json().catch(function () { return null; }).then(function (json) {
-            if (!res.ok || (json && json.isError)) {
-                var msg = (json && json.error) ? json.error : ('HTTP ' + res.status);
-                throw new Error(msg);
-            }
-            return json;
-        });
-    });
-}
+/** fetch JSON a la API con la sesión del panel (ver panel-sesion.js, su dueño). */
+function fetchJSON(url, opts) { return sesion.pedir(url, opts); }
 
 /** YYYY-MM-DD a partir del ISO (los renders del proyecto muestran la fecha, no la hora). */
 function fecha(iso) { return (iso || '').slice(0, 10); }
@@ -251,7 +206,15 @@ function cargarSubEstado(sub) {
     else if (sub === 'entorno') cargarEntorno();
 }
 
-function onHashChange() { mostrarPestana(pestanaActual()); }
+/**
+ * Un fragmento con vale es otra apertura en esta misma pestaña, y cambiar el fragmento no recarga la
+ * página: se recarga para empezar de cero. Es además la única salida de un panel bloqueado, cuyo
+ * contenido ya no existe; cualquier otro cambio se ignora entonces.
+ */
+function onHashChange() {
+    if (EngramPanelMapa.leerFragmento(location.hash).vale !== null) location.reload();
+    else if (!(bloqueo && bloqueo.bloqueado())) mostrarPestana(pestanaActual());
+}
 
 // ══════════════════════════════════════════════════════════════════════════════
 // Cabecera: chip de colmena (visible en todas las pestañas)
@@ -543,11 +506,11 @@ function pintarLocalizado() {
 
 /**
  * Contrato con la página del mapa (misma procedencia, ver panel-mapa.js): lo único de panel.js que
- * el anfitrión web de esa página usa. Así la llave, su olvido ante un 401 y el enrutado siguen
+ * el anfitrión web de esa página usa. Así la sesión, su olvido ante un 401 y el enrutado siguen
  * teniendo UN dueño y la página del mapa no lee sessionStorage por su cuenta.
  */
 window.EngramPanelApi = {
-    /** fetch JSON con la llave del panel (rechaza con el mensaje de «falta la llave» si no hay). */
+    /** fetch JSON con la sesión del panel (rechaza con cómo volver a abrirlo si no hay). */
     fetchJSON: fetchJSON,
     /** Carpetas de trabajo con las que se abrió el panel (vacío si se abrió a mano). */
     carpetas: function () { return EngramPanelMapa.carpetas(almacenSesion()); },
@@ -1854,13 +1817,15 @@ function cablear() {
 
 // ── Arranque ───────────────────────────────────────────────────────────────────
 cablear();
-if (!llavePanel) mostrarError(MENSAJE_SIN_LLAVE); // sin llave ninguna carga puede ir bien
-else bloqueo = EngramPanelBloqueo.iniciar({
-    ventana: window, documento: document, olvidar: olvidarSesion,
-    almacen: almacenSesion, aperturaNueva: aperturaNueva
-});
+if (sesion.hay()) {
+    bloqueo = EngramPanelBloqueo.iniciar({
+        ventana: window, documento: document, olvidar: olvidarSesion, alActuar: sesion.actividad,
+        almacen: almacenSesion, aperturaNueva: valeDeApertura !== null
+    });
+}
+sesion.abierta.catch(function (e) { mostrarError(e.message); }); // sin sesión ninguna carga puede ir bien
 // Pestaña restaurada con el plazo ya vencido: iniciar() la bloquea ANTES de este punto, y no se pide
-// ni se pinta nada del corpus (el DOM ya es el aviso y la llave se olvidó).
+// ni se pinta nada del corpus (el DOM ya es el aviso y la sesión se cerró).
 if (!(bloqueo && bloqueo.bloqueado())) {
     cargarEstadoColmena();           // chip de cabecera (todas las pestañas)
     mostrarPestana(pestanaActual()); // enruta a la pestaña del hash (default #mapa); cada una carga lo suyo

@@ -58,7 +58,7 @@ await core.share(ids, visibility);           // compartir/retirar de la Colmena 
 await core.serves(sparkId);                  // entregas federadas de un Spark (admin.serves) → [{ ask_id, to_owner, to_peer, served_at }]
 await core.doctor();               // engram doctor --json → diagnóstico normalizado (ver formas.js)
 await core.serviceStatus();        // engram servicio status --json → { instalado, activo, detalle, daemon, log } (ver formas.js)
-await core.urlPanel();             // engram panel --json → URL del panel con la llave del demonio en el fragmento (#llave=…)
+await core.urlPanel();             // engram panel --json → dirección que abre el panel una sola vez (#vale=…); pide una por apertura
 await core.comprobarMotor();         // engram actualizar --comprobar --json → { estado, instalada, nueva, motivo } (ver formas.js)
 await core.actualizarMotor({ onLinea, recuperar }); // engram actualizar --si --json SIN terminal (con recuperar: --recuperar --si --json); onLinea recibe cada hito `· …` en vivo
                                    // → desenlace normalizado (ver abajo). Nunca rechaza. El llamador cierra su puente antes y lo reabre después.

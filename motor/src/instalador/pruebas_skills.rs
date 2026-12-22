@@ -263,8 +263,8 @@ fn enlace_orden(m: &Maquina) -> PathBuf {
 
 /// Criterio 20 (instalar): tras instalar, `/engram-panel` existe en `~/.claude/skills` (Claude
 /// Code expone cada skill como orden con su nombre), apunta a la copia materializada y su texto
-/// llama a ESTE ejecutable con `panel --no-url`: ni la marca sin resolver ni una dirección con
-/// llave. Segunda pasada: no reescribe nada (idempotente).
+/// llama a ESTE ejecutable con `panel` y ninguna opción (las que hay enseñan la dirección que abre el
+/// panel, que quedaría en la conversación): ni la marca sin resolver ni una dirección. Segunda pasada: no reescribe nada (idempotente).
 #[test]
 fn instalar_deja_la_orden_engram_panel_con_la_ruta_del_ejecutable() {
     let m = Maquina::nueva("orden-panel", true);
@@ -275,10 +275,10 @@ fn instalar_deja_la_orden_engram_panel_con_la_ruta_del_ejecutable() {
         texto.contains(&m.entorno.ejecutable_instalado()),
         "la orden no compone la ruta: usa el ejecutable instalado\n{texto}"
     );
-    assert!(texto.contains("panel --no-url"), "{texto}");
+    assert!(texto.contains("\" panel`"), "{texto}");
     assert!(!texto.contains(recursos::MARCA_EJECUTABLE), "{texto}");
     assert!(
-        !texto.contains("#llave=") && !texto.contains("127.0.0.1"),
+        !texto.contains("#vale=") && !texto.contains("127.0.0.1"),
         "la orden no guarda ni compone la dirección: {texto}"
     );
     let fichero = materializada(&m)

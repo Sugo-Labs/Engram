@@ -92,10 +92,11 @@ Si el REST está **desactivado**, el panel lo detecta y ofrece un botón **«Act
 demonio»**: con un clic escribe `ENGRAM_HTTP=1` en el `.env` del proyecto y reinicia el demonio
 para servir el panel. Como el acceso es loopback, el panel **no queda expuesto a la red**.
 
-Los datos del panel solo se sirven con la **llave del demonio** (la de `daemon.token`, legible
-solo por tu usuario): la extensión pide la URL al motor (`engram panel --json`), que la lleva en
-el fragmento (`#llave=…`), así que otro proceso o usuario de la máquina no puede leer ni
-modificar tu corpus por ese puerto.
+Los datos del panel solo se sirven con una **sesión**: cada vez que se abre, la extensión pide al
+motor (`engram panel --json`) una dirección que vale para una sola apertura y caduca a los 2
+minutos, y el panel la canjea por su sesión. Así, otro proceso o usuario de la máquina no puede leer
+ni modificar tu corpus por ese puerto. La sesión caduca tras 35 minutos sin usar el panel o a las 12
+horas; basta con volver a abrirlo.
 
 ## Mapa del corpus
 

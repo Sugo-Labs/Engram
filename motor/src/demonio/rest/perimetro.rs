@@ -1,6 +1,6 @@
 //! Guarda de perímetro del REST local: el ÚNICO sitio que decide si una petición puede pasar. Dos
-//! puertas: [`permitida`] (de dónde viene) para toda petición y [`con_llave`] (quién la manda) para
-//! toda la API.
+//! puertas: [`permitida`] (de dónde viene) para toda petición y [`clave_de_sesion`] (quién la manda)
+//! para toda la API.
 //!
 //! Porte de `#esPeticionLocalPermitida` de `src/http-server.js`. Tres capas, de la fuerte a la débil:
 //!
@@ -20,21 +20,21 @@
 //! corpus, así que un `fetch` desde cualquier página abierta en el navegador sería una escritura
 //! sin autenticar. Por eso tampoco se emite jamás `Access-Control-Allow-Origin: *`.
 //!
-//! La llave: las tres capas solo frenan a un NAVEGADOR. Cualquier otro proceso de la máquina (y,
+//! La sesión: las tres capas solo frenan a un NAVEGADOR. Cualquier otro proceso de la máquina (y,
 //! en una máquina compartida, cualquier otro usuario) fija `Host` a placer y llega por loopback,
 //! así que sin más leería y escribiría el corpus. Por eso la API exige además
-//! `Authorization: Bearer <llave>` con la llave del demonio (la de `daemon.token`, legible solo
-//! por su dueño): quien puede leerla ya puede leer la base, de modo que no se amplía el perímetro.
-//! Decisión del dueño (auditoría M7-05).
+//! `Authorization: Bearer <sesión>`, la clave que el panel obtuvo al canjear su vale de apertura
+//! ([`crate::demonio::accesos`]). La llave del demonio (`daemon.token`) NO sirve aquí: solo firma el
+//! saludo de la tubería, y así no tiene que salir nunca hacia un navegador.
 //!
-//! Puerta pública: [`permitida`], [`con_llave`] y [`ESQUEMA_LLAVE`].
+//! Puerta pública: [`permitida`], [`clave_de_sesion`] y [`ESQUEMA_SESION`].
 
-use crate::cifra::comparar_tiempo_constante;
+use crate::demonio::accesos::ClaveDeAcceso;
 use crate::red::http::servidor::{ContextoConexion, PeticionHttp};
 
-/// Esquema de la cabecera `Authorization` que lleva la llave (RFC 6750). Lo manda el panel en cada
-/// `fetch` (`web/panel/panel.js`) y lo anuncia la `401` en `WWW-Authenticate`.
-pub(super) const ESQUEMA_LLAVE: &str = "Bearer";
+/// Esquema de la cabecera `Authorization` que lleva la sesión (RFC 6750). Lo manda el panel en cada
+/// `fetch` (`web/panel/panel-sesion.js`) y lo anuncia la `401` en `WWW-Authenticate`.
+pub(super) const ESQUEMA_SESION: &str = "Bearer";
 
 /// ¿La petición puede continuar? `false` se responde `403` sin mirar nada más.
 pub(super) fn permitida(conexion: &ContextoConexion, peticion: &PeticionHttp) -> bool {
@@ -63,22 +63,20 @@ pub(super) fn permitida(conexion: &ContextoConexion, peticion: &PeticionHttp) ->
     }
 }
 
-/// ¿La petición trae la llave del demonio? Exige UNA sola cabecera `Authorization` con el esquema
-/// `Bearer` (sin distinguir mayúsculas, como manda la RFC 7235) y la llave exacta, comparada en
-/// tiempo constante para no filtrar por tiempo cuántos caracteres acierta un tanteo. Varias
-/// cabeceras `Authorization` se rechazan: no hay forma inequívoca de elegir una. Una llave vacía
-/// no abre nada (defensa ante un testigo que no se hubiera generado).
-pub(super) fn con_llave(peticion: &PeticionHttp, llave: &str) -> bool {
+/// La clave de sesión que trae la petición. Exige UNA sola cabecera `Authorization` con el esquema
+/// `Bearer` (sin distinguir mayúsculas, como manda la RFC 7235) y una clave con la forma exacta de
+/// las que emite el demonio. Varias cabeceras `Authorization` se rechazan: no hay forma inequívoca
+/// de elegir una. Si la clave es de una sesión viva lo dice [`crate::demonio::accesos`].
+pub(super) fn clave_de_sesion(peticion: &PeticionHttp) -> Option<ClaveDeAcceso> {
     let mut valores = peticion.cabeceras.todas("authorization");
     let (Some(valor), None) = (valores.next(), valores.next()) else {
-        return false;
+        return None;
     };
-    let Some((esquema, credencial)) = valor.trim().split_once(' ') else {
-        return false;
-    };
-    !llave.is_empty()
-        && esquema.eq_ignore_ascii_case(ESQUEMA_LLAVE)
-        && comparar_tiempo_constante(credencial.trim().as_bytes(), llave.as_bytes())
+    let (esquema, credencial) = valor.trim().split_once(' ')?;
+    if !esquema.eq_ignore_ascii_case(ESQUEMA_SESION) {
+        return None;
+    }
+    ClaveDeAcceso::leer(credencial.trim())
 }
 
 #[cfg(test)]
@@ -158,23 +156,29 @@ mod pruebas {
     }
 
     #[test]
-    fn la_llave_va_en_una_sola_cabecera_bearer_exacta() {
-        let llave = "a1b2c3";
-        let con = |cabeceras: &[(&str, &str)]| con_llave(&peticion(cabeceras), llave);
-        assert!(con(&[("Authorization", "Bearer a1b2c3")]));
-        assert!(con(&[("authorization", "bearer  a1b2c3 ")]));
+    fn la_sesion_va_en_una_sola_cabecera_bearer_exacta() {
+        let clave = "a1".repeat(32);
+        let con = |cabeceras: &[(&str, &str)]| {
+            clave_de_sesion(&peticion(cabeceras)).is_some_and(|c| c.texto() == clave)
+        };
+        let buena = format!("Bearer {clave}");
+        assert!(con(&[("Authorization", &buena)]));
+        assert!(con(&[("authorization", &format!("bearer  {clave} "))]));
         assert!(!con(&[]));
-        assert!(!con(&[("Authorization", "")]));
-        assert!(!con(&[("Authorization", "Bearer")]));
-        assert!(!con(&[("Authorization", "a1b2c3")]));
-        assert!(!con(&[("Authorization", "Basic a1b2c3")]));
-        assert!(!con(&[("Authorization", "Bearer a1b2c4")]));
-        assert!(!con(&[("Authorization", "Bearer a1b2c3x")]));
         assert!(!con(&[
-            ("Authorization", "Bearer a1b2c3"),
-            ("Authorization", "Bearer a1b2c3")
+            ("Authorization", &buena),
+            ("Authorization", &buena)
         ]));
-        // Una llave vacía no abre nada, ni con una cabecera que la «repita».
-        assert!(!con_llave(&peticion(&[("Authorization", "Bearer ")]), ""));
+        for mala in [
+            String::new(),
+            "Bearer".to_string(),
+            clave.clone(),
+            format!("Basic {clave}"),
+            format!("Bearer {}", "a2".repeat(32)),
+            format!("Bearer {clave}a"),
+            format!("Bearer {}", clave.to_uppercase()),
+        ] {
+            assert!(!con(&[("Authorization", &mala)]), "{mala}");
+        }
     }
 }
