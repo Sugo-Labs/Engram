@@ -12,7 +12,7 @@
 //! antes de que exista un [`Almacen`](super::Almacen); [`leer`] y [`fijar`] son la puerta de las
 //! operaciones normales.
 //!
-//! Puerta pública: [`leer`], [`fijar`], [`sellar_perfil`], [`asegurar_perfil`],
+//! Puerta pública: [`leer`], [`fijar`], [`borrar`], [`sellar_perfil`], [`asegurar_perfil`],
 //! [`texto_de_incompatibilidad`] y las crate-locales
 //! `leer_en`, `fijar_en` y `diferencias_de_perfil`.
 
@@ -27,6 +27,8 @@ const LEER: &str = "SELECT value FROM corpus_meta WHERE key = ?1";
 /// `setMeta` / `sealEmbedderProfile` / `ensureEmbedderProfile` (`db.js:192`, `:222`, `:254`) y el
 /// sello de `hook-runners.js:705`: upsert idempotente.
 const FIJAR: &str = "INSERT INTO corpus_meta(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value";
+
+const BORRAR: &str = "DELETE FROM corpus_meta WHERE key = ?1";
 
 /// Valor de `clave`, o `None` si no existe o es NULL (`getMeta` no distingue las dos cosas).
 pub(crate) fn leer_en(c: &Conexion, clave: &str) -> Result<Option<String>, ErrorAlmacen> {
@@ -60,6 +62,16 @@ pub fn leer(l: &Lectura<'_>, clave: &str) -> Result<Option<String>, ErrorAlmacen
 /// [`ErrorAlmacen`] si falla la escritura en SQLite.
 pub fn fijar(t: &mut Transaccion<'_>, clave: &str, valor: &str) -> Result<(), ErrorAlmacen> {
     fijar_en(t.conexion(), clave, valor)
+}
+
+/// Quita `clave` de `corpus_meta`; si no está, no hace nada.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+pub fn borrar(t: &mut Transaccion<'_>, clave: &str) -> Result<(), ErrorAlmacen> {
+    t.conexion().preparar(BORRAR)?.ejecutar(&[&clave])?;
+    Ok(())
 }
 
 /// El `embedder_id` que la Colmena anuncia (`#deriveEmbedderId` de `hive-node.js`):

@@ -5,7 +5,8 @@
 //! Son de la sesión, no de cada agente: van siempre en el contexto del principal.
 //!
 //! Puerta pública: [`Recuerdo`], [`Dichas`], [`Entrega`], [`contexto`], [`leer`], [`entregar`],
-//! [`marcar`], [`parecido_mirado`], [`contexto_repuesto`], [`anotar_vistos`], [`al_empezar`] y [`PREFIJO`].
+//! [`marcar`], [`parecido_mirado`], [`contexto_repuesto`], [`repaso_ofrecido`], [`repaso_retirado`],
+//! [`anotar_vistos`], [`al_empezar`] y [`PREFIJO`].
 
 use std::collections::HashMap;
 
@@ -21,6 +22,8 @@ const DICHAS: &str = "pendientes.dichas";
 const PARECIDO: &str = "pendientes.parecido";
 /// Está si, tras compactar, hay que volver a darle la lista al modelo.
 const CONTEXTO: &str = "pendientes.contexto";
+/// Está si con la lista se ofreció el repaso; su valor es el proyecto.
+const REPASO: &str = "pendientes.repaso";
 /// Una por pendiente por el que ya se ha preguntado; la fecha es la de la marca.
 const VISTO: &str = "pendientes.visto.";
 
@@ -68,6 +71,8 @@ pub struct Recuerdo {
     pub falta_parecido: bool,
     /// Hay que volver a dar la lista como contexto.
     pub falta_contexto: bool,
+    /// En qué proyecto se ofreció el repaso con la lista, si se ofreció.
+    pub repaso: Option<String>,
     /// Por cuáles se ha preguntado y cuándo.
     pub vistos: HashMap<IdMemoria, i64>,
 }
@@ -108,6 +113,7 @@ pub fn leer(l: &Lectura<'_>, c: &ContextoDeMarcas) -> Result<Recuerdo, ErrorAlma
             DICHAS => r.dichas = interpretar_dichas(&valor),
             PARECIDO => r.falta_parecido = true,
             CONTEXTO => r.falta_contexto = true,
+            REPASO => r.repaso = Some(valor),
             otra => {
                 if let Some(id) = otra.strip_prefix(VISTO).and_then(id_de_texto) {
                     r.vistos.insert(id, creada_en);
@@ -189,6 +195,28 @@ pub fn contexto_repuesto(t: &Transaccion<'_>, c: &ContextoDeMarcas) -> Result<()
     marcas::quitar(t, c, CONTEXTO)
 }
 
+/// Con la lista se ha ofrecido el repaso de `proyecto`.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+pub fn repaso_ofrecido(
+    t: &Transaccion<'_>,
+    c: &ContextoDeMarcas,
+    proyecto: &str,
+) -> Result<(), ErrorAlmacen> {
+    marcas::poner(t, c, REPASO, proyecto)
+}
+
+/// El repaso ofrecido no llegó al usuario.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+pub fn repaso_retirado(t: &Transaccion<'_>, c: &ContextoDeMarcas) -> Result<(), ErrorAlmacen> {
+    marcas::quitar(t, c, REPASO)
+}
+
 /// Se acaba de preguntar por `ids`.
 ///
 /// # Errors
@@ -205,8 +233,8 @@ pub fn anotar_vistos(
     Ok(())
 }
 
-/// Qué se olvida cuando empieza una sesión con ese origen (`SessionStart`). Al compactar no se vuelven
-/// a decir: el usuario ya los ha oído y está a mitad de algo; solo se le devuelven al modelo.
+/// Qué se olvida cuando empieza una sesión con ese origen (`SessionStart`). Al compactar no se olvida
+/// nada: si ya se dijeron, solo se le devuelven al modelo, porque el usuario está a mitad de algo.
 ///
 /// # Errors
 ///

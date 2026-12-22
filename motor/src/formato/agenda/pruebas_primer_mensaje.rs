@@ -45,9 +45,9 @@ fn el_bloque_entero_de_una_lista_corta() {
          \n\
          Pendientes de web (1 de 3)\n\
          #1 · Encargo 1\n\
-         los demás: pídeme «todos los pendientes»\n\
+         y 2 más: pídeme «todos los pendientes»\n\
          \n\
-         CÓMO DECIRLOS: en una lista corta con su #id, en el idioma del usuario. Si ya ha pedido algo, atiéndelo en este mismo turno y deja la lista al final. No los comentes (salvo la pregunta que alguna línea pida) ni los empieces por tu cuenta.\n\
+         CÓMO DECIRLOS: en una lista corta con su #id, en el idioma del usuario. Di también, si vienen, las líneas que la cierran: cuántos más hay y la pregunta del repaso (si acepta, `pending` con `op: \"review\"`). Si ya ha pedido algo, atiéndelo en este mismo turno y deja la lista al final. No los comentes (salvo la pregunta que alguna línea pida) ni los empieces por tu cuenta.\n\
          \n\
          PARA TI: notas con condición (no las digas)\n\
          #2 · Encargo 2 · cuando: el correo del cliente llegue\n\
@@ -55,16 +55,60 @@ fn el_bloque_entero_de_una_lista_corta() {
          \n\
          EL RESTO DE LA LISTA (para que los reconozcas; no los digas)\n\
          #3 · Encargo 3 · pospuesto\n\
-         Mira si lo que te piden, o lo que acabes haciendo, es alguno de la lista."
+         Mira si lo que te piden, o lo que acabes haciendo, es alguno de la lista; si lo es, trabaja sobre él y no crees otro."
     );
 }
 
 #[test]
-fn sin_nada_que_decir_ni_comprobar_no_hay_bloque() {
+fn si_hoy_no_toca_ninguno_el_modelo_los_reconoce_igual() {
     assert_eq!(bloque(&[]), "");
-    // Solo pospuestos: no se abre un bloque para no decir nada.
     let pospuesto = con(1, |c| c.fila.pospuesta_hasta = Some(AHORA + 100 * HORA));
-    assert_eq!(bloque(&[pospuesto]), "");
+    assert_eq!(
+        bloque(&[pospuesto]),
+        format!("{CABECERA_DE_SOLO_EL_RESTO}\n#1 · Encargo 1 · pospuesto\n{MIRA_SI_ES_ALGUNO}")
+    );
+}
+
+#[test]
+fn se_pide_mirar_si_es_uno_de_la_lista_siempre_y_una_sola_vez() {
+    // Sin resto y sin parecidos, es lo único que lo pide.
+    let corta = bloque(&[candidato(1)]);
+    assert!(
+        corta.ends_with(&format!("\n\n{MIRA_SI_ES_ALGUNO}")),
+        "{corta}"
+    );
+    let solo_nota = bloque(&[con(1, |c| c.fila.condicion = Some("llegue".into()))]);
+    assert!(solo_nota.ends_with(MIRA_SI_ES_ALGUNO), "{solo_nota}");
+    let mut cs: Vec<_> = (1..=7).map(candidato).collect();
+    cs[0].parecido = Some(0.7);
+    let con_parecido = bloque(&cs);
+    assert!(
+        con_parecido.contains(COMPRUEBA_SI_ES_ESTE) && !con_parecido.contains(MIRA_SI_ES_ALGUNO),
+        "{con_parecido}"
+    );
+}
+
+#[test]
+fn si_todos_son_de_otra_carpeta_el_titular_lo_dice() {
+    let lejano = con(1, |c| {
+        c.nivel = Nivel::Lejano;
+        c.fila.project_scope = Some("tienda".into());
+        c.parecido = Some(0.9);
+    });
+    let t = bloque(std::slice::from_ref(&lejano));
+    assert!(
+        t.contains(&format!(
+            "\n\n{TITULAR_DE_OTROS_PROYECTOS}\n#1 · Encargo 1 · «tienda»\n\n"
+        )),
+        "{t}"
+    );
+    assert!(!t.contains("0 de") && !t.contains("pídeme"), "{t}");
+    let de_aqui = con(2, |c| c.fila.pospuesta_hasta = Some(AHORA + 100 * HORA));
+    let t = bloque(&[lejano, de_aqui]);
+    assert!(
+        t.contains("\nde este proyecto hay 1: pídeme «todos los pendientes»"),
+        "{t}"
+    );
 }
 
 #[test]
@@ -84,7 +128,7 @@ fn cada_linea_dice_lo_que_hay_que_saber_de_el() {
     );
     assert_eq!(
         linea(con(1, relevo(Cierre::Descartado))),
-        "#1 · Encargo 1 · #90 se descartó: decide si sigue teniendo sentido"
+        "#1 · Encargo 1 · #90 se descartó: pregúntale si sigue teniendo sentido"
     );
     assert_eq!(
         linea(con(1, |c| c.fila.due_at = Some(AHORA - 3 * HORA))),
@@ -176,12 +220,24 @@ fn el_bloque_cabe_aunque_todo_sea_largo() {
         );
     }
     assert!(
-        t.contains(ORDEN_PARA_TI) && t.ends_with(MIRA_SI_ES_ALGUNO),
+        t.contains(ORDEN_PARA_TI) && t.contains(COMPRUEBA_SI_ES_ESTE),
         "{t}"
     );
     assert!(t.contains("más: `pending list`)"), "{t}");
     let otra_vez = render_tras_compactar(&elegir(&cs, AHORA, None), Some("web"), AHORA);
     assert!(longitud_utf16(&otra_vez) <= TOPE_DEL_BLOQUE);
+    assert!(otra_vez.ends_with(MIRA_SI_ES_ALGUNO), "{otra_vez}");
+    // Sin parecidos lo que cierra el bloque es otra frase, y también cabe.
+    let sin_parecido: Vec<_> = cs
+        .into_iter()
+        .map(|mut c| {
+            c.parecido = None;
+            c
+        })
+        .collect();
+    let t = bloque(&sin_parecido);
+    assert!(longitud_utf16(&t) <= TOPE_DEL_BLOQUE);
+    assert!(t.ends_with(MIRA_SI_ES_ALGUNO), "{t}");
 }
 
 #[test]
@@ -198,7 +254,12 @@ fn del_resto_se_ven_cuarenta_y_los_demas_se_cuentan() {
 fn tras_compactar_se_da_como_contexto_sin_orden_de_decirlos() {
     let cs: Vec<_> = (1..=7).map(candidato).collect();
     let t = render_tras_compactar(&elegir(&cs, AHORA, None), Some("web"), AHORA);
-    assert!(t.starts_with(CABECERA_TRAS_COMPACTAR), "{t}");
+    assert!(
+        t.starts_with(&format!(
+            "{CABECERA_TRAS_COMPACTAR}\n\nPendientes de web (7)\n#"
+        )),
+        "{t}"
+    );
     for i in 1..=7 {
         assert!(t.contains(&format!("#{i} · Encargo {i}")), "{t}");
     }

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::almacen::id::idm;
-use crate::almacen::pendientes::estado::anotar_dichas;
+use crate::almacen::pendientes::estado::{anotar_comprobadas, anotar_dichas};
 use crate::almacen::pendientes::{insertar_pendiente, listar_pendientes, NuevaPendiente};
 use crate::almacen::pruebas_comunes::{vector_de_semilla, Carpeta};
 use crate::almacen::{Almacen, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
@@ -131,4 +131,24 @@ fn dos_veces_el_mismo_dia_cuentan_una_pero_la_fecha_se_mueve() {
     assert_eq!(decir(T0), (1, Some(T0)));
     assert_eq!(decir(T0 + 11 * HORA), (1, Some(T0 + 11 * HORA)));
     assert_eq!(decir(T0 + 23 * HORA), (2, Some(T0 + 23 * HORA)));
+}
+
+#[test]
+fn comprobar_una_nota_mueve_la_fecha_y_no_cuenta_como_dicha() {
+    let dir = Carpeta::nueva();
+    let mut a = abrir(&dir);
+    let vector = vector_de_semilla(1, PERFIL_POR_DEFECTO.dimension);
+    let nueva = NuevaPendiente {
+        trigger: "Encargo",
+        cue_kind: "event",
+        vector: &vector,
+        ..NuevaPendiente::default()
+    };
+    let id = a.escribir(|t| insertar_pendiente(t, &nueva)).unwrap().id;
+    for cuando in [T0, T0 + 24 * HORA] {
+        RELOJ.set(cuando);
+        a.escribir(|t| anotar_comprobadas(t, &[id])).unwrap();
+        let fila = a.leer(|l| listar_pendientes(l, None, cuando)).unwrap();
+        assert_eq!((fila[0].veces_dicha, fila[0].dicha_en), (0, Some(cuando)));
+    }
 }

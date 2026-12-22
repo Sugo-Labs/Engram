@@ -11,7 +11,7 @@
 //!
 //! Puerta pública: [`Candidato`], [`reunir`], [`Exigencia`], [`anotar_parecidos`],
 //! [`conviene_medir_parecido`], [`elegir`], [`Eleccion`], [`Dicho`], [`mas_parecidos`],
-//! [`se_puede_repasar`] y [`es_atrasado`].
+//! [`anotar_sin_decir`], [`se_puede_repasar`] y [`es_atrasado`].
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -40,8 +40,8 @@ const EDAD_DE_ATRASADO_MS: i64 = 14 * DIA_MS;
 /// Cuánto vale una revisión, y cada cuánto se ofrece el repaso.
 const VIGENCIA_DE_REPASO_MS: i64 = 30 * DIA_MS;
 
-/// Las prioridades que no ceden su hueco a un ignorado: un relevo, el que le ha llegado el día y uno
-/// que se parece a lo que se pide.
+/// Las prioridades que no ceden su hueco a un ignorado: un relevo (o uno que se quedó sin decir), el que
+/// le ha llegado el día y uno que se parece a lo que se pide.
 const PRIORIDAD_FIJA: u8 = 2;
 
 /// Un pendiente vivo visto desde la carpeta de una sesión.
@@ -55,6 +55,9 @@ pub struct Candidato {
     pub relevo: Option<Relevo>,
     /// Parecido con lo que se busca, si llega a lo que exige su cercanía ([`anotar_parecidos`]).
     pub parecido: Option<f64>,
+    /// Ya se le dio al asistente en esta sesión y el turno se cortó sin que lo dijera
+    /// ([`anotar_sin_decir`]). Su fecha dice que está dicho, y es falso.
+    pub sin_decir: bool,
 }
 
 impl Candidato {
@@ -82,7 +85,8 @@ impl Candidato {
     /// de otra carpeta, ni así: el rescate es para lo que pide el usuario, no para lo que comprueba
     /// el modelo.
     fn viene_al_caso(&self) -> bool {
-        self.nivel.es_cercano()
+        self.sin_decir
+            || self.nivel.es_cercano()
             || (self.parecido.is_some() && !(self.nivel == Nivel::Lejano && self.con_condicion()))
     }
 
@@ -108,7 +112,7 @@ impl Candidato {
 
     /// Prioridad de más a menos; en empate decide [`Candidato::turno`].
     fn prioridad(&self, ahora: i64) -> (u8, i64) {
-        if self.relevo.is_some() {
+        if self.sin_decir || self.relevo.is_some() {
             (0, 0)
         } else if let Some(dia) = self.le_llego_el_dia(ahora) {
             (1, dia)
@@ -135,6 +139,7 @@ pub fn reunir(filas: Vec<Pendiente>, lugar: &Lugar, relevos: Vec<Relevo>) -> Vec
             ),
             relevo: relevos.remove(&fila.id),
             parecido: None,
+            sin_decir: false,
             fila,
         })
         .collect()
@@ -176,6 +181,13 @@ pub fn anotar_parecidos(
             .get(&c.id())
             .copied()
             .filter(|p| minimo.is_some_and(|m| *p >= m));
+    }
+}
+
+/// Anota cuáles se dieron para decir y no se dijeron: vuelven a salir los mismos.
+pub fn anotar_sin_decir(candidatos: &mut [Candidato], ids: &[IdMemoria]) {
+    for c in candidatos {
+        c.sin_decir = ids.contains(&c.id());
     }
 }
 

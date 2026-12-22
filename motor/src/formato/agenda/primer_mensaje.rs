@@ -25,13 +25,14 @@ const RESTO_VISIBLE: usize = 40;
 const HUECO_DE_LOS_QUE_FALTAN: usize = 60;
 
 const CABECERA: &str = "📋 PENDIENTES DE ESTE PROYECTO: la lista es del usuario y de todos los modelos; díselos en esta respuesta";
-const COMO_DECIRLOS: &str = "CÓMO DECIRLOS: en una lista corta con su #id, en el idioma del usuario. Si ya ha pedido algo, atiéndelo en este mismo turno y deja la lista al final. No los comentes (salvo la pregunta que alguna línea pida) ni los empieces por tu cuenta.";
+const COMO_DECIRLOS: &str = "CÓMO DECIRLOS: en una lista corta con su #id, en el idioma del usuario. Di también, si vienen, las líneas que la cierran: cuántos más hay y la pregunta del repaso (si acepta, `pending` con `op: \"review\"`). Si ya ha pedido algo, atiéndelo en este mismo turno y deja la lista al final. No los comentes (salvo la pregunta que alguna línea pida) ni los empieces por tu cuenta.";
 const COMPRUEBA_SI_ES_ESTE: &str = "Comprueba si lo que te pide es alguno de estos. Si lo es, trabaja sobre él (no crees otro) y ciérralo o corrígelo al acabar.";
 const CABECERA_PARA_TI: &str = "PARA TI: notas con condición (no las digas)";
 const ORDEN_PARA_TI: &str = "Comprueba lo que puedas ver sin molestar. Si la condición ya se cumple, díselo al usuario en una línea y hazlo si entra en lo que ha pedido o autorizado; si no, sigue y no las menciones.";
 const CABECERA_DEL_RESTO: &str = "EL RESTO DE LA LISTA (para que los reconozcas; no los digas)";
-const MIRA_SI_ES_ALGUNO: &str =
-    "Mira si lo que te piden, o lo que acabes haciendo, es alguno de la lista.";
+const CABECERA_DE_SOLO_EL_RESTO: &str = "📋 PENDIENTES DE ESTE PROYECTO: hoy no toca decir ninguno (para que los reconozcas; no los digas)";
+const MIRA_SI_ES_ALGUNO: &str = "Mira si lo que te piden, o lo que acabes haciendo, es alguno de la lista; si lo es, trabaja sobre él y no crees otro.";
+const TITULAR_DE_OTROS_PROYECTOS: &str = "De otros proyectos, se parecen a lo que pides";
 const CABECERA_TRAS_COMPACTAR: &str = "📋 PENDIENTES DE ESTE PROYECTO (contexto tras compactar: el usuario ya los ha oído, no se los digas)";
 const CABECERA_DE_PARECIDOS: &str =
     "📋 PENDIENTES QUE SE PARECEN A LO QUE PIDE EL USUARIO (contexto: no los digas)";
@@ -45,10 +46,12 @@ fn anadir(texto: &mut String, linea: &str) {
     texto.push_str(linea);
 }
 
-/// «Pendientes de Web (5 de 40)».
-fn titular(carpeta: Option<&str>, dichos: usize, total: usize) -> String {
-    let de = carpeta.map_or_else(String::new, |c| format!(" de {c}"));
-    format!("Pendientes{de} ({dichos} de {total})")
+/// «Pendientes de Web».
+fn titular(carpeta: Option<&str>) -> String {
+    carpeta.map_or_else(
+        || "Pendientes".to_string(),
+        |c| format!("Pendientes de {c}"),
+    )
 }
 
 /// `#id · título` y, si no es del propio proyecto, de cuál es.
@@ -71,7 +74,7 @@ fn relevo(c: &Candidato) -> String {
         .map_or_else(String::new, |r| match r.cierre {
             Cierre::Hecho => format!(" · ya toca: se cerró #{}", r.anterior),
             Cierre::Descartado => format!(
-                " · #{} se descartó: decide si sigue teniendo sentido",
+                " · #{} se descartó: pregúntale si sigue teniendo sentido",
                 r.anterior
             ),
         })
@@ -180,8 +183,9 @@ fn anadir_las_que_quepan(texto: &mut String, resto: &[&Candidato], ahora: i64, r
     }
 }
 
-/// El bloque del primer mensaje; vacío si no hay nada que decir ni notas que comprobar. `carpeta` es
-/// el nombre de la carpeta de la sesión.
+/// El bloque del primer mensaje; vacío si no hay ningún pendiente. Si hoy no toca ninguno, los da igual
+/// para que el modelo no apunte otra vez uno que ya está. `carpeta` es el nombre de la carpeta de la
+/// sesión.
 pub fn render_primer_mensaje(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64) -> String {
     let mut texto = String::new();
     let para_ti = seccion_para_ti(&e.para_ti);
@@ -195,12 +199,25 @@ pub fn render_primer_mensaje(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64
             .count();
         texto.push_str(CABECERA);
         texto.push_str("\n\n");
-        texto.push_str(&titular(carpeta, de_aqui, e.total));
+        if de_aqui == 0 {
+            texto.push_str(TITULAR_DE_OTROS_PROYECTOS);
+        } else {
+            texto.push_str(&format!("{} ({de_aqui} de {})", titular(carpeta), e.total));
+        }
         for d in &e.dichos {
             anadir(&mut texto, &linea_dicha(d, ahora));
         }
-        if e.total > de_aqui {
-            anadir(&mut texto, "los demás: pídeme «todos los pendientes»");
+        let faltan = e.total.saturating_sub(de_aqui);
+        if faltan > 0 {
+            let cuantos = if de_aqui == 0 {
+                format!("de este proyecto hay {faltan}")
+            } else {
+                format!("y {faltan} más")
+            };
+            anadir(
+                &mut texto,
+                &format!("{cuantos}: pídeme «todos los pendientes»"),
+            );
         }
         if let Some(atrasados) = e.repaso {
             anadir(
@@ -220,18 +237,28 @@ pub fn render_primer_mensaje(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64
         seccion_de_parecidos(&mut texto, parecidos, reserva + HUECO_DE_LOS_QUE_FALTAN);
     }
     texto.push_str(&para_ti);
-    if texto.is_empty() {
+    if texto.is_empty() && e.resto.is_empty() {
         return texto;
     }
     if !e.resto.is_empty() {
-        texto.push_str("\n\n");
-        texto.push_str(CABECERA_DEL_RESTO);
+        if texto.is_empty() {
+            texto.push_str(CABECERA_DE_SOLO_EL_RESTO);
+        } else {
+            texto.push_str("\n\n");
+            texto.push_str(CABECERA_DEL_RESTO);
+        }
         anadir_las_que_quepan(
             &mut texto,
             &e.resto,
             ahora,
             longitud_utf16(MIRA_SI_ES_ALGUNO) + 1,
         );
+    }
+    // Con parecidos ya va COMPRUEBA_SI_ES_ESTE, que pide lo mismo.
+    if e.dichos.iter().all(|d| d.candidato.parecido.is_none()) {
+        if e.resto.is_empty() {
+            texto.push('\n');
+        }
         anadir(&mut texto, MIRA_SI_ES_ALGUNO);
     }
     texto.trim_start().to_string()
@@ -252,12 +279,13 @@ pub fn render_tras_compactar(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64
     let mut texto = CABECERA_TRAS_COMPACTAR.to_string();
     if !lista.is_empty() {
         texto.push_str("\n\n");
-        texto.push_str(&titular(carpeta, lista.len().min(RESTO_VISIBLE), e.total));
-        let reserva = longitud_utf16(&para_ti) + longitud_utf16(MIRA_SI_ES_ALGUNO) + 1;
+        texto.push_str(&format!("{} ({})", titular(carpeta), e.total));
+        let reserva = longitud_utf16(&para_ti) + longitud_utf16(MIRA_SI_ES_ALGUNO) + 2;
         anadir_las_que_quepan(&mut texto, &lista, ahora, reserva);
-        anadir(&mut texto, MIRA_SI_ES_ALGUNO);
     }
     texto.push_str(&para_ti);
+    texto.push_str("\n\n");
+    texto.push_str(MIRA_SI_ES_ALGUNO);
     texto
 }
 

@@ -15,6 +15,7 @@ mod cierre_turno;
 mod primer_mensaje;
 #[cfg(test)]
 pub(super) mod pruebas;
+mod repaso;
 mod tras_commit;
 
 use std::collections::{HashMap, HashSet};
@@ -63,21 +64,24 @@ fn carpeta_de<'a>(entrada: &Entrada<'a>) -> Option<&'a str> {
         .and_then(carpeta_ajena)
 }
 
+/// El proyecto de la sesión. Sin carpeta, la del demonio no dice nada de ella: solo cuenta lo que diga
+/// el cliente.
+fn ambito_de<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> Option<String> {
+    match carpeta_de(entrada) {
+        Some(c) => ambito_de_arranque(e, Some(c)),
+        None => entrada.client_scope.flatten().map(str::to_owned),
+    }
+}
+
 /// Todos los pendientes vivos, con su cercanía a la carpeta de la sesión. El disco se mira antes de
 /// pedir el almacén.
 fn candidatos<B: Base>(
     e: &EntornoEvento<'_, B>,
     entrada: &Entrada<'_>,
 ) -> Result<Vec<Candidato>, ErrorAlmacen> {
-    let carpeta = carpeta_de(entrada);
-    // Sin carpeta, la del demonio no dice nada de esta sesión: solo cuentan los que no tienen proyecto.
-    let ambito = match carpeta {
-        Some(c) => ambito_de_arranque(e, Some(c)),
-        None => entrada.client_scope.flatten().map(str::to_owned),
-    };
     let lugar = Lugar::nuevo(
-        ambito.as_deref(),
-        carpeta,
+        ambito_de(e, entrada).as_deref(),
+        carpeta_de(entrada),
         e.herramientas.directorio_personal.as_deref(),
         &DiscoReal,
     );

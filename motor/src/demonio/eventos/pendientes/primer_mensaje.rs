@@ -1,6 +1,7 @@
 //! Con el primer mensaje del usuario se le dicen los pendientes que tocan en su carpeta, una vez por
 //! sesión. Después, solo contexto para el modelo: a cuáles se parece lo que pide (si el primer mensaje
-//! era un saludo o el modelo de parecidos aún no estaba cargado) y, tras compactar, la lista otra vez.
+//! era un saludo o el modelo de parecidos aún no estaba cargado) y, tras compactar, la lista otra vez. Si
+//! se compactó antes de que el asistente llegara a decirlos, se dicen de nuevo.
 //!
 //! Nunca se dicen si no hay nadie delante: ni en una sesión lanzada por un programa ni en un turno que
 //! escribe el propio cliente.
@@ -8,22 +9,24 @@
 use std::path::Path;
 
 use super::{
-    candidatos, carpeta_de, o_nada, parecidos, sesion_de, umbrales, EntornoEvento, Entrada,
+    ambito_de, candidatos, carpeta_de, o_nada, parecidos, repaso, sesion_de, umbrales,
+    EntornoEvento, Entrada,
 };
 use crate::almacen::marcas::ContextoDeMarcas;
-use crate::almacen::meta;
-use crate::almacen::pendientes::estado::anotar_dichas;
+use crate::almacen::pendientes::estado::{anotar_comprobadas, anotar_dichas};
 use crate::almacen::IdMemoria;
 use crate::compat_js::{longitud_utf16, recortar_js};
 use crate::formato::agenda::{render_parecidos, render_primer_mensaje, render_tras_compactar};
 use crate::herramientas::contexto::Base;
 use crate::hooks::palabras_usuario::lo_escribe_el_cliente;
 use crate::json::Valor;
+use crate::pendientes::activos;
 use crate::pendientes::avisos::{comienzo, CAMPO_SIN_PERSONA};
 use crate::pendientes::eleccion::{
-    anotar_parecidos, conviene_medir_parecido, elegir, mas_parecidos, Candidato, Exigencia,
+    anotar_parecidos, anotar_sin_decir, conviene_medir_parecido, elegir, mas_parecidos, Candidato,
+    Exigencia,
 };
-use crate::pendientes::{activos, sesion};
+use crate::pendientes::sesion::{self, Entrega, Recuerdo};
 
 /// Superficies de Claude Code que lanza un programa: `sdk-cli`, `sdk-ts`, `sdk-py`.
 const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
@@ -31,8 +34,6 @@ const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
 const MENSAJE_COMPARABLE: usize = 25;
 /// Cuántos parecidos se dan cuando la lista ya se dijo.
 const PARECIDOS_VISIBLES: usize = 5;
-/// Cuándo se ofreció el último repaso (ms epoch), en `corpus_meta`.
-const META_REPASO_OFRECIDO: &str = "pendientes.repaso_ofrecido_en";
 
 /// Lo que se le ha dado al modelo con el mensaje.
 #[derive(Debug, Default)]
@@ -93,8 +94,14 @@ fn decidir<B: Base>(
         .base
         .con(|a| a.leer(|l| sesion::leer(l, contexto)))
         .map_err(|x| x.to_string())?;
-    if recuerdo.dichas.is_none() {
-        decirlos(e, entrada, contexto, mensaje, dichos)
+    // Se compactó con la lista entregada y sin constancia de que la dijera: el usuario no la ha oído.
+    let se_corto = recuerdo.falta_contexto
+        && recuerdo
+            .dichas
+            .as_ref()
+            .is_some_and(|d| d.entrega == Entrega::Entregada);
+    if recuerdo.dichas.is_none() || se_corto {
+        decirlos(e, entrada, contexto, mensaje, &recuerdo, dichos)
     } else if recuerdo.falta_contexto {
         devolver_la_lista(e, entrada, contexto)
     } else if recuerdo.falta_parecido && se_puede_comparar(e, mensaje) {
@@ -148,34 +155,40 @@ fn decirlos<B: Base>(
     entrada: &Entrada<'_>,
     contexto: &ContextoDeMarcas,
     mensaje: &str,
+    recuerdo: &Recuerdo,
     dichos: &mut Vec<IdMemoria>,
 ) -> Result<String, String> {
     let mut candidatos = candidatos(e, entrada).map_err(|x| x.to_string())?;
+    if let Some(d) = &recuerdo.dichas {
+        anotar_sin_decir(&mut candidatos, &d.ids);
+    }
     let conviene = conviene_medir_parecido(&candidatos, e.ahora);
     let medido =
         conviene && se_puede_comparar(e, mensaje) && comparar_con(e, &mut candidatos, mensaje);
-    let ofrecido = e
-        .base
-        .con(|a| a.leer(|l| meta::leer(l, META_REPASO_OFRECIDO)))
-        .map_err(|x| x.to_string())?
-        .and_then(|t| t.parse().ok());
+    let proyecto = repaso::proyecto(ambito_de(e, entrada).as_deref());
+    let ofrecido = if recuerdo.repaso.is_some() {
+        // Se ofreció con la lista que no llegó a decir: tampoco se ha oído.
+        None
+    } else {
+        e.base
+            .con(|a| a.leer(|l| repaso::ofrecido_en(l, &proyecto)))
+            .map_err(|x| x.to_string())?
+    };
     let eleccion = elegir(&candidatos, e.ahora, ofrecido);
     let texto = render_primer_mensaje(&eleccion, nombre_de_carpeta(entrada), e.ahora);
     dichos.extend(eleccion.dichos.iter().map(|d| d.candidato.id()));
-    let entregados: Vec<IdMemoria> = dichos
-        .iter()
-        .copied()
-        .chain(eleccion.para_ti.iter().map(|c| c.id()))
-        .collect();
+    let por_comprobar: Vec<IdMemoria> = eleccion.para_ti.iter().map(|c| c.id()).collect();
     let ofrece_repaso = eleccion.repaso.is_some();
     // Se marca antes de decirlos: si no se pudiera, se repetirían con cada mensaje.
     e.base
         .con(|a| {
             a.escribir(|t| {
-                anotar_dichas(t, &entregados)?;
+                anotar_dichas(t, dichos)?;
+                anotar_comprobadas(t, &por_comprobar)?;
                 if ofrece_repaso {
-                    meta::fijar(t, META_REPASO_OFRECIDO, &e.ahora.to_string())?;
+                    repaso::ofrecer(t, contexto, &proyecto, e.ahora)?;
                 }
+                sesion::contexto_repuesto(t, contexto)?;
                 sesion::entregar(t, contexto, dichos, conviene && !medido)
             })
         })

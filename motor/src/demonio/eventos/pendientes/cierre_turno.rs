@@ -6,7 +6,8 @@
 //! número, o con un parecido alto).
 
 use super::{
-    candidatos, o_nada, parecidos, sesion_de, umbrales, EntornoEvento, Entrada, SIN_REPETIR_MS,
+    candidatos, o_nada, parecidos, repaso, sesion_de, umbrales, EntornoEvento, Entrada,
+    SIN_REPETIR_MS,
 };
 use crate::almacen::marcas::ContextoDeMarcas;
 use crate::almacen::IdMemoria;
@@ -65,7 +66,15 @@ fn decidir<B: Base>(
             Entrega::Repetida
         };
         e.base
-            .con(|a| a.escribir(|t| sesion::marcar(t, contexto, dichas, entrega)))
+            .con(|a| {
+                a.escribir(|t| {
+                    // La orden de repetir no lleva el ofrecimiento del repaso.
+                    if let (Entrega::Repetida, Some(proyecto)) = (entrega, &recuerdo.repaso) {
+                        repaso::retirar(t, contexto, proyecto)?;
+                    }
+                    sesion::marcar(t, contexto, dichas, entrega)
+                })
+            })
             .map_err(|x| x.to_string())?;
         if !faltan.is_empty() {
             return Ok(orden_de_decirlos(&faltan, e.ahora));

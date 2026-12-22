@@ -18,6 +18,7 @@ pub(crate) fn candidato(id: i64) -> Candidato {
         nivel: Nivel::Propio,
         relevo: None,
         parecido: None,
+        sin_decir: false,
     }
 }
 

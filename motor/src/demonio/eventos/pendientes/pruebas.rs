@@ -220,12 +220,26 @@ impl Banco {
         self.aviso(ahora, turno.campos(), cierre_turno)
     }
 
+    fn vivos(&self) -> Vec<crate::almacen::modelo::Pendiente> {
+        let mut a = self.base.lock().unwrap();
+        a.leer(|l| listar_pendientes(l, None, T0)).unwrap()
+    }
+
     fn cerrar(&self, id: IdMemoria) {
         self.base
             .lock()
             .unwrap()
             .escribir(|t| cerrar(t, id, Cierre::Hecho, Some("prueba"), None))
             .unwrap();
+    }
+}
+
+/// Un turno en el que el asistente nombró todos los vivos.
+fn los_dijo(b: &Banco) -> TurnoAcabado {
+    let vivos = b.vivos();
+    TurnoAcabado {
+        nombrados: vivos.iter().map(|f| f.id).collect(),
+        ..TurnoAcabado::default()
     }
 }
 
@@ -334,6 +348,7 @@ fn al_compactar_vuelven_como_contexto_y_al_limpiar_se_dicen_otra_vez() {
     b.apuntar(PIE, |_| {});
     b.empezar(T0, "startup");
     b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    b.cierre(T0 + 2, &los_dijo(&b));
     b.empezar(T0 + 2, "compact");
     let tras = b.mensaje(T0 + 3, "sigue con el catálogo");
     assert!(
@@ -345,6 +360,84 @@ fn al_compactar_vuelven_como_contexto_y_al_limpiar_se_dicen_otra_vez() {
     assert!(!otra.contains('📋'), "{otra}");
     b.empezar(T0 + 5, "clear");
     assert!(b.mensaje(T0 + 6, "otra cosa distinta").contains("díselos"));
+}
+
+/// Las líneas de los que se dicen al usuario.
+fn lineas_dichas(t: &str) -> Vec<&str> {
+    let (_, lista) = t.split_once(TITULAR).unwrap_or_else(|| panic!("{t}"));
+    let mut dichas: Vec<&str> = lista
+        .lines()
+        .skip(1)
+        .take_while(|l| l.starts_with('#'))
+        .collect();
+    dichas.sort_unstable();
+    dichas
+}
+
+#[test]
+fn si_se_compacta_antes_de_decirlos_se_dicen_los_mismos() {
+    let b = Banco::nuevo();
+    for i in 0..9 {
+        b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {});
+    }
+    b.empezar(T0, "startup");
+    let primero = b.mensaje(T0 + 1, "hola");
+    b.empezar(T0 + 2, "compact");
+    let otra_vez = b.mensaje(T0 + 3, "sigue");
+    assert!(otra_vez.contains("díselos"), "{otra_vez}");
+    assert_eq!(lineas_dichas(&primero).len(), 5);
+    assert_eq!(lineas_dichas(&primero), lineas_dichas(&otra_vez));
+    // Y al acabar se comprueba como la primera vez.
+    assert!(b
+        .cierre(T0 + 4, &TurnoAcabado::default())
+        .starts_with("📋 Falta decirle"));
+    assert!(!b.mensaje(T0 + 5, "sigue").contains('📋'));
+}
+
+#[test]
+fn el_repaso_se_ofrece_por_proyecto_y_se_vuelve_a_ofrecer_si_no_lo_dijo() {
+    const OFRECE: &str = "¿Los repaso?";
+    let mut b = Banco::nuevo();
+    let web = b.web.clone();
+    let tienda = b.carpeta.fichero("tienda");
+    std::fs::create_dir_all(&tienda).unwrap();
+    for i in 0..10 {
+        b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {});
+        b.apuntar(&format!("Otro{i} diferente{i}"), |n| {
+            n.project_scope = Some("Tienda");
+        });
+    }
+    let t1 = T0 + 15 * 24 * 60 * MINUTO;
+    let sesion = |b: &Banco, ahora: i64| {
+        b.empezar(ahora, "startup");
+        b.mensaje(ahora + 1, "hola")
+    };
+    let en_web = sesion(&b, t1);
+    assert!(en_web.contains(OFRECE), "{en_web}");
+    // Ofrecerlo en un proyecto no lo calla en otro.
+    b.web = tienda.to_string_lossy().into_owned();
+    assert!(sesion(&b, t1 + 10).contains(OFRECE));
+    assert_eq!(b.cierre(t1 + 12, &los_dijo(&b)), "");
+    assert!(!sesion(&b, t1 + 20).contains(OFRECE), "ya lo oyó");
+    b.web = web;
+    assert!(!sesion(&b, t1 + 30).contains(OFRECE));
+    // Si al acabar el turno no consta que dijera la lista, tampoco dijo la pregunta.
+    let t2 = t1 + 31 * 24 * 60 * MINUTO;
+    assert!(sesion(&b, t2).contains(OFRECE));
+    assert_ne!(b.cierre(t2 + 2, &TurnoAcabado::default()), "");
+    assert!(sesion(&b, t2 + 10).contains(OFRECE));
+    // Compactar a mitad tampoco lo pierde.
+    b.empezar(t2 + 12, "compact");
+    assert!(b.mensaje(t2 + 13, "sigue").contains(OFRECE));
+}
+
+#[test]
+fn una_nota_que_comprueba_el_modelo_no_cuenta_como_dicha() {
+    let b = Banco::nuevo();
+    b.apuntar(PIE, |n| n.condicion = Some("llegue el correo"));
+    assert!(b.mensaje(T0 + 1, "hola").contains("PARA TI"));
+    let fila = &b.vivos()[0];
+    assert_eq!((fila.veces_dicha, fila.dicha_en), (0, Some(T0 + 1)));
 }
 
 #[test]
