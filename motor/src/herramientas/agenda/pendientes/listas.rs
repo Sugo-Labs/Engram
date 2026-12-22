@@ -17,6 +17,7 @@ use crate::formato::agenda::{
 };
 use crate::json::Valor;
 use crate::pendientes::cercania::{DiscoReal, Lugar, Nivel};
+use crate::pendientes::eleccion::{es_atrasado, se_puede_repasar};
 use crate::vocabulario::clave_de_ambito;
 
 /// Cuántos cerrados enseña `closed: true`.
@@ -163,14 +164,19 @@ fn ninguna_aqui<B: Base>(cx: &Contexto<'_, B>, args: &Valor, filas: &[Pendiente]
     ))
 }
 
-/// `review`: una tanda para repasar, primero lo que nadie ha revisado y es más antiguo. Con
-/// `project_scope`, solo ese proyecto; sin él, los de esta carpeta; con `all`, todos.
+/// `review`: una tanda para repasar. Primero los atrasados, que son los que cuenta el ofrecimiento del
+/// repaso; luego lo que nadie ha revisado y es más antiguo. Con `project_scope`, solo ese proyecto; sin
+/// él, los de esta carpeta; con `all`, todos, también los que hoy no toca repasar.
 pub(super) fn review<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
     let lugar = lugar_de(cx, args);
     let clave = clave_de_ambito(ambito_de(cx, args).as_deref());
+    let ahora = cx.ahora;
     let entra = |f: &Pendiente| {
         if marcado(args, "all") {
             return true;
+        }
+        if !se_puede_repasar(f, ahora) {
+            return false;
         }
         let proyecto = f.project_scope.as_deref();
         match &lugar {
@@ -187,8 +193,8 @@ pub(super) fn review<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respues
         Err(e) => return Respuesta::Error(format!("pending review: {}", e.mensaje_cliente())),
     };
     filas.retain(|f| !f.es_senal_de_limite() && entra(f));
-    filas.sort_by_key(|f| (f.revisada_en, f.created_at, f.id));
+    filas.sort_by_key(|f| (!es_atrasado(f, ahora), f.revisada_en, f.created_at, f.id));
     let total = filas.len();
     filas.truncate(TANDA_DE_REPASO);
-    Respuesta::Texto(render_repaso(&filas, total, cx.ahora, cx.entorno.zona))
+    Respuesta::Texto(render_repaso(&filas, total, ahora, cx.entorno.zona))
 }

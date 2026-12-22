@@ -189,6 +189,79 @@ fn se_pregunta_por_un_ignorado_cada_vez_y_rotan() {
 }
 
 #[test]
+fn el_que_espera_respuesta_pasa_delante_solo_hasta_que_se_dice() {
+    let de_usuario = |c: &mut Candidato| c.fila.espera = Espera::Usuario;
+    assert_eq!(dichos(&[candidato(1), con(2, de_usuario)]), [2, 1]);
+    let ya_dicho = con(2, |c| {
+        de_usuario(c);
+        c.fila.dicha_en = Some(AHORA - 1);
+    });
+    let otro_dicho_antes = con(3, |c| c.fila.dicha_en = Some(AHORA - 9));
+    assert_eq!(
+        dichos(&[candidato(1), ya_dicho, otro_dicho_antes]),
+        [1, 3, 2]
+    );
+}
+
+#[test]
+fn con_una_fecha_pasada_y_otra_futura_manda_la_que_ya_ha_llegado() {
+    let cs = [
+        candidato(1),
+        con(2, |c| {
+            c.fila.due_at = Some(AHORA + 12 * HORA_MS);
+            c.fila.pospuesta_hasta = Some(AHORA - HORA_MS);
+        }),
+    ];
+    assert_eq!(dichos(&cs), [2, 1]);
+}
+
+#[test]
+fn un_ignorado_no_echa_a_uno_con_prioridad() {
+    let ignorado = con(9, |c| {
+        c.fila.veces_dicha = 3;
+        c.fila.dicha_en = Some(AHORA - 9_000);
+    });
+    let relevo = |c: &mut Candidato| {
+        c.relevo = Some(Relevo {
+            id: c.id(),
+            anterior: idm(90),
+            cierre: Cierre::Hecho,
+        });
+    };
+    let vencido = |c: &mut Candidato| c.fila.due_at = Some(AHORA - 5);
+    let parecido = |c: &mut Candidato| c.parecido = Some(0.7);
+    let fijas: [fn(&mut Candidato); 3] = [relevo, vencido, parecido];
+    for fija in fijas {
+        let mut cs: Vec<_> = (1..=5).map(|i| con(i, fija)).collect();
+        cs.push(ignorado.clone());
+        let e = elegir(&cs, AHORA, None);
+        assert!(!ids(e.dichos.iter().map(|d| d.candidato)).contains(&9));
+        assert!(e.dichos.iter().all(|d| !d.preguntar));
+    }
+    // Al que espera respuesta sí le quita el sitio.
+    let mut cs: Vec<_> = (1..=5)
+        .map(|i| con(i, |c| c.fila.espera = Espera::Usuario))
+        .collect();
+    cs.push(ignorado);
+    assert_eq!(dichos(&cs), [1, 2, 3, 4, 9]);
+}
+
+#[test]
+fn lo_que_hoy_no_toca_no_cuenta_como_atrasado() {
+    let atrasado = |i: i64| con(i, |c| c.fila.created_at = AHORA - 15 * DIA_MS);
+    let no_tocan: [fn(&mut Candidato); 3] = [
+        |c| c.fila.esperando_a = Some(idm(1)),
+        |c| c.fila.pospuesta_hasta = Some(AHORA + 1),
+        |c| c.fila.due_at = Some(AHORA + 1),
+    ];
+    for no_toca in no_tocan {
+        let mut cs: Vec<_> = (1..=10).map(atrasado).collect();
+        no_toca(&mut cs[9]);
+        assert_eq!(elegir(&cs, AHORA, None).repaso, None);
+    }
+}
+
+#[test]
 fn el_repaso_se_ofrece_con_diez_atrasados_y_una_vez_al_mes() {
     let atrasado = |i: i64| con(i, |c| c.fila.created_at = AHORA - 15 * DIA_MS);
     let mut cs: Vec<_> = (1..=10).map(atrasado).collect();
@@ -239,6 +312,26 @@ fn los_mas_parecidos_incluyen_un_pospuesto_y_no_el_que_espera_a_otro() {
     ];
     assert_eq!(ids(mas_parecidos(&cs, 3)), [2, 1]);
     assert_eq!(ids(mas_parecidos(&cs, 1)), [2]);
+}
+
+#[test]
+fn una_nota_con_condicion_de_otra_carpeta_no_es_de_las_mas_parecidas() {
+    let nota = |nivel| {
+        move |c: &mut Candidato| {
+            c.nivel = nivel;
+            c.parecido = Some(0.9);
+            c.fila.condicion = Some("llegue el correo".into());
+        }
+    };
+    let cs = [
+        con(1, nota(Nivel::Lejano)),
+        con(2, nota(Nivel::NacioAqui)),
+        con(3, |c| {
+            c.nivel = Nivel::Lejano;
+            c.parecido = Some(0.8);
+        }),
+    ];
+    assert_eq!(ids(mas_parecidos(&cs, 5)), [2, 3]);
 }
 
 #[test]

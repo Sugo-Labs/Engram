@@ -824,22 +824,50 @@ fn review_da_de_diez_en_diez_lo_menos_revisado_y_mas_antiguo_primero() {
     b.a_las(T0 + DIA);
     b.bien(&format!(r#"{{"op":"edit","id":{}}}"#, ids[0]));
     let t = b.bien(r#"{"op":"review"}"#);
-    assert!(t.starts_with("🔎 REPASO DE PENDIENTES (10 de 13)"), "{t}");
+    assert!(t.starts_with("🔎 REPASO DE PENDIENTES (10 de 12)"), "{t}");
     assert!(
         !t.contains(&format!("#{} · ", ids[0])) && !t.contains("ajeno"),
         "{t}"
     );
     assert!(t.find("asunto1\n") < t.find("asunto10\n"), "{t}");
-    // Repasados esos diez, salen los que faltaban; también el que espera, diciendo a cuál.
+    // Repasados esos diez, salen los que faltaban; el que espera a otro, solo si se piden todos.
     for id in &ids[1..11] {
         b.bien(&format!(r#"{{"op":"edit","id":{id}}}"#));
     }
     let t = b.bien(r#"{"op":"review"}"#);
-    assert!(t.contains(&format!("#{espera} · ")), "{t}");
+    assert!(t.contains(&format!("#{} · ", ids[11])), "{t}");
+    assert!(!t.contains(&format!("#{espera} · ")), "{t}");
+    let t = b.bien(r#"{"op":"review","all":true}"#);
     assert!(t.contains(&format!("⏭ después de #{ajeno}")), "{t}");
     let t = b.bien(r#"{"op":"review","project_scope":"Web"}"#);
     assert!(t.contains("(1 de 1)") && t.contains("ajeno"), "{t}");
     assert!(b
         .bien(r#"{"op":"review","all":true}"#)
         .contains("(10 de 14)"));
+}
+
+/// Lo que se ofrece repasar es lo primero que se enseña: uno revisado hace mucho va delante de otro
+/// que nadie ha revisado pero es de ayer.
+#[test]
+fn review_empieza_por_los_atrasados_y_calla_los_que_hoy_no_tocan() {
+    let b = Banco::nuevo();
+    let atrasado = b.apuntar("atrasado", "");
+    let pospuesto = b.apuntar("pospuesto", "");
+    b.bien(&format!(r#"{{"op":"edit","id":{atrasado}}}"#));
+    b.a_las(T0 + 40 * DIA);
+    let nuevo = b.apuntar("nuevo", "");
+    let hasta = T0 + 50 * DIA;
+    b.bien(&format!(
+        r#"{{"op":"snooze","id":{pospuesto},"until":{hasta}}}"#
+    ));
+    b.apuntar(
+        "con hora",
+        &format!(r#","cue_kind":"time","due_at":{hasta}"#),
+    );
+    let t = b.bien(r#"{"op":"review"}"#);
+    assert!(t.contains("(2 de 2)"), "{t}");
+    assert!(
+        t.find(&format!("#{atrasado} · ")) < t.find(&format!("#{nuevo} · ")),
+        "{t}"
+    );
 }

@@ -3,13 +3,15 @@
 //!
 //! El orden persigue dos cosas: que lo urgente y lo que se parece a lo que se pide salga primero, y
 //! que con cuarenta en la lista los cinco huecos no los ocupen siempre los mismos. Por eso lo que no
-//! tiene prioridad rota por la fecha en que se dijo, y un vencido solo pasa delante hasta que se dice.
+//! tiene prioridad rota por la fecha en que se dijo, y un vencido o uno que espera respuesta solo pasan
+//! delante hasta que se dicen.
 //!
 //! El parecido no cierra ni afirma nada: solo ordena. Desde cuánto cuenta depende de la cercanía
 //! ([`Exigencia`]): lo que no es de aquí tiene que parecerse mucho más para salir.
 //!
 //! Puerta pública: [`Candidato`], [`reunir`], [`Exigencia`], [`anotar_parecidos`],
-//! [`conviene_medir_parecido`], [`elegir`], [`Eleccion`], [`Dicho`] y [`mas_parecidos`].
+//! [`conviene_medir_parecido`], [`elegir`], [`Eleccion`], [`Dicho`], [`mas_parecidos`],
+//! [`se_puede_repasar`] y [`es_atrasado`].
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -37,6 +39,10 @@ const ATRASADOS_PARA_REPASO: usize = 10;
 const EDAD_DE_ATRASADO_MS: i64 = 14 * DIA_MS;
 /// Cuánto vale una revisión, y cada cuánto se ofrece el repaso.
 const VIGENCIA_DE_REPASO_MS: i64 = 30 * DIA_MS;
+
+/// Las prioridades que no ceden su hueco a un ignorado: un relevo, el que le ha llegado el día y uno
+/// que se parece a lo que se pide.
+const PRIORIDAD_FIJA: u8 = 2;
 
 /// Un pendiente vivo visto desde la carpeta de una sesión.
 #[derive(Debug, Clone)]
@@ -72,15 +78,23 @@ impl Candidato {
                 .is_none_or(|d| d <= ahora.saturating_add(ANTELACION_MS))
     }
 
-    /// ¿Tiene sitio en esta carpeta? Lo que no es de aquí, solo si se parece.
+    /// ¿Tiene sitio en esta carpeta? Lo que no es de aquí, solo si se parece; una nota con condición
+    /// de otra carpeta, ni así: el rescate es para lo que pide el usuario, no para lo que comprueba
+    /// el modelo.
     fn viene_al_caso(&self) -> bool {
-        self.nivel.es_cercano() || self.parecido.is_some()
+        self.nivel.es_cercano()
+            || (self.parecido.is_some() && !(self.nivel == Nivel::Lejano && self.con_condicion()))
     }
 
     /// ¿Ha llegado su hora o su día y no se ha dicho desde entonces?
     fn le_llego_el_dia(&self, ahora: i64) -> Option<i64> {
-        let dia = self.fila.due_at.max(self.fila.pospuesta_hasta)?;
-        (dia <= ahora && self.fila.dicha_en.is_none_or(|d| d < dia)).then_some(dia)
+        // De las dos fechas, la última que ya ha pasado: la otra puede ser aún futura.
+        let dia = [self.fila.due_at, self.fila.pospuesta_hasta]
+            .into_iter()
+            .flatten()
+            .filter(|d| *d <= ahora)
+            .max()?;
+        self.fila.dicha_en.is_none_or(|d| d < dia).then_some(dia)
     }
 
     /// Orden de rotación: antes los que nunca se han dicho (el más reciente primero), luego los que
@@ -100,7 +114,7 @@ impl Candidato {
             (1, dia)
         } else if self.parecido.is_some() {
             (2, 0)
-        } else if self.fila.espera == Espera::Usuario {
+        } else if self.fila.espera == Espera::Usuario && self.fila.dicha_en.is_none() {
             (3, 0)
         } else {
             (4, 0)
@@ -220,17 +234,15 @@ pub fn elegir(
     de_hoy.sort_by(|a, b| por_prioridad(a, b, ahora));
     let (mut para_ti, normales): (Vec<_>, Vec<_>) =
         de_hoy.into_iter().partition(|c| c.con_condicion());
-    // El rescate de otra carpeta es para lo que pide el usuario, no para las notas del modelo.
-    para_ti.retain(|c| c.nivel != Nivel::Lejano);
     para_ti.truncate(HUECOS_PARA_TI);
 
-    let atrasados = cercanos().filter(|c| es_atrasado(c, ahora)).count();
+    let atrasados = cercanos().filter(|c| es_atrasado(&c.fila, ahora)).count();
     let repaso = (atrasados >= ATRASADOS_PARA_REPASO
         && !normales.is_empty()
         && caduco(repaso_ofrecido_en, ahora))
     .then_some(atrasados);
 
-    let dichos = con_hueco_para_un_ignorado(&normales, repaso.is_some());
+    let dichos = con_hueco_para_un_ignorado(&normales, repaso.is_some(), ahora);
     let elegidos: Vec<IdMemoria> = dichos
         .iter()
         .map(|d| d.candidato.id())
@@ -248,8 +260,13 @@ pub fn elegir(
 }
 
 /// Los primeros de `normales`, con el último hueco para el ignorado que hace más que no se dice si no
-/// ha entrado por su orden. Con el repaso delante no se pregunta por ninguno: ya se ofrece verlos todos.
-fn con_hueco_para_un_ignorado<'a>(normales: &[&'a Candidato], hay_repaso: bool) -> Vec<Dicho<'a>> {
+/// ha entrado por su orden. Si ese hueco es de uno con [`PRIORIDAD_FIJA`], espera a otra sesión. Con el
+/// repaso delante no se pregunta por ninguno: ya se ofrece verlos todos.
+fn con_hueco_para_un_ignorado<'a>(
+    normales: &[&'a Candidato],
+    hay_repaso: bool,
+    ahora: i64,
+) -> Vec<Dicho<'a>> {
     let mut elegidos: Vec<&Candidato> = normales.iter().copied().take(HUECOS).collect();
     let ignorado = normales
         .iter()
@@ -257,8 +274,12 @@ fn con_hueco_para_un_ignorado<'a>(normales: &[&'a Candidato], hay_repaso: bool) 
         .filter(|c| !hay_repaso && c.fila.veces_dicha >= VECES_IGNORADO)
         .min_by_key(|c| c.turno());
     if let Some(i) = ignorado.filter(|i| !elegidos.iter().any(|c| c.id() == i.id())) {
-        elegidos.truncate(HUECOS - 1);
-        elegidos.push(i);
+        if let Some(ultimo) = elegidos
+            .last_mut()
+            .filter(|c| c.prioridad(ahora).0 > PRIORIDAD_FIJA)
+        {
+            *ultimo = i;
+        }
     }
     elegidos
         .into_iter()
@@ -282,9 +303,19 @@ fn por_parecido(a: &Candidato, b: &Candidato) -> Ordering {
     p(b).total_cmp(&p(a))
 }
 
-fn es_atrasado(c: &Candidato, ahora: i64) -> bool {
-    c.fila.created_at < ahora.saturating_sub(EDAD_DE_ATRASADO_MS)
-        && caduco(c.fila.revisada_en, ahora)
+/// ¿Tiene sentido repasarlo hoy? No mientras espera a otro, está pospuesto o le falta para su hora: ya
+/// hay una decisión tomada sobre cuándo toca.
+pub fn se_puede_repasar(fila: &Pendiente, ahora: i64) -> bool {
+    fila.esperando_a.is_none()
+        && !fila.pospuesta_en(ahora)
+        && fila.due_at.is_none_or(|d| d <= ahora)
+}
+
+/// ¿Es de los que hay que repasar? Los cuenta el ofrecimiento y son los primeros que da `review`.
+pub fn es_atrasado(fila: &Pendiente, ahora: i64) -> bool {
+    se_puede_repasar(fila, ahora)
+        && fila.created_at < ahora.saturating_sub(EDAD_DE_ATRASADO_MS)
+        && caduco(fila.revisada_en, ahora)
 }
 
 /// ¿No ha pasado nunca, o hace más de [`VIGENCIA_DE_REPASO_MS`]?
@@ -293,11 +324,12 @@ fn caduco(cuando: Option<i64>, ahora: i64) -> bool {
 }
 
 /// Los `n` que más se parecen a lo que se busca, de más a menos. Entran también los pospuestos (se
-/// pueden haber cumplido antes de su día), pero no los que esperan a otro: aún no tocan.
+/// pueden haber cumplido antes de su día), pero no los que esperan a otro, que aún no tocan, ni las
+/// notas con condición de otra carpeta.
 pub fn mas_parecidos(candidatos: &[Candidato], n: usize) -> Vec<&Candidato> {
     let mut lista: Vec<&Candidato> = candidatos
         .iter()
-        .filter(|c| c.parecido.is_some() && c.fila.esperando_a.is_none())
+        .filter(|c| c.parecido.is_some() && c.viene_al_caso() && c.fila.esperando_a.is_none())
         .collect();
     lista.sort_by(|a, b| por_parecido(a, b).then_with(|| a.turno().cmp(&b.turno())));
     lista.truncate(n);
