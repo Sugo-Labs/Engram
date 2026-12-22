@@ -5,8 +5,8 @@
 //! Por qué hace falta: el único evento que traía el modelo era el inicio de sesión (y la propia
 //! documentación del cliente advierte que no siempre lo incluye). `PostModelSwitch` lo trae siempre
 //! y también dispara al restaurar el modelo al reanudar, que cubre justo el hueco: la fila no se
-//! queda con el modelo a NULL. La clave de la
-//! fila es el `session_id` del payload, la misma de los demás eventos.
+//! queda con el modelo a NULL. La clave de la fila es el `session_id` del payload, la misma de los
+//! demás eventos.
 //!
 //! El `client_id` es el DECLARADO por el adaptador (nunca deducido): sin él, `claude-code`, el
 //! único cliente que emite el evento de forma nativa.

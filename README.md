@@ -50,19 +50,19 @@ Cada token que Engram inyecta compite con tu conversación y tu código. Por eso
 
 Hoy instalar y actualizar requieren que la extensión corra en la misma máquina que el motor (VS Code remoto, WSL y SSH aún no están soportados).
 
-La extensión también abre un **mapa del corpus** en una pestaña del editor: tus Sparks activos colocados en 3D según sus relaciones, con un color por proyecto y los de tus carpetas abiertas encendidos. Se gira, se amplía y se desplaza; al señalar un Spark ves sus datos y al pulsarlo se abre su ficha. Se pinta con la tarjeta gráfica y, si no la hay o el tema es claro, con un pintor sencillo en 2D.
+La extensión también abre un **mapa del corpus** en una pestaña del editor: tus Sparks activos colocados en 3D según sus relaciones, con un color por proyecto y los de tus carpetas abiertas encendidos. Se gira, se amplía y se desplaza; al señalar un Spark ves sus datos y al pulsarlo se abre su ficha. Se pinta con la tarjeta gráfica y, si no la hay o el tema es claro, con un pintor sencillo en 2D. El mismo mapa está en el panel local.
 
 ### Con el ejecutable suelto
 
-Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.1.0):
+Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.2.0):
 
 | Plataforma | Fichero |
 |---|---|
-| Windows x64 | `engram-5.1.0-x86_64-pc-windows-msvc.exe` |
-| Linux x64 | `engram-5.1.0-x86_64-unknown-linux-gnu` |
-| Linux ARM64 | `engram-5.1.0-aarch64-unknown-linux-gnu` |
-| macOS Apple Silicon | `engram-5.1.0-aarch64-apple-darwin` |
-| macOS Intel | `engram-5.1.0-x86_64-apple-darwin` |
+| Windows x64 | `engram-5.2.0-x86_64-pc-windows-msvc.exe` |
+| Linux x64 | `engram-5.2.0-x86_64-unknown-linux-gnu` |
+| Linux ARM64 | `engram-5.2.0-aarch64-unknown-linux-gnu` |
+| macOS Apple Silicon | `engram-5.2.0-aarch64-apple-darwin` |
+| macOS Intel | `engram-5.2.0-x86_64-apple-darwin` |
 
 Antes de ejecutarlo:
 
@@ -70,7 +70,7 @@ Antes de ejecutarlo:
 - **macOS:** el sistema marca lo descargado en cuarentena; quítala con `xattr -d com.apple.quarantine <fichero>`.
 - **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas». Con «Smart App Control» activado, Windows 11 puede bloquearlo sin ofrecer «Ejecutar de todas formas»: desactiva Smart App Control o espera a una versión firmada.
 
-En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.1.0-x86_64-unknown-linux-gnu`). Desde una terminal:
+En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.2.0-x86_64-unknown-linux-gnu`). Desde una terminal:
 
 ```bash
 engram instalar --ruta-por-defecto           # imprime la carpeta que sugiere para tu sistema
@@ -87,7 +87,7 @@ Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale co
 
 El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
-Con Claude Code también deja la orden `/engram-panel`, que abre el Panel local en el navegador del sistema sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
+Con Claude Code también deja la orden `/engram-panel`, que abre el panel local en el navegador del sistema, con las carpetas del proyecto encendidas en el mapa y sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
 
 ### Requisitos
 
@@ -230,7 +230,7 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 | Buscar e importar | `buscar`, `importar` |
 | Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
 | Demonio y arranque automático | `demonio`, `servicio` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`; `stop`, `start` y `restart` esperan a que el demonio cierre y a que el nuevo responda, y `stop` avisa de que las sesiones abiertas lo volverán a arrancar) |
-| Panel local | `panel` |
+| Panel local | `panel` (`--carpeta <ruta>` elige los proyectos encendidos en el mapa; `--no-open` da la dirección sin abrir el navegador) |
 | Actualizar | `actualizar` (`--comprobar`, `--volver`, `--recuperar`) |
 | Venir de una 4.x | `relevo` (`--apply`, `--desde`, `--en`, `--hallar`, `--sin-modelo`, `--sin-arranque`, `--cerrar-clientes`, `--dejar-atras`) |
 | Modelos y calidad | `cambiar-embebedor`, `medir-anclajes`, `evaluar`, `canario`, `coste` |
@@ -238,11 +238,11 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 
 ### Configuración
 
-Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **134 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
+Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **127 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
 
 ### Panel local
 
-`engram panel` abre en el navegador la vista local de tu corpus: Sparks con búsqueda y filtros, preferencias, configuración del motor y estado. Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. La sesión se cierra al bloquear el panel, tras 35 minutos sin usarlo o a las 12 horas, y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
+`engram panel` abre en el navegador la vista local de tu corpus: el mapa, los Sparks con búsqueda y filtros, las preferencias agrupadas por capas, la configuración del motor y el estado. En el mapa salen encendidos los proyectos de la carpeta actual, o de las que indiques con `--carpeta <ruta>` (repetible). Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. El panel se bloquea solo a los 30 minutos sin actividad y borra lo que enseñaba; la sesión se cierra al bloquearse, tras 35 minutos sin usarla, a las 12 horas y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
 
 ### Actualizar
 

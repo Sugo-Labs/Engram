@@ -2,6 +2,53 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
+## [5.2.0] — 2026-12-22
+
+### Cambios que requieren que hagas algo
+- **La API del panel local ya no admite la llave del demonio (`daemon.token`).** Solo la usa el propio panel, con una sesión que caduca. Si tienes un script que la llamaba, pásalo a las órdenes de consola (`engram --help`) o a un cliente MCP; con la llave responde `401`.
+- Actualiza también la extensión de VS Code: con una anterior, el panel embebido pierde la sesión al recargarse.
+
+### Añadido
+- El panel local gana la pestaña **Mapa**, la primera al abrirlo: el mismo mapa del corpus de la extensión de VS Code, también en el navegador. Al pulsar un punto se localiza su Spark en el listado.
+- Orden `/engram-panel` en Claude Code: abre el panel con las carpetas del proyecto encendidas en el mapa. La pone y la retira el instalador.
+- `engram panel` acepta `--carpeta <ruta>` (repetible) para elegir qué proyectos se encienden en el mapa; sin ella usa la carpeta actual.
+- Las preferencias se ven agrupadas por capas en el panel, en la lista lateral de VS Code y en su editor: cada bloque dice cuántas tiene, cuándo se carga y a qué ficheros afecta su freno. Las generales salen primero y abiertas.
+- Guía para escribir preferencias en el genoma (versión 1.29), y aviso al proponer una con la situación o el texto demasiado largos. Avisa, no impide guardarla.
+- `engram verificar` dice si algún turno se quedó sin medir y por qué.
+
+### Cambiado
+- El demonio contesta al hook de cada turno en milésimas de segundo: la medición interna del recall se hace después, en segundo plano. Antes, con un mensaje largo o el modelo sin cargar, el asistente podía esperar varios segundos y perder la hora y el contexto de arranque.
+- Al empezar una sesión llegan siempre tus pendientes y el traspaso de la sesión anterior; antes se quedaban fuera por falta de sitio. Lo que no cabe se resume en una línea con su recuento, y si el traspaso es de otro proyecto se dice de cuál.
+- Al reanudar una conversación no se repiten los reflejos que ya lleva.
+- Los avisos de mantenimiento del corpus (temas casi duplicados y memorias mal guardadas) pasan del arranque de cada sesión a `engram verificar`.
+- Al proponer un cambio de preferencia, el antes y el después enseñan solo las frases que cambian.
+- El instalador sustituye el genoma de una versión anterior por el nuevo y guarda el que tenías al lado, en `adn.json.pre-<versión>`.
+- La petición de anotar aprendizajes llega a los subagentes al arrancar y no al terminar: su informe final ya no queda sustituido por una segunda respuesta.
+- El cierre de turno no evalúa dos veces la misma conversación, y busca las correcciones solo en lo que escribes tú y las lecciones solo en lo que responde el asistente.
+- En Antigravity, el cierre de turno ya no obliga al modelo a contestar otra vez (el «✓» que aparecía al final).
+- Si varias escrituras a la vez chocan con el freno de capas, basta con cargar la capa una vez y repetir solo lo denegado.
+- `engram canario` cuenta las compactaciones en lugar de los avisos de tamaño; en su JSON la clave es `compactions`.
+- Los textos del diagnóstico, de las herramientas y de los hooks dicen lo que se carga hoy en cada sesión y lo que se pide aparte.
+
+### Corregido
+- Un agente «Explore» o «Plan» redefinido por ti ya no recibe el aviso falso de que le faltan tus preferencias.
+- Los recordatorios de hábitos de un subagente ya no le quitan el suyo al agente principal.
+- El instalador y `engram verificar` dejan de pedir la extensión en una carpeta de Antigravity que ya sustituye la de Antigravity IDE.
+- «No está mal» ya no cuenta como una corrección.
+- `engram doctor` calcula bien la cobertura de vectores de lesson cuando hay pendientes, que no los llevan.
+- La situación de una capa que acaba en punto ya no sale con dos en el índice.
+
+### Seguridad
+- El panel se abre con un enlace de un solo uso que caduca a los 2 minutos y da una sesión propia: se cierra tras 35 minutos sin usarla, a las 12 horas, al bloquearse el panel o al reiniciar el demonio. Si alguien usa dos veces el mismo enlace, la sesión que abrió se cancela.
+- El panel se bloquea solo a los 30 minutos sin actividad y borra de la pantalla lo que enseñaba.
+- Ninguna web puede incrustar el panel ni leer sus datos: sus páginas llevan una política de contenido cerrada y cabeceras de aislamiento.
+- En Linux se comprueba además que quien abre el panel es tu mismo usuario del sistema, y se rechaza si no se puede saber.
+- El mapa y los editores de preferencias solo atienden los mensajes de su propia ventana, y el mapa no abre rutas de red.
+
+### Retirado
+- El aviso por tamaño de contexto en Claude Code: se basaba en una estimación que no era fiable.
+- Ajustes que dejan de tener efecto (puedes borrarlos de tu `.env`): `ENGRAM_SESSION_HYGIENE`, `ENGRAM_HYGIENE_WARN_TOKENS`, `ENGRAM_HYGIENE_ALERT_TOKENS`, `ENGRAM_CONTEXT_WINDOW_TOKENS`, `ENGRAM_DISABLE_TOPIC_NOTICE`, `ENGRAM_DISABLE_PENDING_HARVEST_NOTICE`, `MCP_MEMORY_SUBAGENT_THRESHOLD` y `MCP_MEMORY_SUBAGENT_TOP_K`.
+
 ## [5.1.0] — 2026-12-19
 
 ### Añadido
@@ -1096,5 +1143,6 @@ Cosine of the query embeddings vs CPU (minimum over 5 queries): iGPU 0.99945, NV
 ## 0.2.0 — baseline (Fase 8)
 Punto de partida del changelog versionado: retrieval **RRF** (BM25 léxico + coseno), grafo Hebbiano (co-ocurrencia PMI) + aristas semánticas, refresh de dos niveles (`recall_count` automático + `mark_useful`), supersede no destructivo (cadenas A→B→C), decay power-law, **ADN v1.1** (reflejos de meta-cognición inyectados por el hook), hook `UserPromptSubmit`. 100% offline (multilingual-e5-large en CPU).
 
+[5.2.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.2.0
 [5.1.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.1.0
 [5.0.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.0.0
