@@ -26,7 +26,7 @@ use engram_motor::error::ErrorEmbeddings;
 use engram_motor::herramientas::FuenteDeDocumento;
 use engram_motor::json::{leer, objeto, Valor};
 use engram_motor::recall::FuenteDeConsulta;
-use engram_motor::salud::medicion::del_demonio;
+use engram_motor::salud::medicion::{del_demonio, SinMedir};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
@@ -273,7 +273,13 @@ fn con_la_cola_llena_el_turno_contesta_igual_y_se_cuenta_lo_descartado() {
     assert_eq!(m.contadores()[2], 5);
     // El dato que enseña `engram verificar`, preguntado como lo pregunta la orden.
     let preguntar = || del_demonio(&m.a.dir, &m.a.bd, &m.a.config);
-    assert_eq!(preguntar(), Some(5));
+    assert_eq!(
+        preguntar(),
+        Some(SinMedir {
+            descartadas: 5,
+            fallidas: 0
+        })
+    );
     compuerta.abrir();
     assert!(espera_hasta(|| m.contadores()[0] == 0));
     assert_eq!(m.contadores(), [0, encolados as u64, 5, 0]);
@@ -294,6 +300,13 @@ fn un_error_o_un_panico_de_una_medida_no_impiden_la_siguiente() {
         turno(&mut c, "S1", p);
     }
     assert!(espera_hasta(|| m.contadores() == [0, 1, 0, 2]));
+    assert_eq!(
+        del_demonio(&m.a.dir, &m.a.bd, &m.a.config),
+        Some(SinMedir {
+            descartadas: 0,
+            fallidas: 2
+        })
+    );
     assert_eq!(m.longitudes(), ["este va bien".len()]);
     let log = m.a.log();
     assert!(
@@ -487,7 +500,13 @@ fn verificar_pregunta_al_demonio_sin_arrancarlo() {
     let _x = serie();
     let mut m = Montaje::nuevo("dmed-verificar", |_| Ok(()));
     let preguntar = |m: &Montaje| del_demonio(&m.a.dir, &m.a.bd, &m.a.config);
-    assert_eq!(preguntar(&m), Some(0));
+    assert_eq!(
+        preguntar(&m),
+        Some(SinMedir {
+            descartadas: 0,
+            fallidas: 0
+        })
+    );
     let extremo = m.a.extremo();
     m.a.apagar();
     assert_eq!(preguntar(&m), None, "sin demonio no hay dato");
