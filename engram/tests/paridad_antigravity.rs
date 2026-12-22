@@ -24,6 +24,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (reparto del bloque de arranque): entre los reflejos y el puntero hay UN solo separador (Node emitía dos) y un arranque `resume` no repite los reflejos, que la conversación reanudada ya lleva. El oráculo se editó a propósito en las salidas de `session-start` y `vscode` afectadas (el separador doble de cada arranque y los reflejos de los pasos `resume`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (cierre de Antigravity): el `Stop` de este host no bloquea nunca y no pide continuar (Node devolvía `{"decision":"continue",...}` con el recordatorio de mantenimiento cuando creía que había materia). El oráculo se editó a propósito en el escenario `stop` (la salida del paso 2, que pasó de la decisión a `{}`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
+//!
 //! Lo que diverge A PROPÓSITO está catalogado (D-184 en adelante) y se declara
 //! aquí como divergencia esperada del escenario: la prueba falla si aparece una distinta o si una
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).
@@ -299,7 +301,7 @@ fn antigravity_pre_siembra_resiembra_y_anota_el_modelo() {
 }
 
 #[test]
-fn antigravity_stop_evalua_solo_turnos_normales() {
+fn antigravity_stop_cierra_siempre_libre() {
     sin_diferencias(
         "stop",
         &[
@@ -307,17 +309,17 @@ fn antigravity_stop_evalua_solo_turnos_normales() {
                 "antigravity-stop",
                 r#"{"conversationId":"c3","terminationReason":"max_invocations"}"#,
             ),
-            // Sin sesión: evidencia ausente, fail-safe de asumir materia.
+            // Razón normal sin sesión: Node pedía evaluar; Rust cierra libre.
             paso(
                 "antigravity-stop",
                 r#"{"conversationId":"c3","terminationReason":"EXECUTOR_TERMINATION_REASON_NO_TOOL_CALL"}"#,
             ),
-            // Segunda vez seguida: límite de frecuencia.
+            // Segunda vez seguida.
             paso(
                 "antigravity-stop",
                 r#"{"conversationId":"c3","terminationReason":"no_tool_call"}"#,
             ),
-            // Sesión sembrada sin turnos: nada que marcar.
+            // Sesión sembrada sin turnos.
             paso(
                 "antigravity-session",
                 r#"{"conversationId":"c4","modelName":"m"}"#,

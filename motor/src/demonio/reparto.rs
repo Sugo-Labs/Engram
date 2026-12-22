@@ -16,7 +16,7 @@
 //! | `admin.status` | implementado (el bloque `hive` es el del puente con la Colmena; el puerto REST solo se dice si el panel está en marcha) |
 //! | `admin.env`, `admin.envSet` | implementados |
 //! | `tool.call` | implementado (las 17 herramientas anunciadas, `health` incluida desde P8) |
-//! | `hook.event` | implementado: los nueve eventos del enum cerrado [`super::eventos::Evento`] (`user-prompt`, `session-start`, `subagent-start`, `post-model-switch`, `toque-limite`, `antigravity-session`, `antigravity-pre`, `antigravity-evidencia`, `guardas`); un nombre fuera del enum es `unknown_hook` |
+//! | `hook.event` | implementado: los ocho eventos del enum cerrado [`super::eventos::Evento`] (`user-prompt`, `session-start`, `subagent-start`, `post-model-switch`, `toque-limite`, `antigravity-session`, `antigravity-pre`, `guardas`); un nombre fuera del enum es `unknown_hook` |
 //! | `admin.snapshot`, `admin.list`, `admin.share`, `admin.serves` | implementados (panel, sobre la base del demonio) |
 //! | `admin.spark`, `admin.grafo`, `admin.grafoEntidad` | propios de Rust (detalle de un Spark por número y mapa del corpus; Node no los tiene) |
 //! | `admin.preferenciasAplicar` | propio de Rust (puerta humana de las preferencias: la extensión escribe por aquí un plan con origen `extension`, sin repaso ni propuesta; Node no lo tiene) |

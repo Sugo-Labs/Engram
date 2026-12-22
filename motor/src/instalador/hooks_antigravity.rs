@@ -5,7 +5,7 @@
 //! gemelos de los de Claude Code: `SessionStart` (arranque persistente), `PreInvocation` (bloque de
 //! turno), `PostToolUse` (marca tras una herramienta que consume el `PreInvocation` siguiente) y
 //! `Stop` (cierre de turno). `PostInvocation` NO se cablea a propósito: dispararía por CADA
-//! llamada al modelo y el recordatorio de cierre se convertiría en un pulso por invocación.
+//! llamada al modelo, no una vez por turno.
 //!
 //! IDEMPOTENTE POR CONSTRUCCIÓN: se REEMPLAZA el bloque `engram-bootloader` entero en vez de
 //! anexar a sus arrays, así que reinstalar no duplica entradas ni deja un handler apuntando a un

@@ -23,8 +23,8 @@
 //! - El análisis lee el transcript ENTERO (puede pesar decenas de MB) y el hook cuesta lo que
 //!   cueste esa lectura: Claude Code lo lanza con un plazo de 10 s.
 //!
-//! Puerta pública: [`ejecutar`]. La decisión (`Cierre`, `decidir`) la comparte el `Stop` de
-//! Antigravity (`antigravity_stop`): lo único que cambia entre clientes son los parámetros de `Cierre`.
+//! Puerta pública: [`ejecutar`]. El `Stop` de Antigravity no pasa por aquí: su cierre es siempre
+//! libre (`antigravity_stop`).
 
 use super::cerrojo::{
     cerrojo_vigente, leer_huella, ruta_cerrojo, ruta_huella, sellar_cerrojo, sellar_huella,
@@ -65,17 +65,12 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
     }
     let evento = evento_recortado(crudo);
     let continuacion_forzada = evento.campo("stop_hook_active") == Some(&Valor::Booleano(true));
-    let recordatorio = recordatorio_claude_code();
     let motivo = decidir(
         ctx,
         &Cierre {
             continuacion_forzada,
             transcript: texto_de(&evento, "transcript_path"),
             sesion: texto_de(&evento, "session_id"),
-            clave_cerrojo: CLAVE_CERROJO,
-            urgente_salta_limite: true,
-            evidencia_sin_transcript: None,
-            recordatorio: &recordatorio,
         },
     );
     match motivo {
@@ -138,34 +133,19 @@ fn analizar(transcript: Option<&str>) -> Option<UltimoTurno> {
     analizar_ultimo_turno(&texto)
 }
 
-/// Lo que distingue el cierre de un cliente de otro; el resto de la decisión es común.
-///
-/// Por qué un parámetro y no una copia de [`decidir`] por cliente: la regla de «hay materia» y el
-/// límite de frecuencia tienen un solo dueño; cada cliente solo declara su clave de cerrojo, si lo
-/// urgente salta el límite, el texto de su recordatorio y la evidencia que tenga de la sesión.
-pub(super) struct Cierre<'a> {
-    /// `stop_hook_active` del cliente (anti-bucle); los que no lo traen pasan `false`.
-    pub continuacion_forzada: bool,
+/// Entrada de la decisión de cierre, ya extraída del evento del cliente.
+struct Cierre<'a> {
+    /// `stop_hook_active` del cliente (anti-bucle).
+    continuacion_forzada: bool,
     /// Ruta del transcript a analizar.
-    pub transcript: Option<&'a str>,
+    transcript: Option<&'a str>,
     /// Sesión dueña de la huella de la última evaluación; sin ella no se deduplica.
-    pub sesion: Option<&'a str>,
-    /// Clave lógica del cerrojo de frecuencia (por máquina en Claude Code, por conversación en
-    /// Antigravity).
-    pub clave_cerrojo: &'a str,
-    /// ¿Lo urgente (lección sin capturar, cierre de sesión) se salta el límite? Sin anti-bucle
-    /// propio del cliente, el límite es la única defensa y nada lo salta.
-    pub urgente_salta_limite: bool,
-    /// Si no hay transcript analizable: `Some(n>0)` manda la evidencia de la sesión; `None` conserva
-    /// el fail-safe de asumir que hay materia.
-    pub evidencia_sin_transcript: Option<bool>,
-    /// Recordatorio del cliente (su variante de salida).
-    pub recordatorio: &'a str,
+    sesion: Option<&'a str>,
 }
 
 /// Decide si bloquear el cierre y con qué texto (`AgentOutputHandler.handle`). `None` = cierre
 /// libre.
-pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
+fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
     // ANTI-BUCLE: la continuación forzada trae `stop_hook_active`: se deja cerrar.
     if cierre.continuacion_forzada {
         return None;
@@ -179,9 +159,7 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
     });
     let necesita_termometro = turno
         .as_ref()
-        .map_or(cierre.evidencia_sin_transcript.unwrap_or(true), |t| {
-            t.tiene_recall && !t.tiene_mark_useful
-        });
+        .is_none_or(|t| t.tiene_recall && !t.tiene_mark_useful);
     let necesita_cierre = turno.as_ref().is_some_and(|t| t.tiene_cierre_sesion);
 
     // Turno estéril: ni recall que marcar, ni lección que capturar, ni cierre que cosechar.
@@ -211,11 +189,11 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         .filter(|_| necesita_captura)
         .map(texto_cosecha);
     let handoff = necesita_cierre.then_some(HANDOFF_NUDGE);
-    let urgente = cierre.urgente_salta_limite && (cosecha.is_some() || handoff.is_some());
+    let urgente = cosecha.is_some() || handoff.is_some();
 
     // Límite de frecuencia (no machacar): lo urgente lo salta; el termómetro a secas lo respeta.
     // Un sello ilegible hace que el cerrojo no esté vigente: se evalúa, que es «pecar de seguro».
-    let cerrojo = ruta_cerrojo(cierre.clave_cerrojo, PREFIJO_CERROJO, &ctx.temporal());
+    let cerrojo = ruta_cerrojo(CLAVE_CERROJO, PREFIJO_CERROJO, &ctx.temporal());
     let ahora = ahora_ms();
     if !urgente && cerrojo_vigente(&cerrojo, ventana_ms(ctx), ahora as f64) {
         return None;
@@ -232,7 +210,7 @@ pub(super) fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
 
     Some(format!(
         "{}{}{}",
-        cierre.recordatorio,
+        recordatorio_claude_code(),
         cosecha.unwrap_or_default(),
         handoff.unwrap_or_default()
     ))
@@ -318,10 +296,6 @@ mod pruebas {
                     continuacion_forzada: false,
                     transcript: Some(transcript),
                     sesion: Some(sesion),
-                    clave_cerrojo: CLAVE_CERROJO,
-                    urgente_salta_limite: true,
-                    evidencia_sin_transcript: None,
-                    recordatorio: "R",
                 },
             )
         }
@@ -433,10 +407,6 @@ mod pruebas {
             continuacion_forzada: true,
             transcript: None,
             sesion: None,
-            clave_cerrojo: CLAVE_CERROJO,
-            urgente_salta_limite: true,
-            evidencia_sin_transcript: None,
-            recordatorio: "",
         };
         assert_eq!(decidir(&ctx, &cierre), None);
     }

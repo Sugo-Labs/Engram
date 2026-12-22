@@ -1,7 +1,7 @@
 //! Los eventos de Antigravity que NECESITAN la base: la regla de «¿esta conversación ya se
-//! sembró?» y la evidencia de turnos de una sesión, que en Node vivían dentro del proceso de cada
-//! hook (`Sessions.lookup`/`turnCount` sobre una conexión propia). Con el demonio como único dueño
-//! de la base (D-2) las cáscaras de `motor::hooks` piden estas dos respuestas por `hook.event`.
+//! sembró?», que en Node vivía dentro del proceso de cada hook (`Sessions.lookup` sobre una
+//! conexión propia). Con el demonio como único dueño de la base (D-2) las cáscaras de
+//! `motor::hooks` piden esa respuesta por `hook.event`.
 //!
 //! No hay lógica de arranque propia: componer el bloque es de [`super::arranque`], anotar un cambio
 //! de modelo de [`super::modelo`] y las reglas del payload de [`crate::hooks::antigravity`]. Aquí
@@ -13,12 +13,12 @@
 //! `engram_incluir_reflejos`, `engram_recortada`); la conversación viaja como `session_id`. El
 //! demonio no deduce nada de su propio entorno.
 //!
-//! Puerta pública: [`sembrar_si_no_consta`], [`sembrar_si_toca`], [`hay_turnos`].
+//! Puerta pública: [`sembrar_si_no_consta`], [`sembrar_si_toca`].
 
 use super::arranque::{arrancar, Arranque, Origen};
 use super::modelo::post_model_switch;
 use super::{EntornoEvento, Entrada};
-use crate::almacen::sesiones::{buscar, turnos_de};
+use crate::almacen::sesiones::buscar;
 use crate::herramientas::contexto::Base;
 use crate::hooks::antigravity::{
     derivar_superficie, modelo_del_payload, workspace_del_payload, ID_CLIENTE,
@@ -168,18 +168,4 @@ fn anotar_cambio_de_modelo<B: Base>(
             client_scope: None,
         },
     );
-}
-
-/// Evidencia de sesión para el `Stop`: `"true"` si la conversación sirvió memoria por turno,
-/// `"false"` si consta sin turnos y vacío si no consta o no se pudo leer (la cáscara conserva
-/// entonces el fail-safe histórico de asumir materia). El `BOOT` no cuenta como turno.
-pub fn hay_turnos<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> String {
-    let conv = conversacion(entrada);
-    match e
-        .base
-        .con(|a| a.leer(|l| turnos_de(l, Some(ID_CLIENTE), Some(&conv))))
-    {
-        Ok(Some(n)) => (n > 0).to_string(),
-        Ok(None) | Err(_) => String::new(),
-    }
 }

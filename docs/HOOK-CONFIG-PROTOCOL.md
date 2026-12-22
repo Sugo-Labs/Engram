@@ -185,7 +185,7 @@ Dos detalles del formato: los eventos de herramienta (`PostToolUse`) van **agrup
 | `PreInvocation`, 1.ª llamada del turno (`invocationNum` ausente o 0) | `antigravity-pre` | `UserPromptSubmit` | `{injectSteps:[{ephemeralMessage}]}` con el bloque de turno, precedido del arranque en `systemMessage` si toca plan B o resiembra |
 | `PreInvocation`, llamadas siguientes (`invocationNum` >= 1) | `antigravity-pre` | (entrega lo que Claude Code inyecta en `PostToolUse`) | `{injectSteps:[{ephemeralMessage}]}` si hay toque en el buzón; si no, `{}` |
 | `PostToolUse` | `antigravity-tool` | `PostToolUse` / `PostToolUseFailure` | siempre `{}`; el toque se deja en el buzón |
-| `Stop` | `antigravity-stop` | `Stop` | `{decision:"continue", reason}` solo con `terminationReason` = `NO_TOOL_CALL`; si no, `{}` |
+| `Stop` | `antigravity-stop` | `Stop` | siempre `{}` (cierre libre); anota una línea `antigravity_stop` (conversación y razón) en el registro del canario |
 | `PostInvocation` | sin adaptador (**no cableado**) | (ninguno) | dispararía por cada llamada al modelo |
 | `PreToolUse` | (ninguno) | `PreToolUse` | sin adaptador: su contrato decide permisos, no inyecta contexto |
 
@@ -193,7 +193,7 @@ Cómo encajan:
 
 - **Arranque persistente.** `systemMessage` se queda en la conversación entre turnos; `ephemeralMessage` se descarta al acabar el turno. Por eso el arranque va como sistema, una sola vez (deduplicado contra la tabla de sesiones), y el bloque de turno como efímero. Si alguna superficie no dispara `SessionStart`, `PreInvocation` siembra el mismo arranque en la primera llamada de la conversación (plan B), con la misma deduplicación: los dos caminos nunca suman dos arranques. Si `initialNumSteps` baja de un turno al siguiente (el host resumió o recortó la conversación), se vuelve a sembrar.
 - **Buzón de toques.** `PostToolUse` no puede inyectar: decide el toque (fallo de la herramienta o lectura de una fuente) y lo escribe en un fichero efímero por conversación; el `PreInvocation` que corre justo después lo recoge, lo borra y lo inyecta.
-- **Cierre.** `Stop` usa una lista **blanca**: solo un `NO_TOOL_CALL` (cierre normal) tiene un turno que cosechar; topes, errores, cancelaciones o razones nuevas del host dejan cerrar. El texto pide cerrar con un «✓» cuando no queda nada que hacer, porque este host rechaza la respuesta vacía que Claude Code sí acepta.
+- **Cierre.** `Stop` no bloquea nunca, sea cual sea la razón de terminación: este host rechaza la respuesta vacía, así que obligar a continuar costaría una invocación completa del modelo por turno, y su transcript no tiene el formato que analiza la sonda. Solo anota en el registro del canario una línea por cierre (`type: "antigravity_stop"`, `session_id`, `reason`) y responde `{}`. Quien mida el termómetro de utilidad lo hace a posteriori sobre ese registro.
 - **Sin veto por modelo.** Gemini y Claude reciben lo mismo; los reflejos del ADN se omiten del arranque para todos solo si el fichero de reglas (`~/.gemini/GEMINI.md` o el `AGENTS.md` del workspace) ya los trae.
 
 **Campos del payload** (entrada estándar, JSON en camelCase). Comunes a todos los eventos: `conversationId`, `workspacePaths`, `transcriptPath`, `artifactDirectoryPath`, `modelName`, `lastUserInput`. Propios: `invocationNum` e `initialNumSteps` (PreInvocation), `toolCall`, `stepIdx` y `error` (PostToolUse), `executionNum`, `terminationReason` y `fullyIdle` (Stop).

@@ -7,18 +7,13 @@
 //! código toque por accidente el texto y deja `stop.rs` legible.
 //!
 //! Puerta pública: [`CUERPO_EVALUACION`], [`SALIDA_CLAUDE_CODE`], [`NO_REPETIR`],
-//! [`HANDOFF_NUDGE`], [`INSTRUCCIONES_COMPACTACION`], [`recordatorio_claude_code`],
-//! [`SALIDA_ANTIGRAVITY`], [`recordatorio_antigravity`].
+//! [`HANDOFF_NUDGE`], [`INSTRUCCIONES_COMPACTACION`], [`recordatorio_claude_code`].
 
-/// Cuerpo común del recordatorio: la evaluación en sí (termómetro de utilidad y captura).
+/// Cuerpo del recordatorio: la evaluación en sí (termómetro de utilidad y captura).
 pub const CUERPO_EVALUACION: &str = "[SUGO Engram — cierre de turno] Mantenimiento interno INVISIBLE para el usuario. Evalúa EN SILENCIO dos cosas antes de cerrar:\n\n(1) TERMÓMETRO DE UTILIDAD (mark_useful): de los Sparks que el hook te inyectó ESTE turno, ¿cuáles USASTE de verdad (te apoyaste en su lección, citaste o derivaste una decisión de ella), no solo aparecieron? Invoca `mark_useful` sobre esos ids — SIN pedir OK (es la señal de refresco N2, NO contamina el corpus): value=+1.0 si fue determinante/citado, +0.5 si contextualizó, +0.1 si útil de pasada; NO marques los que no usaste (ausencia = 0). Si un spark llegó por la VÍA REMOTA / por entidad (lo viste rotulado «↳ vía X» o «asociación remota»), márcalo igual según su utilidad REAL: es la señal que mide si el grafo aporta más allá del coseno. Usa el batch `mark_useful({marks:[{memory_id,value},…]})` si hay varios. Si no usaste ninguno, no marques nada.\n\n(2) CAPTURA: RUTEA ANTES de capturar — cada cosa en su cauce, NO todo es remember: ¿es trabajo A MEDIAS / estado de dónde-lo-dejo → `handoff set`? ¿tarea DIFERIDA que se ejecuta y muere → `pending add`? ¿regla de comportamiento del usuario → `set_preference`? SOLO si es un aprendizaje atómico GENERALIZABLE con evidencia documentada (patrón, decisión de diseño, antipatrón) → `remember`. Criterios del remember: generalizable a sesiones futuras, evidencia real (no profilaxis), no duplicado (recall previo si dudas). Una tarea o un estado guardados como Spark NO disparan por agenda (recall es PULL por similitud) y acaban en pending-harvest.\n\n";
 
 /// Cómo se cierra en Claude Code: en silencio.
 pub const SALIDA_CLAUDE_CODE: &str = "SALIDA OBLIGATORIA — CIERRE MUDO: ejecuta directamente las herramientas que correspondan (o ninguna) y CIERRA SIN ESCRIBIR NI UNA PALABRA al usuario sobre esta evaluación. PROHIBIDO redactar resúmenes del tipo «Cierre evaluado», «Sin marcas», «Marcado #X», «Termómetro/Captura: …» o cualquier justificación: el usuario NO debe ver rastro de este paso. ÚNICA excepción: que la CAPTURA (2) revele algo accionable que el usuario deba saber AHORA; en ese caso, dilo en una frase y nada más.\n\n";
-
-/// Cómo se cierra en Antigravity: con «✓», porque su host rechaza la respuesta vacía (sin texto ni
-/// herramientas) y fuerza otra invocación; el silencio total no es posible allí (fix B9 de Node).
-pub const SALIDA_ANTIGRAVITY: &str = "SALIDA OBLIGATORIA — CIERRE MÍNIMO: ejecuta directamente las herramientas que correspondan, sin comentar esta evaluación al usuario. Cuando no quede ninguna herramienta por llamar (porque no hacía falta ninguna o porque ya las llamaste), responde ÚNICAMENTE con «✓», ese carácter y nada más: este host rechaza la respuesta vacía (sin texto ni herramientas) y fuerza otra invocación, así que aquí el silencio total no es posible. PROHIBIDO redactar resúmenes del tipo «Cierre evaluado», «Sin marcas», «Marcado #X», «Termómetro/Captura: …» o cualquier justificación: aparte de ese «✓», el usuario NO debe ver rastro de este paso. ÚNICA excepción: que la CAPTURA (2) revele algo accionable que el usuario deba saber AHORA; en ese caso, dilo en una frase y nada más.\n\n";
 
 /// Freno para que el agente no evalúe dos veces en el mismo cierre.
 pub const NO_REPETIR: &str = "No repitas esta evaluación si ya la hiciste en este mismo cierre.";
@@ -28,11 +23,6 @@ pub const HANDOFF_NUDGE: &str = "\n\n🤝 CIERRE DE SESIÓN detectado (el usuari
 
 /// Instrucciones al resumidor de la compactación (texto plano que `PreCompact` escribe en stdout).
 pub const INSTRUCCIONES_COMPACTACION: &str = "[SUGO Engram — instrucciones de compactación] El resumen debe preservar SIN pérdida: (1) el estado EXACTO de la tarea en curso (qué está hecho, qué está a medias); (2) las decisiones tomadas con su PORQUÉ; (3) el siguiente paso concreto; (4) los ids de Sparks/memorias citados (#N); (5) las rutas de los ficheros tocados.";
-
-/// Recordatorio completo de Antigravity: cuerpo + salida con «✓» + freno.
-pub fn recordatorio_antigravity() -> String {
-    [CUERPO_EVALUACION, SALIDA_ANTIGRAVITY, NO_REPETIR].concat()
-}
 
 /// Recordatorio completo de Claude Code: cuerpo + salida muda + freno.
 pub fn recordatorio_claude_code() -> String {
