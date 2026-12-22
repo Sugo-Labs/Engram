@@ -1,6 +1,7 @@
 'use strict';
 const vscode = require('vscode');
 const { escapeHtml, fmtDate } = require('./util');
+const { politicaWebview } = require('./politicaWebview');
 
 // Webview de detalle de un Spark. Responsabilidad única: renderizar (trigger, lesson,
 // evidence, topic, badges, fechas) en HTML tematizado con vars --vscode-*. TODO el
@@ -115,8 +116,11 @@ class SparkPanel {
       : '';
     const acciones = shareBtn ? `<div class="actions">${shareBtn}</div>` : '';
 
+    const politica = politicaWebview(this._panel.webview.cspSource);
+
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+${politica.meta}
 <style>
   :root { --gap: 1rem; }
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground);
@@ -168,7 +172,7 @@ class SparkPanel {
     ${this._row('Actualizado', updated)}
   </div></section>
   ${acciones}
-  <script>
+  <script nonce="${politica.nonce}">
     const vscode = acquireVsCodeApi();
     for (const b of document.querySelectorAll('button[data-share]')) {
       b.addEventListener('click', () => vscode.postMessage({ type: 'share', visibility: b.dataset.share }));

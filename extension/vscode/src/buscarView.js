@@ -1,5 +1,7 @@
 'use strict';
 const vscode = require('vscode');
+const { escapeHtml } = require('./util');
+const { politicaWebview } = require('./politicaWebview');
 
 // WebviewViewProvider de la vista "Buscar" (B4): buscador UNIFICADO en la parte
 // superior del contenedor. Un input + resultados agrupados: Sparks (recall
@@ -57,8 +59,10 @@ class BuscarViewProvider {
   // textContent (nunca innerHTML con datos del corpus) → sin riesgo de XSS.
   _html(webview) {
     const puente = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'src', 'grafo', 'vista', 'puente.js'));
+    const politica = politicaWebview(webview.cspSource);
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+${politica.meta}
 <style>
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground);
          font-size: var(--vscode-font-size, 13px); padding: .5rem .3rem; }
@@ -96,8 +100,8 @@ class BuscarViewProvider {
   <div class="search"><input id="q" type="text" placeholder="Buscar Sparks, topics, preferencias…" autofocus></div>
   <div class="status" id="status"></div>
   <div id="out"></div>
-  <script src="${puente}"></script>
-  <script>
+  <script nonce="${politica.nonce}" src="${escapeHtml(puente.toString())}"></script>
+  <script nonce="${politica.nonce}">
     const puente = GrafoVista.puente;
     document.getElementById('lanzadera').addEventListener('click', () => puente.enviar({ type: 'abrirPanel' }));
     const q = document.getElementById('q');

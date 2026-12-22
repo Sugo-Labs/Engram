@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const http = require('node:http');
 const { escapeHtml } = require('./util');
+const { politicaWebview } = require('./politicaWebview');
 
 // Ancla de la sección del README que explica el panel embebido (estado «desactivado»).
 const DOC_URL = 'https://github.com/Sugo-Labs/Engram/blob/master/extension/vscode/README.md#panel-local-dentro-del-ide';
@@ -204,9 +205,10 @@ class PanelWebEngram {
   // Chrome común de las pantallas informativas (cargando/desactivado/error). El script
   // cablea cualquier botón [data-accion] a un postMessage {type} (webview → host).
   _shell(inner) {
+    const politica = politicaWebview(this._panel.webview.cspSource);
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';">
+${politica.meta}
 <style>
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground);
          background: var(--vscode-editor-background); font-size: var(--vscode-font-size, 13px);
@@ -236,7 +238,7 @@ class PanelWebEngram {
   button.ghost:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-list-hoverBackground)); }
 </style></head><body>
   <main>${inner}</main>
-  <script>
+  <script nonce="${politica.nonce}">
     const vscode = acquireVsCodeApi();
     for (const b of document.querySelectorAll('button[data-accion]')) {
       b.addEventListener('click', () => vscode.postMessage({ type: b.dataset.accion }));

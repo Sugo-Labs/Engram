@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const { escapeHtml, fmtDate } = require('./util');
 const { capaDe, agruparPorCapa, titulo, resumen, freno, abiertaDeEntrada } = require('./prefsCapas');
+const { politicaWebview, jsonParaScript } = require('./politicaWebview');
 
 // Webview PANEL editor de preferencias. Responsabilidad única: mostrar CADA preferencia
 // (en un bloque plegable por capa) con su trigger y su lesson COMPLETOS (textarea, nada truncado — ese es el punto: en el
@@ -132,8 +133,10 @@ class PrefsEditorPanel {
       vscode.Uri.joinPath(this._extensionUri, 'src', 'grafo', 'vista', 'puente.js'));
     const bloques = agruparPorCapa(this._prefs, this._capas).map((g) => this._bloque(g)).join('');
     const vacio = this._prefs.length ? '' : '<p class="empty">Aún no hay preferencias. Crea la primera abajo.</p>';
+    const politica = politicaWebview(this._panel.webview.cspSource);
     return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+${politica.meta}
 <style>
   body { font-family: var(--vscode-font-family); color: var(--vscode-foreground);
          background: var(--vscode-editor-background); padding: 1rem 1.2rem; line-height: 1.5;
@@ -189,8 +192,8 @@ class PrefsEditorPanel {
     <textarea class="lesson" rows="4" placeholder="La regla / preferencia concreta…"></textarea>
     <div class="actions"><button class="create" disabled>Crear preferencia</button></div>
   </div>
-  <script src="${puente}"></script>
-  <script>
+  <script nonce="${politica.nonce}" src="${escapeHtml(puente.toString())}"></script>
+  <script nonce="${politica.nonce}">
     const puente = GrafoVista.puente;
     const errBox = document.getElementById('err');
     function mostrarError(m) { errBox.textContent = '⚠️ ' + m; errBox.style.display = 'block'; }
@@ -274,7 +277,7 @@ class PrefsEditorPanel {
     });
 
     // Scroll a la tarjeta enfocada (si la extensión pasó un focusId).
-    const focusId = ${this._focusId != null ? JSON.stringify(String(this._focusId)) : 'null'};
+    const focusId = ${jsonParaScript(this._focusId != null ? String(this._focusId) : null)};
     if (focusId) {
       const el = document.getElementById('pref-' + focusId);
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' });

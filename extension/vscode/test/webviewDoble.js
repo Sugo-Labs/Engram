@@ -64,8 +64,9 @@ function montarPagina(html) {
   };
   g.self = g.window = g;
   vm.createContext(g);
-  for (const m of html.matchAll(/<script(?:\s+src="([^"]*)")?>([\s\S]*?)<\/script>/g)) {
-    const codigo = m[1] ? fs.readFileSync(path.join(RAIZ, m[1].replace(PREFIJO + 'ext/', '')), 'utf8') : m[2];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const src = /\ssrc="([^"]*)"/.exec(m[1]);
+    const codigo = src ? fs.readFileSync(path.join(RAIZ, src[1].replace(PREFIJO + 'ext/', '')), 'utf8') : m[2];
     vm.runInContext(codigo, g);
   }
   const ventana = vm.runInContext('self', g);

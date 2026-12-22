@@ -2,6 +2,7 @@
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
+const { politicaWebview } = require('./politicaWebview');
 
 // Editor de «Ajustes del motor» sobre el `.env` real.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -168,9 +169,11 @@ class EnvEditorPanel {
      * @returns {string}
      */
     _html() {
+        const politica = politicaWebview(this._panel.webview.cspSource);
         return [
             '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">',
             '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+            politica.meta,
             '<title>Ajustes del motor</title>',
             '<style>', leerMedia('envEditor.css'), '</style>',
             '</head><body>',
@@ -186,7 +189,7 @@ class EnvEditorPanel {
             '    <span id="contador"></span>',
             '  </div>',
             '  <div id="listado"></div>',
-            '<script>', leerMedia('envEditor.webview.js'), '</script>',
+            `<script nonce="${politica.nonce}">`, leerMedia('envEditor.webview.js'), '</script>',
             '</body></html>',
         ].join('\n');
     }
