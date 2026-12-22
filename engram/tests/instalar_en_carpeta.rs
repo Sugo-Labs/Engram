@@ -21,6 +21,7 @@
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;
 
+use comun::permisos::{abrir_a_otros, entran_otros, permisos};
 use comun::proceso::{nombre_exe, texto_de};
 use engram_motor::cifra::Huella;
 use engram_motor::config::Config;
@@ -285,6 +286,61 @@ fn no_retrocede_un_ejecutable_instalado_mas_nuevo() {
         std::fs::read(raiz.join("data").join(instalacion::NOMBRE_MARCADOR)).unwrap(),
         marcador
     );
+}
+
+/// Un ejecutable señuelo (declara una versión mayor) en una carpeta en la que entran otras cuentas:
+/// si se le preguntara la versión, la instalación se pararía por «más nueva». Y sin `--apply` los
+/// permisos quedan como estaban.
+#[test]
+fn en_una_carpeta_abierta_no_se_ejecuta_lo_que_hay_en_bin() {
+    let c = Cajon::nuevo("en-senuelo");
+    let raiz = c.destino();
+    let instalado = comun::cajon::instalar_en(&raiz, EXE);
+    con_version_mayor(&c.suelto, &instalado);
+    abrir_a_otros(&raiz);
+    let senuelo = Huella::de_fichero(&instalado).unwrap();
+    let vigilados = [
+        raiz.clone(),
+        raiz.join("bin"),
+        instalado.clone(),
+        raiz.join("data"),
+    ];
+    let antes: Vec<String> = vigilados.iter().map(|r| permisos(r)).collect();
+
+    let o = c.en(&[]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
+    let t = texto_de(&o);
+    assert!(!t.contains("más nueva"), "se ha ejecutado: {t}");
+    assert!(
+        t.contains("no se ejecuta para preguntarle la versión"),
+        "{t}"
+    );
+    assert!(
+        t.contains("Otras cuentas de este equipo pueden entrar"),
+        "{t}"
+    );
+    assert_eq!(Huella::de_fichero(&instalado).unwrap(), senuelo);
+    let despues: Vec<String> = vigilados.iter().map(|r| permisos(r)).collect();
+    assert_eq!(antes, despues, "sin --apply no se cambia ningún permiso");
+
+    let o = c.en(&["--apply", "--sin-modelo"]);
+    let t = texto_de(&o);
+    assert_eq!(o.status.code(), Some(0), "{t}");
+    assert!(!t.contains("más nueva"), "se ha ejecutado: {t}");
+    assert_eq!(
+        Huella::de_fichero(&instalado).unwrap(),
+        Huella::de_fichero(&c.suelto).unwrap(),
+        "el señuelo se sustituye"
+    );
+    assert!(!entran_otros(&raiz), "la carpeta queda cerrada: {t}");
+    let cerrada = t.find("ahora solo entras tú").expect("dice que la cierra");
+    let colocado = t.find("Ejecutable colocado").expect("lo coloca");
+    assert!(
+        cerrada < colocado,
+        "se cierra antes de escribir en ella: {t}"
+    );
+    #[cfg(windows)]
+    assert!(!entran_otros(&instalado));
 }
 
 #[test]

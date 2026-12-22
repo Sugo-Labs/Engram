@@ -396,7 +396,7 @@ fn sustituir_con(
             motivo: format!("ya existe {}: no se pisa", seguridad.display()),
         });
     }
-    let copiada = std::fs::copy(base, &seguridad)
+    let copiada = crate::escritura_atomica::copiar_privada(base, &seguridad)
         .and_then(|_| crate::escritura_atomica::sincronizar_fichero(&seguridad));
     if let Err(e) = copiada {
         let _ = std::fs::remove_file(&seguridad);
@@ -465,7 +465,7 @@ pub(super) fn leer_origen<T>(
         return f(&abrir(origen)?).map(Some);
     }
     limpiar_cuaderno(cuaderno);
-    let hecho = std::fs::copy(origen, cuaderno)
+    let hecho = crate::escritura_atomica::copiar_privada(origen, cuaderno)
         .map_err(|e| ErrorRelevo::io("no se pudo copiar", origen, &e))
         .and_then(|_| {
             let c = abrir(cuaderno)?;

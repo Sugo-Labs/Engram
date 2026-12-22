@@ -16,6 +16,7 @@
 //! Puerta pública: [`NOMBRE_MARCADOR`], [`es_raiz`], [`marcar`], [`carpeta_por_defecto`],
 //! [`carpeta_por_defecto_en`].
 
+use crate::carpeta_privada;
 use crate::config::Config;
 use crate::escritura_atomica;
 use crate::json::{self, Valor};
@@ -107,7 +108,7 @@ pub fn es_raiz(raiz: &Path) -> bool {
 }
 
 /// Deja el marcador en `raiz` si no hay uno válido (idempotente: no reescribe uno bueno). Crea
-/// `data/` si falta.
+/// `data/`, cerrada a otras cuentas, si falta.
 ///
 /// # Errors
 /// El `io::Error` de crear la carpeta o escribir el fichero.
@@ -117,7 +118,7 @@ pub fn marcar(raiz: &Path) -> std::io::Result<()> {
     }
     let ruta = ruta_del_marcador(raiz);
     if let Some(carpeta) = ruta.parent() {
-        std::fs::create_dir_all(carpeta)?;
+        carpeta_privada::crear(carpeta)?;
     }
     escritura_atomica::escribir(&ruta, b"{\"formato\":1}\n")
 }

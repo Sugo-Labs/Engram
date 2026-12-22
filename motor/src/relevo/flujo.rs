@@ -307,6 +307,11 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
     // Si su carpeta de datos aún no existe, no hay 5.0 que relanzar: se toma al crearla.
     let datos = Rutas::desde_raiz(&destino).datos();
     let testigo = if datos.is_dir() {
+        // El cerrojo se escribe dentro: antes, la carpeta queda solo para el usuario.
+        if let Err(motivo) = primera::cerrar_carpeta(&destino, consola) {
+            consola.log(Nivel::Error, &format!("{motivo} No se ha tocado nada."));
+            return 1;
+        }
         match tomar_cerrojo(&datos) {
             Ok(t) => Some(t),
             Err(e) => {
@@ -1501,6 +1506,10 @@ fn copiar_datos(
 ) -> Result<Copia, ErrorRelevo> {
     let (nodo, destino, mundo) = (cx.nodo, cx.destino, cx.mundo);
     consola.seccion("Copiando datos");
+    if testigo.is_none() {
+        primera::cerrar_carpeta(destino, consola)
+            .map_err(|motivo| ErrorRelevo::Destino { motivo })?;
+    }
     instalacion::marcar(destino).map_err(|e| ErrorRelevo::io("no se pudo marcar", destino, &e))?;
     let nueva = Rutas::desde_raiz(destino);
     let datos = nueva.datos();

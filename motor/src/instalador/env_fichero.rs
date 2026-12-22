@@ -473,13 +473,30 @@ fn escribir_env(cx: &Contexto, ruta: &str, contenido: &str) -> Result<(), ErrorI
 
 /// Planifica qué se hace con el `.env` al desinstalar. Por defecto se CONSERVA: lleva las claves de
 /// API y los ajustes del usuario y el instalador lo FUSIONA (no se puede separar lo sembrado de lo
-/// que el usuario cambió). Con `borrar` (`--borrar-datos`) se borra. `None` si no existe.
-pub fn planificar_retirada(entorno: &Entorno, borrar: bool) -> Option<Accion> {
+/// que el usuario cambió). Con `borrar` (`--borrar-datos`) se borra, con sus copias. Vacío si no
+/// hay nada.
+pub fn planificar_retirada(entorno: &Entorno, borrar: bool) -> Vec<Accion> {
     let ruta = ruta_env(entorno);
+    // DIFERENCIA DELIBERADA CON NODE: las copias `.env.bak-<fecha>` llevan las mismas claves de API
+    // que el `.env`, y quien pide borrar sus datos no debe dejarlas atrás.
+    let copias: Vec<Accion> = if borrar {
+        copias_del_env(entorno)
+            .into_iter()
+            .map(|ruta| Accion {
+                titulo: "BORRAR UNA COPIA DEL .env (claves de API y ajustes tuyos)".to_string(),
+                tipo: Tipo::Borrar,
+                descripcion: "se borra: lleva claves de API".to_string(),
+                efecto: Efecto::Borrar { ruta: ruta.clone() },
+                ruta,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     if !Path::new(&ruta).exists() {
-        return None;
+        return copias;
     }
-    Some(if borrar {
+    let propia = if borrar {
         Accion {
             titulo: "BORRAR EL .env (claves de API y ajustes tuyos)".to_string(),
             tipo: Tipo::Borrar,
@@ -497,7 +514,23 @@ pub fn planificar_retirada(entorno: &Entorno, borrar: bool) -> Option<Accion> {
             efecto: Efecto::Ninguno,
             ruta,
         }
-    })
+    };
+    std::iter::once(propia).chain(copias).collect()
+}
+
+/// Las copias del `.env` que hay junto a él, ordenadas: las que se hacen antes de cambiarlo
+/// (`.env.bak-<fecha>`) y los temporales que dejara una escritura cortada (`..env.<n>.tmp`).
+fn copias_del_env(entorno: &Entorno) -> Vec<String> {
+    let mut rutas: Vec<String> = std::fs::read_dir(&entorno.raiz)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.starts_with(".env.bak-") || n.starts_with("..env.") && n.ends_with(".tmp"))
+        .map(|n| entorno.unir(&[&entorno.raiz, &n]))
+        .collect();
+    rutas.sort();
+    rutas
 }
 
 #[cfg(test)]
