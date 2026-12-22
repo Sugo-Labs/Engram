@@ -210,7 +210,7 @@ fn lo_que_no_vale_se_rechaza_sin_cambiar_nada() {
         (&lejana, "dos años"),
         (&larga, "como mucho 300"),
         (r#"{"accion":"hecho","id":1,"prueba":7}"#, "prueba debe ser"),
-        (r#"{"accion":"hecho","id":999}"#, "acciones pendientes"),
+        (r#"{"accion":"hecho","id":999}"#, "ningún pendiente abierto"),
     ];
     for (peticion, motivo) in malas {
         let (estado, r) = mandar(&s, peticion);

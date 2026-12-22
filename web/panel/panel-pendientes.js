@@ -9,6 +9,7 @@
     'use strict';
 
     var RUTA = '/api/pendientes';
+    var ABIERTOS_HASTA = 20;  // con más pendientes en total, los proyectos salen plegados
     var datos = null;        // última lista del demonio
     var abiertos = new Map(); // lo que la persona abrió o cerró: cada pintado reconstruye los bloques
     var posponiendo = null;  // id con las opciones de posponer a la vista
@@ -34,7 +35,10 @@
         var d = elemento('details', clase);
         var guardado = abiertos.get(clave);
         d.open = guardado === undefined ? deEntrada : guardado;
-        d.addEventListener('toggle', function () { abiertos.set(clave, d.open); });
+        // Abrirlo al pintar también lanza `toggle`: solo se guarda lo que se aparta de la entrada.
+        d.addEventListener('toggle', function () {
+            if (d.open !== deEntrada || abiertos.has(clave)) abiertos.set(clave, d.open);
+        });
         return d;
     }
 
@@ -44,12 +48,19 @@
 
     function ficha(p) { return '#' + p.id + ' · ' + p.titulo; }
 
+    /** Quién firma, dicho a la persona que mira: «usuario» es ella. */
+    function firma(quien) { return quien === 'usuario' ? 'ti' : quien; }
+
     /** Principio (hora local) del día que cae `dias` y `meses` después de hoy. */
     function dentroDe(dias, meses) {
         var d = new Date(Date.now());
         d.setHours(0, 0, 0, 0);
+        // Sin el recorte al último día, un mes después del 31 de enero caería en marzo.
+        var dia = d.getDate();
+        d.setDate(1);
         d.setMonth(d.getMonth() + meses);
-        d.setDate(d.getDate() + dias);
+        var ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(dia, ultimo) + dias);
         return d.getTime();
     }
 
@@ -151,7 +162,7 @@
         if (p.condicion) l.push('Cuando: ' + p.condicion);
         if (p.esperando_a) l.push('Espera a ' + '#' + p.esperando_a.id + (p.esperando_a.titulo ? ' · ' + p.esperando_a.titulo : ''));
         if (p.vence && !p.vencido) l.push('Vence el ' + fecha(p.vence));
-        var origen = 'Apuntado el ' + fecha(p.creado) + (p.apuntado_por ? ' por ' + p.apuntado_por : '');
+        var origen = 'Apuntado el ' + fecha(p.creado) + (p.apuntado_por ? ' por ' + firma(p.apuntado_por) : '');
         if (p.cambiado > p.creado) origen += ' · cambiado el ' + fecha(p.cambiado);
         l.push(origen);
         if (p.origen) l.push('Carpeta: ' + p.origen);
@@ -186,8 +197,8 @@
         return bloque;
     }
 
-    function bloqueProyecto(proyecto) {
-        var bloque = plegable('pref-capa', 'p:' + proyecto.nombre, true);
+    function bloqueProyecto(proyecto, deEntrada) {
+        var bloque = plegable('pref-capa', 'p:' + proyecto.nombre, deEntrada);
         var cabecera = elemento('summary', 'pref-capa-cabecera');
         cabecera.appendChild(elemento('span', 'pref-capa-nombre', proyecto.nombre || 'Sin proyecto'));
         cabecera.appendChild(elemento('span', 'pref-nota',
@@ -204,7 +215,7 @@
         t.appendChild(elemento('div', 'pref-trigger', ficha(c)));
         if (c.detalle) t.appendChild(elemento('div', 'pref-lesson', c.detalle));
         var como = (c.como === 'descartado' ? 'Descartado' : 'Hecho') + ' el ' + fecha(c.cerrado_en) +
-            (c.cerrado_por ? ' por ' + c.cerrado_por : '') + (c.proyecto ? ' · ' + c.proyecto : '');
+            (c.cerrado_por ? ' por ' + firma(c.cerrado_por) : '') + (c.proyecto ? ' · ' + c.proyecto : '');
         t.appendChild(elemento('div', 'pref-nota', como));
         if (c.prueba) t.appendChild(elemento('div', 'pref-nota', (c.como === 'descartado' ? 'Motivo: ' : 'Prueba: ') + c.prueba));
         var acciones = elemento('div', 'pend-acciones');
@@ -219,8 +230,8 @@
         listado.textContent = '';
         cerrados.textContent = '';
         if (!datos) return;
-        datos.proyectos.forEach(function (p) { listado.appendChild(bloqueProyecto(p)); });
         var total = datos.proyectos.reduce(function (n, p) { return n + p.pendientes.length; }, 0);
+        datos.proyectos.forEach(function (p) { listado.appendChild(bloqueProyecto(p, total <= ABIERTOS_HASTA)); });
         $('pend-contador').textContent = contar(total, 'pendiente', 'pendientes');
         estado(total ? '' : 'No hay nada pendiente.');
         if (!datos.cerrados.length) return;

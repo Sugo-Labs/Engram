@@ -6,6 +6,8 @@ const { contar, ficha, etiquetas, lineas, comoSeCerro, lineasDeCerrado } = requi
 // TreeDataProvider de la vista «Pendientes»: un nodo por proyecto y, al final, los cerrados. Los
 // textos van como texto plano (un tooltip en Markdown interpretaría lo que traiga un título). Las
 // acciones son las del menú de cada fila (ver package.json).
+const ABIERTOS_HASTA = 20; // con más pendientes en total, los proyectos salen plegados
+
 class PendientesTreeProvider {
   constructor(loader) {
     this._emitter = new vscode.EventEmitter();
@@ -28,7 +30,10 @@ class PendientesTreeProvider {
       return [it];
     }
     if (!datos) return [this._hoja('Engram no está disponible', 'warning')];
-    const nodos = datos.proyectos.map((p) => this._proyecto(p));
+    const total = datos.proyectos.reduce((n, p) => n + p.pendientes.length, 0);
+    // Es solo el estado de entrada: VS Code recuerda por `id` lo que se abrió o cerró.
+    const estado = total <= ABIERTOS_HASTA ? 'Expanded' : 'Collapsed';
+    const nodos = datos.proyectos.map((p) => this._proyecto(p, estado));
     if (!nodos.length) nodos.push(this._hoja('No hay nada pendiente', 'check'));
     if (datos.cerrados.length) nodos.push(this._cerrados(datos.cerrados));
     return nodos;
@@ -57,8 +62,8 @@ class PendientesTreeProvider {
     });
   }
 
-  _proyecto(p) {
-    const it = this._rama(p.nombre || 'Sin proyecto', 'Expanded', `pend:proyecto:${p.nombre}`, 'folder',
+  _proyecto(p, estado) {
+    const it = this._rama(p.nombre || 'Sin proyecto', estado, `pend:proyecto:${p.nombre}`, 'folder',
       p.pendientes.map((x) => this._pendiente(x)));
     it.description = contar(p.pendientes.length, 'pendiente', 'pendientes');
     return it;

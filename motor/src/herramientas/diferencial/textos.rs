@@ -8,7 +8,7 @@
 
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya
 /// sustituido no debe volver a casar con una fila posterior.
-pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 47] = [
+pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
     // D-732: los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las
     // filas sueltas de D-585 dicen lo mismo, pero quien aplica solo las de D-732 las necesita).
     (
@@ -215,6 +215,11 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 47] = [
         "pendientes",
         "(usa add|list|edit|done|cancel)",
         "(usa add|list|edit|done|cancel|snooze|reopen|review)",
+    ),
+    (
+        "pendientes",
+        r#"Solo se pueden gestionar acciones pendientes (type=\"prospective\")"#,
+        "No hay ningún pendiente abierto con ese id; si ya se cerró, se ve entre los cerrados",
     ),
     // D-701: la unidad systemd no reinicia al demonio que sale por «base ocupada» (código 3).
     (

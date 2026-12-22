@@ -124,3 +124,24 @@ test('la respuesta de la herramienta se enseña, también si falla', async () =>
   await mal.registradas['sugoEngram.pendHecho'](mal.item(1));
   assert.equal(dicho.errores.at(-1), 'pending done: no vale');
 });
+
+test('con 20 o menos los proyectos salen abiertos; con más, plegados', async () => {
+  const molde = FRONTERA.lista.proyectos[0].pendientes[0];
+  const de = (n) => ({
+    proyectos: [{ nombre: 'Alfa', pendientes: Array.from({ length: n }, (_, i) => ({ ...molde, id: 100 + i })) }],
+    cerrados: []
+  });
+  assert.equal((await hijos(arbol(de(20))))[0].collapsibleState, 2);
+  assert.equal((await hijos(arbol(de(21))))[0].collapsibleState, 1);
+});
+
+test('un mes desde el 31 de enero es el último día de febrero', () => {
+  const mes = plan.plazos(new Date(2027, 0, 31, 12).getTime()).find((o) => o.label === 'Un mes');
+  assert.equal(mes.hasta, new Date(2027, 1, 28).getTime());
+});
+
+test('lo que firma «usuario» se lee «por ti»', () => {
+  const [p] = FRONTERA.lista.proyectos[0].pendientes;
+  assert.ok(plan.lineas({ ...p, apuntado_por: 'usuario' }).some((l) => /^Apuntado el [\d/]+ por ti/.test(l)));
+  assert.match(plan.comoSeCerro({ ...FRONTERA.lista.cerrados[0], cerrado_por: 'usuario' }), / por ti/);
+});

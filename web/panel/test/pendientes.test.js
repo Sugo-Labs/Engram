@@ -167,3 +167,64 @@ test('cargando, vacío y error', async () => {
   const p = cargarPanel({ hash: '#pendientes', session: sesionAbierta('k') });
   assert.equal(p.elemento('pend-estado').textContent, 'Cargando…');
 });
+
+/** Una lista de `n` pendientes repartidos en dos proyectos. */
+function muchos(n) {
+  const lista = copia();
+  const molde = lista.proyectos[0].pendientes[0];
+  const fila = (i) => ({ ...molde, id: 100 + i, titulo: 'Tarea ' + i });
+  const todas = Array.from({ length: n }, (_, i) => fila(i));
+  lista.proyectos = [
+    { nombre: 'Alfa', pendientes: todas.slice(0, 10) },
+    { nombre: 'Beta', pendientes: todas.slice(10) }
+  ];
+  return lista;
+}
+
+test('con 20 o menos los proyectos salen abiertos; con más, plegados salvo lo que se abrió', async () => {
+  const pocos = await montar({ lista: muchos(20) });
+  assert.deepEqual(proyectos(pocos.p).map((b) => b.open), [true, true]);
+
+  const { p, estado } = await montar({ lista: muchos(20) });
+  // El navegador lanza `toggle` también al pintarlos abiertos: eso no es una decisión de la persona.
+  proyectos(p).forEach((b) => b.disparar('toggle'));
+  estado.lista = muchos(21);
+  boton(item(p, 100), 'Hecho').disparar('click');
+  await p.reposo();
+  await p.reposo();
+  assert.deepEqual(proyectos(p).map((b) => b.open), [false, false]);
+
+  const beta = proyectos(p)[1];
+  beta.open = true;
+  beta.disparar('toggle');
+  boton(item(p, 100), 'Hecho').disparar('click');
+  await p.reposo();
+  await p.reposo();
+  assert.deepEqual(proyectos(p).map((b) => b.open), [false, true]);
+});
+
+test('un mes desde el 31 de enero es el último día de febrero', async () => {
+  const hora = new Date(2027, 0, 31, 12).getTime();
+  const p = cargarPanel({
+    hash: '#pendientes',
+    hora,
+    session: { ...sesionAbierta('k'), 'engram-ultima-actividad': String(hora) },
+    responder: (url) => ({ json: url === '/api/pendientes' ? copia() : {} })
+  });
+  await p.reposo();
+  boton(item(p, 1), 'Posponer').disparar('click');
+  boton(item(p, 1), 'Un mes').disparar('click');
+  await p.reposo();
+  assert.equal(posts(p)[0].hasta, new Date(2027, 1, 28).getTime());
+});
+
+test('lo que firma «usuario» se lee «por ti»', async () => {
+  const lista = copia();
+  lista.proyectos[0].pendientes[0].apuntado_por = 'usuario';
+  lista.cerrados[0].cerrado_por = 'usuario';
+  const { p } = await montar({ lista });
+  assert.match(texto(item(p, 3)), /Apuntado el [\d/]+ por ti/);
+  const cerrados = texto(p.elemento('pend-cerrados'));
+  assert.match(cerrados, / el [\d/]+ por ti/);
+  assert.doesNotMatch(texto(item(p, 3)) + cerrados, /por usuario/);
+});

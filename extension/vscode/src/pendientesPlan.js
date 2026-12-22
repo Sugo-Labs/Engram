@@ -18,8 +18,12 @@ const argsReabrir = (id) => conFirma({ op: 'reopen', id });
 function dentroDe(ahora, dias, meses) {
   const d = new Date(ahora);
   d.setHours(0, 0, 0, 0);
+  // Sin el recorte al último día, un mes después del 31 de enero caería en marzo.
+  const dia = d.getDate();
+  d.setDate(1);
   d.setMonth(d.getMonth() + meses);
-  d.setDate(d.getDate() + dias);
+  const ultimo = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(dia, ultimo) + dias);
   return d.getTime();
 }
 
@@ -45,6 +49,8 @@ function diaElegido(texto) {
 const fecha = (ms) => new Date(ms).toLocaleDateString('es-ES');
 const contar = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const ficha = (p) => `#${p.id} · ${p.titulo}`;
+/** Quién firma, dicho a la persona que mira: «usuario» es ella. */
+const firma = (quien) => (quien === QUIEN ? 'ti' : quien);
 
 /** Lo que se ve de un vistazo junto al título. */
 function etiquetas(p) {
@@ -63,7 +69,7 @@ function lineas(p) {
   if (p.condicion) l.push(`Cuando: ${p.condicion}`);
   if (p.esperando_a) l.push(`Espera a #${p.esperando_a.id}${p.esperando_a.titulo ? ` · ${p.esperando_a.titulo}` : ''}`);
   if (p.vence && !p.vencido) l.push(`Vence el ${fecha(p.vence)}`);
-  let origen = `Apuntado el ${fecha(p.creado)}${p.apuntado_por ? ` por ${p.apuntado_por}` : ''}`;
+  let origen = `Apuntado el ${fecha(p.creado)}${p.apuntado_por ? ` por ${firma(p.apuntado_por)}` : ''}`;
   if (p.cambiado > p.creado) origen += ` · cambiado el ${fecha(p.cambiado)}`;
   l.push(origen);
   if (p.origen) l.push(`Carpeta: ${p.origen}`);
@@ -74,7 +80,7 @@ function lineas(p) {
 /** Cómo, cuándo y quién cerró. */
 function comoSeCerro(c) {
   return `${c.como === 'descartado' ? 'Descartado' : 'Hecho'} el ${fecha(c.cerrado_en)}`
-    + `${c.cerrado_por ? ` por ${c.cerrado_por}` : ''}${c.proyecto ? ` · ${c.proyecto}` : ''}`;
+    + `${c.cerrado_por ? ` por ${firma(c.cerrado_por)}` : ''}${c.proyecto ? ` · ${c.proyecto}` : ''}`;
 }
 
 function lineasDeCerrado(c) {
