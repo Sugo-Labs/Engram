@@ -40,9 +40,16 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - El instalador y `engram verificar` dejan de pedir la extensión en una carpeta de Antigravity que ya sustituye la de Antigravity IDE.
 - «No está mal» ya no cuenta como una corrección.
 - `engram doctor` calcula bien la cobertura de vectores de lesson cuando hay pendientes, que no los llevan.
+- Al reescribir un fichero en Windows (los ajustes de tus clientes, por ejemplo) se conservan los permisos que tenía.
 - La situación de una capa que acaba en punto ya no sale con dos en el índice.
 
 ### Seguridad
+- La carpeta de Engram queda solo para tu usuario. Si otras cuentas del equipo podían entrar (por ejemplo, en `C:\Engram`), se cierra sola al actualizar, al instalar o al arrancar el demonio. Si es de otra cuenta, Engram no la usa y te da la orden para ponerla a tu nombre.
+- El instalador no ejecuta un `bin/engram` que otra cuenta haya podido cambiar: lo sustituye.
+- `engram verificar` enseña como fallo una carpeta abierta a otras cuentas o con ficheros suyos dentro, y con qué orden se arregla.
+- En Linux y macOS, el `.env`, la base, sus copias y los registros nacen legibles solo por ti.
+- Las copias temporales de la base y los avisos entre hooks ya no pasan por la carpeta temporal del sistema. En Linux sin `XDG_RUNTIME_DIR`, la conexión con el demonio tampoco.
+- `engram desinstalar --borrar-datos` borra también las copias del `.env`, que llevan las mismas claves.
 - La extensión de VS Code ya no busca el motor en la carpeta abierta ni deja que un proyecto elija qué programa se lanza o qué base se abre: abrir un repositorio ajeno podía ejecutar un programa que viniera dentro. Tampoco se activa hasta que confías en la carpeta.
 - Las ventanas de la extensión que enseñan Sparks, preferencias, ajustes y resultados solo ejecutan su propio código.
 - Colmena: un Spark que sustituye a uno oculto queda oculto también; antes nacía compartido. `engram verificar` enseña los que ya estén en ese caso y cómo ocultarlos (las copias que otros hayan recibido no se pueden retirar).
