@@ -168,7 +168,7 @@ pub fn pre(ctx: &mut Contexto, crudo: &str) -> Resultado {
 fn servir_pre(ctx: &Contexto, crudo: &str, a_salvo: &Mutex<Option<Resultado>>) -> Resultado {
     let evento = evento_o_vacio(crudo);
     let conversacion = conversacion_del_payload(&evento, &ctx.config);
-    let buzon = ruta_buzon_toques(&conversacion, &ctx.temporal());
+    let buzon = ruta_buzon_toques(&conversacion, &ctx.carpeta_de_cerrojos());
 
     // `Number(x) || 0`: ausente o no numérico cuenta como 0.
     let invocacion = evento.campo("invocationNum").map_or(0.0, a_numero_js);
@@ -280,7 +280,7 @@ fn trayectoria_recortada(ctx: &Contexto, conversacion: &str, pasos: Option<f64>)
     let ruta = ruta_cerrojo(
         &format!("antigravity-pasos:{conversacion}"),
         PREFIJO_PASOS,
-        &ctx.temporal(),
+        &ctx.carpeta_de_cerrojos(),
     );
     let previo = leer_sello(&ruta);
     // Los pasos caben de sobra en un i64; el sello se escribe como entero decimal.

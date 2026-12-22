@@ -31,6 +31,7 @@ pub mod falso;
 pub mod guardas;
 pub mod herramientas;
 pub mod nodo;
+pub mod permisos;
 pub mod proceso;
 pub mod recall;
 pub mod rest;
@@ -128,10 +129,8 @@ impl Drop for LimpiezaAlPasar {
 /// macOS y 108 en Linux (`sun_path`, con su terminador); se deja un margen para no rozarlo.
 const TOPE_RUTA_SOCKET: usize = 100;
 
-/// Lo que añade el producto al `TMPDIR` de un montaje para dejar el socket del demonio:
-/// `/tmp/sugo-engram/sugo-engram-<12 hex>.sock` (el `tmp` es el de [`Cajon`](cajon::Cajon) y de los
-/// montajes, que apuntan `TMPDIR` a `<carpeta>/tmp`).
-const COLA_RUTA_SOCKET: &str = "/tmp/sugo-engram/sugo-engram-0123456789ab.sock";
+/// Lo que añade el producto a la carpeta de la base de un montaje para dejar el socket del demonio.
+const COLA_RUTA_SOCKET: &str = "/run/sugo-engram-0123456789ab.sock";
 
 /// Carpeta temporal propia de una prueba (se crea limpia). Dueño ÚNICO de dónde viven las
 /// carpetas de las pruebas con demonio.

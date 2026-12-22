@@ -13,14 +13,13 @@
 //! que reproduce `path.resolve`.
 //!
 //! Puerta pública: [`Instancia`], [`resolver_instancia`], [`hash_instancia`], [`carpeta_de_la_base`],
-//! [`ruta_registro`].
+//! [`ruta_registro`], [`carpeta_de_los_hooks`].
 
 use super::compat_node::{ContextoRutas, Plataforma};
 use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::a_minusculas;
 use crate::config::Config;
 use crate::error::ErrorTuberia;
-use crate::temporal::directorio_temporal;
 use std::path::PathBuf;
 
 /// Carpeta de la base de datos: donde viven el token, el registro y el resto del estado del demonio.
@@ -38,10 +37,23 @@ pub fn ruta_registro(ctx: &ContextoRutas, ruta_bd: &str) -> PathBuf {
     PathBuf::from(carpeta_de_la_base(ctx, ruta_bd)).join("daemon.log")
 }
 
+/// `run/` junto a la base: el socket de Unix.
+const CARPETA_DEL_SOCKET: &str = "run";
+
+/// Carpeta de los cerrojos y buzones de los hooks de la base `ruta_bd`: junto a ella, como el resto
+/// del estado del demonio, que los comparte con ellos.
+///
+/// DIFERENCIA DELIBERADA CON NODE: Node los deja en la carpeta temporal del sistema con un nombre
+/// que cualquiera puede calcular; en un equipo con varias cuentas otra podía callar los avisos o
+/// meter texto en el buzón que lee el agente.
+pub fn carpeta_de_los_hooks(ctx: &ContextoRutas, ruta_bd: &str) -> PathBuf {
+    PathBuf::from(carpeta_de_la_base(ctx, ruta_bd)).join("hooks")
+}
+
 /// Dónde vive una instancia del demonio: su extremo de tubería y su fichero de token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instancia {
-    /// `\\.\pipe\sugo-engram-<hash>` (Windows) o `<directorio>/sugo-engram-<hash>.sock` (Unix).
+    /// `\\.\pipe\sugo-engram-<hash>` (Windows) o `<carpeta>/sugo-engram-<hash>.sock` (Unix).
     pub extremo: String,
     /// `daemon.token`, junto a la base de datos.
     pub ruta_token: PathBuf,
@@ -65,14 +77,14 @@ pub fn hash_instancia(ctx: &ContextoRutas, usuario: &str, ruta_bd: &str) -> Stri
 
 /// Extremo y ruta del token de la instancia que sirve `ruta_bd`.
 ///
-/// `config` aporta `XDG_RUNTIME_DIR` y el directorio temporal (solo Unix); se pasa
-/// explícito para no leer el entorno global dentro de la función.
+/// `config` aporta `XDG_RUNTIME_DIR` y, en macOS, `TMPDIR`; se pasa explícito para no leer el
+/// entorno global dentro de la función.
 ///
 /// # Errors
 ///
-/// [`ErrorTuberia::Internal`] si en Unix el directorio de ejecución existe pero es sospechoso
-/// (enlace simbólico, ajeno o con permisos laxos: intento de secuestro del socket) o no se puede
-/// crear.
+/// [`ErrorTuberia::Internal`] si en Unix la carpeta del socket existe pero no vale (un enlace, de
+/// otra cuenta o que no se deja cerrar). Si no existe no se crea aquí ([`crear_carpeta_del_socket`]):
+/// no hay demonio, y buscarlo no debe dejar nada en una carpeta que quizá ni es una instalación.
 pub fn resolver_instancia(
     ctx: &ContextoRutas,
     usuario: &str,
@@ -82,10 +94,7 @@ pub fn resolver_instancia(
     let hash = hash_instancia(ctx, usuario, ruta_bd);
     let extremo = match ctx.plataforma {
         Plataforma::Windows => format!("\\\\.\\pipe\\sugo-engram-{hash}"),
-        Plataforma::Posix => {
-            let dir = directorio_ejecucion(config)?;
-            format!("{}/sugo-engram-{hash}.sock", dir.trim_end_matches('/'))
-        }
+        Plataforma::Posix => socket_de_unix(config, &carpeta_de_la_base(ctx, ruta_bd), &hash)?,
     };
     // Junto a la base a propósito: quien puede leer el token ya puede leer la base,
     // así que el token no amplía el perímetro (solo autentica al mismo dueño).
@@ -108,129 +117,179 @@ pub fn resolver_instancia(
     })
 }
 
-/// Directorio del socket Unix: `XDG_RUNTIME_DIR` si es una carpeta privada del usuario actual
-/// o, si no, una subcarpeta `sugo-engram` 0700 del directorio temporal. En Windows no se usa:
-/// las tuberías con nombre no viven en el sistema de ficheros.
+/// Bytes que admite la ruta de un socket de Unix (`sun_path`), con su cero final.
+const LARGO_DE_SUN_PATH: usize = if cfg!(target_os = "macos") { 104 } else { 108 };
+
+/// Dónde va el socket de Unix: la carpeta y su ruta completa.
 ///
-/// Por qué se valida `XDG_RUNTIME_DIR`: es una variable de entorno y cualquiera que lance el
-/// proceso puede apuntarla a una carpeta ajena o abierta (p. ej. `/tmp`), donde otro usuario
-/// plantaría un socket con nuestro nombre (el hash es derivable). Una carpeta que no pasa la
-/// validación no es un error: se cae al camino de reserva, que ya se crea y valida. Cliente y
-/// servidor calculan el extremo aquí, así que ambos hacen siempre la misma elección.
-fn directorio_ejecucion(config: &Config) -> Result<String, ErrorTuberia> {
-    if let Some(xdg) = config.texto("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
-        if validar_directorio_existente(
-            xdg,
-            sin_permisos_de_grupo_ni_otros,
-            "sin permisos de grupo ni de otros",
-        )
-        .is_ok()
-        {
-            return Ok(xdg.to_string());
+/// Es una regla pura de la configuración, la base y la longitud de la ruta: cliente y demonio la
+/// calculan por separado y tienen que llegar al mismo sitio. Por eso, si la carpeta elegida no
+/// sirve, es un error y nunca se prueba otra: quien la ocupara mandaría a cada uno a un sitio
+/// distinto, o al suyo.
+///
+/// 1. `XDG_RUNTIME_DIR`, si `es_privada`.
+/// 2. En macOS, `sugo-engram` dentro de `TMPDIR`, si `es_privada`: allí es una carpeta por usuario.
+/// 3. `run/` junto a la base.
+/// 4. `/tmp/sugo-engram-<uid>/`, si la anterior no cabe en `sun_path`.
+///
+/// DIFERENCIA DELIBERADA CON NODE: Node cae siempre a `<tmp>/sugo-engram`, un nombre igual para
+/// todas las cuentas en una carpeta de todos: la primera que lo crea deja a las demás sin demonio.
+fn lugar_del_socket(
+    config: &Config,
+    carpeta_de_la_base: &str,
+    nombre: &str,
+    uid: u32,
+    en_macos: bool,
+    es_privada: &dyn Fn(&str) -> bool,
+) -> (String, bool) {
+    let en = |dir: &str| format!("{}/{nombre}", dir.trim_end_matches('/'));
+    // El cero final también ocupa.
+    let cabe = |ruta: &str| ruta.len() < LARGO_DE_SUN_PATH;
+    let variable = |clave: &str| {
+        config
+            .texto(clave)
+            .filter(|v| !v.is_empty() && es_privada(v))
+    };
+    if let Some(ruta) = variable("XDG_RUNTIME_DIR").map(en).filter(|r| cabe(r)) {
+        return (ruta, false);
+    }
+    if en_macos {
+        let dentro = |t: &str| en(&format!("{}/sugo-engram", t.trim_end_matches('/')));
+        if let Some(ruta) = variable("TMPDIR").map(dentro).filter(|r| cabe(r)) {
+            return (ruta, true);
         }
     }
-    let base = format!(
-        "{}/sugo-engram",
-        directorio_temporal(config, Plataforma::Posix)
+    let junto_a_la_base = en(&format!(
+        "{}/{CARPETA_DEL_SOCKET}",
+        carpeta_de_la_base.trim_end_matches('/')
+    ));
+    if cabe(&junto_a_la_base) {
+        return (junto_a_la_base, true);
+    }
+    (en(&format!("/tmp/sugo-engram-{uid}")), true)
+}
+
+/// La ruta del socket, con su carpeta comprobada si ya existe.
+fn socket_de_unix(
+    config: &Config,
+    carpeta_de_la_base: &str,
+    hash: &str,
+) -> Result<String, ErrorTuberia> {
+    let (ruta, propia) = lugar_del_socket(
+        config,
+        carpeta_de_la_base,
+        &format!("sugo-engram-{hash}.sock"),
+        uid_del_proceso(),
+        cfg!(target_os = "macos"),
+        &carpeta_privada_del_usuario,
     );
-    asegurar_directorio_privado(&base)?;
-    Ok(base)
-}
-
-/// Modo que acepta `XDG_RUNTIME_DIR`: lo crea el sistema (normalmente 0700) y basta con que
-/// grupo y otros no tengan ningún permiso.
-#[cfg(unix)]
-fn sin_permisos_de_grupo_ni_otros(modo: u32) -> bool {
-    modo & 0o077 == 0
-}
-
-/// Modo exacto de la carpeta de reserva que creamos nosotros.
-#[cfg(unix)]
-fn exactamente_0700(modo: u32) -> bool {
-    modo & 0o777 == 0o700
-}
-
-/// Crea (o valida) el directorio del socket. Solo Unix: en Windows no hay nada que hacer.
-///
-/// FIX heredado de la revisión de seguridad de Node (TOCTOU y enlaces): el directorio
-/// se crea de forma NO recursiva y EXCLUSIVA. Si ya existía (o un tercero ganó la
-/// carrera) se valida con `symlink_metadata` —sin seguir enlaces— que es un
-/// directorio real, del usuario actual y 0700; nunca se acepta a ciegas. Un
-/// `tmp/sugo-engram` ajeno, laxo o enlazado permitiría plantar un socket con nuestro
-/// nombre (el hash es derivable) y hacer de intermediario.
-#[cfg(unix)]
-fn asegurar_directorio_privado(base: &str) -> Result<(), ErrorTuberia> {
-    use std::os::unix::fs::DirBuilderExt;
-
-    match std::fs::DirBuilder::new().mode(0o700).create(base) {
-        Ok(()) => return Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(e) => {
-            return Err(ErrorTuberia::Internal(format!(
-                "no se pudo crear el directorio del socket {base}: {e}"
-            )))
+    if propia {
+        if let Some((carpeta, _)) = ruta.rsplit_once('/') {
+            if std::fs::symlink_metadata(carpeta).is_ok() {
+                comprobar_directorio_privado(carpeta)?;
+            }
         }
     }
-    validar_directorio_existente(base, exactamente_0700, "700")
+    Ok(ruta)
 }
 
-/// Valida SIN seguir enlaces que `base` es un directorio real, del usuario actual y con un modo
-/// que `modo_valido` acepta (`esperado` solo se cita en el mensaje). Dueño único de esta
-/// comprobación: la usan la carpeta de reserva y `XDG_RUNTIME_DIR`.
 #[cfg(unix)]
-fn validar_directorio_existente(
-    base: &str,
-    modo_valido: fn(u32) -> bool,
-    esperado: &str,
-) -> Result<(), ErrorTuberia> {
+use super::usuario::uid_real as uid_del_proceso;
+
+/// En Windows el extremo no usa carpetas; la variante POSIX se compila igual para probarla.
+#[cfg(not(unix))]
+fn uid_del_proceso() -> u32 {
+    0
+}
+
+/// ¿Es `ruta` una carpeta de verdad, del usuario y cerrada a los demás? Es una variable de entorno:
+/// puede apuntar a una carpeta abierta (`/tmp`) en la que otra cuenta plante un socket con nuestro
+/// nombre.
+#[cfg(unix)]
+fn carpeta_privada_del_usuario(ruta: &str) -> bool {
     use std::os::unix::fs::MetadataExt;
-
-    let st = std::fs::symlink_metadata(base)
-        .map_err(|e| ErrorTuberia::Internal(format!("no se pudo inspeccionar {base}: {e}")))?;
-    if st.file_type().is_symlink() {
-        return Err(ErrorTuberia::Internal(format!(
-            "el directorio del socket {base} es un enlace simbólico: posible secuestro del canal local"
-        )));
-    }
-    if !st.is_dir() {
-        return Err(ErrorTuberia::Internal(format!(
-            "{base} no es un directorio: posible manipulación del directorio del socket"
-        )));
-    }
-    let uid = super::usuario::uid_real();
-    if st.uid() != uid {
-        return Err(ErrorTuberia::Internal(format!(
-            "el directorio del socket {base} no es del usuario actual (uid {} frente a {uid})",
-            st.uid()
-        )));
-    }
-    if !modo_valido(st.mode() & 0o777) {
-        return Err(ErrorTuberia::Internal(format!(
-            "el directorio del socket {base} tiene permisos {:o} en vez de {esperado}",
-            st.mode() & 0o777
-        )));
-    }
-    Ok(())
+    crate::carpeta_privada::unix::abrir_sin_seguir(ruta.as_ref())
+        .and_then(|f| f.metadata())
+        .is_ok_and(|m| m.uid() == uid_del_proceso() && m.mode() & 0o077 == 0)
 }
 
 #[cfg(not(unix))]
-fn validar_directorio_existente(
-    _base: &str,
-    _modo_valido: fn(u32) -> bool,
-    _esperado: &str,
-) -> Result<(), ErrorTuberia> {
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn sin_permisos_de_grupo_ni_otros(_modo: u32) -> bool {
+fn carpeta_privada_del_usuario(_ruta: &str) -> bool {
     true
 }
 
-/// En Windows el extremo no usa directorio: esta rama no se alcanza nunca, pero el
-/// código de la variante POSIX de `resolver_instancia` se compila en todas partes.
+/// Crea la carpeta del socket `extremo`, cerrada desde la propia creación, o comprueba la que haya.
+/// Lo llama quien va a escuchar en él.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::Internal`] si no se puede crear o la que hay no vale ([`resolver_instancia`]).
+#[cfg(unix)]
+pub(super) fn crear_carpeta_del_socket(extremo: &str) -> Result<(), ErrorTuberia> {
+    let Some((carpeta, _)) = extremo.rsplit_once('/').filter(|(c, _)| !c.is_empty()) else {
+        return Ok(());
+    };
+    match crate::carpeta_privada::crear(carpeta.as_ref()) {
+        Ok(true) => Ok(()),
+        Ok(false) => comprobar_directorio_privado(carpeta),
+        // Lo que ocupa el sitio lo describe la comprobación; el resto es un fallo del disco.
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            comprobar_directorio_privado(carpeta)
+        }
+        Err(e) => Err(ErrorTuberia::Internal(format!(
+            "no se pudo crear la carpeta de la conexión con el demonio {carpeta}: {e}"
+        ))),
+    }
+}
+
+/// Comprueba la carpeta del socket: una carpeta de verdad (sin seguir un enlace), del usuario y
+/// cerrada. Todo se mira sobre lo abierto, así que nadie la puede cambiar entre la comprobación y
+/// la respuesta.
+#[cfg(unix)]
+fn comprobar_directorio_privado(carpeta: &str) -> Result<(), ErrorTuberia> {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    let no_vale = |motivo: String| {
+        ErrorTuberia::Internal(format!(
+            "no se puede usar {carpeta} para la conexión con el demonio: {motivo}. Otra cuenta de este equipo podría hacerse pasar por Engram ahí, así que no se busca otro sitio. Quítala con `sudo rm -rf '{carpeta}'` y vuelve a intentarlo"
+        ))
+    };
+    let abierta = crate::carpeta_privada::unix::abrir_sin_seguir(carpeta.as_ref())
+        .map_err(|e| no_vale(format!("es un enlace o no es una carpeta ({e})")))?;
+    let leer = || {
+        abierta
+            .metadata()
+            .map_err(|e| no_vale(format!("no se pudo mirar ({e})")))
+    };
+    let meta = leer()?;
+    let uid = uid_del_proceso();
+    if meta.uid() != uid {
+        return Err(no_vale(format!(
+            "es de otra cuenta (uid {} y tú eres {uid})",
+            meta.uid()
+        )));
+    }
+    if meta.mode() & 0o077 == 0 {
+        return Ok(());
+    }
+    // Es nuestra: se cierra. Un disco que no guarda permisos la deja igual y ahí no hay conexión.
+    let _ = abierta.set_permissions(std::fs::Permissions::from_mode(0o700));
+    let modo = leer()?.mode() & 0o777;
+    if modo & 0o077 == 0 {
+        Ok(())
+    } else {
+        Err(no_vale(format!(
+            "está abierta a otras cuentas (permisos {modo:o}) y no se deja cerrar"
+        )))
+    }
+}
+
 #[cfg(not(unix))]
-fn asegurar_directorio_privado(_base: &str) -> Result<(), ErrorTuberia> {
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "misma firma que en Unix, donde la carpeta puede no valer"
+)]
+fn comprobar_directorio_privado(_carpeta: &str) -> Result<(), ErrorTuberia> {
     Ok(())
 }
 
@@ -290,28 +349,114 @@ mod pruebas {
         assert_eq!(i.ruta_token, PathBuf::from("/d/daemon.token"));
     }
 
-    /// Una carpeta de `XDG_RUNTIME_DIR` con permisos para grupo u otros (o que no existe) no se
-    /// usa: el socket cae a la reserva `<tmp>/sugo-engram`, igual para cliente y servidor.
+    fn lugar(pares: &[(&str, &str)], base: &str, en_macos: bool) -> (String, bool) {
+        let config = Config::desde_pares(pares.iter().copied());
+        // Privadas, las que lo dicen en su nombre.
+        lugar_del_socket(&config, base, "s.sock", 1000, en_macos, &|r| {
+            r.contains("privada")
+        })
+    }
+
+    #[test]
+    fn el_lugar_del_socket_depende_solo_de_lo_que_ven_cliente_y_demonio() {
+        let xdg = ("XDG_RUNTIME_DIR", "/privada/1000/");
+        let tmp = ("TMPDIR", "/privada/T/");
+        assert_eq!(lugar(&[xdg], "/d", false).0, "/privada/1000/s.sock");
+        assert_eq!(lugar(&[xdg, tmp], "/d", true).0, "/privada/1000/s.sock");
+        // Sin `XDG_RUNTIME_DIR` que valga, junto a la base: ni el `TMPDIR` de Linux cuenta.
+        for pares in [&[][..], &[tmp], &[("XDG_RUNTIME_DIR", "/tmp"), tmp]] {
+            assert_eq!(lugar(pares, "/d", false), ("/d/run/s.sock".into(), true));
+        }
+        assert_eq!(lugar(&[], "/", false).0, "/run/s.sock");
+        // En macOS, su `TMPDIR` si es privado; si no, la misma regla.
+        assert_eq!(
+            lugar(&[tmp], "/d", true),
+            ("/privada/T/sugo-engram/s.sock".into(), true)
+        );
+        assert_eq!(lugar(&[("TMPDIR", "/tmp")], "/d", true).0, "/d/run/s.sock");
+    }
+
+    #[test]
+    fn una_ruta_que_no_cabe_va_a_la_carpeta_del_usuario_en_tmp() {
+        // `/` + relleno + `/run/s.sock`: la última que cabe deja sitio para el cero final.
+        let base =
+            |largo: usize| format!("/{}", "a".repeat(largo - "/".len() - "/run/s.sock".len()));
+        let justa = lugar(&[], &base(LARGO_DE_SUN_PATH - 1), false).0;
+        assert_eq!(justa.len(), LARGO_DE_SUN_PATH - 1);
+        assert_eq!(
+            lugar(&[], &base(LARGO_DE_SUN_PATH), false),
+            ("/tmp/sugo-engram-1000/s.sock".into(), true)
+        );
+        let larga = format!("/privada/{}", "x".repeat(LARGO_DE_SUN_PATH));
+        assert_eq!(
+            lugar(
+                &[("XDG_RUNTIME_DIR", &larga), ("TMPDIR", &larga)],
+                "/d",
+                true
+            )
+            .0,
+            "/d/run/s.sock"
+        );
+    }
+
+    /// La carpeta de `XDG_RUNTIME_DIR` abierta o inexistente no se usa. Buscar al demonio no crea
+    /// nada; al escuchar, la de reserva nace cerrada y el cliente calcula lo mismo que antes.
     #[cfg(unix)]
     #[test]
-    fn xdg_abierto_o_inexistente_cae_a_la_reserva() {
-        let tmp = carpeta_con_modo(0o700);
-        let abierta = carpeta_con_modo(0o755);
+    fn un_xdg_que_no_vale_lleva_el_socket_junto_a_la_base() {
+        use std::os::unix::fs::PermissionsExt;
+        let casa = carpeta_con_modo(0o755);
+        let casa_ruta = casa.ruta().to_string_lossy().into_owned();
+        let base = format!("{casa_ruta}/data/m.db");
         let ctx = ContextoRutas::nuevo(Plataforma::Posix, "/x");
-        let tmp_ruta = tmp.ruta().to_string_lossy().into_owned();
-        let reserva = format!("{tmp_ruta}/sugo-engram/sugo-engram-");
-        for xdg in [
-            abierta.ruta().to_string_lossy().into_owned(),
-            format!("{tmp_ruta}/no-existe"),
-        ] {
-            let cfg = Config::desde_pares([
-                ("XDG_RUNTIME_DIR", xdg.as_str()),
-                ("TMPDIR", tmp_ruta.as_str()),
-            ]);
-            let i = resolver_instancia(&ctx, "u", "/d/m.db", &cfg).unwrap();
-            assert!(i.extremo.starts_with(&reserva), "{xdg}: {}", i.extremo);
-            let de_nuevo = resolver_instancia(&ctx, "u", "/d/m.db", &cfg).unwrap();
-            assert_eq!(i.extremo, de_nuevo.extremo, "cliente y servidor coinciden");
+        for xdg in [casa_ruta.clone(), format!("{casa_ruta}/no-existe")] {
+            let cfg = Config::desde_pares([("XDG_RUNTIME_DIR", xdg.as_str())]);
+            let i = resolver_instancia(&ctx, "u", &base, &cfg).unwrap();
+            assert!(i
+                .extremo
+                .starts_with(&format!("{casa_ruta}/data/run/sugo-engram-")));
+            assert!(!casa.ruta().join("data").exists());
+            crear_carpeta_del_socket(&i.extremo).unwrap();
+            assert_eq!(resolver_instancia(&ctx, "u", &base, &cfg).unwrap(), i);
+            crear_carpeta_del_socket(&i.extremo).unwrap();
+            for c in ["data", "data/run"] {
+                let m = std::fs::metadata(casa.ruta().join(c)).unwrap();
+                assert_eq!(m.permissions().mode() & 0o077, 0, "{c}");
+            }
+            std::fs::remove_dir_all(casa.ruta().join("data")).unwrap();
+        }
+    }
+
+    /// Una carpeta nuestra que se quedó abierta se cierra; un enlace o un fichero en su sitio, no.
+    #[cfg(unix)]
+    #[test]
+    fn la_carpeta_del_socket_ocupada_es_un_error_claro() {
+        use std::os::unix::fs::PermissionsExt;
+        let c = carpeta_con_modo(0o700);
+        let en = |n: &str| c.ruta().join(n).to_string_lossy().into_owned();
+        std::fs::create_dir(en("abierta")).unwrap();
+        std::fs::set_permissions(en("abierta"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        comprobar_directorio_privado(&en("abierta")).unwrap();
+        let modo = std::fs::metadata(en("abierta"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(modo & 0o777, 0o700);
+        std::os::unix::fs::symlink(en("abierta"), en("enlace")).unwrap();
+        std::fs::write(en("fichero"), "x").unwrap();
+        for ocupada in ["enlace", "fichero"] {
+            for e in [
+                comprobar_directorio_privado(&en(ocupada)).unwrap_err(),
+                crear_carpeta_del_socket(&en(&format!("{ocupada}/s.sock"))).unwrap_err(),
+            ] {
+                let e = e.to_string();
+                assert!(e.contains(&en(ocupada)) && e.contains("sudo rm -rf"), "{e}");
+            }
+        }
+        // De otra cuenta: la raíz del sistema es de root (si la prueba no corre como root).
+        if uid_del_proceso() != 0 {
+            let e = comprobar_directorio_privado("/").unwrap_err().to_string();
+            assert!(e.contains("otra cuenta"), "{e}");
         }
     }
 }

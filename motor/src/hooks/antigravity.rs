@@ -281,7 +281,10 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         equivalente.unwrap_or(nombre),
         ID_CLIENTE,
     );
-    depositar_en_buzon(&ruta_buzon_toques(&conversacion, &ctx.temporal()), &texto);
+    depositar_en_buzon(
+        &ruta_buzon_toques(&conversacion, &ctx.carpeta_de_cerrojos()),
+        &texto,
+    );
     salida
 }
 

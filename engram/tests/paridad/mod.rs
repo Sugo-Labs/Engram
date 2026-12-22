@@ -6,7 +6,7 @@
 //!
 //! Cada vector (`engram/tests/vectores/*.json`) es un caso —una o varias llamadas con su entrada y su
 //! entorno más el estado previo del cajón— con la salida ESPERADA: stdout, código de salida, stderr
-//! y los ficheros que deja el hook en su carpeta temporal. El arnés lanza el ejecutable de Rust con la
+//! y los ficheros que deja el hook junto a la base. El arnés lanza el ejecutable de Rust con la
 //! misma entrada y entorno en un cajón aislado (carpeta temporal y registro canary propios) y compara
 //! byte a byte, normalizando solo lo inherentemente variable: las marcas de tiempo.
 //!
@@ -77,9 +77,9 @@ pub enum Previo {
         prefijo: String,
         contenido: String,
     },
-    /// Fichero de nombre exacto en la carpeta temporal.
+    /// Fichero de nombre exacto en la carpeta de cerrojos de los hooks.
     Fichero { nombre: String, contenido: String },
-    /// Fichero en la raíz del cajón (fuera de la carpeta temporal, así que NO se compara): para
+    /// Fichero en la raíz del cajón (fuera de la carpeta de cerrojos, así que NO se compara): para
     /// lo que el hook lee pero no deja rastro, como un transcript con marcas de tiempo.
     /// `{ISO-N}` y `{ISO+N}` se sustituyen por la hora actual menos/más N ms en ISO-8601.
     EnCajon { nombre: String, contenido: String },
@@ -152,7 +152,7 @@ pub struct Caso {
     pub hook: String,
     pub llamadas: Vec<Llamada>,
     pub previos: Vec<Previo>,
-    /// La carpeta temporal apuntada por `TEMP`/`TMPDIR` NO existe.
+    /// La carpeta temporal NO existe y la de cerrojos no se puede crear.
     pub sin_tmp: bool,
     pub stderr: ModoStderr,
     pub demonio: Demonio,
@@ -256,12 +256,23 @@ const HOOKS_DE_DEMONIO: [&str; 5] = [
 ];
 
 /// Ruta que Node o Rust interpretarán como base de datos del caso, según su demonio.
-fn ruta_bd(caso: &Caso, cajon: &Path) -> Option<PathBuf> {
+///
+/// También la lleva el hook que no habla con el demonio: junto a ella deja sus cerrojos, y sin fijarla
+/// caerían en la carpeta de datos del repositorio. Con `sin_tmp` no se puede escribir ahí.
+fn ruta_bd(caso: &Caso, cajon: &Path) -> PathBuf {
     match &caso.demonio {
-        Demonio::Sin => None,
-        Demonio::Ninguno => Some(base_imposible(cajon)),
-        Demonio::Real | Demonio::Falso(_) => Some(cajon.join("memorias.db")),
+        Demonio::Ninguno => base_imposible(cajon),
+        Demonio::Sin if caso.sin_tmp => base_imposible(cajon),
+        Demonio::Sin | Demonio::Real | Demonio::Falso(_) => cajon.join("memorias.db"),
     }
+}
+
+/// Carpeta de cerrojos y buzones de los hooks del caso.
+fn carpeta_de_cerrojos(caso: &Caso, cajon: &Path) -> PathBuf {
+    engram_motor::tuberia::extremo::carpeta_de_los_hooks(
+        &engram_motor::tuberia::ContextoRutas::del_proceso(),
+        &ruta_bd(caso, cajon).to_string_lossy(),
+    )
 }
 
 /// Un demonio vivo de un caso, para apagarlo al terminar pase lo que pase. También lo usa el
@@ -284,15 +295,17 @@ impl DemonioVivo {
     /// Prepara el demonio del caso. El real NO se arranca: lo arranca el hook (D-1).
     fn preparar(caso: &Caso, cajon: &Path) -> Self {
         let bd = ruta_bd(caso, cajon);
-        let falso = match (&caso.demonio, &bd) {
-            (Demonio::Ninguno, _) => {
-                crear_base_imposible(cajon);
-                None
-            }
-            (Demonio::Falso(cfg), Some(bd)) => Some(demonio_falso::lanzar_falso(cajon, bd, cfg)),
+        if bd == base_imposible(cajon) {
+            crear_base_imposible(cajon);
+        }
+        let falso = match &caso.demonio {
+            Demonio::Falso(cfg) => Some(demonio_falso::lanzar_falso(cajon, &bd, cfg)),
             _ => None,
         };
-        Self { falso, bd }
+        Self {
+            falso,
+            bd: (caso.demonio != Demonio::Sin).then_some(bd),
+        }
     }
 
     /// Apaga lo que haya: el falso deja de escuchar y retira su testigo; el real (si el cliente lo
@@ -311,9 +324,7 @@ impl DemonioVivo {
         // entorno entero de esta máquina) para que el cliente mire el mismo sitio y el demonio no
         // pueda quedar huérfano reteniendo el cajón.
         // Sin extremo calculable no hay demonio que apagar: el proceso bajo prueba se lanzó con ese
-        // mismo entorno y tampoco pudo calcularlo, así que no pudo arrancar ni escuchar a ninguno.
-        // Es el caso de la base imposible en Unix sin `XDG_RUNTIME_DIR`: su carpeta es un fichero y
-        // `<carpeta>/tmp/sugo-engram` no se puede crear (antes, `unwrap` dentro de este `Drop`).
+        // mismo entorno y tampoco pudo calcularlo (un `unwrap` aquí abortaría dentro de este `Drop`).
         if let Some(dir) = bd.parent() {
             let xdg = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
             if let Ok(extremo) = comun::demonio::extremo_de(dir, &bd, xdg.as_deref()) {
@@ -383,23 +394,24 @@ pub fn ejecutar(caso: &Caso) -> Observado {
         std::fs::create_dir_all(&tmp).unwrap();
     }
     let canary = cajon.join("canary.jsonl");
+    let cerrojos = carpeta_de_cerrojos(caso, &cajon);
     for p in &caso.previos {
+        if !matches!(p, Previo::EnCajon { .. }) {
+            assert!(!caso.sin_tmp, "un previo exige poder escribir cerrojos");
+            std::fs::create_dir_all(&cerrojos).unwrap();
+        }
         match p {
             Previo::Cerrojo {
                 clave,
                 prefijo,
                 contenido,
-            } => {
-                assert!(!caso.sin_tmp, "un previo exige carpeta temporal");
-                std::fs::write(
-                    ruta_cerrojo(clave, prefijo, &tmp),
-                    expandir_tiempo(contenido),
-                )
-                .unwrap()
-            }
+            } => std::fs::write(
+                ruta_cerrojo(clave, prefijo, &cerrojos),
+                expandir_tiempo(contenido),
+            )
+            .unwrap(),
             Previo::Fichero { nombre, contenido } => {
-                assert!(!caso.sin_tmp, "un previo exige carpeta temporal");
-                std::fs::write(tmp.join(nombre), expandir_tiempo(contenido)).unwrap()
+                std::fs::write(cerrojos.join(nombre), expandir_tiempo(contenido)).unwrap()
             }
             Previo::EnCajon { nombre, contenido } => {
                 std::fs::write(cajon.join(nombre), expandir_tiempo(contenido)).unwrap()
@@ -419,12 +431,12 @@ pub fn ejecutar(caso: &Caso) -> Observado {
         (llamadas, peticiones)
     };
     let mut ficheros = BTreeMap::new();
-    if tmp.is_dir() {
-        for e in std::fs::read_dir(&tmp).unwrap() {
+    // La carpeta temporal se mira también: nada debe caer ya en ella.
+    for carpeta in [&tmp, &cerrojos].into_iter().filter(|c| c.is_dir()) {
+        for e in std::fs::read_dir(carpeta).unwrap() {
             let e = e.unwrap();
-            // Solo ficheros regulares: sin XDG_RUNTIME_DIR (macOS) el cliente crea
-            // `tmp/sugo-engram/` con el socket dentro, y un socket o una carpeta no son
-            // «lo que deja el hook» (leerlos da error de «es una carpeta»).
+            // Solo ficheros regulares: en macOS `tmp/sugo-engram/` lleva el socket dentro, y una
+            // carpeta no es «lo que deja el hook».
             if !e.file_type().unwrap().is_file() {
                 continue;
             }
@@ -478,14 +490,13 @@ fn lanzar(caso: &Caso, llamada: &Llamada, tmp: &Path, canary: &Path, cajon: &Pat
     orden
         .env("ENGRAM_HOOK_LOG", canary)
         .env("ENGRAM_DISABLE_UPDATE_CHECK", "1");
-    if let Some(bd) = ruta_bd(caso, cajon) {
+    orden.env("MCP_MEMORY_DB", ruta_bd(caso, cajon));
+    if caso.demonio != Demonio::Sin {
         // Todo lo que un demonio lanzado por el hook heredaría: base temporal propia y sin
         // colmena, REST ni precarga del modelo (como `tests/daemon-e2e.test.js`). El ámbito
         // fijo evita que los vectores dependan del nombre de la carpeta del repositorio.
         comun::entorno::apagar_lo_del_demonio(&mut orden);
-        orden
-            .env("MCP_MEMORY_DB", bd)
-            .env("ENGRAM_PROJECT_SCOPE", "proyecto-prueba");
+        orden.env("ENGRAM_PROJECT_SCOPE", "proyecto-prueba");
     }
     for (k, v) in &llamada.env {
         let v = v.replace("{CAJON}", &cajon.to_string_lossy());

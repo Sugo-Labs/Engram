@@ -70,9 +70,9 @@ use crate::compat_js::recortar_js;
 use crate::config::Config;
 use crate::error::ErrorHook;
 use crate::rutas::Rutas;
-use crate::temporal::directorio_temporal;
-use crate::tuberia::Plataforma;
-use std::path::PathBuf;
+use crate::tuberia::extremo::carpeta_de_los_hooks;
+use crate::tuberia::ContextoRutas;
+use std::path::{Path, PathBuf};
 
 /// Entorno de ejecución de un hook: variables ya resueltas y raíz de instalación.
 #[derive(Debug, Clone)]
@@ -81,6 +81,9 @@ pub struct Contexto {
     pub config: Config,
     /// Raíz de instalación y rutas que cuelgan de ella.
     pub rutas: Rutas,
+    /// La base del corpus si quien arma el contexto ya la sabe (el demonio); si no, sale de la
+    /// configuración.
+    base: Option<PathBuf>,
 }
 
 impl Contexto {
@@ -94,12 +97,24 @@ impl Contexto {
         Ok(Self {
             config: Config::desde_proceso(),
             rutas: Rutas::detectar().map_err(ErrorHook::Rutas)?,
+            base: None,
         })
     }
 
     /// Contexto explícito (pruebas, demonio).
     pub fn nuevo(config: Config, rutas: Rutas) -> Self {
-        Self { config, rutas }
+        Self {
+            config,
+            rutas,
+            base: None,
+        }
+    }
+
+    /// Fija la base del corpus: la del demonio puede no estar en la configuración.
+    #[must_use]
+    pub fn con_base(mut self, ruta_bd: &Path) -> Self {
+        self.base = Some(ruta_bd.to_path_buf());
+        self
     }
 
     /// Vuelca el `.env` de la raíz sin pisar lo ya definido (`loadEnv` de Node).
@@ -110,10 +125,15 @@ impl Contexto {
         let _ = self.config.cargar_env(&self.rutas.archivo_env());
     }
 
-    /// Carpeta temporal donde viven cerrojos y buzones (`os.tmpdir()` de Node).
-    /// Se calcula en cada llamada porque `TMPDIR`/`TEMP` pueden venir del `.env`.
-    pub fn temporal(&self) -> PathBuf {
-        PathBuf::from(directorio_temporal(&self.config, Plataforma::actual()))
+    /// Carpeta de cerrojos y buzones ([`carpeta_de_los_hooks`]): la misma para el hook y para el
+    /// demonio, que se turnan para no avisar dos veces. Por eso mira el `.env` aunque el hook aún
+    /// no lo haya cargado.
+    pub fn carpeta_de_cerrojos(&self) -> PathBuf {
+        let base = self
+            .base
+            .clone()
+            .unwrap_or_else(|| self.rutas.base_con_env(&self.config));
+        carpeta_de_los_hooks(&ContextoRutas::del_proceso(), &base.to_string_lossy())
     }
 
     /// Ruta del registro del canary (`hookLogPath`), o `None` si está apagado.

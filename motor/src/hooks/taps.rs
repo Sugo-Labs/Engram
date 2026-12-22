@@ -120,7 +120,7 @@ pub fn decidir_en(
     if let Some(agente) = agente {
         clave = format!("{clave}:{agente}");
     }
-    let cerrojo = ruta_cerrojo(&clave, "engram-tap", &ctx.temporal());
+    let cerrojo = ruta_cerrojo(&clave, "engram-tap", &ctx.carpeta_de_cerrojos());
     if cerrojo_vigente(&cerrojo, ventana_ms(&ctx.config), ahora as f64) {
         return String::new();
     }
@@ -172,9 +172,7 @@ mod pruebas {
     fn cada_agente_de_la_sesion_recibe_su_toque_una_vez() {
         let dir = std::env::temp_dir().join(format!("engram-taps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let carpeta = dir.to_string_lossy().into_owned();
-        let config =
-            Config::desde_pares([("TEMP", carpeta.as_str()), ("TMPDIR", carpeta.as_str())]);
+        let config = Config::desde_pares::<_, &str, &str>([]);
         let ctx = Contexto::nuevo(config, crate::rutas::Rutas::desde_raiz(dir.clone()));
         let genoma = Genoma::cargar(&super::super::genoma::ruta_genoma(std::path::Path::new(
             concat!(env!("CARGO_MANIFEST_DIR"), "/.."),

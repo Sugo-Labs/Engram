@@ -113,7 +113,7 @@ fn retardo_a_la_proxima_hora_acotado_y_sin_aparcadas() {
     assert_eq!(r.retardo(&b, T).unwrap(), Some(0), "vencida sin intentar");
     // Sin oído se aparca, y una aparcada ya no adelanta el reloj (sin bucle caliente).
     let entrega = Entrega {
-        temporal: &c.fichero(""),
+        cerrojos: &c.fichero(""),
         zona: ZonaHoraria::Fija { minutos: 120 },
     };
     let d = r.disparar(&b, &Oidos::default(), T, &entrega).unwrap();
@@ -160,7 +160,7 @@ fn entrega_candado_y_limites() {
         ..Oidos::default()
     };
     let entrega = Entrega {
-        temporal: &tmp,
+        cerrojos: &tmp,
         zona: ZonaHoraria::Fija { minutos: 120 },
     };
     // Candado previo de S1 para la de usuario: ya avisada por el latido → no se repite.
@@ -214,7 +214,7 @@ fn una_conexion_rota_aparca_y_el_alta_la_reintenta() {
         ..Oidos::default()
     };
     let entrega = Entrega {
-        temporal: &tmp,
+        cerrojos: &tmp,
         zona: ZonaHoraria::Fija { minutos: 0 },
     };
     assert_eq!(r.disparar(&b, &oidos, T, &entrega).unwrap().aparcadas, 1);

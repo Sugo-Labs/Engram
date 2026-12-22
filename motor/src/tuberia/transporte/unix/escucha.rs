@@ -1,7 +1,7 @@
 //! Lado servidor del transporte de Unix: el socket de dominio Unix del demonio.
 //!
 //! Permisos (según la especificación del demonio, 0600 el socket y 0700 su carpeta; la
-//! carpeta ya la deja lista `tuberia::extremo`):
+//! carpeta la deja lista `tuberia::extremo`, a petición de [`Escucha::abrir`]):
 //!
 //! - Lo que protege el socket desde el primer instante es su CARPETA privada (0700, del usuario):
 //!   nadie más puede llegar a la ruta mientras se enlaza. Tras `bind` se le fijan 0600 al socket y,
@@ -20,6 +20,7 @@
 
 use super::Conexion;
 use crate::error::ErrorTuberia;
+use crate::tuberia::extremo::crear_carpeta_del_socket;
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -45,14 +46,15 @@ pub struct Escucha {
 }
 
 impl Escucha {
-    /// Enlaza el socket `extremo` (dentro de su carpeta privada) y lo deja en 0600.
+    /// Enlaza el socket `extremo` en su carpeta privada, que crea si falta, y lo deja en 0600.
     ///
     /// # Errors
     ///
     /// [`ErrorEscucha::Ocupado`] si la ruta está en uso o el permiso se deniega;
-    /// [`ErrorEscucha::Otro`] si no se le pueden fijar los permisos al socket (se retira) o ante
-    /// cualquier otro fallo del sistema.
+    /// [`ErrorEscucha::Otro`] si su carpeta no vale, si no se le pueden fijar los permisos al socket
+    /// (se retira) o ante cualquier otro fallo del sistema.
     pub fn abrir(extremo: &str) -> Result<Self, ErrorEscucha> {
+        crear_carpeta_del_socket(extremo).map_err(|e| ErrorEscucha::Otro(e.to_string()))?;
         match UnixListener::bind(extremo) {
             Ok(listener) => {
                 // Sin `umask`: es del proceso entero y afectaría a lo que creen los demás hilos.
@@ -172,6 +174,21 @@ mod pruebas {
         assert_eq!(modo(&dir), 0o700);
         assert_eq!(modo(&socket), 0o600);
         escucha.retirar_socket();
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn la_carpeta_del_socket_se_crea_cerrada_y_un_enlace_en_su_sitio_no_vale() {
+        let dir = carpeta_privada("falta");
+        let socket = dir.join("run").join("s.sock");
+        let escucha = Escucha::abrir(socket.to_str().unwrap()).unwrap();
+        assert_eq!(modo(&dir.join("run")), 0o700);
+        escucha.retirar_socket();
+        std::os::unix::fs::symlink(dir.join("run"), dir.join("enlace")).unwrap();
+        let socket = dir.join("enlace").join("s.sock");
+        let error = Escucha::abrir(socket.to_str().unwrap()).err();
+        assert!(matches!(error, Some(ErrorEscucha::Otro(_))), "{error:?}");
+        assert!(!socket.exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
