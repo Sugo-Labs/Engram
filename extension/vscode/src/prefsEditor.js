@@ -105,9 +105,9 @@ class PrefsEditorPanel {
     return `
     <div class="card" id="pref-${escapeHtml(id)}" data-id="${escapeHtml(id)}">
       <div class="head"><span class="hid">#${escapeHtml(id)}</span>${fecha ? `<span class="fecha">${escapeHtml(fecha)}</span>` : ''}</div>
-      <label>Trigger</label>
+      <label>Disparador</label>
       <textarea class="trigger" rows="2" data-orig="${escapeHtml(p.trigger || '')}">${escapeHtml(p.trigger || '')}</textarea>
-      <label>Lesson</label>
+      <label>Regla</label>
       <textarea class="lesson" rows="4" data-orig="${escapeHtml(p.lesson || '')}">${escapeHtml(p.lesson || '')}</textarea>
       <div class="actions">
         <button class="save" disabled>Guardar</button>
@@ -186,9 +186,9 @@ ${politica.meta}
   <div class="card nueva" id="pref-nueva">
     <div class="head"><span class="hid">＋ Nueva preferencia</span></div>
     <div class="fecha">Se crea en las generales, que se cargan siempre.</div>
-    <label>Trigger</label>
+    <label>Disparador</label>
     <textarea class="trigger" rows="2" placeholder="Situación que dispara la preferencia…"></textarea>
-    <label>Lesson</label>
+    <label>Regla</label>
     <textarea class="lesson" rows="4" placeholder="La regla / preferencia concreta…"></textarea>
     <div class="actions"><button class="create" disabled>Crear preferencia</button></div>
   </div>

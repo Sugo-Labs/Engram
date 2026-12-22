@@ -184,3 +184,9 @@ test('editor con un motor anterior: agrupa sin el cuándo y escapa los nombres',
     '&lt;i&gt; · 1 preferencia'
   ]);
 });
+
+test('editor: los campos se rotulan como en el Panel, en las tarjetas y en el alta', (t) => {
+  const { panel } = editor(t, { preferencias: [PREFS[0]], capas: CAPAS });
+  const rotulos = [...panel.webview.html.matchAll(/<label>([^<]*)<\/label>/g)].map((m) => m[1]);
+  assert.deepEqual(rotulos, ['Disparador', 'Regla', 'Disparador', 'Regla']);
+});

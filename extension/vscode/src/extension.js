@@ -552,9 +552,9 @@ function registrarComandos(context) {
 
   reg('sugoEngram.prefNueva', async () => {
     requireCore();
-    const trigger = await vscode.window.showInputBox({ prompt: 'Preferencia — situación/trigger' });
+    const trigger = await vscode.window.showInputBox({ prompt: 'Preferencia: disparador (cuándo aplica)' });
     if (!trigger) return;
-    const lesson = await vscode.window.showInputBox({ prompt: 'Preferencia — regla/lesson' });
+    const lesson = await vscode.window.showInputBox({ prompt: 'Preferencia: regla' });
     if (!lesson) return;
     await aplicarPlanDePrefs(prefsPlan.planCrear(trigger, lesson));
     vscode.window.showInformationMessage('Preferencia creada.');
@@ -566,7 +566,7 @@ function registrarComandos(context) {
     const pref = item && item._pref;
     if (!pref || pref.id == null) { vscode.window.showErrorMessage('Preferencia sin id.'); return; }
     const lesson = await vscode.window.showInputBox({
-      prompt: `Editar preferencia #${pref.id} — nueva regla/lesson`,
+      prompt: `Editar preferencia #${pref.id}: nueva regla`,
       value: pref.lesson || '',
     });
     if (lesson == null) return;
