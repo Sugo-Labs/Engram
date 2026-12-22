@@ -633,3 +633,45 @@ fn cada_texto_dice_donde_y_con_que_orden_se_arregla() {
     let motivo = i.negativa().unwrap();
     assert!(motivo.contains("Dentro de X hay 4 "), "{motivo}");
 }
+
+#[test]
+fn un_mismo_problema_se_dice_una_vez_y_los_distintos_todos() {
+    let raiz = Path::new("Engram");
+    let datos = raiz.join("data");
+    let base = datos.join("memories.db");
+    let de = |pasos: &[(&Path, Que)]| {
+        let mut i = Informe::default();
+        for (ruta, que) in pasos {
+            i.anotar(ruta, que.clone());
+        }
+        i.hallazgos
+            .into_iter()
+            .map(|h| (h.ruta, h.que))
+            .collect::<Vec<_>>()
+    };
+    let solo = |ruta: &Path| vec![(ruta.to_path_buf(), Que::Abierta)];
+    // La carpeta abierta con lo de dentro abierto, llegue en el orden que llegue.
+    for orden in [
+        [raiz, &datos, &base],
+        [&base, &datos, raiz],
+        [&datos, raiz, &base],
+    ] {
+        let pasos = orden.map(|r| (r, Que::Abierta));
+        assert_eq!(de(&pasos), solo(raiz), "{orden:?}");
+    }
+    // Con la raíz cerrada manda la carpeta de dentro que está abierta.
+    let pasos = [(&*datos, Que::Abierta), (&*base, Que::Abierta)];
+    assert_eq!(de(&pasos), solo(&datos));
+    // Un nombre que solo empieza igual no está dentro.
+    let vecina = Path::new("Engram2");
+    let pasos = [(raiz, Que::Abierta), (vecina, Que::Abierta)];
+    assert_eq!(de(&pasos).len(), 2);
+    // Problemas distintos en los mismos sitios se conservan todos.
+    let distintos = [
+        (raiz, Que::Abierta),
+        (&datos, Que::AjenosDentro(2)),
+        (&base, Que::PermisosNegados),
+        (raiz, Que::AbiertosDentro(1)),
+    ];
+    assert_eq!(de(&distintos).len(), 4);
+}

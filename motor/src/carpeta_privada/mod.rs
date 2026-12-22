@@ -631,7 +631,15 @@ fn disco_sin_permisos(v: &Vista<'_>) -> bool {
 }
 
 impl Informe {
+    /// Un mismo problema se dice una vez: con la carpeta ya anotada, lo de dentro sobra, porque su
+    /// orden lo arregla también. Vale en los dos órdenes de llegada.
     fn anotar(&mut self, ruta: &Path, que: Que) {
+        let mismas = self.hallazgos.iter().filter(|h| h.que == que);
+        if ya_nombrada(ruta, mismas.map(|h| h.ruta.as_path())) {
+            return;
+        }
+        self.hallazgos
+            .retain(|h| h.que != que || !ya_nombrada(&h.ruta, [ruta]));
         self.hallazgos.push(Hallazgo {
             ruta: ruta.to_path_buf(),
             que,
@@ -689,10 +697,8 @@ impl Informe {
             .iter()
             // Con la carpeta ya nombrada, lo de dentro sobra.
             .filter(|r| {
-                !self
-                    .cerradas
-                    .iter()
-                    .any(|otra| otra != *r && r.starts_with(otra))
+                let otras = self.cerradas.iter().filter(|otra| otra != r);
+                !ya_nombrada(r, otras.map(PathBuf::as_path))
             })
             .map(|r| {
                 format!(
@@ -703,6 +709,11 @@ impl Informe {
             .chain(self.hallazgos.iter().map(Hallazgo::texto))
             .collect()
     }
+}
+
+/// ¿Es `ruta` alguna de `nombradas` o cuelga de una de ellas?
+fn ya_nombrada<'a>(ruta: &Path, nombradas: impl IntoIterator<Item = &'a Path>) -> bool {
+    nombradas.into_iter().any(|n| ruta.starts_with(n))
 }
 
 impl Hallazgo {
