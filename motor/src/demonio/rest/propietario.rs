@@ -8,8 +8,8 @@
 //!
 //! Root cuenta como propio: puede leer la base de todas formas, y en WSL el navegador de Windows
 //! llega por un proceso de root. Una fila de root SIN inodo es otra cosa: así publica el núcleo un
-//! socket que su proceso ya ha cerrado, sin decir de quién era, de modo que se toma por ajeno. En macOS la que ya no tiene
-//! socket se pasa por alto, como si no estuviera.
+//! socket que su proceso ya ha cerrado, sin decir de quién era, de modo que se toma por ajeno. En
+//! macOS la que ya no tiene socket se pasa por alto, como si no estuviera.
 //!
 //! No saberlo no es una respuesta única, porque otro usuario puede provocarlo: con miles de sockets
 //! suyos la tabla pasa del tope, y agotando los descriptores del demonio no se puede ni abrir. Por eso
