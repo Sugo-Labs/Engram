@@ -34,8 +34,8 @@
 )]
 
 mod escucha;
-mod ffi;
-mod seguridad;
+pub(crate) mod ffi;
+pub(crate) mod seguridad;
 
 pub use escucha::{instancias_fallidas, ErrorEscucha, Escucha};
 pub use seguridad::DescriptorUsuario;

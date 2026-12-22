@@ -15,9 +15,11 @@
 //!
 //! Puerta pública: [`escribir`], [`escribir_privado`], [`escribir_con_modo`], [`sincronizar_fichero`],
 //! [`renombrar_duradero`] y [`sincronizar_directorio_de`]; y, solo
-//! dentro del crate, `crear_privado` (la creación exclusiva con permisos restringidos desde el
-//! primer instante, que comparten el temporal de [`escribir_privado`] y el testigo del demonio).
+//! dentro del crate, `abrir_para_anadir` (registros), `copiar_privada` (bases) y `crear_privado` (la
+//! creación exclusiva con permisos restringidos desde el primer instante, que comparten el temporal
+//! de toda escritura y el testigo del demonio).
 
+use crate::reintento::con_reintento;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -33,8 +35,9 @@ static CONTADOR: AtomicU64 = AtomicU64::new(0);
 ///
 /// - Si `ruta` es un enlace simbólico se escribe sobre su destino real: sustituir el enlace por
 ///   un fichero normal rompería a quien lo apunta (p. ej. ajustes versionados en otro sitio).
-/// - Si el destino existía, el temporal hereda sus permisos antes del renombrado: un fichero
-///   privado (`0600`) no debe quedar legible por otros tras reescribirlo.
+/// - Si el destino existía, el temporal recibe sus permisos antes del renombrado (en Windows,
+///   también su lista de acceso): un fichero privado no debe quedar legible por otros tras
+///   reescribirlo, ni uno compartido dejar de estarlo. Uno nuevo recibe los normales de su carpeta.
 /// - Ante cualquier fallo se borra el temporal y se devuelve el error original; el destino no
 ///   se toca.
 ///
@@ -163,32 +166,106 @@ fn escribir_y_renombrar(
     contenido: &[u8],
     permisos: Permisos,
 ) -> io::Result<()> {
-    // Creación exclusiva en las TRES variantes de `Permisos` (dos con `create_new` directo y
-    // `Privados` con `crear_privado`, que también es exclusiva): jamás se pisa un fichero ajeno
-    // que casualmente tuviera ese nombre.
-    let mut f = match permisos {
-        Permisos::DelDestino | Permisos::Modo(_) => fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(temporal)?,
-        Permisos::Privados => crear_privado(temporal)?,
-    };
+    // Nace privado sea cual sea el resultado: con los permisos de la carpeta habría un instante en
+    // el que otra cuenta lee lo que el destino no deja leer. Y en exclusiva: jamás se pisa un
+    // fichero ajeno que casualmente tuviera ese nombre.
+    let mut f = crear_privado(temporal)?;
     f.write_all(contenido)?;
     // Sin `sync_all` el renombrado podría llegar a disco antes que los datos y, tras un corte,
     // el destino quedaría vacío.
     f.sync_all()?;
     drop(f);
     match permisos {
-        Permisos::DelDestino => {
-            if let Ok(meta) = fs::metadata(real) {
-                fs::set_permissions(temporal, meta.permissions())?;
-            }
-        }
+        Permisos::DelDestino => poner_los_del_destino(real, temporal)?,
         // Ya nació privado y no se hereda nada del destino anterior (ver `escribir_privado`).
         Permisos::Privados => {}
-        Permisos::Modo(modo) => poner_modo(temporal, modo)?,
+        Permisos::Modo(modo) => {
+            #[cfg(windows)]
+            poner_los_del_destino(real, temporal)?;
+            poner_modo(temporal, modo)?;
+        }
     }
     renombrar_duradero(temporal, real)
+}
+
+/// Da al temporal los permisos del destino o, si aún no existe, los normales de un fichero nuevo.
+#[cfg(unix)]
+fn poner_los_del_destino(real: &Path, temporal: &Path) -> io::Result<()> {
+    match fs::metadata(real) {
+        Ok(meta) => fs::set_permissions(temporal, meta.permissions()),
+        Err(_) => poner_modo(temporal, 0o666 & !mascara::actual()),
+    }
+}
+
+/// Véase la versión de Unix.
+///
+/// La lista de acceso es de mejor esfuerzo: un disco o una red que no la admita deja el fichero
+/// privado, que es más cerrado que el destino, y eso no debe impedir escribir.
+#[cfg(windows)]
+fn poner_los_del_destino(real: &Path, temporal: &Path) -> io::Result<()> {
+    use crate::carpeta_privada::windows::{copiar_lista, heredar_de_la_carpeta};
+    if let Ok(meta) = fs::metadata(real) {
+        let _ = copiar_lista(real, temporal);
+        fs::set_permissions(temporal, meta.permissions())
+    } else {
+        let _ = heredar_de_la_carpeta(temporal);
+        Ok(())
+    }
+}
+
+/// La máscara de creación del proceso (`umask`): qué permisos no recibe nadie al crear un fichero.
+#[cfg(unix)]
+pub(crate) mod mascara {
+    #![expect(
+        unsafe_code,
+        reason = "frontera con el sistema operativo: máscara de creación de ficheros"
+    )]
+
+    use crate::sincro::bloquear;
+    use std::sync::Mutex;
+
+    /// Solo se puede leer cambiándola: sin turno, dos hilos a la vez dejarían puesta la de paso.
+    static TURNO: Mutex<()> = Mutex::new(());
+
+    /// Todo lo que se crea nace solo para el usuario.
+    const PRIVADA: u32 = 0o077;
+
+    #[cfg(target_os = "macos")]
+    type Modo = u16;
+    #[cfg(not(target_os = "macos"))]
+    type Modo = u32;
+
+    #[cfg(target_os = "macos")]
+    fn ancho(modo: Modo) -> u32 {
+        u32::from(modo)
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn ancho(modo: Modo) -> u32 {
+        modo
+    }
+
+    fn cambiar(mascara: Modo) -> Modo {
+        extern "C" {
+            fn umask(mascara: Modo) -> Modo;
+        }
+        // SAFETY: `umask` no toca memoria del proceso y no puede fallar.
+        unsafe { umask(mascara) }
+    }
+
+    /// La máscara vigente. Mientras se lee está puesta la privada: lo que cree otro hilo en ese
+    /// instante nace más cerrado, nunca más abierto.
+    pub(crate) fn actual() -> u32 {
+        let _turno = bloquear(&TURNO);
+        let vigente = cambiar(PRIVADA as Modo);
+        cambiar(vigente);
+        ancho(vigente)
+    }
+
+    /// Pone la privada para el resto de la vida del proceso.
+    pub(crate) fn cerrar_la_del_proceso() {
+        let _turno = bloquear(&TURNO);
+        cambiar(PRIVADA as Modo);
+    }
 }
 
 /// Fija el modo exacto de `ruta` (Unix); sin efecto donde no existen los modos.
@@ -227,7 +304,8 @@ pub fn sincronizar_fichero(ruta: &Path) -> io::Result<()> {
 ///
 /// El `io::Error` del renombrado; la sincronización de la carpeta es de mejor esfuerzo.
 pub fn renombrar_duradero(de: &Path, a: &Path) -> io::Result<()> {
-    fs::rename(de, a)?;
+    // Un antivirus o un indexador pueden tener el destino abierto un instante.
+    con_reintento(|| fs::rename(de, a))?;
     sincronizar_directorio_de(a);
     Ok(())
 }
@@ -263,6 +341,43 @@ pub(crate) fn crear_privado(ruta: &Path) -> io::Result<fs::File> {
     DescriptorUsuario::del_usuario_actual()
         .map_err(|e| io::Error::other(e.to_string()))?
         .crear_fichero_exclusivo(ruta)
+}
+
+/// Abre `ruta` para añadir al final. Si no existe nace solo para el usuario (en Windows, con los
+/// permisos de su carpeta): los registros cuentan en qué se trabaja.
+///
+/// # Errors
+///
+/// El `io::Error` del sistema.
+pub(crate) fn abrir_para_anadir(ruta: &Path) -> io::Result<fs::File> {
+    let mut o = fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
+    o.create(true).append(true).open(ruta)
+}
+
+/// Copia los bytes de una base (o de lo que lleve la memoria) sin arrastrar los permisos del origen,
+/// que puede ser de cuando nacían abiertos. En Unix nace solo para el usuario; en Windows, con los
+/// permisos de su carpeta.
+///
+/// # Errors
+///
+/// El `io::Error` del sistema.
+pub(crate) fn copiar_privada(de: &Path, a: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut origen = fs::File::open(de)?;
+        let mut destino = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(a)?;
+        io::copy(&mut origen, &mut destino).map(|_| ())
+    }
+    #[cfg(not(unix))]
+    fs::copy(de, a).map(|_| ())
 }
 
 /// Sincroniza a disco el directorio que contiene `ruta`, para que un renombrado reciente sea
@@ -490,6 +605,69 @@ mod pruebas {
             fs::metadata(&abierto).unwrap().permissions().mode() & 0o777,
             0o644
         );
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Reescribir un fichero no cambia quién puede entrar en él: ni pierde un permiso puesto a mano
+    /// ni recupera los de la carpeta si tenía la herencia cortada.
+    #[cfg(windows)]
+    #[test]
+    fn la_lista_de_acceso_del_destino_se_conserva() {
+        let d = carpeta("lista");
+        super::apoyo_pruebas::hacer_heredable(&d);
+        let ver = |f: &Path, args: &[&str]| {
+            let s = std::process::Command::new("icacls")
+                .arg(f)
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(s.status.success(), "icacls {args:?} falló");
+            String::from_utf8_lossy(&s.stdout).into_owned()
+        };
+        let compartido = d.join("compartido");
+        fs::write(&compartido, "a").unwrap();
+        ver(&compartido, &["/grant", "*S-1-5-32-545:R"]);
+        let cortado = d.join("cortado");
+        fs::write(&cortado, "a").unwrap();
+        ver(&cortado, &["/inheritance:d"]);
+        ver(&cortado, &["/remove", "*S-1-5-18"]);
+        for f in [&compartido, &cortado] {
+            let antes = ver(f, &[]);
+            escribir(f, b"b").unwrap();
+            assert_eq!(fs::read(f).unwrap(), b"b");
+            assert_eq!(ver(f, &[]), antes);
+        }
+        assert!(hereda_acl(&compartido) && !hereda_acl(&cortado));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn la_copia_de_una_base_no_arrastra_los_permisos_del_origen() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = carpeta("copia");
+        let (de, a) = (d.join("vieja.db"), d.join("copia.db"));
+        fs::write(&de, "memoria").unwrap();
+        fs::set_permissions(&de, fs::Permissions::from_mode(0o644)).unwrap();
+        copiar_privada(&de, &a).unwrap();
+        assert_eq!(fs::read(&a).unwrap(), b"memoria");
+        assert_eq!(
+            fs::metadata(&a).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// El temporal nace privado, pero un fichero nuevo acaba con el modo normal del proceso.
+    #[cfg(unix)]
+    #[test]
+    fn un_fichero_nuevo_tiene_el_modo_normal_del_proceso() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = carpeta("modo-nuevo");
+        let modo = |f: &Path| fs::metadata(f).unwrap().permissions().mode() & 0o777;
+        fs::write(d.join("control"), "a").unwrap();
+        escribir(&d.join("nuevo"), b"a").unwrap();
+        assert_eq!(modo(&d.join("nuevo")), modo(&d.join("control")));
         let _ = fs::remove_dir_all(&d);
     }
 

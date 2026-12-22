@@ -105,6 +105,12 @@ pub fn datos_de(raiz: &Path) -> PathBuf {
     raiz.join("data")
 }
 
+/// `<datos>/tmp`: copias de la base que duran lo que la orden que las mide. Junto a los datos y no
+/// en la carpeta temporal del sistema: llevan la memoria entera.
+pub fn copias_de(datos: &Path) -> PathBuf {
+    datos.join("tmp")
+}
+
 /// `"name"` del `package.json` que marca la raíz del clon de desarrollo de Engram (y de una
 /// instalación de Node 4.x, que el relevo distingue por su versión).
 pub const NOMBRE_PAQUETE: &str = "sugo-labs-engram";
@@ -326,8 +332,9 @@ impl Rutas {
     }
 
     /// Como [`Rutas::base_de_la_instalacion`] con la raíz ya localizada: separa lo comprobable
-    /// (el `.env` de esta raíz) de la búsqueda de la raíz por el ejecutable.
-    fn base_con_env(&self, config: &Config) -> PathBuf {
+    /// (el `.env` de esta raíz) de la búsqueda de la raíz por el ejecutable. También para quien ya
+    /// tiene la raíz (los hooks).
+    pub(crate) fn base_con_env(&self, config: &Config) -> PathBuf {
         let mut con_env = config.clone();
         let _ = con_env.cargar_env(&self.archivo_env());
         self.base_de(&con_env)

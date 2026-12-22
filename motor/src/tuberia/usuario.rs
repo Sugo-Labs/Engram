@@ -7,7 +7,8 @@
 //! (libuv, `uv_os_get_passwd`): en Windows `GetUserNameW`; en Unix `getpwuid_r` con
 //! el UID EFECTIVO (`geteuid`), no con `$USER`.
 //!
-//! Puerta pública: [`nombre_usuario`].
+//! Puerta pública: [`nombre_usuario`], [`uid_real`] y, dentro del crate, `uid_efectivo` y
+//! `nombre_de_uid` (los dos últimos, solo en Unix).
 
 #![expect(
     unsafe_code,
@@ -61,12 +62,33 @@ fn nombre_usuario_sistema() -> Result<String, ErrorTuberia> {
     Ok(String::from_utf16_lossy(&buffer[..tamano as usize - 1]))
 }
 
+/// UID EFECTIVO del proceso: el que el sistema pone como dueño de lo que se crea.
+#[cfg(unix)]
+pub(crate) fn uid_efectivo() -> u32 {
+    extern "C" {
+        fn geteuid() -> u32;
+    }
+    // SAFETY: `geteuid` no recibe argumentos, no toca memoria y no puede fallar.
+    unsafe { geteuid() }
+}
+
 #[cfg(unix)]
 fn nombre_usuario_sistema() -> Result<String, ErrorTuberia> {
+    nombre_de_uid(uid_efectivo())?.ok_or_else(|| {
+        ErrorTuberia::Internal("getpwuid_r no encontró al usuario efectivo".to_string())
+    })
+}
+
+/// Nombre de la cuenta `uid`; `None` si esa cuenta no existe en el sistema.
+///
+/// # Errors
+///
+/// [`ErrorTuberia::Internal`] si la consulta falla: no saberlo no es lo mismo que no existir.
+#[cfg(unix)]
+pub(crate) fn nombre_de_uid(uid: u32) -> Result<Option<String>, ErrorTuberia> {
     use std::ffi::{c_char, c_int, c_void, CStr};
 
     extern "C" {
-        fn geteuid() -> u32;
         fn getpwuid_r(
             uid: u32,
             pwd: *mut c_void,
@@ -94,7 +116,7 @@ fn nombre_usuario_sistema() -> Result<String, ErrorTuberia> {
         // es un puntero válido donde se escribe nulo o la dirección de `bloque`.
         let estado = unsafe {
             getpwuid_r(
-                geteuid(),
+                uid,
                 bloque.0.as_mut_ptr().cast::<c_void>(),
                 cadenas.as_mut_ptr(),
                 tamano,
@@ -105,10 +127,15 @@ fn nombre_usuario_sistema() -> Result<String, ErrorTuberia> {
             tamano *= 2;
             continue;
         }
+        // «No existe» es éxito con resultado nulo, pero la norma admite que algunos sistemas lo
+        // digan con ENOENT, ESRCH, EBADF o EPERM.
+        if resultado.is_null() && matches!(estado, 0 | 1 | 2 | 3 | 9) {
+            return Ok(None);
+        }
         if estado != 0 || resultado.is_null() {
-            return Err(ErrorTuberia::Internal(
-                "getpwuid_r no encontró al usuario efectivo".to_string(),
-            ));
+            return Err(ErrorTuberia::Internal(format!(
+                "getpwuid_r no pudo consultar la cuenta {uid} (error {estado})"
+            )));
         }
         // SAFETY: `getpwuid_r` devolvió 0 con `resultado` no nulo, así que `bloque`
         // empieza por un `pw_name` que apunta a una cadena terminada en nulo dentro
@@ -123,7 +150,7 @@ fn nombre_usuario_sistema() -> Result<String, ErrorTuberia> {
             }
             CStr::from_ptr(puntero).to_string_lossy().into_owned()
         };
-        return Ok(nombre);
+        return Ok(Some(nombre));
     }
 }
 
@@ -134,5 +161,12 @@ mod pruebas {
     #[test]
     fn da_un_nombre_no_vacio() {
         assert!(!nombre_usuario().unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn una_cuenta_que_no_existe_no_es_un_error() {
+        assert_eq!(nombre_de_uid(0).unwrap().as_deref(), Some("root"));
+        assert_eq!(nombre_de_uid(3_999_999_999).unwrap(), None);
     }
 }

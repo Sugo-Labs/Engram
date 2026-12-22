@@ -1,6 +1,6 @@
 //! Declaraciones de Win32 compartidas por el transporte de Windows: el lado cliente
 //! ([`super::Conexion`]), el lado servidor ([`super::escucha`]) y la seguridad
-//! ([`super::seguridad`]). FFI directa a `kernel32` y `advapi32`, sin crates.
+//! ([`super::seguridad`]); y por la frontera de permisos de `crate::carpeta_privada`. FFI directa a `kernel32` y `advapi32`, sin crates.
 //!
 //! Por qué un fichero aparte: antes las declaraciones vivían en el módulo del cliente y el
 //! servidor las habría duplicado. Aquí solo hay tipos, constantes y funciones externas; la
@@ -58,6 +58,12 @@ pub const INFINITE: u32 = 0xFFFF_FFFF;
 pub const TOKEN_QUERY: u32 = 0x0008;
 pub const TOKEN_USER: u32 = 1;
 pub const SDDL_REVISION_1: u32 = 1;
+/// `SE_FILE_OBJECT`: el manejador es de un fichero o una carpeta.
+pub const SE_FILE_OBJECT: u32 = 1;
+pub const OWNER_SECURITY_INFORMATION: u32 = 0x1;
+pub const DACL_SECURITY_INFORMATION: u32 = 0x4;
+pub const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+pub const UNPROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x2000_0000;
 
 /// `OVERLAPPED` de Win32 (los dos desplazamientos no se usan en tuberías).
 #[repr(C)]
@@ -132,6 +138,17 @@ extern "system" {
     pub fn ConnectNamedPipe(h: Handle, ov: *mut Overlapped) -> i32;
     pub fn GetCurrentProcess() -> Handle;
     pub fn LocalFree(h: *mut c_void) -> *mut c_void;
+    pub fn CreateDirectoryW(nombre: *const u16, seguridad: *mut AtributosSeguridad) -> i32;
+    pub fn GetVolumeInformationByHandleW(
+        h: Handle,
+        etiqueta: *mut u16,
+        largo_etiqueta: u32,
+        serie: *mut u32,
+        largo_componente: *mut u32,
+        banderas: *mut u32,
+        sistema: *mut u16,
+        largo_sistema: u32,
+    ) -> i32;
 }
 
 #[link(name = "advapi32")]
@@ -150,6 +167,46 @@ extern "system" {
         revision: u32,
         descriptor: *mut *mut c_void,
         tamano: *mut u32,
+    ) -> i32;
+    pub fn GetSecurityInfo(
+        h: Handle,
+        tipo_objeto: u32,
+        informacion: u32,
+        propietario: *mut *mut c_void,
+        grupo: *mut *mut c_void,
+        dacl: *mut *mut c_void,
+        sacl: *mut *mut c_void,
+        descriptor: *mut *mut c_void,
+    ) -> u32;
+    pub fn SetSecurityInfo(
+        h: Handle,
+        tipo_objeto: u32,
+        informacion: u32,
+        propietario: *mut c_void,
+        grupo: *mut c_void,
+        dacl: *mut c_void,
+        sacl: *mut c_void,
+    ) -> u32;
+    pub fn GetSecurityDescriptorDacl(
+        descriptor: *mut c_void,
+        presente: *mut i32,
+        dacl: *mut *mut c_void,
+        por_defecto: *mut i32,
+    ) -> i32;
+    pub fn GetSecurityDescriptorControl(
+        descriptor: *mut c_void,
+        control: *mut u16,
+        revision: *mut u32,
+    ) -> i32;
+    pub fn GetAce(lista: *mut c_void, indice: u32, entrada: *mut *mut c_void) -> i32;
+    pub fn LookupAccountSidW(
+        equipo: *const u16,
+        sid: *mut c_void,
+        nombre: *mut u16,
+        largo_nombre: *mut u32,
+        dominio: *mut u16,
+        largo_dominio: *mut u32,
+        uso: *mut u32,
     ) -> i32;
 }
 
@@ -225,21 +282,10 @@ pub fn utf16_nul(texto: &str) -> Vec<u16> {
     texto.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-// Lectura del descriptor de seguridad de un objeto abierto: solo para comprobar en las pruebas
-// que la tubería quedó realmente restringida (la construcción del descriptor se prueba aparte).
+// El descriptor en texto: solo para que las pruebas lean lo que de verdad quedó puesto.
 #[cfg(test)]
 #[link(name = "advapi32")]
 extern "system" {
-    pub fn GetSecurityInfo(
-        h: Handle,
-        tipo_objeto: u32,
-        informacion: u32,
-        propietario: *mut *mut c_void,
-        grupo: *mut *mut c_void,
-        dacl: *mut *mut c_void,
-        sacl: *mut *mut c_void,
-        descriptor: *mut *mut c_void,
-    ) -> u32;
     pub fn ConvertSecurityDescriptorToStringSecurityDescriptorW(
         descriptor: *mut c_void,
         revision: u32,
