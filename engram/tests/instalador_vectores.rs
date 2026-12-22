@@ -27,6 +27,11 @@
 //! lo que se carga hoy en cada sesión (genoma, preferencias, gancho de turno y `SessionStart`). Los
 //! vectores se regeneraron con motivo escrito, comprobando que lo único que cambia son esas frases y
 //! el sello de cada salida.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (qué skills se enlazan): las de la carpeta de trabajo ya no entran
+//! en el plan ni en `~/.claude/skills`; en su lugar están las que lleva el ejecutable, materializadas
+//! en la raíz, y la verificación del cierre enseña los enlaces a skills de proyectos. Los vectores se
+//! regeneraron con motivo escrito, comprobando que solo cambia eso.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;
