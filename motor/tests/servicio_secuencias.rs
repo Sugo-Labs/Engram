@@ -46,7 +46,7 @@ fn escenario(plataforma: PlataformaServicio) -> Escenario {
         "/nada/daemon.log",
     );
     let artefacto = match plataforma {
-        PlataformaServicio::Windows => windows::artefactos(&def).ruta_vbs,
+        PlataformaServicio::Windows => windows::artefactos(&def, "wscript.exe").ruta_vbs,
         PlataformaServicio::Linux => linux::artefactos(&def).ruta_unidad,
         PlataformaServicio::Mac => macos::artefactos(&def).ruta_plist,
     };
@@ -552,7 +552,7 @@ fn windows_status_distingue_el_servicio_propio_del_de_otra_instalacion() {
         orden(),
         "/nada/daemon.log",
     );
-    let propio = windows::artefactos(&def).valor_run;
+    let propio = windows::artefactos(&def, "wscript.exe").valor_run;
 
     let mut e = escenario(PlataformaServicio::Windows);
     e.programas.push(salida_de_reg_query(&propio));
@@ -902,7 +902,7 @@ fn windows_sanear_solo_retira_la_entrada_propia_sin_lanzador() {
         orden(),
         "/nada/daemon.log",
     );
-    let propio = windows::artefactos(&def).valor_run;
+    let propio = windows::artefactos(&def, "wscript.exe").valor_run;
     let ajeno = r#"wscript.exe "D:\Otra Instalación\Engram\data\daemon-launcher.vbs""#;
     let hay_delete = |d: &SistemaDoble| resumen(d).iter().any(|l| l.contains("reg delete"));
 
@@ -965,8 +965,9 @@ fn windows_sanear_sin_confirmar_la_baja_devuelve_error_y_no_avisa() {
         "/nada/daemon.log",
     );
     let mut e = escenario(PlataformaServicio::Windows);
-    e.programas
-        .push(salida_de_reg_query(&windows::artefactos(&def).valor_run));
+    e.programas.push(salida_de_reg_query(
+        &windows::artefactos(&def, "wscript.exe").valor_run,
+    ));
     e.tras_borrar = Some(Ejecucion {
         status: Some(0),
         ..Default::default()

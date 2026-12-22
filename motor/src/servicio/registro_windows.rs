@@ -398,7 +398,8 @@ mod pruebas {
     }
 
     fn reg(args: &[String]) {
-        let r = lanzar("reg", args, None, TOPE);
+        let reg = crate::programas_sistema::ruta(crate::programas_sistema::REG).unwrap();
+        let r = lanzar(reg.to_str().unwrap(), args, None, TOPE);
         assert!(r.ok(), "reg {args:?}: {r:?}");
     }
 

@@ -47,6 +47,8 @@ use crate::error::ErrorTuberia;
 use crate::json::Valor;
 use crate::json::{escribir, objeto};
 use crate::plazos::limite_tras;
+#[cfg(windows)]
+use crate::programas_sistema;
 use crate::red::codificar_componente;
 use crate::rutas::Rutas;
 use crate::tuberia::arranque::lanzar_desligado;
@@ -333,26 +335,32 @@ fn lanzar_real(ruta_bd: &Path) -> Result<(), String> {
 }
 
 /// El programa y los argumentos que abren `url` en el navegador del sistema.
-fn orden_de_abrir(url: &str) -> (&'static str, Vec<String>) {
-    if cfg!(windows) {
-        // Sin intérprete de órdenes a propósito: el fragmento lleva `&` (separa las carpetas) y `%`
-        // (las codifica), que `cmd` leería como separador de órdenes y como variable de entorno.
-        // `FileProtocolHandler` recibe la URL como argumento suelto y la abre con el navegador
-        // predeterminado.
-        (
-            "rundll32",
-            vec!["url.dll,FileProtocolHandler".into(), url.into()],
-        )
-    } else if cfg!(target_os = "macos") {
-        ("open", vec![url.into()])
+#[cfg(windows)]
+fn orden_de_abrir(url: &str) -> Result<(PathBuf, Vec<String>), String> {
+    // Sin intérprete de órdenes a propósito: el fragmento lleva `&` (separa las carpetas) y `%`
+    // (las codifica), que `cmd` leería como separador de órdenes y como variable de entorno.
+    // `FileProtocolHandler` recibe la URL como argumento suelto y la abre con el navegador
+    // predeterminado.
+    Ok((
+        programas_sistema::ruta(programas_sistema::RUNDLL32)?,
+        vec!["url.dll,FileProtocolHandler".into(), url.into()],
+    ))
+}
+
+/// El programa y los argumentos que abren `url` en el navegador del sistema.
+#[cfg(not(windows))]
+fn orden_de_abrir(url: &str) -> Result<(PathBuf, Vec<String>), String> {
+    let programa = if cfg!(target_os = "macos") {
+        "open"
     } else {
-        ("xdg-open", vec![url.into()])
-    }
+        "xdg-open"
+    };
+    Ok((programa.into(), vec![url.into()]))
 }
 
 /// Abre la URL, desligado del proceso. Devuelve el motivo si no se pudo lanzar el navegador.
 fn abrir_real(url: &str) -> Result<(), String> {
-    let (programa, args) = orden_de_abrir(url);
+    let (programa, args) = orden_de_abrir(url)?;
     let mut orden = Command::new(programa);
     orden
         .args(args)
@@ -615,8 +623,10 @@ mod pruebas {
     #[test]
     fn abrir_el_navegador_no_pasa_por_un_interprete_de_ordenes() {
         // El fragmento lleva `&` y `%`: cmd los leería como separador y como variable.
-        let (programa, _) = orden_de_abrir("http://127.0.0.1:1/#vale=ab&carpetas=%25x%25");
-        assert_ne!(programa, "cmd");
+        let (programa, _) = orden_de_abrir("http://127.0.0.1:1/#vale=ab&carpetas=%25x%25").unwrap();
+        assert_ne!(programa.file_stem().unwrap(), "cmd");
+        // En Windows, por su ruta: un `rundll32.exe` puesto junto a `engram.exe` no se ejecuta.
+        assert_eq!(programa.is_absolute(), cfg!(windows), "{programa:?}");
     }
 
     #[test]
@@ -715,8 +725,8 @@ mod pruebas {
 
     #[test]
     fn la_orden_de_abrir_el_navegador_lleva_la_url() {
-        let (programa, args) = orden_de_abrir("http://127.0.0.1:1/");
-        assert!(!programa.is_empty());
+        let (programa, args) = orden_de_abrir("http://127.0.0.1:1/").unwrap();
+        assert!(!programa.as_os_str().is_empty());
         assert_eq!(args.last().map(String::as_str), Some("http://127.0.0.1:1/"));
     }
 }

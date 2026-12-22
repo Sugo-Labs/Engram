@@ -29,7 +29,7 @@ fn definicion(raiz: &str, orden: OrdenLanzada) -> Definicion {
 /// Los tres textos generados de una definición, en el orden windows, linux, mac.
 fn textos(d: &Definicion) -> [String; 3] {
     [
-        windows::artefactos(d).contenido_vbs,
+        windows::artefactos(d, "wscript.exe").contenido_vbs,
         linux::artefactos(d).contenido_unidad,
         macos::artefactos(d).contenido_plist,
     ]

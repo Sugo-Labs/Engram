@@ -281,7 +281,7 @@ fn los_artefactos_de_rust_son_identicos_byte_a_byte_a_los_de_node() {
             );
             let (ruta, contenido) = match p {
                 WIN => {
-                    let a = windows::artefactos(&def);
+                    let a = windows::artefactos(&def, "wscript.exe");
                     assert_eq!(
                         texto(nodo, "valor_run"),
                         a.valor_run,
@@ -647,7 +647,7 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
         let def = e.definicion();
         let servicio: Box<dyn Servicio> = crear(plataforma(p), def.clone()).unwrap();
         let artefacto = match plataforma(p) {
-            PlataformaServicio::Windows => windows::artefactos(&def).ruta_vbs,
+            PlataformaServicio::Windows => windows::artefactos(&def, "wscript.exe").ruta_vbs,
             PlataformaServicio::Linux => linux::artefactos(&def).ruta_unidad,
             PlataformaServicio::Mac => macos::artefactos(&def).ruta_plist,
         };

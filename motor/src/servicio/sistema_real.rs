@@ -55,7 +55,28 @@ impl Sistema for SistemaReal {
         // directorio de trabajo si existe; si no, el del proceso (los programas lanzados no lo
         // necesitan).
         let cwd = self.raiz.is_dir().then_some(self.raiz.as_path());
+        #[cfg(windows)]
+        let completa = match ruta_completa(programa) {
+            Ok(ruta) => ruta,
+            Err(causa) => {
+                return Ejecucion {
+                    stderr: causa,
+                    ..Ejecucion::default()
+                }
+            }
+        };
+        #[cfg(windows)]
+        let programa = completa.as_str();
         lanzar(programa, args, cwd, TOPE)
+    }
+
+    #[cfg(windows)]
+    fn ruta_de_programa(&self, nombre: &str) -> Result<String, ErrorServicio> {
+        ruta_completa(nombre).map_err(|detalle| ErrorServicio::Comando {
+            orden: nombre.to_string(),
+            codigo: None,
+            detalle,
+        })
     }
 
     fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
@@ -154,6 +175,18 @@ impl Sistema for SistemaReal {
         // había demonio que detener y no que se terminó.
         crate::proceso::identificar(pid).is_some_and(|p| crate::proceso::terminar(p, TOPE_TERMINAR))
     }
+}
+
+/// `programa` tal cual si ya es una ruta; si es un nombre, la ruta del programa del sistema.
+#[cfg(windows)]
+fn ruta_completa(programa: &str) -> Result<String, String> {
+    if Path::new(programa).is_absolute() {
+        return Ok(programa.to_string());
+    }
+    let ruta = crate::programas_sistema::ruta(programa)?;
+    ruta.into_os_string()
+        .into_string()
+        .map_err(|r| format!("la ruta de {programa} no es texto válido: {r:?}"))
 }
 
 /// Escribe `bytes` en `ruta` de forma atómica: una definición de servicio o un lanzador truncados
@@ -260,6 +293,7 @@ mod pruebas {
     #[cfg(windows)]
     #[test]
     fn wsh_ejecuta_el_lanzador_utf16_bajo_una_ruta_con_acentos() {
+        use crate::programas_sistema::WSCRIPT;
         use crate::servicio::definicion::{Definicion, OrdenLanzada};
         use crate::servicio::windows::artefactos;
         use std::time::{Duration, Instant};
@@ -276,18 +310,16 @@ mod pruebas {
             xdg_config: None,
             log_demonio: String::new(),
         };
-        let a = artefactos(&def);
+        let a = artefactos(&def, WSCRIPT);
         sistema(&base)
             .escribir_fichero_utf16(Path::new(&a.ruta_vbs), &a.contenido_vbs)
             .unwrap();
         assert!(std::fs::read(&a.ruta_vbs)
             .unwrap()
             .starts_with(&[0xFF, 0xFE]));
-        let r = lanzar(
+        let r = sistema(&base).ejecutar(
             "cscript",
             &["//nologo".into(), "//B".into(), a.ruta_vbs.clone()],
-            None,
-            TOPE,
         );
         if r.no_encontrado {
             eprintln!("AVISO: este Windows no tiene cscript; prueba omitida");

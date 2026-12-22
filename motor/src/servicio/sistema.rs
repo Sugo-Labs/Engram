@@ -15,6 +15,7 @@
 use crate::compat_js::{es_entero_js, recortar_js};
 use crate::error::ErrorServicio;
 use crate::json::Valor;
+use crate::programas_sistema::REG;
 use std::cell::Cell;
 use std::path::Path;
 use std::time::Duration;
@@ -65,9 +66,21 @@ impl Ejecucion {
 /// Todo lo que el servicio hace fuera de calcular texto.
 pub trait Sistema {
     /// Lanza `programa` con `args`, SIN shell y con argumentos fijos, y espera a que termine
-    /// (con un tope de tiempo). Nunca falla: un programa ausente o un tiempo agotado se
+    /// (con un tope de tiempo). En Windows, un nombre sin ruta es siempre un programa del sistema y
+    /// se lanza de su carpeta. Nunca falla: un programa ausente o un tiempo agotado se
     /// describen en la [`Ejecucion`].
     fn ejecutar(&self, programa: &str, args: &[String]) -> Ejecucion;
+
+    /// Cómo hay que escribir el programa del sistema `nombre` en una orden que Windows guarda y
+    /// ejecuta después. Por defecto, tal cual (lo que anotan los dobles y registraba Node); la
+    /// implementación de producción en Windows da su ruta completa.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::Comando`] si el sistema no dice dónde está.
+    fn ruta_de_programa(&self, nombre: &str) -> Result<String, ErrorServicio> {
+        Ok(nombre.to_string())
+    }
 
     /// Escribe `contenido` (UTF-8, sin marca de orden de bytes, tal cual) en `ruta`,
     /// reemplazando lo que hubiera.
@@ -120,7 +133,7 @@ pub trait Sistema {
     /// ruta con «é» o «ñ» llegaba rota: la entrada propia se tomaba por la de otra instalación.
     fn leer_valor_registro(&self, clave: &str, nombre: &str) -> LecturaRegistro {
         let r = self.ejecutar(
-            "reg",
+            REG,
             &[
                 "query".to_string(),
                 clave.to_string(),

@@ -41,6 +41,10 @@ pub(crate) struct SistemaFalso {
     sesiones: u64,
     /// Carpeta de datos cuyo cerrojo de instalación se mira al apagar el demonio (ver [`SistemaFalso::vigilando_cerrojo`]).
     cerrojo_a_vigilar: Option<std::path::PathBuf>,
+    /// Qué contesta [`Sistema::ruta_de_programa`] (`None`: el nombre tal cual).
+    wscript: Option<&'static str>,
+    /// Programa con el que está escrita la entrada registrada.
+    programa_registrado: &'static str,
 }
 
 impl SistemaFalso {
@@ -61,6 +65,8 @@ impl SistemaFalso {
             unidad: None,
             sesiones: 0,
             cerrojo_a_vigilar: None,
+            wscript: None,
+            programa_registrado: "wscript.exe",
         }
     }
 
@@ -68,6 +74,13 @@ impl SistemaFalso {
     /// registro de arranque: la ventana entre la parada y la retirada de la entrada.
     pub(crate) fn con_relanzado_tras_apagar(mut self) -> Self {
         self.relanza = true;
+        self
+    }
+
+    /// El sistema dice que `wscript` está en `ruta` y la entrada registrada lo nombra como `registrado`.
+    pub(crate) fn con_wscript(mut self, ruta: &'static str, registrado: &'static str) -> Self {
+        self.wscript = Some(ruta);
+        self.programa_registrado = registrado;
         self
     }
 
@@ -136,7 +149,8 @@ impl Sistema for SistemaFalso {
                 Some(vbs) => Ejecucion {
                     status: Some(0),
                     stdout: format!(
-                        "\r\n    SUGO Engram Daemon    REG_SZ    wscript.exe \"{vbs}\"\r\n"
+                        "\r\n    SUGO Engram Daemon    REG_SZ    {} \"{vbs}\"\r\n",
+                        self.programa_registrado
                     ),
                     ..Ejecucion::default()
                 },
@@ -153,6 +167,9 @@ impl Sistema for SistemaFalso {
             status: Some(0),
             ..Ejecucion::default()
         }
+    }
+    fn ruta_de_programa(&self, nombre: &str) -> Result<String, ErrorServicio> {
+        Ok(self.wscript.unwrap_or(nombre).to_string())
     }
     fn escribir_fichero(&self, ruta: &Path, _c: &str) -> Result<(), ErrorServicio> {
         self.notas
