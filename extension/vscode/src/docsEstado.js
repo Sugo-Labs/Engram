@@ -142,7 +142,7 @@ function sesiones({ n } = {}) {
 function hive(h = {}, share = {}) {
   const conectado = !!h.connected;
   const recuento = share && share.total != null
-    ? `Sparks **compartidos** (visibilidad ${code('team')}, expuestos al círculo): `
+    ? `Sparks **compartidos** (visibilidad ${code('team')}, visibles para tu empresa en la Colmena): `
       + `**${esc(share.team ?? 0)}** · privados (el resto): **${esc(share.private ?? 0)}**.`
     : (h.enabled ? (conectado ? 'Estado: conectado.' : 'Estado: habilitado, sin conexión.') : 'Estado: off.');
   return md([
@@ -161,8 +161,8 @@ function hiveCompartidos({ team } = {}) {
   return md([
     '$(broadcast) **Sparks compartidos con la Colmena**',
     team != null ? `Total: **${esc(team)}**.` : 'Sin dato.',
-    `Sparks con visibilidad ${code('team')}, la que tienen al nacer: tu círculo de la Colmena `
-      + 'puede consultarlos si este nodo está en ella. El intercambio es P2P cifrado y al '
+    `Sparks con visibilidad ${code('team')}, la que tienen al nacer: cualquiera de tu empresa en la `
+      + 'Colmena puede consultarlos si este nodo está en ella. El intercambio es P2P cifrado y al '
       + 'buscar no viaja su texto.',
   ]);
 }

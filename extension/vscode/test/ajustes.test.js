@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto } = require('../src/ajustes');
+const { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto, textoAvisoRechazadas } = require('../src/ajustes');
 const pkg = require('../package.json');
 
 /** Configuración de prueba: `valores[clave]` es lo que devolvería `inspect(clave)`. */
@@ -71,4 +71,10 @@ test('el aviso nombra las claves que fija algún proyecto y nunca su valor', () 
   assert.deepEqual(claves, ['sugoEngram.dbPath']);
   assert.match(textoAvisoProyecto(claves), /sugoEngram\.dbPath.*ajustes de usuario/);
   assert.doesNotMatch(textoAvisoProyecto(claves), /secreto/);
+});
+
+test('el aviso de rutas rechazadas nombra las claves', () => {
+  const { rechazadas } = leer({ dbPath: { globalValue: '\\\\servidor\\secreto.db' } });
+  assert.match(textoAvisoRechazadas(rechazadas), /sugoEngram\.dbPath.*no de red/);
+  assert.doesNotMatch(textoAvisoRechazadas(rechazadas), /secreto/);
 });

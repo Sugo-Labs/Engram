@@ -19,7 +19,7 @@ const { abrirTerminal } = require('./terminal');
 const { textoOrden } = require('./terminalEntrada');
 const { buscarCheck, textoRemedioSinEfecto } = require('./saludPlan');
 const { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso: textoAvisoRaiz } = require('./raizPlan');
-const { leerAjustes, guardarRaiz, esRutaLocal, clavesDelProyecto, textoAvisoProyecto } = require('./ajustes');
+const { leerAjustes, guardarRaiz, esRutaLocal, clavesDelProyecto, textoAvisoProyecto, textoAvisoRechazadas } = require('./ajustes');
 const { EnvEditorPanel } = require('./envEditor');
 // La extensión no escribe el `.env`: ni la edición de ajustes ni el atajo de activar el panel REST.
 // Lo hace el motor por IPC (admin.envSet), que es quien valida contra el catálogo.
@@ -65,14 +65,17 @@ function leerConfig() {
   return leerAjustes(vscode.workspace.getConfiguration('sugoEngram'));
 }
 
-// Se llama una sola vez, al activar. Cada carpeta abierta puede traer sus propios ajustes.
-function avisarAjustesDelProyecto() {
+// Se llama una sola vez, al activar. Cada carpeta abierta puede traer sus propios ajustes. Una ruta del
+// usuario rechazada también se dice: si es la de la base, estaría viendo otra sin saberlo.
+function avisarAjustesIgnorados() {
   const carpetas = vscode.workspace.workspaceFolders || [];
   const claves = clavesDelProyecto([
     vscode.workspace.getConfiguration('sugoEngram'),
     ...carpetas.map((f) => vscode.workspace.getConfiguration('sugoEngram', f.uri)),
   ]);
   if (claves.length) vscode.window.showInformationMessage(textoAvisoProyecto(claves));
+  const { rechazadas } = leerConfig();
+  if (rechazadas.length) vscode.window.showWarningMessage(textoAvisoRechazadas(rechazadas));
 }
 
 async function activate(context) {
@@ -80,7 +83,7 @@ async function activate(context) {
   _extensionPath = context.extensionPath;
   out = vscode.window.createOutputChannel('SUGO Engram');
   context.subscriptions.push(out);
-  avisarAjustesDelProyecto();
+  avisarAjustesIgnorados();
 
   // --- Trees registrados YA (activate no bloquea; se rellenan async) ---
   estadoProvider = new EstadoTreeProvider();

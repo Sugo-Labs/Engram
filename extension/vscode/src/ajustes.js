@@ -95,4 +95,14 @@ function textoAvisoProyecto(claves) {
     + 'Si lo necesitas, ponlo en tus ajustes de usuario.';
 }
 
-module.exports = { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto };
+/**
+ * Texto del aviso de rutas del usuario que no se admiten. Nombra las claves, nunca sus valores.
+ * @param {string[]} rechazadas Las de {@link leerAjustes}.
+ * @returns {string}
+ */
+function textoAvisoRechazadas(rechazadas) {
+  return 'SUGO Engram: no se usa ' + rechazadas.map((c) => 'sugoEngram.' + c).join(' ni ') + ' de tus ajustes: '
+    + 'solo valen rutas completas de este equipo, no de red. Mientras tanto se usa la de la instalación.';
+}
+
+module.exports = { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto, textoAvisoRechazadas };
