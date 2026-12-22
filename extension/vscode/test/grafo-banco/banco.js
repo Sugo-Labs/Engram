@@ -45,17 +45,20 @@
         selTema.value = nombre;
     }
 
+    /** Un mensaje para la vista, en el turno siguiente como el postMessage del panel real. */
+    function entregar(m) { setTimeout(function () { if (g.bancoEntrega) g.bancoEntrega(m); }, 0); }
+
     /** Lo que haría el panel: datos primero y, después, la entidad. */
     function enviarDatos() {
         if (!datos) return;
-        g.postMessage({ type: 'datos', datos: datos.grafo, clases: clasesGuardadas || undefined }, '*');
-        setTimeout(function () { g.postMessage({ type: 'entidad', revision: datos.entidad.revision, entidad: datos.entidad.entidad }, '*'); }, 30);
+        entregar({ type: 'datos', datos: datos.grafo, clases: clasesGuardadas || undefined });
+        setTimeout(function () { entregar({ type: 'entidad', revision: datos.entidad.revision, entidad: datos.entidad.entidad }); }, 30);
     }
 
     /** Mensajes de la vista al «anfitrión». */
     g.bancoRecibe = function (m) {
         // Como el panel real: los ajustes del usuario antes de los datos.
-        if (m.type === 'listo' || m.type === 'recargar') g.postMessage({ type: 'ajustes', animacion: params.get('animacion') !== '0' }, '*');
+        if (m.type === 'listo' || m.type === 'recargar') entregar({ type: 'ajustes', animacion: params.get('animacion') !== '0' });
         if (m.type === 'listo' || m.type === 'recargar') enviarDatos();
         else if (m.type === 'clases') clasesGuardadas = m.clases;
         else if (m.type === 'abrirDetalle') estado.textContent = 'La vista pide abrir el detalle del Spark ' + m.id;

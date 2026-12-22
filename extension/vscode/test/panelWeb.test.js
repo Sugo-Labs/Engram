@@ -128,7 +128,10 @@ function documento() {
   for (const f of [path.join('grafo', 'vista', 'puente.js'), 'panelMarco.js']) {
     vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), g, { filename: f });
   }
-  return { g, enviados, cuerpo, entregar: (data, evento) => oyentes.forEach((f) => f({ data, ...evento })) };
+  // El marco exterior del webview, que es quien entrega lo que manda la extensión.
+  const exterior = { length: 1, 0: vm.runInContext('self', g) };
+  const entregar = (data, evento) => oyentes.forEach((f) => f({ data, origin: g.origin, source: exterior, ...evento }));
+  return { enviados, cuerpo, entregar };
 }
 
 test('el documento avisa al montarse y pone el marco con la dirección que le dan', () => {
@@ -136,6 +139,9 @@ test('el documento avisa al montarse y pone el marco con la dirección que le da
   assert.deepEqual(JSON.parse(JSON.stringify(d.enviados)), [{ type: 'montado' }]);
   assert.deepEqual(d.cuerpo.hijos, []);
   d.entregar({ type: 'otra', url: 'http://127.0.0.1:1/#vale=x' });
+  assert.deepEqual(d.cuerpo.hijos, []);
+  // El panel de dentro no puede cambiar la dirección de su marco.
+  d.entregar({ type: 'direccion', url: 'https://otra.example/' }, { origin: 'http://127.0.0.1:1', source: { length: 0 } });
   assert.deepEqual(d.cuerpo.hijos, []);
   d.entregar({ type: 'direccion', url: 'http://127.0.0.1:1/#vale=a' });
   assert.deepEqual(d.cuerpo.hijos.map((h) => [h.etiqueta, h.src]), [['iframe', 'http://127.0.0.1:1/#vale=a']]);

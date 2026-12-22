@@ -5,7 +5,8 @@
  *   vista -> anfitrión: listo, recargar, clases, abrirDetalle
  *   anfitrión -> vista: ajustes, cargando, datos, entidad, error
  * La vista no se toca: este fichero define acquireVsCodeApi ANTES de que puente.js se cargue, y
- * puente.js, sin saberlo, envía sus mensajes aquí.
+ * puente.js envía sus mensajes aquí y recoge aquí los del anfitrión, por llamada directa: en esta
+ * página nadie atiende eventos message, así que otra ventana no puede hacerse pasar por el anfitrión.
  *
  * Es la segunda implementación del mismo guion de carga que grafoPanel.js. No se comparte código
  * con él a propósito (esta carga cuelga de fetch y aquella de la inyección de VS Code), pero NO
@@ -180,15 +181,17 @@
     }
 
     /**
-     * Cablea el anfitrión en la página: define acquireVsCodeApi (que puente.js llamará) y entrega a
-     * la vista lo que el anfitrión emite como un evento message de la propia ventana, que es por
-     * donde puente.js escucha. Los mensajes de la vista se atienden en el turno siguiente (como el
-     * postMessage real de VS Code): la vista envía listo antes de terminar de montarse.
+     * Cablea el anfitrión en la página: define acquireVsCodeApi (que puente.js llamará), con el
+     * añadido de escuchar, por donde la vista (una por página) recibe lo que el anfitrión emite. Un
+     * fallo de la vista al recibir un mensaje va a la consola y no corta la carga. Los mensajes de la
+     * vista se atienden en el turno siguiente (como el postMessage real de VS Code): la vista envía
+     * listo antes de terminar de montarse.
      *
      * @param {Window} ventana
      */
     function instalar(ventana) {
         var panel = apiDelPanel(ventana);
+        var alRecibir = null;
         var almacen = null;
         try { almacen = ventana.localStorage; } catch (e) { /* bloqueado */ }
         var clases = almacenDeClases(almacen);
@@ -205,7 +208,10 @@
                 });
             } : null,
             carpetas: function () { return panel ? panel.carpetas() : []; },
-            emitir: function (msg) { ventana.dispatchEvent(new ventana.MessageEvent('message', { data: msg })); },
+            emitir: function (msg) {
+                if (!alRecibir) return;
+                try { alRecibir(msg); } catch (e) { ventana.console.error(e); }
+            },
             abrirSpark: function (id) { if (panel) panel.abrirSpark(id); },
             leerClases: clases.leer,
             guardarClases: clases.guardar,
@@ -213,7 +219,10 @@
             normalizarClases: function (crudo) { return ventana.GrafoVista.estilo.normalizarClases(crudo); }
         });
         ventana.acquireVsCodeApi = function () {
-            return { postMessage: function (msg) { Promise.resolve().then(function () { return anfitrion.alMensaje(msg); }); } };
+            return {
+                postMessage: function (msg) { Promise.resolve().then(function () { return anfitrion.alMensaje(msg); }); },
+                escuchar: function (manejador) { alRecibir = manejador; }
+            };
         };
     }
 

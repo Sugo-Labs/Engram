@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const { RAIZ_PANEL } = require('./arnes');
 
 const EXT = path.join(RAIZ_PANEL, '..', '..', 'extension', 'vscode');
@@ -216,6 +217,31 @@ test('instalar: la página del mapa pide al panel que vigile su actividad (contr
   instalar(ventana);
   assert.deepEqual(vigiladas, [ventana]);
   assert.equal(typeof ventana.acquireVsCodeApi, 'function');
+});
+
+test('la vista recibe lo del anfitrión por llamada directa y la página no atiende eventos message', async () => {
+  const oyentes = [];
+  const errores = [];
+  const g = {
+    localStorage: null,
+    addEventListener: (tipo) => { oyentes.push(tipo); },
+    console: { error: (e) => { errores.push(e.message); } }
+  };
+  g.self = g.parent = g;
+  vm.createContext(g);
+  // Los dos ficheros de verdad y en el orden de la página: el contrato entre ellos es este cruce.
+  for (const f of [path.join(RAIZ_PANEL, 'mapa', 'anfitrion-web.js'), path.join(EXT, 'src', 'grafo', 'vista', 'puente.js')]) {
+    vm.runInContext(fs.readFileSync(f, 'utf8'), g, { filename: f });
+  }
+  const recibidos = [];
+  g.GrafoVista.puente.escuchar((m) => { recibidos.push(m.type); if (m.type === 'ajustes') throw new Error('fallo de la vista'); });
+  g.GrafoVista.puente.enviar({ type: 'listo' });
+  assert.deepEqual(recibidos, [], 'en el turno siguiente, como en VS Code');
+  await new Promise((r) => setImmediate(r));
+  // Un fallo de la vista al recibir uno no corta la carga del anfitrión, y queda en la consola.
+  assert.deepEqual(recibidos, ['ajustes', 'cargando', 'error']);
+  assert.deepEqual(errores, ['fallo de la vista']);
+  assert.equal(oyentes.includes('message'), false);
 });
 
 test('instalar: un panel sin vigilarActividad (página suelta o panel antiguo) no rompe el anfitrión', () => {
