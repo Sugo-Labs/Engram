@@ -20,6 +20,7 @@
 //! - `cableado` y `clientes`: configuración de los clientes, órdenes propias y ejecutable.
 //! - `traslado`: lo que queda de la 4.x tras un traslado (clientes que la siguen arrancando).
 //! - `arranque`: el programa que ejecuta el lanzador del arranque automático (solo Windows).
+//! - `privacidad`: si otras cuentas del equipo pueden entrar en la carpeta.
 //! - `medicion`: los turnos que el demonio dejó sin medir (solo en `engram verificar`).
 //!
 //! Uso: leer [`HechosCorpus`] dentro de la lectura del almacén y llamar a [`diagnosticar`] FUERA
@@ -32,7 +33,7 @@
 //! oráculo.
 //!
 //! Puerta pública: [`diagnosticar`], [`HechosCorpus`], [`Mundo`], [`LectorDeVersion`], [`LectorDeMedicion`],
-//! [`Informe`], [`Comprobacion`], [`Estado`], [`Remedio`].
+//! [`LectorDePermisos`], [`Informe`], [`Comprobacion`], [`Estado`], [`Remedio`].
 
 pub mod arranque;
 mod cableado;
@@ -44,6 +45,7 @@ pub mod medicion;
 mod motor;
 pub mod mundo;
 mod origen_trasladado;
+pub mod privacidad;
 mod traslado;
 
 pub use arranque::{Arranque, LectorDeArranque};
@@ -51,6 +53,7 @@ pub use corpus::HechosCorpus;
 pub use informe::{Comprobacion, Estado, Informe, Remedio};
 pub use medicion::LectorDeMedicion;
 pub use mundo::{LectorDeTraslado, LectorDeVersion, Mundo, Traslado};
+pub use privacidad::LectorDePermisos;
 
 use crate::recall::anclajes::backend_activo;
 
@@ -83,6 +86,7 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     medicion::medicion(mundo, &mut informe);
     instalacion::canario(mundo, ahora, &mut informe);
     instalacion::actualizador(mundo, &mut informe);
+    privacidad::privacidad(mundo, &mut informe);
     motor::contadores(&mut informe);
     informe
 }

@@ -256,6 +256,8 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
         arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
         // Ni la medición de los turnos (no la hay en Node: medía dentro del turno).
         medicion: Arc::new(|| None),
+        // Ni los permisos de la carpeta (comprobación nueva de Rust).
+        permisos: Arc::new(Vec::new),
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)
