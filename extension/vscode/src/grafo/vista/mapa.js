@@ -79,6 +79,7 @@
         var alto = 0;
         var dpr = 1;
         var encajePendiente = false;
+        var hayDatos = false;
 
         // ── DOM ──
         contenedor.textContent = '';
@@ -286,8 +287,12 @@
                 mostrarVelo('Cargando el mapa…', false);
             } else if (msg.type === 'error') {
                 mostrarVelo(String(msg.mensaje || 'No se pudo cargar el mapa.'), true);
+                // Sin datos la leyenda solo puede decir «cargando…», y ya no va a llegar nada.
+                lateral.hidden = !hayDatos;
             } else if (msg.type === 'datos') {
                 modelo.cargar(msg.datos);
+                hayDatos = true;
+                lateral.hidden = false;
                 clases = estilo.normalizarClases(msg.clases);
                 hover = -1;
                 infoDe = -1;

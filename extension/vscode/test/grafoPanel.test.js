@@ -100,6 +100,14 @@ test('si el motor falla, la vista recibe el error (con la causa) y no queda en b
   assert.match(ultimo.mensaje, /sin_daemon/);
 });
 
+test('«El motor no ha respondido» solo se antepone cuando no hubo respuesta', async () => {
+  for (const [sinRespuesta, esperado] of [[true, 'El motor no ha respondido: roto'], [false, 'roto']]) {
+    const t = montar({ admin: () => { throw Object.assign(new Error('roto'), { sinRespuesta }); } });
+    await t.vista({ type: 'listo' });
+    assert.equal(t.enviados.at(-1).mensaje, esperado);
+  }
+});
+
 test('una respuesta que no tiene la forma esperada también es un error visible', async () => {
   const t = montar({ admin: () => ({ nada: true }) });
   await t.vista({ type: 'listo' });

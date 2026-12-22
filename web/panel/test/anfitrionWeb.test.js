@@ -85,7 +85,8 @@ const ESCENARIOS = [
   { nombre: 'carga normal', admin: respuesta, mensajes: [{ type: 'listo' }] },
   { nombre: 'recarga', admin: respuesta, mensajes: [{ type: 'listo' }, { type: 'recargar' }] },
   { nombre: 'leyenda recordada', admin: respuesta, guardado: { entidad: true, parecido: false }, mensajes: [{ type: 'listo' }] },
-  { nombre: 'motor caído', admin: () => { throw new Error('sin_daemon'); }, mensajes: [{ type: 'listo' }] },
+  { nombre: 'motor caído', admin: () => { throw Object.assign(new Error('sin_daemon'), { sinRespuesta: true }); }, mensajes: [{ type: 'listo' }] },
+  { nombre: 'el motor contesta con un error', admin: () => { throw new Error('Este enlace ya se ha usado o ha caducado.'); }, mensajes: [{ type: 'listo' }] },
   { nombre: 'respuesta rara', admin: () => ({ nada: true }), mensajes: [{ type: 'listo' }] },
   { nombre: 'fallo solo de la entidad', admin: (m) => { if (m === 'grafoEntidad') throw new Error('x'); return ejemplo.grafo; }, mensajes: [{ type: 'listo' }] },
   {
@@ -158,6 +159,17 @@ test('criterio 13: si la API falla, la vista recibe el error con la causa y rein
   falla = false;
   await t.vista({ type: 'recargar' });
   assert.deepEqual(t.enviados.slice(-3).map((m) => m.type), ['cargando', 'datos', 'entidad']);
+});
+
+test('«El motor no ha respondido» solo se antepone cuando no hubo respuesta', async () => {
+  for (const [sinRespuesta, esperado] of [
+    [true, 'El motor no ha respondido: Failed to fetch'],
+    [undefined, 'Failed to fetch']
+  ]) {
+    const t = montarWeb({ admin: () => { throw Object.assign(new Error('Failed to fetch'), { sinRespuesta }); } });
+    await t.vista({ type: 'listo' });
+    assert.equal(t.enviados.at(-1).mensaje, esperado);
+  }
 });
 
 test('criterio 13: sin la API del panel (página abierta suelta) la vista lo dice, no se queda en blanco', async () => {

@@ -113,6 +113,15 @@ test('el error del puente llega como ErrorDaemon con su código y su mensaje', a
     );
 });
 
+test('sin respuesta del demonio y respuesta con error se distinguen por el código', () => {
+    for (const code of ['sin_daemon', 'sin_conexion', 'conexion_caida', 'timeout', 'puente_caido', 'puente_cerrado', 'puente_timeout']) {
+        assert.equal(new ErrorDaemon(code, 'x').sinRespuesta, true, code);
+    }
+    for (const code of ['unknown_tool', 'internal', 'bad_request', 'unauthorized']) {
+        assert.equal(new ErrorDaemon(code, 'x').sinRespuesta, false, code);
+    }
+});
+
 test('líneas ilegibles, rechazos con id null y respuestas ajenas no rompen ni casan con nada', async () => {
     const { p } = nuevo();
     assert.equal(await p.llamar('basura'), 'tras la basura');

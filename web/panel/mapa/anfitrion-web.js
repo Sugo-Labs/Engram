@@ -39,7 +39,8 @@
      *
      * @param {Object} deps
      * @param {(ruta: string, cuerpo: Object) => Promise<*>} deps.pedir POST JSON a la API del panel
-     *        (lleva la sesión). null si la página se abrió suelta, sin el panel: la vista lo dirá.
+     *        (lleva la sesión). null si la página se abrió suelta, sin el panel: la vista lo dirá. Su
+     *        error lleva sinRespuesta: true cuando no hubo respuesta.
      * @param {() => string[]} deps.carpetas Carpetas de trabajo con las que se abrió el panel.
      * @param {(msg: Object) => void} deps.emitir Entrega un mensaje a la vista.
      * @param {(id: number) => void} deps.abrirSpark Lleva al Spark id en la pestaña Sparks.
@@ -61,6 +62,11 @@
             return (e && e.message) || e;
         }
 
+        /** El porqué de una carga fallida: con respuesta, su mensaje ya lo dice todo. */
+        function avisoDeFallo(e) {
+            return (e && e.sinRespuesta ? 'El motor no ha respondido: ' : '') + mensajeDe(e);
+        }
+
         /**
          * Carga el mapa: /api/mapa y primer dibujo; DESPUÉS /api/mapa/entidad (pesa tanto como todo
          * lo demás junto y no hace falta para el primer dibujo). Si la API falla la vista lo dice y
@@ -79,7 +85,7 @@
             try {
                 datos = await deps.pedir(RUTA_MAPA, { carpetas: deps.carpetas() });
             } catch (e) {
-                if (mia === gen) deps.emitir({ type: 'error', mensaje: 'El motor no ha respondido: ' + mensajeDe(e) });
+                if (mia === gen) deps.emitir({ type: 'error', mensaje: avisoDeFallo(e) });
                 return;
             }
             if (mia !== gen) return;

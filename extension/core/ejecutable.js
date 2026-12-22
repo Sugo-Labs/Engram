@@ -42,6 +42,11 @@ const PLAZO_POR_DEFECTO_MS = 70000;
 /** Espera máxima a que el puente salga solo tras cerrarle la entrada, antes de matarlo. */
 const ESPERA_CIERRE_MS = 3000;
 
+/** Códigos de una llamada que no llegó a tener respuesta del demonio. */
+const SIN_RESPUESTA = new Set([
+    'sin_daemon', 'sin_conexion', 'conexion_caida', 'timeout', 'puente_caido', 'puente_cerrado', 'puente_timeout',
+]);
+
 /**
  * Error de una llamada al demonio a través del puente. `code` es el código estable de la tubería
  * (`sin_daemon`, `timeout`, `unknown_tool`, `internal`...) o uno del propio puente:
@@ -59,6 +64,11 @@ export class ErrorDaemon extends Error {
         this.name = 'ErrorDaemon';
         /** @type {string} */
         this.code = code;
+    }
+
+    /** ¿Se quedó la llamada sin respuesta del demonio? Con cualquier otro código, contestó. */
+    get sinRespuesta() {
+        return SIN_RESPUESTA.has(this.code);
     }
 }
 

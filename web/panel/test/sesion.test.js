@@ -278,3 +278,27 @@ test('el demonio espera más de lo que el panel puede tardar en dar señales', (
   assert.equal(EngramPanelSesion.INTERVALO_LATIDO_MS, 5 * MIN);
   assert.ok(EngramPanelBloqueo.PLAZO_INACTIVIDAD_MS + EngramPanelSesion.INTERVALO_LATIDO_MS <= Number(inactividad[1]) * MIN);
 });
+
+test('solo el fallo de red se marca como sin respuesta: un error del demonio es una respuesta', async () => {
+  const red = sesionSola();
+  const sinRed = red.sesion.pedir('/api/mapa').then(assert.fail, (e) => e);
+  await reposo();
+  await red.salidas[0].fallar();
+  assert.equal((await sinRed).sinRespuesta, true);
+
+  const demonio = sesionSola();
+  const conError = demonio.sesion.pedir('/api/mapa').then(assert.fail, (e) => e);
+  await reposo();
+  await demonio.salidas[0].responder(500, { error: 'roto', isError: true });
+  assert.equal((await conError).sinRespuesta, undefined);
+
+  const usado = sesionSola({ vale: 'v1', guardada: null });
+  const gastado = usado.sesion.pedir('/api/mapa').then(assert.fail, (e) => e);
+  await usado.salidas[0].responder(NO_SIRVE.status, NO_SIRVE.json);
+  assert.equal((await gastado).sinRespuesta, undefined);
+
+  const canje = sesionSola({ vale: 'v1', guardada: null });
+  const sinCanje = canje.sesion.pedir('/api/mapa').then(assert.fail, (e) => e);
+  await canje.salidas[0].fallar();
+  assert.equal((await sinCanje).sinRespuesta, true);
+});

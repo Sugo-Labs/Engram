@@ -182,7 +182,8 @@ class GrafoPanel {
     try {
       datos = await this._deps.admin('grafo', { carpetas: this._deps.carpetas() });
     } catch (e) {
-      if (gen === this._gen) this._post({ type: 'error', mensaje: `El motor no ha respondido: ${(e && e.message) || e}` });
+      const prefijo = e && e.sinRespuesta ? 'El motor no ha respondido: ' : '';
+      if (gen === this._gen) this._post({ type: 'error', mensaje: `${prefijo}${(e && e.message) || e}` });
       return;
     }
     if (gen !== this._gen) return;

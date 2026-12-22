@@ -119,7 +119,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ vale: vale })
             }).then(leerRespuesta, function (e) {
-                throw new Error('No se ha podido abrir la sesión (' + e.message + ').' + COMO_VOLVER);
+                throw sinRespuesta(new Error('No se ha podido abrir la sesión (' + e.message + ').' + COMO_VOLVER));
             }).then(function (r) {
                 canjeando = false;
                 if (!r || !r.sesion) throw new Error(SIN_SESION);
@@ -151,7 +151,8 @@
         /**
          * fetch JSON a la API con la clave de la sesión. Espera al canje si está en marcha. Rechaza si
          * la respuesta no es OK o trae {isError:true}, y sin tocar la red si no hay sesión; ante un 401
-         * olvida la que mandó, para no insistir con una que ya no vale.
+         * olvida la que mandó, para no insistir con una que ya no vale. El error de una petición que no
+         * ha llegado a tener respuesta lleva sinRespuesta: true.
          * @param {string} url
          * @param {Object} [opts] Las de fetch.
          * @returns {Promise<*>}
@@ -164,7 +165,8 @@
                 enviada = clave;
                 enviadaEn = ventana.Date.now();
                 var cabeceras = Object.assign({}, base.headers || {}, autorizacion(enviada));
-                return ventana.fetch(url, Object.assign({}, base, { headers: cabeceras }));
+                return ventana.fetch(url, Object.assign({}, base, { headers: cabeceras }))
+                    .catch(function (e) { throw sinRespuesta(e); });
             }).then(function (res) {
                 if (res.status === 401) {
                     olvidar(enviada);
@@ -219,6 +221,12 @@
             actividad: actividad,
             cerrar: cerrar
         };
+    }
+
+    /** Marca un fallo de red: quien enseña el error no puede atribuirlo a una respuesta del motor. */
+    function sinRespuesta(error) {
+        error.sinRespuesta = true;
+        return error;
     }
 
     function autorizacion(clave) { return { Authorization: 'Bearer ' + clave }; }
