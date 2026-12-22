@@ -72,6 +72,28 @@ pub(crate) fn decidir(dueno: &Dueno, acceso: Acceso) -> Decision {
     }
 }
 
+/// Qué se hace con lo que hay dentro de una carpeta vigilada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeDentro {
+    /// Está bien, o no hay nada que hacer.
+    Nada,
+    /// Se quita el acceso de las demás cuentas.
+    Cerrar,
+    /// Es de otra cuenta: cerrarlo no basta, porque su dueño puede volver a abrirlo.
+    Ajeno,
+}
+
+/// La decisión para lo de dentro. No para a Engram: la carpeta que lo contiene ya es de confianza.
+/// De un dueño que ya no existe no se dice nada, porque nadie puede usarlo.
+pub(crate) fn decidir_dentro(dueno: &Dueno, acceso: Acceso) -> DeDentro {
+    match (acceso, dueno) {
+        (Acceso::SinPermisosReales, _) => DeDentro::Nada,
+        (_, Dueno::OtraCuenta(_)) => DeDentro::Ajeno,
+        (Acceso::Abierto, _) => DeDentro::Cerrar,
+        (Acceso::Cerrado, _) => DeDentro::Nada,
+    }
+}
+
 /// Windows: ¿es de confianza como dueño la cuenta `sid`, siendo `propio` la del proceso?
 #[cfg(any(windows, test))]
 pub(crate) fn sid_de_confianza(sid: &str, propio: &str) -> bool {
@@ -122,6 +144,23 @@ mod pruebas {
         ];
         for (dueno, acceso, esperada) in casos {
             assert_eq!(decidir(dueno, acceso), esperada, "{dueno:?} {acceso:?}");
+        }
+        for (dueno, acceso, esperada) in [
+            (&mio, Cerrado, DeDentro::Nada),
+            (&mio, Abierto, DeDentro::Cerrar),
+            (&mio, SinPermisosReales, DeDentro::Nada),
+            (&ajeno, Cerrado, DeDentro::Ajeno),
+            (&ajeno, Abierto, DeDentro::Ajeno),
+            (&ajeno, SinPermisosReales, DeDentro::Nada),
+            (&huerfano, Cerrado, DeDentro::Nada),
+            (&huerfano, Abierto, DeDentro::Cerrar),
+            (&huerfano, SinPermisosReales, DeDentro::Nada),
+        ] {
+            assert_eq!(
+                decidir_dentro(dueno, acceso),
+                esperada,
+                "{dueno:?} {acceso:?}"
+            );
         }
     }
 

@@ -18,12 +18,15 @@ impl Banco {
     /// Una instalación abierta a otras cuentas, con `bin/`, ejecutable, `data/` y una carpeta dentro.
     fn instalacion_abierta(&self) -> PathBuf {
         let raiz = self.0.join("Engram");
-        for c in ["bin", "data/copias"] {
+        for c in ["bin", "data/copias", "skills/minar", "recursos"] {
             fs::create_dir_all(raiz.join(c)).unwrap();
         }
         fs::write(raiz.join("bin").join(ejecutable()), "exe").unwrap();
         for f in ["memories.db", "copias/a.db", "suelto.txt"] {
             fs::write(raiz.join("data").join(f), "x").unwrap();
+        }
+        for f in ["skills/minar/SKILL.md", "recursos/adn.json"] {
+            fs::write(raiz.join(f), "x").unwrap();
         }
         instalacion::marcar(&raiz).unwrap();
         abrir_a_otros(&raiz);
@@ -162,6 +165,28 @@ fn una_instalacion_abierta_se_cierra_entera_y_la_segunda_vez_no_se_toca() {
     assert!(ambito.examinar(true).de_fiar());
 }
 
+/// Lo que lee el agente son órdenes que ejecuta en nombre del usuario: un permiso puesto a mano ahí
+/// también se quita. En Unix basta con cerrar la raíz.
+#[cfg(windows)]
+#[test]
+fn lo_que_lee_el_agente_tambien_se_recorre() {
+    let b = Banco::nuevo("agente");
+    let raiz = b.instalacion_abierta();
+    let ambito = Ambito::de_la_instalacion(&raiz);
+    ambito.asegurar(Esfuerzo::Completo);
+    for (carpeta, fichero) in [
+        ("skills", "skills/minar/SKILL.md"),
+        ("recursos", "recursos/adn.json"),
+    ] {
+        abrir_a_otros(&raiz.join(fichero));
+        let visto = ambito.examinar(true);
+        assert_eq!(visto.hallazgos.len(), 1, "{visto:?}");
+        assert_eq!(visto.hallazgos[0].ruta, raiz.join(carpeta));
+        ambito.asegurar(Esfuerzo::Completo);
+        assert!(!entran_otros(&raiz.join(fichero)));
+    }
+}
+
 /// En Windows un permiso puesto en un fichero vale aunque su carpeta esté cerrada.
 #[cfg(windows)]
 #[test]
@@ -182,6 +207,119 @@ fn un_permiso_ajeno_dentro_de_una_carpeta_cerrada_se_ve_y_se_quita() {
     ambito.asegurar(Esfuerzo::Completo);
     assert!(!entran_otros(&f) && !entran_otros(&suelto));
     assert!(ambito.examinar(true).de_fiar());
+}
+
+/// El dueño conserva siempre el derecho a leer los permisos, salvo que haya una entrada OWNER RIGHTS
+/// (S-1-3-4): con ella se reproduce, sin otra cuenta, la carpeta cuyo dueño deja fuera al usuario.
+#[cfg(windows)]
+fn negar_ver_permisos(ruta: &Path) {
+    icacls(ruta, &["/deny", "*S-1-3-4:(RC)"]);
+    let s = std::process::Command::new("icacls").arg(ruta).output();
+    assert!(!s.unwrap().status.success(), "aún se ven los permisos");
+}
+
+#[cfg(windows)]
+#[test]
+fn si_no_dejan_ver_los_permisos_no_se_sigue_y_no_se_toca_nada() {
+    for negado in [
+        "",
+        "bin",
+        "data",
+        "skills",
+        "recursos",
+        "data/memories.db",
+        ".env",
+    ] {
+        let b = Banco::nuevo("negada");
+        let raiz = b.instalacion_abierta();
+        fs::write(raiz.join(".env"), "CLAVE=x").unwrap();
+        let sitio = if negado.is_empty() {
+            raiz.clone()
+        } else {
+            raiz.join(negado)
+        };
+        negar_ver_permisos(&sitio);
+        let ambito =
+            Ambito::de_la_instalacion(&raiz).con_base(&raiz.join("data").join("memories.db"));
+        for informe in [
+            ambito.examinar(false),
+            ambito.asegurar(Esfuerzo::Arranque),
+            ambito.asegurar(Esfuerzo::Completo),
+        ] {
+            let motivo = informe.negativa().expect("debe negarse");
+            assert!(motivo.contains("/setowner"), "{motivo}");
+            assert!(informe.cerradas.is_empty(), "{informe:?}");
+            assert!(!informe.de_fiar());
+        }
+        let otra = if negado == "bin" { "data" } else { "bin" };
+        assert!(entran_otros(&raiz.join(otra)), "no se ha tocado nada");
+    }
+}
+
+/// La carpeta de una base de fuera es del usuario: no poder mirarla no para a Engram.
+#[cfg(windows)]
+#[test]
+fn si_no_dejan_ver_la_carpeta_de_una_base_de_fuera_solo_se_avisa() {
+    let b = Banco::nuevo("negada-fuera");
+    let raiz = b.instalacion_abierta();
+    let carpeta = b.0.join("compartida");
+    fs::create_dir_all(&carpeta).unwrap();
+    fs::write(carpeta.join("m.db"), "x").unwrap();
+    negar_ver_permisos(&carpeta);
+    let hecho = Ambito::de_la_instalacion(&raiz)
+        .con_base(&carpeta.join("m.db"))
+        .asegurar(Esfuerzo::Arranque);
+    assert_eq!(hecho.negativa(), None, "{hecho:?}");
+    assert!(matches!(hecho.hallazgos[0].que, Que::SinComprobar(_)));
+    assert!(!hecho.hallazgos[0].es_fallo());
+}
+
+/// Lo de dentro cuyo dueño no deja ni mirarlo es de otra cuenta: se cuenta junto y no para nada.
+#[cfg(windows)]
+#[test]
+fn lo_de_dentro_que_no_deja_ver_sus_permisos_se_cuenta_como_ajeno() {
+    let b = Banco::nuevo("negada-dentro");
+    let raiz = b.instalacion_abierta();
+    let datos = raiz.join("data");
+    negar_ver_permisos(&datos.join("copias").join("a.db"));
+    negar_ver_permisos(&datos.join("suelto.txt"));
+    let ambito = Ambito::de_la_instalacion(&raiz);
+    let esperado = vec![Hallazgo {
+        ruta: datos.clone(),
+        que: Que::AjenosDentro(2),
+    }];
+    let hecho = ambito.asegurar(Esfuerzo::Arranque);
+    assert_eq!(hecho.hallazgos, esperado);
+    assert_eq!(hecho.negativa(), None);
+    assert!(!entran_otros(&datos), "lo demás se cierra igual");
+    assert_eq!(ambito.examinar(true).hallazgos, esperado);
+}
+
+/// Con un dueño ajeno de verdad. Solo un administrador puede crear ese caso.
+#[cfg(unix)]
+#[test]
+#[ignore = "necesita ejecutarse como root para poner un fichero a nombre de otra cuenta"]
+fn lo_de_otra_cuenta_dentro_se_dice_y_no_para_nada() {
+    let b = Banco::nuevo("ajeno-dentro");
+    let raiz = b.instalacion_abierta();
+    let datos = raiz.join("data");
+    for (f, uid) in [
+        ("suelto.txt", 1),
+        ("copias/a.db", 1),
+        ("memories.db", 3_999_999_999),
+    ] {
+        std::os::unix::fs::chown(datos.join(f), Some(uid), None).unwrap();
+    }
+    let hecho = Ambito::de_la_instalacion(&raiz).asegurar(Esfuerzo::Arranque);
+    assert_eq!(
+        hecho.hallazgos,
+        vec![Hallazgo {
+            ruta: datos.clone(),
+            que: Que::AjenosDentro(2)
+        }]
+    );
+    assert_eq!(hecho.negativa(), None);
+    assert!(!entran_otros(&datos.join("suelto.txt")));
 }
 
 #[cfg(windows)]
@@ -245,7 +383,9 @@ fn en_un_clon_solo_se_vigila_data() {
     let ambito = Ambito::de_la_instalacion(&raiz);
     let hecho = ambito.asegurar(Esfuerzo::Arranque);
     assert_eq!(hecho.cerradas, vec![raiz.join("data")]);
-    assert!(entran_otros(&raiz) && entran_otros(&raiz.join("bin")));
+    for intacta in ["", "bin", "skills", "recursos"] {
+        assert!(entran_otros(&raiz.join(intacta)), "{intacta}");
+    }
     assert!(!entran_otros(&raiz.join("data")));
     #[cfg(windows)]
     assert!(!entran_otros(&raiz.join("data").join("memories.db")));
@@ -336,6 +476,8 @@ fn cada_texto_dice_donde_y_con_que_orden_se_arregla() {
         (Que::AbiertosDentro(3), INSTALAR, true),
         (Que::NoSePudoCerrar("acceso denegado".into()), admin, true),
         (Que::DeOtraCuenta("eva".into()), admin, true),
+        (Que::PermisosNegados, admin, true),
+        (Que::AjenosDentro(4), admin, true),
         (Que::Huerfana("S-1-5-21-9".into()), admin, false),
         (Que::DiscoSinPermisos, "--en <carpeta>", false),
     ] {
@@ -344,9 +486,13 @@ fn cada_texto_dice_donde_y_con_que_orden_se_arregla() {
         assert!(t.contains("CARPETA") && t.contains(orden), "{t}");
         assert!(!t.contains('\u{2014}'), "sin raya larga: {t}");
         assert_eq!(h.es_fallo(), fallo, "{t}");
+        // El botón solo para lo que el instalador arregla de verdad.
+        assert_eq!(h.lo_arregla_instalar(), orden == INSTALAR, "{t}");
     }
     let mut i = Informe::default();
     i.anotar(Path::new("X"), Que::Huerfana("7".into()));
+    i.anotar(Path::new("X"), Que::AjenosDentro(1));
+    i.anotar(Path::new("X"), Que::SinComprobar("error de red".into()));
     assert_eq!(i.negativa(), None);
     assert!(!i.de_fiar());
     i.anotar(Path::new("X"), Que::DeOtraCuenta("eva".into()));

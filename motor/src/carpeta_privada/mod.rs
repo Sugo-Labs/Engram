@@ -26,9 +26,11 @@ use unix as sistema;
 #[cfg(windows)]
 use windows as sistema;
 
+use crate::instalador::datos_producto;
+use crate::reintento::con_reintento;
 use crate::rutas::identidad::{dentro_de_con, resolver_real};
 use crate::rutas::{instalacion, Rutas};
-use decision::{decidir, Acceso, Decision, Dueno};
+use decision::{decidir, decidir_dentro, Acceso, DeDentro, Decision, Dueno};
 use sistema::Objeto;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -77,7 +79,7 @@ enum Cierre {
 enum Papel {
     /// La raíz de la instalación.
     Raiz,
-    /// `bin/` o `data/` dentro de una raíz que también se vigila.
+    /// `bin/`, `data/` o lo que lee el agente, dentro de una raíz que también se vigila.
     Carpeta,
     /// `data/` de un clon, cuya raíz no es nuestra.
     CarpetaSuelta,
@@ -115,7 +117,7 @@ impl Papel {
 pub enum Esfuerzo {
     /// Con todo ya cerrado, solo los pocos sitios vigilados (arranque del demonio).
     Arranque,
-    /// Además, todo lo que hay en `bin/` y `data/` (instalar y actualizar).
+    /// Además, todo lo que hay dentro de esas carpetas (instalar y actualizar).
     Completo,
 }
 
@@ -141,17 +143,21 @@ pub enum Que {
     Abierta,
     /// Dentro hay tantos ficheros o carpetas con permiso para otras cuentas.
     AbiertosDentro(usize),
+    /// Dentro hay tantos ficheros o carpetas que son de otra cuenta.
+    AjenosDentro(usize),
     /// Otras cuentas pueden entrar y el sistema no deja cerrarla (el motivo).
     NoSePudoCerrar(String),
     /// Es de otra cuenta que existe (cuál): no se ejecuta ni se escribe nada.
     DeOtraCuenta(String),
+    /// El sistema no deja ni ver de quién es: su dueño ha dejado fuera al usuario. Vale lo mismo.
+    PermisosNegados,
     /// Es de una cuenta que ya no existe (su identificador).
     Huerfana(String),
     /// El disco no guarda permisos.
     DiscoSinPermisos,
     /// La base está fuera de la instalación, en una carpeta en la que entran otras cuentas.
     CarpetaDeLaBaseAbierta,
-    /// No se pudo mirar (el motivo).
+    /// No se pudo mirar por algo que no es una negativa (el motivo).
     SinComprobar(String),
 }
 
@@ -175,7 +181,7 @@ struct Vista<'a> {
 }
 
 impl Ambito {
-    /// Los de la instalación `raiz`: ella, `bin/`, el ejecutable, `data/` y el `.env`. En un clon
+    /// Los de la instalación `raiz`: los de [`Ambito::de_la_carpeta`] y el `.env`. En un clon
     /// de desarrollo (o si la carpeta no lleva la marca de instalación), solo `data/` y el `.env`:
     /// la raíz es del usuario y puede contener cualquier otra cosa.
     pub fn de_la_instalacion(raiz: &Path) -> Self {
@@ -194,18 +200,26 @@ impl Ambito {
         ambito
     }
 
-    /// Los de una carpeta que se va a dedicar a Engram, lleve ya la marca o no.
+    /// Los de una carpeta que se va a dedicar a Engram, lleve ya la marca o no: ella, `bin/`, el
+    /// ejecutable, `data/` y lo que lee el agente (el genoma y las skills), que son instrucciones
+    /// que ejecuta en nombre del usuario.
     pub fn de_la_carpeta(raiz: &Path) -> Self {
         let bin = raiz.join("bin");
         let ejecutable = bin.join(format!("engram{}", std::env::consts::EXE_SUFFIX));
-        Self {
-            sitios: vec![
-                (Papel::Raiz, raiz.to_path_buf()),
-                (Papel::Carpeta, bin),
-                (Papel::Fichero, ejecutable),
-                (Papel::Carpeta, crate::rutas::datos_de(raiz)),
-            ],
-        }
+        let rutas = Rutas::desde_raiz(raiz);
+        let mut sitios = vec![
+            (Papel::Raiz, raiz.to_path_buf()),
+            (Papel::Carpeta, bin),
+            (Papel::Fichero, ejecutable),
+            (Papel::Carpeta, rutas.datos()),
+            (Papel::Carpeta, rutas.carpeta_de_skills()),
+        ];
+        sitios.extend(
+            datos_producto::carpetas_del_motor(raiz)
+                .into_iter()
+                .map(|c| (Papel::Carpeta, c)),
+        );
+        Self { sitios }
     }
 
     /// Añade la base `ruta`. Fuera de lo que ya se vigila se protegen ella, su `-wal` y su
@@ -241,7 +255,7 @@ impl Ambito {
         self
     }
 
-    /// Mira todo sin cambiar nada. `a_fondo` incluye lo que hay dentro de `bin/` y `data/` y
+    /// Mira todo sin cambiar nada. `a_fondo` incluye lo que hay dentro de las carpetas y
     /// distingue el disco sin permisos (en Unix, creando y borrando un fichero de prueba).
     pub fn examinar(&self, a_fondo: bool) -> Informe {
         let mut informe = Informe::default();
@@ -264,6 +278,9 @@ impl Ambito {
                 if dentro.abiertos > 0 {
                     informe.anotar(v.ruta, Que::AbiertosDentro(dentro.abiertos));
                 }
+                if dentro.ajenos > 0 {
+                    informe.anotar(v.ruta, Que::AjenosDentro(dentro.ajenos));
+                }
             }
         }
         informe
@@ -275,7 +292,7 @@ impl Ambito {
         let mut informe = Informe::default();
         let vistas = self.mirar(true, &mut informe);
         // Todo se mira antes de cambiar nada: con un dueño ajeno no se toca ni lo demás.
-        if vistas.iter().any(|v| v.decision == Decision::Negarse) {
+        if informe.negativa().is_some() || vistas.iter().any(|v| v.decision == Decision::Negarse) {
             for v in vistas.iter().filter(|v| v.decision == Decision::Negarse) {
                 informe.anotar_decision(v);
             }
@@ -300,7 +317,10 @@ impl Ambito {
                 }
                 let mut dentro = Dentro::cerrar();
                 dentro.recorrer(v.ruta, 0);
-                if let Some((ruta, motivo)) = dentro.primer_fallo {
+                // Con algo ajeno dentro, lo demás que falle se verá al repetirlo ya arreglado.
+                if dentro.ajenos > 0 {
+                    informe.anotar(v.ruta, Que::AjenosDentro(dentro.ajenos));
+                } else if let Some((ruta, motivo)) = dentro.primer_fallo {
                     informe.anotar(&ruta, Que::NoSePudoCerrar(motivo));
                 }
             }
@@ -325,9 +345,16 @@ impl Ambito {
     fn mirar<'a>(&'a self, cambiar: bool, informe: &mut Informe) -> Vec<Vista<'a>> {
         let mut vistas: Vec<Vista<'a>> = Vec::with_capacity(self.sitios.len());
         for (papel, ruta) in &self.sitios {
-            match mirar_uno(*papel, ruta, cambiar) {
+            // Con reintento: un fichero que se está borrando también da «acceso denegado».
+            match con_reintento(|| mirar_uno(*papel, ruta, cambiar)) {
                 Ok(Some(v)) => vistas.push(v),
                 Ok(None) => {}
+                Err(e)
+                    if e.kind() == io::ErrorKind::PermissionDenied
+                        && *papel != Papel::CarpetaAjena =>
+                {
+                    informe.anotar(ruta, Que::PermisosNegados);
+                }
                 Err(e) => informe.anotar(ruta, Que::SinComprobar(e.to_string())),
             }
         }
@@ -431,7 +458,7 @@ fn cerrar_y_comprobar(ruta: &Path, objeto: &Objeto, forma: Forma) -> io::Result<
 }
 
 impl Vista<'_> {
-    /// `bin/` o `data/` de verdad: a través de un enlace no se recorre nada.
+    /// Una carpeta de verdad: a través de un enlace no se recorre nada.
     fn recorrible(&self) -> bool {
         self.papel.se_recorre() && !self.enlace
     }
@@ -458,10 +485,11 @@ impl Vista<'_> {
     }
 }
 
-/// El recorrido de lo que hay dentro de `bin/` o `data/`, sin seguir enlaces ni uniones.
+/// El recorrido de lo que hay dentro de una carpeta vigilada, sin seguir enlaces ni uniones.
 struct Dentro {
     cambiar: bool,
     abiertos: usize,
+    ajenos: usize,
     primer_fallo: Option<(PathBuf, String)>,
 }
 
@@ -470,6 +498,7 @@ impl Dentro {
         Self {
             cambiar: false,
             abiertos: 0,
+            ajenos: 0,
             primer_fallo: None,
         }
     }
@@ -504,17 +533,35 @@ impl Dentro {
     }
 
     fn uno(&mut self, ruta: &Path) -> io::Result<Tipo> {
-        let Some(objeto) = abrir(ruta, false, self.cambiar)? else {
-            return Ok(Tipo::Otro);
+        let objeto = match abrir(ruta, false, self.cambiar) {
+            Ok(Some(o)) => o,
+            Ok(None) => return Ok(Tipo::Otro),
+            // A su dueño el sistema siempre le deja ver los permisos.
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                self.ajenos = self.ajenos.saturating_add(1);
+                return Ok(Tipo::Otro);
+            }
+            Err(e) => return Err(e),
         };
         let tipo = objeto.tipo()?;
         if matches!(tipo, Tipo::Enlace | Tipo::Otro) {
             return Ok(tipo);
         }
-        if objeto.acceso()? == Acceso::Abierto {
-            self.abiertos = self.abiertos.saturating_add(1);
-            if self.cambiar {
-                cerrar_y_comprobar(ruta, &objeto, Forma::Heredada)?;
+        let acceso = objeto.acceso()?;
+        match decidir_dentro(&objeto.dueno()?, acceso) {
+            DeDentro::Nada => {}
+            DeDentro::Cerrar => {
+                self.abiertos = self.abiertos.saturating_add(1);
+                if self.cambiar {
+                    cerrar_y_comprobar(ruta, &objeto, Forma::Heredada)?;
+                }
+            }
+            DeDentro::Ajeno => {
+                self.ajenos = self.ajenos.saturating_add(1);
+                if self.cambiar && acceso == Acceso::Abierto {
+                    // Mejor cerrado mientras tanto; si no se deja, ya se dice que es ajeno.
+                    let _ = cerrar_y_comprobar(ruta, &objeto, Forma::Heredada);
+                }
             }
         }
         Ok(tipo)
@@ -573,11 +620,12 @@ impl Informe {
         self.anotar(v.ruta, que);
     }
 
-    /// Por qué no se puede ejecutar ni escribir nada, si algo es de otra cuenta.
+    /// Por qué no se puede ejecutar ni escribir nada, si algo es de otra cuenta o esa cuenta no
+    /// deja ni mirarlo.
     pub fn negativa(&self) -> Option<String> {
         self.hallazgos
             .iter()
-            .find(|h| matches!(h.que, Que::DeOtraCuenta(_)))
+            .find(|h| matches!(h.que, Que::DeOtraCuenta(_) | Que::PermisosNegados))
             .map(Hallazgo::texto)
     }
 
@@ -618,8 +666,10 @@ impl Hallazgo {
         match self.que {
             Que::Abierta
             | Que::AbiertosDentro(_)
+            | Que::AjenosDentro(_)
             | Que::NoSePudoCerrar(_)
-            | Que::DeOtraCuenta(_) => true,
+            | Que::DeOtraCuenta(_)
+            | Que::PermisosNegados => true,
             Que::Huerfana(_)
             | Que::DiscoSinPermisos
             | Que::CarpetaDeLaBaseAbierta
@@ -642,12 +692,20 @@ impl Hallazgo {
             Que::AbiertosDentro(n) => format!(
                 "Dentro de {ruta} hay {n} fichero(s) o carpeta(s) a los que pueden entrar otras cuentas de este equipo. Para cerrarlos, ejecuta `{INSTALAR}`."
             ),
+            Que::AjenosDentro(n) => format!(
+                "Dentro de {ruta} hay {n} fichero(s) o carpeta(s) de otra cuenta de este equipo, que puede cambiarlos aunque se cierren. Engram funciona igual. {}",
+                tomar_posesion(&self.ruta)
+            ),
             Que::NoSePudoCerrar(motivo) => format!(
                 "Otras cuentas de este equipo pueden entrar en {ruta} y no se ha podido cerrar ({motivo}). Suele pasar cuando la creó un administrador. {}",
                 tomar_posesion(&self.ruta)
             ),
             Que::DeOtraCuenta(quien) => format!(
                 "{ruta} es de otra cuenta de este equipo ({quien}), que podría cambiar lo que Engram ejecuta y lo que recuerda: Engram no la usa hasta que sea tuya. {} Si no reconoces esa carpeta, instala Engram en otra con `engram instalar --en <carpeta> --apply`.",
+                tomar_posesion(&self.ruta)
+            ),
+            Que::PermisosNegados => format!(
+                "El sistema no te deja ver de quién es {ruta}: su dueño te ha dejado fuera y podría cambiar lo que Engram ejecuta y lo que recuerda, así que Engram no la usa hasta que sea tuya. {} Si no reconoces esa carpeta, instala Engram en otra con `engram instalar --en <carpeta> --apply`.",
                 tomar_posesion(&self.ruta)
             ),
             Que::Huerfana(quien) => format!(

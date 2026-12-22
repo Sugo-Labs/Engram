@@ -85,6 +85,11 @@ mod pruebas {
         assert_eq!(c.estado, Estado::Fallo);
         assert_eq!(c.remedio, None);
 
+        for que in [Que::PermisosNegados, Que::AjenosDentro(3)] {
+            let c = &informe_con(vec![que]).comprobaciones[0];
+            assert_eq!((c.estado, &c.remedio), (Estado::Fallo, &None));
+        }
+
         let disco = informe_con(vec![Que::DiscoSinPermisos]);
         assert_eq!(disco.comprobaciones[0].estado, Estado::Aviso);
         assert!(disco.ok());
