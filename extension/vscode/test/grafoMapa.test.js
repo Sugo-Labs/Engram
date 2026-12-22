@@ -67,6 +67,20 @@ test('un error sin datos esconde la leyenda, que si no diría «cargando…» pa
   assert.equal(t.lateral.hidden, false);
 });
 
+test('si las relaciones por entidad no van a llegar, la leyenda deja de decir «cargando…»', () => {
+  const t = montar();
+  t.llega({ type: 'datos', datos: ejemplo.grafo });
+  assert.match(t.lateral.textContent, /cargando…/);
+  t.llega({ type: 'sinEntidad', revision: 'otra' });
+  assert.match(t.lateral.textContent, /cargando…/);
+  t.llega({ type: 'sinEntidad', revision: ejemplo.grafo.revision });
+  assert.doesNotMatch(t.lateral.textContent, /cargando…/);
+  assert.match(t.lateral.textContent, /no disponible/);
+  // Una recarga vuelve a esperarlas.
+  t.llega({ type: 'datos', datos: ejemplo.grafo });
+  assert.match(t.lateral.textContent, /cargando…/);
+});
+
 test('un error con datos ya cargados deja la leyenda', () => {
   const t = montar();
   t.llega({ type: 'datos', datos: ejemplo.grafo });

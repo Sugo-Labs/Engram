@@ -126,7 +126,8 @@ test('reintentar tras un error vuelve a pedir y entrega los datos', async () => 
 test('un fallo de la entidad no tumba el mapa ya dibujado', async () => {
   const t = montar({ admin: (metodo) => { if (metodo === 'grafoEntidad') throw new Error('x'); return ejemplo.grafo; } });
   await t.vista({ type: 'listo' });
-  assert.deepEqual(t.enviados.map((m) => m.type), ['cargando', 'datos']);
+  assert.deepEqual(t.enviados.map((m) => m.type), ['cargando', 'datos', 'sinEntidad']);
+  assert.equal(t.enviados.at(-1).revision, ejemplo.grafo.revision);
 });
 
 test('pulsar un punto abre el detalle de ESE id', async () => {

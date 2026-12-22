@@ -314,6 +314,8 @@
                     pintarLeyenda();
                     pedirRepintado();
                 }
+            } else if (msg.type === 'sinEntidad') {
+                if (modelo.perderEntidad(String(msg.revision))) pintarLeyenda();
             }
         });
 

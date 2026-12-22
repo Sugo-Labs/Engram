@@ -17,6 +17,7 @@
  *                   {type:'ajustes', animacion:boolean}   ajustes del usuario que cambian la vista (se manda antes de los datos y al cambiar el ajuste)
  *                   {type:'datos', datos:<respuesta de admin.grafo>, clases:{parecido,hermanas,juntas,entidad: boolean}}
  *                   {type:'entidad', revision:string, entidad:[[i,j,peso],...]}
+ *                   {type:'sinEntidad', revision:string}  las relaciones por entidad no van a llegar
  *                   {type:'error', mensaje:string}
  *   vista -> panel: {type:'listo'}                      la vista está montada: pide los datos
  *                   {type:'recargar'}                   botón Recargar o Reintentar

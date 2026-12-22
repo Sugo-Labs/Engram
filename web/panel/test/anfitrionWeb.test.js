@@ -88,6 +88,7 @@ const ESCENARIOS = [
   { nombre: 'motor caído', admin: () => { throw Object.assign(new Error('sin_daemon'), { sinRespuesta: true }); }, mensajes: [{ type: 'listo' }] },
   { nombre: 'el motor contesta con un error', admin: () => { throw new Error('Este enlace ya se ha usado o ha caducado.'); }, mensajes: [{ type: 'listo' }] },
   { nombre: 'respuesta rara', admin: () => ({ nada: true }), mensajes: [{ type: 'listo' }] },
+  { nombre: 'entidad con una forma que no se entiende', admin: (m) => (m === 'grafoEntidad' ? {} : ejemplo.grafo), mensajes: [{ type: 'listo' }] },
   { nombre: 'fallo solo de la entidad', admin: (m) => { if (m === 'grafoEntidad') throw new Error('x'); return ejemplo.grafo; }, mensajes: [{ type: 'listo' }] },
   {
     nombre: 'revisión caducada una vez',
@@ -139,7 +140,7 @@ test('criterio 9: los tipos de mensaje que atiende son EXACTAMENTE los que atien
 test('criterio 9: lo que manda a la vista son tipos que el protocolo de puente.js declara', () => {
   const puente = fs.readFileSync(path.join(EXT, 'src', 'grafo', 'vista', 'puente.js'), 'utf8');
   const declarados = new Set([...puente.matchAll(/\{type:'(\w+)'/g)].map((m) => m[1]));
-  for (const t of ['cargando', 'ajustes', 'datos', 'entidad', 'error', 'listo', 'recargar', 'clases', 'abrirDetalle']) {
+  for (const t of ['cargando', 'ajustes', 'datos', 'entidad', 'sinEntidad', 'error', 'listo', 'recargar', 'clases', 'abrirDetalle']) {
     assert.ok(declarados.has(t), 'puente.js ya no declara ' + t);
   }
   return Promise.all(ESCENARIOS.map(async (e) => {

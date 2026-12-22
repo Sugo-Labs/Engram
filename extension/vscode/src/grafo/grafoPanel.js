@@ -213,6 +213,7 @@ class GrafoPanel {
     } catch (e) {
       // No es fatal: el mapa ya está dibujado con las tres clases fuertes.
       this._log(`mapa: las relaciones por entidad no han llegado: ${(e && e.message) || e}`);
+      if (gen === this._gen) this._post({ type: 'sinEntidad', revision });
       return;
     }
     if (gen !== this._gen) return;
@@ -226,6 +227,7 @@ class GrafoPanel {
       return;
     }
     if (r && Array.isArray(r.entidad)) this._post({ type: 'entidad', revision: r.revision, entidad: r.entidad });
+    else this._post({ type: 'sinEntidad', revision });
   }
 }
 

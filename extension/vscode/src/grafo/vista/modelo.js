@@ -59,6 +59,7 @@
      *   caja: number[], recortado: boolean, revision: string, relaciones: Object, encendido: Object,
      *   niveles: Uint8Array, colorDeNodo: Uint8Array,
      *   cargar: function(Object), ponerEntidad: function(string, Array): boolean,
+     *   entidadPerdida: boolean, perderEntidad: function(string): boolean,
      *   alternarProyecto: function(number), paletaDe: function(number): number,
      *   numLineas: function(string): ?number, incidentes: function(number): Object,
      *   relacionesDe: function(number): Object<string, number>
@@ -71,7 +72,7 @@
         var m = {
             n: 0, ids: new Int32Array(0), xs: new Float64Array(0), ys: new Float64Array(0), zs: new Float64Array(0),
             radios: new Float32Array(0), importancias: new Float32Array(0), proyectoDe: new Int32Array(0),
-            textos: [], proyectos: [], caja: [0, 0, 0, 1, 1, 1], recortado: false, revision: '', relaciones: {},
+            textos: [], proyectos: [], caja: [0, 0, 0, 1, 1, 1], recortado: false, revision: '', relaciones: {}, entidadPerdida: false,
             encendido: { proyectos: [], sinProyecto: false }, niveles: new Uint8Array(0),
             colorDeNodo: new Uint8Array(0)
         };
@@ -139,6 +140,7 @@
                 hermanas: aColumnas(rel.hermanas, n),
                 juntas: aColumnas(rel.juntas, n)
             };
+            m.entidadPerdida = false;
             m.encendido = {
                 proyectos: m.proyectos.map(function (p) { return p.encendido === true; }),
                 sinProyecto: false
@@ -160,6 +162,17 @@
         m.ponerEntidad = function (revision, pares) {
             if (revision !== m.revision) return false;
             m.relaciones.entidad = aColumnas(pares, m.n);
+            return true;
+        };
+
+        /**
+         * Da por perdida la relación por entidad: ya no va a llegar para esta carga.
+         * @param {string} revision Revisión a la que responde.
+         * @returns {boolean} false si la revisión ya no es la cargada.
+         */
+        m.perderEntidad = function (revision) {
+            if (revision !== m.revision) return false;
+            m.entidadPerdida = true;
             return true;
         };
 
@@ -186,7 +199,7 @@
 
         /**
          * @param {string} clave Clase de relación.
-         * @returns {?number} Número de líneas, o null si todavía no ha llegado (entidad).
+         * @returns {?number} Número de líneas, o null si no ha llegado (entidad; `entidadPerdida` dice si aún se espera).
          */
         m.numLineas = function (clave) {
             return m.relaciones[clave] ? m.relaciones[clave].n : null;

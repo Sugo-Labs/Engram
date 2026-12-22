@@ -3,7 +3,7 @@
  * Anfitrión WEB de la vista del mapa: hace en el navegador lo que GrafoPanel (extensión de VS Code)
  * hace allí, con el MISMO protocolo de mensajes (documentado en vista/puente.js, su dueño):
  *   vista -> anfitrión: listo, recargar, clases, abrirDetalle
- *   anfitrión -> vista: ajustes, cargando, datos, entidad, error
+ *   anfitrión -> vista: ajustes, cargando, datos, entidad, sinEntidad, error
  * La vista no se toca: este fichero define acquireVsCodeApi ANTES de que puente.js se cargue, y
  * puente.js envía sus mensajes aquí y recoge aquí los del anfitrión, por llamada directa: en esta
  * página nadie atiende eventos message, así que otra ventana no puede hacerse pasar por el anfitrión.
@@ -111,6 +111,7 @@
             } catch (e) {
                 // No es fatal: el mapa ya está dibujado con las tres clases fuertes.
                 log('mapa: las relaciones por entidad no han llegado: ' + mensajeDe(e));
+                if (mia === gen) deps.emitir({ type: 'sinEntidad', revision: revision });
                 return;
             }
             if (mia !== gen) return;
@@ -124,6 +125,7 @@
                 return;
             }
             if (r && Array.isArray(r.entidad)) deps.emitir({ type: 'entidad', revision: r.revision, entidad: r.entidad });
+            else deps.emitir({ type: 'sinEntidad', revision: revision });
         }
 
         /**

@@ -71,7 +71,8 @@
             estilo.CLASES.forEach(function (c) {
                 var n = modelo.numLineas(c.clave);
                 // La entidad llega aparte: mientras no esté, se avisa en lugar de enseñar un 0 falso.
-                var numero = n === null ? 'cargando…' : n.toLocaleString('es-ES');
+                var falta = modelo.entidadPerdida ? 'no disponible' : 'cargando…';
+                var numero = n === null ? falta : n.toLocaleString('es-ES');
                 listaClases.appendChild(fila(tema.clases[c.clave], c.etiqueta, numero, clases[c.clave] === true,
                     function () { acciones.alternarClase(c.clave); }));
             });
