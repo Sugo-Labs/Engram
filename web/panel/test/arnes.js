@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const RAIZ_PANEL = path.join(__dirname, '..');
 
 /** Los scripts del panel, en el orden en que los enlaza index.html (lo cruza una prueba). */
-const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-capas.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
+const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-capas.js', 'panel-pendientes.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
 
 /** Hora (ms) con la que arranca el reloj controlado: las pruebas fabrican con ella marcas pasadas o futuras. */
 const RELOJ_INICIAL = 1700000000000;
@@ -196,7 +196,8 @@ function cargarPanel(opciones) {
     localStorage: local,
     fetch: fetchDoble,
     confirm: () => true,
-    Date: { now: () => reloj.t },
+    // La hora la manda el reloj de la prueba; el resto de `Date` es el de verdad.
+    Date: class extends Date { static now() { return reloj.t; } },
     setTimeout: reloj.setTimeout,
     clearTimeout: reloj.clearTimeout,
     console, Promise, Object, Array, JSON, Set, Map, Math, String, Number,

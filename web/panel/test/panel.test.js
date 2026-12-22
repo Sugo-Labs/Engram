@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { cargarPanel, sesionAbierta, RAIZ_PANEL, SCRIPTS_PANEL } = require('./arnes');
 
-const PESTANAS = ['mapa', 'sparks', 'preferencias', 'config', 'estado'];
+const PESTANAS = ['mapa', 'sparks', 'pendientes', 'preferencias', 'config', 'estado'];
 
 /** Qué pestañas tienen su sección visible. */
 function visibles(p) {
@@ -35,7 +35,7 @@ test('criterio 7: sin hash, o con uno desconocido o solo con el vale, se ve la p
 });
 
 test('criterio 7: los enlaces guardados a cada pestaña siguen llevando a ella', async () => {
-  for (const [hash, pestana] of [['#sparks', 'sparks'], ['#preferencias', 'preferencias'], ['#config', 'config'],
+  for (const [hash, pestana] of [['#sparks', 'sparks'], ['#pendientes', 'pendientes'], ['#preferencias', 'preferencias'], ['#config', 'config'],
     ['#estado/daemon', 'estado'], ['#estado', 'estado'], ['#mapa', 'mapa']]) {
     const p = cargarPanel({ hash });
     await p.reposo();
@@ -220,7 +220,7 @@ test('todo id que panel.js y panel-mapa.js buscan por nombre existe en index.htm
   for (const t of PESTANAS) {
     assert.ok(enHtml.has('tab-' + t) && enHtml.has('pestana-' + t), 'falta la pestaña ' + t);
   }
-  for (const fichero of ['panel.js', 'panel-mapa.js']) {
+  for (const fichero of ['panel.js', 'panel-mapa.js', 'panel-pendientes.js']) {
     const fuente = fs.readFileSync(path.join(RAIZ_PANEL, fichero), 'utf8');
     for (const m of fuente.matchAll(/\$\('([\w-]+)'\)/g)) {
       assert.ok(enHtml.has(m[1]), fichero + ' busca #' + m[1] + ' y index.html no lo tiene');
