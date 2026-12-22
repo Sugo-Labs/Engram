@@ -8,6 +8,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **La API del panel local ya no admite la llave del demonio (`daemon.token`).** Solo la usa el propio panel, con una sesión que caduca. Si tienes un script que la llamaba, pásalo a las órdenes de consola (`engram --help`) o a un cliente MCP; con la llave responde `401`.
 - Actualiza también la extensión de VS Code: con una anterior, el panel embebido pierde la sesión al recargarse.
 - En la extensión, `sugoEngram.projectRoot` y `sugoEngram.dbPath` solo se leen de tus ajustes de usuario y solo admiten rutas completas de tu equipo. Si los tenías en los ajustes de un proyecto o apuntando a una carpeta de red, pon ahí una ruta local; mientras tanto se usa la instalación detectada.
+- El instalador ya no enlaza en `~/.claude/skills` las skills del proyecto desde el que lo lanzas, solo las de Engram. Los enlaces que dejó una versión anterior siguen ahí y Claude Code ofrece esas skills en todos tus proyectos: `engram verificar` te los enseña, y borras los que no quieras.
 
 ### Añadido
 - El panel local gana la pestaña **Mapa**, la primera al abrirlo: el mismo mapa del corpus de la extensión de VS Code, también en el navegador. Al pulsar un punto se localiza su Spark en el listado.
@@ -50,7 +51,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - El panel se abre con un enlace de un solo uso que caduca a los 2 minutos y da una sesión propia: se cierra tras 35 minutos sin usarla, a las 12 horas, al bloquearse el panel o al reiniciar el demonio. Si alguien usa dos veces el mismo enlace, la sesión que abrió se cancela.
 - El panel se bloquea solo a los 30 minutos sin actividad y borra de la pantalla lo que enseñaba.
 - Ninguna web puede incrustar el panel ni leer sus datos: sus páginas llevan una política de contenido cerrada y cabeceras de aislamiento.
-- En Linux se comprueba además que quien abre el panel es tu mismo usuario del sistema, y se rechaza si no se puede saber.
+- En Linux y en macOS se comprueba además que quien abre el panel es tu mismo usuario del sistema, y se rechaza si no se puede saber. Si te rechaza siendo tú, `ENGRAM_PANEL_SIN_COMPROBAR_DUENO=1` quita la comprobación.
+- En Windows, Engram toma siempre de la carpeta del sistema las bibliotecas y los programas de Windows que usa: uno falso con el mismo nombre, puesto junto a `engram.exe` o en la carpeta desde la que lo lanzas, ya no se carga ni se ejecuta.
 - El mapa y los editores de preferencias solo atienden los mensajes de su propia ventana, y el mapa no abre rutas de red.
 
 ### Retirado

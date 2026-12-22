@@ -126,7 +126,7 @@ eso la extensión edita el `.env` directamente en vez de replicar sus claves.
 
 **El catálogo lo sirve el motor (0.9.0).** Hasta la 0.8.2 el editor se fabricaba su propio catálogo
 leyendo `.env.example` - una segunda lista, escrita a mano, que envejecía sola. Ahora pide al motor
-su catálogo real (las **127 variables** de `recursos/env-catalog.json`) por el canal del demonio, con el
+su catálogo real (las **128 variables** de `recursos/env-catalog.json`) por el canal del demonio, con el
 estado de cada una: si manda tu `.env`, el entorno del sistema o el valor por defecto del código, y
 si un ajuste guardado está **pendiente de reinicio**. Es exactamente lo que ve la pestaña *Config*
 del panel local: dos superficies, un solo catálogo.

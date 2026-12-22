@@ -240,7 +240,7 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 
 ### Configuración
 
-Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **127 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
+Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, de **128 variables** con qué hace cada una, su valor por defecto y su recomendación, está en [recursos/env-catalog.json](recursos/env-catalog.json) y se ve en la pestaña *Config* del panel local y en los «Ajustes del motor» de la extensión de VS Code; las críticas para el recall van protegidas para no degradarlo por accidente.
 
 ### Panel local
 
