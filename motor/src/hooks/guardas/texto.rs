@@ -22,7 +22,8 @@ fn cita(ruta: &str) -> String {
 }
 
 /// Motivo de la denegación de una escritura: qué fichero, qué capa o capas faltan y la orden de
-/// cargarlas, repasar lo que iba a escribirse y repetir la escritura. `faltan` no puede ir vacío.
+/// cargarlas, repasar lo que iba a escribirse y repetir solo lo denegado. Dice que basta una carga:
+/// con varias escrituras en paralelo, todas vuelven denegadas a la vez. `faltan` no puede ir vacío.
 pub fn frenazo(ruta: &str, faltan: &[NombreDeCapa]) -> String {
     let nombres: Vec<String> = faltan
         .iter()
@@ -43,7 +44,8 @@ pub fn frenazo(ruta: &str, faltan: &[NombreDeCapa]) -> String {
     };
     format!(
         "Engram: vas a escribir «{}», que delata {sustantivo} {} y {verbo} en este contexto. \
-         {orden} con {}, repasa con sus reglas lo que ibas a escribir y repite la escritura. \
+         {orden} una sola vez con {}, repasa con sus reglas lo que ibas a escribir y repite solo \
+         las escrituras denegadas. \
          Cada peón carga las suyas.",
         cita(ruta),
         nombres.join(", "),
@@ -88,7 +90,8 @@ mod pruebas {
         assert!(t.contains("«C:\\x\\a.rs»"), "{t}");
         assert!(t.contains("«rust»"), "{t}");
         assert!(t.contains("get_preferences(capa: \"rust\")"), "{t}");
-        assert!(t.contains("repite la escritura"), "{t}");
+        assert!(t.contains("Cárgala una sola vez con"), "{t}");
+        assert!(t.contains("repite solo las escrituras denegadas"), "{t}");
     }
 
     #[test]
