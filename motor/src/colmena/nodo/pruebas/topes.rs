@@ -392,11 +392,11 @@ fn con_256_tratos_el_siguiente_expulsa_al_mas_antiguo() {
     assert_eq!(t.len(), 256);
     // El más antiguo ya no se puede avalar; el último, sí.
     assert_eq!(
-        t.avalar(&ask_de(0), "dueno", 1_000),
+        t.avalar(&ask_de(0), "dueno", 1_000).0,
         ResultadoDelAval::FueraDeVentana
     );
     assert_eq!(
-        t.avalar(&ask_de(256), "dueno", 1_000),
+        t.avalar(&ask_de(256), "dueno", 1_000).0,
         ResultadoDelAval::Avalado { n: 3 }
     );
 }
@@ -406,13 +406,16 @@ fn un_trato_se_avala_una_vez_y_caduca_a_los_5_minutos() {
     let mut t = Tratos::default();
     t.recordar("p", "dueno", 2, 0);
     assert_eq!(
-        t.avalar("p", "dueno", 299_999),
+        t.avalar("p", "dueno", 299_999).0,
         ResultadoDelAval::Avalado { n: 2 }
     );
-    assert_eq!(t.avalar("p", "dueno", 299_999), ResultadoDelAval::YaAvalado);
+    assert_eq!(
+        t.avalar("p", "dueno", 299_999).0,
+        ResultadoDelAval::YaAvalado
+    );
     t.recordar("q", "dueno", 2, 0);
     assert_eq!(
-        t.avalar("q", "dueno", 300_000),
+        t.avalar("q", "dueno", 300_000).0,
         ResultadoDelAval::FueraDeVentana
     );
     assert_eq!(t.len(), 0, "la poda olvida lo vencido");
@@ -423,10 +426,28 @@ fn recordar_dos_veces_lo_mismo_no_duplica_ni_permite_avalar_dos_veces() {
     let mut t = Tratos::default();
     t.recordar("p", "dueno", 2, 0);
     assert_eq!(
-        t.avalar("p", "dueno", 1),
+        t.avalar("p", "dueno", 1).0,
         ResultadoDelAval::Avalado { n: 2 }
     );
     assert!(!t.recordar("p", "dueno", 3, 2));
     assert_eq!(t.len(), 1);
-    assert_eq!(t.avalar("p", "dueno", 3), ResultadoDelAval::YaAvalado);
+    assert_eq!(t.avalar("p", "dueno", 3).0, ResultadoDelAval::YaAvalado);
+}
+
+#[test]
+fn se_avala_con_el_nombre_ensenado_y_al_broker_va_el_del_carnet() {
+    let crudo = "ana\u{200b}@ejemplo.test";
+    let mut t = Tratos::default();
+    t.recordar("p", crudo, 2, 0);
+    assert_eq!(
+        t.avalar("p", "ana@ejemplo.test", 1),
+        (ResultadoDelAval::Avalado { n: 2 }, Some(crudo.to_owned()))
+    );
+    // Dos dueños que se enseñan igual: no se adivina a cuál.
+    t.recordar("q", crudo, 2, 0);
+    t.recordar("q", "ana\u{feff}@ejemplo.test", 2, 0);
+    assert_eq!(
+        t.avalar("q", "ana@ejemplo.test", 1),
+        (ResultadoDelAval::FueraDeVentana, None)
+    );
 }

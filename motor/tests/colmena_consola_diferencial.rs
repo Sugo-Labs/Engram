@@ -110,6 +110,11 @@ fn diferencia(nombre: &str) -> Option<Diferencia> {
         "compartir-con-basura" => ("D-715", 2, "", "engram colmena compartir: id no válido («abc»): se esperan enteros positivos exactos
 prueba `engram colmena compartir --help`
 "),
+        // DIFERENCIA DELIBERADA CON NODE: los textos dicen quién puede leer lo compartido y que
+        // ocultar no borra copias, y las dos órdenes valen con la Colmena apagada.
+        "compartir-dos" => ("D-743", 0, "2 Spark(s) compartidos con la Colmena (visibility='team'): los puede leer cualquiera de tu empresa en la Colmena, salvo los bloqueos entre grupos que ponga su administrador.\n", ""),
+        "compartir-con-inexistente" => ("D-743", 0, "1 Spark(s) compartidos con la Colmena (visibility='team'): los puede leer cualquiera de tu empresa en la Colmena, salvo los bloqueos entre grupos que ponga su administrador.\n", "[hive] aviso: 1 id(s) no se tocaron (no existen o no son Sparks tipo 'memory').\n"),
+        "ocultar-dos" => ("D-743", 0, "2 Spark(s) devueltos a privado (visibility='private'). Ocultar un Spark no borra las copias que otros ya hayan recibido.\n", ""),
         "unir-sin-clave" => ("D-670", 2, "", "engram colmena unir: falta el argumento <clave>\nprueba `engram colmena unir --help`\n"),
         "unir-sin-panel" => ("D-466", 1, "", "[hive] error: falta la URL del panel; define ENGRAM_HIVE_PANEL_URL o pásala con --panel <url>.\n"),
         _ => return None,
@@ -200,6 +205,8 @@ fn las_ordenes_de_colmena_dan_lo_de_node_o_su_diferencia_numerada() {
             zona: ZonaHoraria::Fija { minutos: 120 },
             dispositivo: None,
             demonio: if con_base { &real } else { &SinDemonio },
+            // Solo lo pide el alta que sale bien, y aquí ninguna llega a la red.
+            compartidas: &|| Err("sin contar".to_owned()),
         };
         // El reloj es un puntero a función: se fija por el único valor que usan todos los casos.
         let mundo = Mundo {

@@ -12,6 +12,7 @@
 //! Puerta pública: [`superseder`], [`ResultadoSupersesion`], [`deshacer_supersesion`],
 //! [`ResultadoDeshacer`], [`cabeza_activa`] y [`CabezaActiva`].
 
+use crate::almacen::colmena::heredar_privacidad;
 use crate::almacen::id::{IdJs, IdMemoria};
 use crate::almacen::modelo::CampoFila;
 use crate::almacen::sqlite::NumeroJs;
@@ -188,6 +189,7 @@ pub fn superseder(
         &NumeroJs::from(ahora),
         &NumeroJs::from(viejo),
     ])?;
+    heredar_privacidad(t, viejo, nuevo)?;
     Ok(ResultadoSupersesion {
         id_vieja: viejo,
         id_nueva: nuevo,
@@ -290,6 +292,8 @@ pub fn deshacer_supersesion(
     }
     c.preparar(DESELLAR)?
         .ejecutar(&[&NumeroJs::from(t.lectura().ahora()), &NumeroJs::from(id)])?;
+    // La vieja vuelve a servirse en lugar de la sustituta: si esta se ocultó, la vieja también.
+    heredar_privacidad(t, por, id)?;
     Ok(ResultadoDeshacer {
         revertida: true,
         id_viejo: id,

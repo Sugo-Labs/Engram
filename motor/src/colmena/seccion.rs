@@ -1,166 +1,31 @@
 //! Sección «Colmena» del recall (porte de `buildHiveSection`, `src/hive-recall.js`): de lo que
 //! contestaron los nodos a lo que se enseña al agente.
 //!
-//! Dueño de tres reglas: qué Spark remoto tiene forma válida, qué cuenta como «ya mío» (se lo
-//! pregunta al llamador, que es quien tiene el corpus: aquí no hay almacén) y cuántos se surfean.
-//! La adopción de la experiencia remota es MANUAL (cero-LLM en el hot path): esto solo la surfea.
+//! Dueño de dos reglas: qué cuenta como «ya mío» (se lo pregunta al llamador, que es quien tiene el
+//! corpus: aquí no hay almacén) y cuántos se surfean. Qué se admite de otro nodo y cómo se reparten
+//! los huecos es de [`ajeno`](super::ajeno). La adopción de la experiencia remota es MANUAL (cero-LLM
+//! en el hot path): esto solo la surfea.
 //!
 //! La salida es la [`SeccionColmena`] que ya pinta `formato::render_colmena`; este módulo no
 //! renderiza.
 //!
-//! También es dueño de cuánto se fía de un campo remoto: texto acotado y sin caracteres de control
-//! ([`sanear_texto`]) y similitud finita en [-1, 1] (`similitud_remota`).
-//!
-//! Puerta pública: [`ResultadoDelAsker`], [`EntregaDePar`], [`TOP_N_DE_LA_SECCION`],
-//! [`spark_con_forma_valida`] y [`construir_seccion`].
+//! Puerta pública: [`ResultadoDelAsker`], [`TOP_N_DE_LA_SECCION`] y [`construir_seccion`].
 
-use crate::captura::lint::{EVIDENCIA_MAXIMA, LECCION_DURA, TRIGGER_MAXIMO};
+use std::collections::HashSet;
+
+use super::ajeno::{repartir, EntregaDePar};
 use crate::formato::{SeccionColmena, SparkDeColmena};
-use crate::json::Valor;
-use crate::saneado::sanear_texto;
 
 /// Cuántos Sparks remotos se surfean como máximo: son pocos por diseño (adopción manual).
 pub const TOP_N_DE_LA_SECCION: f64 = 3.0;
 
-/// Lo que contestó UN nodo: de quién y los Sparks tal como llegaron del cable. Se guardan como
-/// [`Valor`] y no como tipo cerrado porque una entrega malformada no debe romper nada: lo que no
-/// tiene forma válida se descarta aquí, con la regla de Node.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct EntregaDePar {
-    /// Dueño verificado del nodo (`from_owner`), si lo hay.
-    pub dueno: Option<String>,
-    /// Id de par asignado por el bróker (`from_peer`).
-    pub par: Option<String>,
-    /// La pregunta a la que contestó (`ask_id`): con el dueño es la clave para avalar la entrega.
-    pub ask_id: Option<String>,
-    /// Sparks recibidos, sin validar. `None` si el campo no era una lista.
-    pub sparks: Option<Vec<Valor>>,
-}
-
-/// Resultado crudo de la pregunta federada (`launchHiveAsk`).
+/// Resultado de la pregunta federada (`launchHiveAsk`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ResultadoDelAsker {
     /// Una entrada por nodo que contestó; `None` si la pregunta no llegó a resolverse.
     pub resultados: Option<Vec<EntregaDePar>>,
     /// Duración de la pregunta en ms.
     pub ms: Option<f64>,
-}
-
-/// Spark remoto con forma válida, antes de deduplicar: lo que se enseña (acotado y saneado) y la
-/// identidad TAL COMO LLEGÓ (`trigger`, `lesson`).
-///
-/// Por qué dos: «ya es mío» compara contra el hash del texto original. Sobre el saneado, una
-/// lección legítima con saltos de línea (lo normal) convertidos en espacios dejaría de coincidir
-/// con la copia local y se enseñaría como nueva (causa raíz del rojo de `colmena_almacen_diferencial`
-/// tras D-705). El saneado es solo de presentación.
-struct Candidato(SparkDeColmena, (String, String));
-
-/// Aplana las entregas conservando el origen y descartando lo malformado. Devuelve los candidatos
-/// y cuántos nodos aportaron al menos uno válido.
-fn aplanar(entregas: &[EntregaDePar]) -> (Vec<Candidato>, i64) {
-    let mut planos = Vec::new();
-    let mut nodos = 0;
-    for e in entregas {
-        let antes = planos.len();
-        for s in e.sparks.as_deref().unwrap_or(&[]) {
-            let Some(spark) = spark_saneado(s) else {
-                continue;
-            };
-            // Si `spark_saneado` dio `Some`, `experiencia` también: misma regla de forma válida.
-            let Some((trigger, leccion)) = experiencia(s) else {
-                continue;
-            };
-            let identidad = (trigger.to_string(), leccion.to_string());
-            planos.push(Candidato(
-                SparkDeColmena {
-                    dueno: e.dueno.clone(),
-                    par: e.par.clone(),
-                    trigger: spark.trigger,
-                    leccion: spark.leccion,
-                    evidencia: spark.evidencia,
-                    sim: spark.sim,
-                },
-                identidad,
-            ));
-        }
-        if planos.len() > antes {
-            nodos += 1;
-        }
-    }
-    (planos, nodos)
-}
-
-/// Un Spark remoto ya acotado y saneado: los campos tal como se pueden enseñar.
-pub(super) struct SparkSaneado {
-    pub(super) trigger: String,
-    pub(super) leccion: String,
-    pub(super) evidencia: Option<String>,
-    pub(super) sim: Option<f64>,
-}
-
-/// Convierte un Spark del cable en el que se puede enseñar, o `None` si no tiene forma válida.
-/// ÚNICO punto de entrada de lo remoto hacia el render y la consulta: el saneado vive aquí y no en
-/// quien imprime, porque un nodo con carnet válido controla cada byte de estos campos.
-pub(super) fn spark_saneado(v: &Valor) -> Option<SparkSaneado> {
-    let (trigger, leccion) = experiencia(v)?;
-    Some(SparkSaneado {
-        trigger: sanear_texto(trigger, TRIGGER_MAXIMO),
-        leccion: sanear_texto(leccion, LECCION_DURA),
-        // La evidencia vacía o no textual no viaja.
-        evidencia: texto_de(v, "evidence")
-            .filter(|t| !t.is_empty())
-            .map(|t| sanear_texto(t, EVIDENCIA_MAXIMA)),
-        sim: similitud_remota(v),
-    })
-}
-
-/// La similitud (`sim`) que declara un Spark remoto: finita y en [-1, 1], o `None`.
-///
-/// ÚNICA regla para los tres consumidores (sección, consulta y orden de las ofertas): antes cada
-/// uno admitía una cosa distinta (cualquier número, solo finitos, finitos o 0). Un coseno no sale
-/// de [-1, 1]; lo que sale es un nodo mintiendo para colarse arriba o un campo corrupto, y se
-/// trata como ausente. NO se recalcula: no tenemos el vector del Spark remoto, solo su palabra.
-pub(super) fn similitud_remota(v: &Valor) -> Option<f64> {
-    match v.campo("sim") {
-        Some(Valor::Numero(n)) if n.is_finite() && (-1.0..=1.0).contains(n) => Some(*n),
-        _ => None,
-    }
-}
-
-/// La experiencia (`trigger`, `lesson`) de un Spark recibido si tiene forma válida: los dos de
-/// texto. ÚNICA regla de «forma válida»: la aplican la sección y el acuse del relé, que cuenta
-/// cuántos Sparks válidos llegaron.
-pub(super) fn experiencia(v: &Valor) -> Option<(&str, &str)> {
-    Some((texto_de(v, "trigger")?, texto_de(v, "lesson")?))
-}
-
-/// ¿Tiene forma válida este Spark recibido? Lo que no la tiene no se surfea ni cuenta en el acuse
-/// de la entrega (`n` de 5.3 de la especificación del relé).
-pub fn spark_con_forma_valida(v: &Valor) -> bool {
-    experiencia(v).is_some()
-}
-
-/// Campo de texto de un objeto JSON, o `None` si no es objeto, falta o no es texto.
-pub(super) fn texto_de<'a>(v: &'a Valor, clave: &str) -> Option<&'a str> {
-    match v.como_objeto().and_then(|o| o.obtener(clave)) {
-        Some(Valor::Texto(t)) => Some(t.as_str()),
-        _ => None,
-    }
-}
-
-/// Ordena por similitud descendente SIN reordenar empates: el `sort` de JS es estable y compara
-/// con `(b.sim ?? 0) - (a.sim ?? 0)`, donde un `NaN` (infinito menos infinito) cuenta como empate.
-/// Inserción a mano en vez de `sort_by`: con un comparador así de laxo el `sort_by` de Rust puede
-/// abortar el proceso por «orden total violado», y aquí los datos vienen del cable.
-fn ordenar_por_similitud(v: &mut [Candidato]) {
-    let sim = |c: &Candidato| c.0.sim.unwrap_or(0.0);
-    for i in 1..v.len() {
-        let mut j = i;
-        while j > 0 && sim(&v[j]) - sim(&v[j - 1]) > 0.0 {
-            v.swap(j, j - 1);
-            j -= 1;
-        }
-    }
 }
 
 /// Compone la sección remota lista para render. `None` si no hay nada remoto NUEVO que enseñar:
@@ -182,34 +47,52 @@ pub fn construir_seccion<E>(
     let Some(entregas) = crudo.resultados.as_deref().filter(|r| !r.is_empty()) else {
         return Ok(None);
     };
-    let (planos, nodos) = aplanar(entregas);
-    let recibidos = planos.len() as i64;
+    let recibidos: usize = entregas.iter().map(|e| e.sparks.len()).sum();
     if recibidos == 0 {
         return Ok(None);
     }
+    let nodos: HashSet<&str> = entregas
+        .iter()
+        .filter(|e| !e.sparks.is_empty())
+        .map(|e| e.nodo.as_str())
+        .collect();
     let mut ya_locales = 0;
     let mut nuevos = Vec::new();
-    for c in planos {
-        if ya_local(&c.1 .0, &c.1 .1)? {
-            ya_locales += 1;
-        } else {
-            nuevos.push(c);
+    for (i, e) in entregas.iter().enumerate() {
+        for s in &e.sparks {
+            if s.es_mio(&mut ya_local)? {
+                ya_locales += 1;
+            } else {
+                nuevos.push((i, s.clone()));
+            }
         }
     }
-    ordenar_por_similitud(&mut nuevos);
     let tope = if top_n.is_finite() && top_n > 0.0 {
         top_n
     } else {
         TOP_N_DE_LA_SECCION
     };
-    nuevos.truncate(tope as usize);
-    if nuevos.is_empty() {
+    let sparks: Vec<SparkDeColmena> = repartir(entregas, nuevos, tope as usize)
+        .into_iter()
+        .filter_map(|(i, s)| {
+            let e = entregas.get(i)?;
+            Some(SparkDeColmena {
+                dueno: e.dueno.clone(),
+                par: e.par.clone(),
+                trigger: s.visible.trigger,
+                leccion: s.visible.leccion,
+                evidencia: s.visible.evidencia,
+                sim: s.visible.sim,
+            })
+        })
+        .collect();
+    if sparks.is_empty() {
         return Ok(None);
     }
     Ok(Some(SeccionColmena {
-        sparks: nuevos.into_iter().map(|c| c.0).collect(),
-        nodos: Some(nodos),
-        recibidos: Some(recibidos),
+        sparks,
+        nodos: Some(nodos.len() as i64),
+        recibidos: Some(recibidos as i64),
         ya_locales: Some(ya_locales),
         ms: crudo.ms,
     }))
@@ -218,19 +101,14 @@ pub fn construir_seccion<E>(
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::json::leer;
+    use crate::captura::lint::{EVIDENCIA_MAXIMA, LECCION_DURA, TRIGGER_MAXIMO};
+    use crate::json::{leer, Valor};
     use std::convert::Infallible;
 
     fn par(dueno: &str, sparks: &str) -> EntregaDePar {
-        EntregaDePar {
-            ask_id: None,
-            dueno: Some(dueno.into()),
-            par: None,
-            sparks: match leer(sparks).unwrap() {
-                Valor::Lista(l) => Some(l),
-                _ => None,
-            },
-        }
+        let sparks = leer(sparks).unwrap();
+        let sparks = sparks.como_lista().unwrap_or_default();
+        EntregaDePar::del_cable(dueno, Some(dueno), None, None, sparks)
     }
 
     fn crudo(entregas: Vec<EntregaDePar>) -> ResultadoDelAsker {
@@ -337,11 +215,7 @@ mod pruebas {
     }
 
     fn entrega_de(sparks: Vec<Valor>) -> EntregaDePar {
-        EntregaDePar {
-            dueno: Some("a".into()),
-            sparks: Some(sparks),
-            ..EntregaDePar::default()
-        }
+        EntregaDePar::del_cable("a", Some("a"), None, None, &sparks)
     }
 
     fn sparks_de(sparks: Vec<Valor>) -> Vec<SparkDeColmena> {
@@ -409,25 +283,11 @@ mod pruebas {
         );
     }
 
+    /// Un `sim` fuera de rango llega como ausente y no se cuela arriba.
     #[test]
-    fn la_similitud_remota_es_finita_y_acotada() {
-        let con = |n: f64| spark("t", "l", vec![("sim", Valor::Numero(n))]);
-        for malo in [
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::NAN,
-            999.0,
-            -5.0,
-            1.000_001,
-        ] {
-            assert_eq!(similitud_remota(&con(malo)), None, "{malo}");
-        }
-        for bueno in [0.8, 0.0, -1.0, 1.0] {
-            assert_eq!(similitud_remota(&con(bueno)), Some(bueno));
-        }
-        assert_eq!(similitud_remota(&spark("t", "l", vec![])), None);
-        // La sección usa la misma regla: un `sim` fuera de rango llega como ausente.
-        let s = sparks_de(vec![con(999.0), con(0.8)]);
+    fn una_similitud_mentirosa_no_adelanta() {
+        let con = |t: &str, n: f64| spark(t, "l", vec![("sim", Valor::Numero(n))]);
+        let s = sparks_de(vec![con("a", 999.0), con("b", 0.8)]);
         assert_eq!((s[0].sim, s[1].sim), (Some(0.8), None));
     }
 }

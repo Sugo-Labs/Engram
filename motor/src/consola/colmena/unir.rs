@@ -8,6 +8,7 @@ use std::io::Write;
 use super::mundo::Mundo;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::colmena::alta::{dar_de_alta, SolicitudDeAlta};
+use crate::colmena::{OCULTAR_NO_BORRA_COPIAS, QUIEN_PUEDE_LEERLOS};
 
 /// Declaración de la suborden: de aquí salen la lectura de argumentos y la ayuda.
 pub(super) static GRAMATICA: Gramatica =
@@ -18,6 +19,20 @@ pub(super) static GRAMATICA: Gramatica =
             "URL del panel (por defecto ENGRAM_HIVE_PANEL_URL).",
         )])
         .con_posicionales("clave", 1, Some(1), "Clave de alta que da el panel.");
+
+/// Dice cuántos Sparks se ofrecen, quién los lee y cómo ocultarlos. Un recuento que falla no
+/// deshace el alta (ya está hecha), pero el resto del aviso sale igual.
+fn avisar_de_lo_que_se_ofrece(mundo: &Mundo<'_>, out: &mut dyn Write) {
+    let cuantos = match (mundo.compartidas)() {
+        Ok(c) => format!("ahora mismo ofreces {} de {}", c.team, c.total),
+        Err(m) => format!("no se ha podido contar cuántos ofreces ({m})"),
+    };
+    let _ = writeln!(
+        out,
+        "[hive] tus Sparks nacen compartidos: {cuantos}; {QUIEN_PUEDE_LEERLOS}. Las preferencias y los Sparks sustituidos no se comparten nunca.
+[hive] para ocultar los que quieras: `engram colmena ocultar <id>…` (el id de cada uno sale en `engram buscar` y en el Panel). {OCULTAR_NO_BORRA_COPIAS}"
+    );
+}
 
 /// Ejecuta la orden con lo ya leído de `unir`.
 pub(super) fn ejecutar(
@@ -44,6 +59,8 @@ pub(super) fn ejecutar(
                 "\n[hive] nodo dado de alta (node_id {}). Ya puedes usar `engram colmena preguntar`.",
                 identidad.node_id()
             );
+            // Antes de avisar al demonio: en cuanto conecte, esos Sparks se empiezan a servir.
+            avisar_de_lo_que_se_ofrece(mundo, out);
             mundo.avisar_al_demonio(out, err);
             0
         }

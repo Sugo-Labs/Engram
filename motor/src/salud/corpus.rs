@@ -14,6 +14,7 @@
 
 use super::informe::{Estado, Informe, Remedio};
 use super::mundo::Mundo;
+use crate::almacen::colmena::compartidos_que_sustituyen_a_uno_privado;
 use crate::almacen::cosecha::resumir;
 use crate::almacen::estadisticas::{
     contar_aristas, conteos_de_topics, estadisticas, memorias_sin_vector, preferencias_con_vector,
@@ -22,7 +23,8 @@ use crate::almacen::memorias::contar_filas;
 use crate::almacen::preferencias::{
     leer_conjunto, medida_de_capa, nombre_visible, Conjunto, TOPE_DE_CAPA,
 };
-use crate::almacen::{meta, Lectura};
+use crate::almacen::{meta, IdMemoria, Lectura};
+use crate::colmena::OCULTAR_NO_BORRA_COPIAS;
 use crate::error::ErrorAlmacen;
 use crate::espejo_preferencias::{leer_dueno, render, Espejo};
 use crate::lectura_acotada::{leer_texto_laxo, TOPE_FICHERO_DE_USUARIO};
@@ -30,6 +32,9 @@ use crate::vocabulario::topics::detectar_clusters_de_topics;
 
 /// Porcentaje del tope de una capa a partir del cual `salud` avisa.
 const AVISO_DE_TOPE_PORCENTAJE: usize = 90;
+
+/// Ids que caben en la orden que se propone: una línea que se pueda copiar.
+const TOPE_DE_IDS_EN_LA_ORDEN: usize = 50;
 
 /// Lo que `health` necesita de la base, leído de una vez. Un `Err` lleva el mensaje del almacén.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,6 +56,8 @@ pub struct HechosCorpus {
     topics_duplicados: Result<usize, String>,
     /// Sparks que parecen memoria mal guardada (`resumir` de la cosecha).
     mal_guardados: Result<usize, String>,
+    /// Sparks compartidos que sustituyen a uno que su dueño tenía oculto.
+    compartidos_sobre_privado: Result<Vec<IdMemoria>, String>,
 }
 
 fn mensaje<T>(r: Result<T, ErrorAlmacen>) -> Result<T, String> {
@@ -79,6 +86,7 @@ impl HechosCorpus {
                 )
                 .map(|r| r.total),
             ),
+            compartidos_sobre_privado: mensaje(compartidos_que_sustituyen_a_uno_privado(l)),
         }
     }
 
@@ -113,6 +121,7 @@ impl HechosCorpus {
             conjunto: Err(error.to_string()),
             topics_duplicados: Err(error.to_string()),
             mal_guardados: Err(error.to_string()),
+            compartidos_sobre_privado: Err(error.to_string()),
         }
     }
 
@@ -240,6 +249,41 @@ impl HechosCorpus {
                 None,
             );
         }
+    }
+
+    /// Sparks que se ofrecen a la Colmena aunque sustituyen a uno oculto. Solo avisa: quien los
+    /// compartió a propósito no debe verlos cambiar. Sale también con la Colmena apagada, que es
+    /// cuando ocultarlos llega a tiempo.
+    pub(super) fn comprobar_privacidad(&self, informe: &mut Informe) {
+        let ids = match &self.compartidos_sobre_privado {
+            Ok(ids) if !ids.is_empty() => ids,
+            // Sin ninguno no hay nada que decir, y una base ilegible ya sale en `bd`.
+            _ => return,
+        };
+        let lista: Vec<String> = ids
+            .iter()
+            .take(TOPE_DE_IDS_EN_LA_ORDEN)
+            .map(ToString::to_string)
+            .collect();
+        let resto = ids.len() - lista.len();
+        let mas = if resto > 0 {
+            format!(" (y {resto} más: al repetir `engram verificar` salen los siguientes)")
+        } else {
+            String::new()
+        };
+        informe.anadir(
+            "compartidos_sobre_privado",
+            "Sparks compartidos que sustituyen a uno privado",
+            Estado::Aviso,
+            format!(
+                "{} Spark{} de los que ofreces a la Colmena sustituye{} a uno que tenías oculto. Si también quieres ocultarlos: `engram colmena ocultar {}`{mas}. {OCULTAR_NO_BORRA_COPIAS}",
+                ids.len(),
+                if ids.len() == 1 { "" } else { "s" },
+                if ids.len() == 1 { "" } else { "n" },
+                lista.join(" "),
+            ),
+            None,
+        );
     }
 
     /// Embebedor ACTIVO frente al SELLADO en el corpus: consultar un espacio de vectores con otro
@@ -409,6 +453,40 @@ impl HechosCorpus {
             ),
         };
         informe.anadir(id, etiqueta, estado, detalle, None);
+    }
+}
+
+#[cfg(test)]
+mod pruebas_privacidad {
+    use super::*;
+    use crate::salud::informe::Informe;
+
+    fn detalle(ids: impl IntoIterator<Item = i64>) -> Option<String> {
+        let mut hechos = HechosCorpus::ilegible("x");
+        hechos.compartidos_sobre_privado =
+            Ok(ids.into_iter().map(crate::almacen::id::idm).collect());
+        let mut informe = Informe::default();
+        hechos.comprobar_privacidad(&mut informe);
+        let c = informe.comprobaciones.into_iter().next()?;
+        assert_eq!(c.id, "compartidos_sobre_privado");
+        Some(c.detalle)
+    }
+
+    #[test]
+    fn da_la_orden_para_ocultarlos_y_dice_que_no_borra_copias() {
+        let d = detalle([4, 9]).unwrap();
+        assert!(d.contains("`engram colmena ocultar 4 9`"), "{d}");
+        assert!(d.contains("no borra las copias"), "{d}");
+        assert_eq!(detalle([]), None);
+    }
+
+    #[test]
+    fn una_lista_larga_se_corta_y_dice_cuantos_quedan() {
+        let d = detalle(1..=60).unwrap();
+        assert!(
+            d.contains(" 50`") && !d.contains(" 51") && d.contains("10 más"),
+            "{d}"
+        );
     }
 }
 

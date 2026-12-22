@@ -20,6 +20,7 @@ mod topes;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::*;
+use crate::captura::lint::EVIDENCIA_MAXIMA;
 use crate::cifra::{base64url_codificar, base64url_decodificar, sha256, FirmaEd25519};
 use crate::colmena::protocolo::{leer_sobre, TOPE_TRAMA_RELE};
 use crate::colmena::rele::sesion::pruebas::{sparks, Extremo, Nodo, A, B, C, INICIO, T, VECTOR};
@@ -303,7 +304,7 @@ impl Red {
     ) {
         self.dar(
             i,
-            entrada_preguntar(respuesta, VECTOR.to_vec(), ventana_ms, presupuesto_ms, None),
+            entrada_preguntar(respuesta, VECTOR.to_vec(), ventana_ms, presupuesto_ms),
         );
     }
 
@@ -374,7 +375,7 @@ impl Red {
         self.respuestas_de(i)
             .iter()
             .flat_map(|r| r.resultados.iter().flatten())
-            .map(|e| e.sparks.as_ref().map_or(0, Vec::len))
+            .map(|e| e.sparks.len())
             .sum()
     }
 
@@ -681,14 +682,12 @@ pub(super) fn entrada_preguntar(
     vector: Vec<f32>,
     ventana_ms: u64,
     presupuesto_ms: u64,
-    top_n: Option<usize>,
 ) -> Entrada {
     Entrada::Preguntar(Consulta {
         respuesta: IdDeRespuesta(respuesta),
         vector,
         presupuesto: Duration::from_millis(presupuesto_ms),
         ventana: Duration::from_millis(ventana_ms),
-        top_n,
     })
 }
 

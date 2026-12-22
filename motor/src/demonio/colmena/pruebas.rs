@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::*;
+use crate::colmena::ajeno::EntregaDePar;
 use crate::colmena::enlace::FalloDeRespuesta;
 use crate::colmena::reconexion::{ConfigReconexion, Reconexion};
-use crate::colmena::seccion::EntregaDePar;
 use crate::json::Valor;
 
 /// Qué hace el enlace falso con una pregunta.
@@ -152,7 +152,6 @@ fn la_peticion_lleva_presupuesto_ventana_y_tope_de_la_especificacion() {
     assert_eq!(p.presupuesto, Duration::from_millis(1_850));
     // 60 % de 2000 = 1200, menor que los 5000 pedidos (y 5000 se recorta antes a 10 000 máx.).
     assert_eq!(p.ventana, Duration::from_millis(1_200));
-    assert_eq!(p.top_n, Some(3));
 }
 
 #[test]
@@ -226,14 +225,13 @@ fn si_nadie_contesta_espera_el_presupuesto_entero_y_dice_timeout() {
 fn con_entregas_nuevas_y_sin_corpus_al_que_preguntar_el_fallo_queda_dicho() {
     // Sin demonio detrás (el estado débil está vacío) el dedup no puede consultar el corpus: el
     // fallo se dice en la línea, el recall local no se rompe.
-    let entrega = EntregaDePar {
-        dueno: Some("b@ejemplo.test".into()),
-        par: None,
-        ask_id: None,
-        sparks: Some(vec![
-            crate::json::leer(r#"{"trigger":"t","lesson":"l"}"#).unwrap()
-        ]),
-    };
+    let entrega = EntregaDePar::del_cable(
+        "nodo-b",
+        Some("b@ejemplo.test"),
+        None,
+        None,
+        &[crate::json::leer(r#"{"trigger":"t","lesson":"l"}"#).unwrap()],
+    );
     let (c, _) = con_falso(
         Modo::Contesta(ResultadoDelAsker {
             resultados: Some(vec![entrega]),

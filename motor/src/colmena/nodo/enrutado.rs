@@ -18,6 +18,7 @@ use crate::colmena::rele::trama::{
     CodigoDeAborto, CuerpoRele, ErrorTrama, IdDePar, RelayError, SesionId, TramaRele,
 };
 use crate::json::Valor;
+use crate::saneado::sanear_origen;
 
 impl NucleoNodo {
     /// Una trama `relay` del bróker.
@@ -207,8 +208,9 @@ impl NucleoNodo {
                     fuera.push(Salida::RegistrarEntregas(OrdenDeRegistro {
                         spark_ids,
                         ask_id,
-                        to_owner: dueno,
-                        to_peer: par.to_owned(),
+                        // Se guarda y se enseña en el Panel: es texto de otro nodo.
+                        to_owner: sanear_origen(&dueno),
+                        to_peer: sanear_origen(par),
                         servido_en_ms: ctx.momento.pared_ms,
                     }));
                 }

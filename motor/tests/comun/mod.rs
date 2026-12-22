@@ -23,6 +23,7 @@ pub mod armado;
 pub mod broker_node;
 pub mod cajon;
 pub mod canal_local;
+pub mod colmena;
 pub mod congelado;
 pub mod cruda;
 pub mod demonio;

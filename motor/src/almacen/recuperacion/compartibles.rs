@@ -14,6 +14,10 @@
 //! Los filtros caen DESPUÉS de los `k` vecinos (paridad con Node, F-9): el llamador pide de más
 //! para no quedarse corto si los más próximos no son compartibles.
 //!
+//! El gate se escribe una vez, en los fragmentos `sql_visible` y `sql_compartible`: el recuento, la
+//! herencia de «privado» y la lista de `verificar` usan el mismo texto y no pueden discrepar de lo
+//! que se sirve.
+//!
 //! Puerta pública: [`vecinos_compartibles`] y [`FilaCompartible`].
 
 use super::{comprobar_dimension, por_distancia};
@@ -23,9 +27,31 @@ use crate::almacen::transaccion::Lectura;
 use crate::almacen::Espacio;
 use crate::error::ErrorAlmacen;
 
+/// Un valor de `visibility` que sale del nodo; ausente o desconocido cuenta como privado.
+macro_rules! sql_visible {
+    () => {
+        "COALESCE(visibility,'private') IN ('team','public')"
+    };
+}
+pub(in crate::almacen) use sql_visible;
+
+/// El gate entero: un Spark activo, de verdad y visible.
+macro_rules! sql_compartible {
+    () => {
+        concat!(
+            "superseded_by IS NULL AND COALESCE(type,'memory') = 'memory' AND ",
+            $crate::almacen::recuperacion::sql_visible!()
+        )
+    };
+}
+pub(in crate::almacen) use sql_compartible;
+
 /// Filas compartibles de un conjunto de ids (`HiveNode.matchLocal`, la parte del `WHERE` sobre
 /// `memories`).
-const FILAS: &str = "SELECT id, trigger, lesson, evidence, created_at FROM memories WHERE id IN (SELECT value FROM json_each(?1)) AND superseded_by IS NULL AND COALESCE(type,'memory') = 'memory' AND COALESCE(visibility,'private') IN ('team','public')";
+const FILAS: &str = concat!(
+    "SELECT id, trigger, lesson, evidence, created_at FROM memories WHERE id IN (SELECT value FROM json_each(?1)) AND ",
+    sql_compartible!()
+);
 
 definir_fila! {
     solo_lectura

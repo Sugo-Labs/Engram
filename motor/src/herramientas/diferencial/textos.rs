@@ -8,7 +8,7 @@
 
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya
 /// sustituido no debe volver a casar con una fila posterior.
-pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 43] = [
+pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 45] = [
     // D-732: los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las
     // filas sueltas de D-585 dicen lo mismo, pero quien aplica solo las de D-732 las necesita).
     (
@@ -194,6 +194,17 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 43] = [
         "Desactiva el recordatorio que reciben los subagentes al terminar para que incluyan en su informe lo que han aprendido. Sin él, lo que descubre un subagente se pierde al cerrarse.",
         "Desactiva la petición que reciben los subagentes al arrancar para que incluyan en su informe lo que han aprendido. Sin ella, lo que descubre un subagente se pierde al cerrarse.",
     ),
+    // colmena-textos: quién puede leer lo compartido y cómo retirarlo, que Node no decía.
+    (
+        "colmena-textos",
+        "Interruptor maestro de la colmena: convierte tu nodo en parte de la red de tu círculo. Sin él no se carga ninguna dependencia de red ni sale una sola conexión. Lo que recibas NUNCA se guarda solo: la adopción es manual.",
+        "Interruptor maestro de la Colmena: conecta tu nodo con los de tu empresa. Tus Sparks nacen compartidos: los puede leer cualquiera de tu empresa en la Colmena, salvo los bloqueos entre grupos que ponga su administrador. `engram colmena ocultar <id>` retira los que quieras, también con la Colmena apagada; no borra las copias que otros ya hayan recibido. Sin este ajuste no se carga ninguna dependencia de red ni sale una sola conexión. Lo que recibas NUNCA se guarda solo: la adopción es manual.",
+    ),
+    (
+        "colmena-textos",
+        "Enciéndela solo si vas a compartir experiencia con tu equipo.",
+        "Enciéndela solo si vas a compartir experiencia con tu equipo, y oculta antes lo que no quieras compartir.",
+    ),
     // D-701: la unidad systemd no reinicia al demonio que sale por «base ocupada» (código 3).
     (
         "D-701",
@@ -217,7 +228,7 @@ pub(crate) fn a_texto_de_rust(texto: &str) -> String {
 /// Los textos del catálogo de variables de Node llevados a la forma de Rust: las filas de cada
 /// divergencia que el catálogo toca. Dueño único de esa lista para las pruebas que lo comparan.
 pub(crate) fn a_texto_de_catalogo(texto: &str) -> String {
-    ["D-732", "D-733", "cosecha-arranque"]
+    ["D-732", "D-733", "cosecha-arranque", "colmena-textos"]
         .iter()
         .fold(texto.to_string(), |acc, d| a_texto_de_rust_de(d, &acc))
 }

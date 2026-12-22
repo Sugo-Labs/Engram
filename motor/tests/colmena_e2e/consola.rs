@@ -20,7 +20,9 @@ use crate::comun::herramientas::{con_variables, herramienta, UnCubo};
 use engram_motor::colmena::consulta::RespuestaDeAval;
 use engram_motor::compat_js::ZonaHoraria;
 use engram_motor::config::Config;
-use engram_motor::consola::colmena::{ejecutar, ClienteDelDemonio, Mundo, PuertaDelDemonio};
+use engram_motor::consola::colmena::{
+    contar_compartidas, ejecutar, ClienteDelDemonio, Mundo, PuertaDelDemonio,
+};
 use engram_motor::demonio::{Consultas, Documentos};
 use engram_motor::json::{objeto, Valor};
 use std::time::Duration;
@@ -32,18 +34,28 @@ fn demonio(broker: &Broker, nombre: &str, owner: &str, con_alta: bool) -> Armado
     if con_alta {
         alta(broker, &a.dir, owner, "equipo-e2e");
     }
+    encender(broker, &mut a);
+    arrancar(&mut a);
+    a
+}
+
+/// Enciende la Colmena de un montaje contra el bróker (vale desde que se arranque).
+fn encender(broker: &Broker, a: &mut Armado) {
     let url = broker.url_broker();
     a.config = con_variables(
         &a.config,
         &[("ENGRAM_HIVE", "1"), ("ENGRAM_HIVE_BROKER_URL", &url)],
     );
+}
+
+/// Arranca el demonio de un montaje con los modelos de mentira.
+fn arrancar(a: &mut Armado) {
     let raiz = a.dir.clone();
     a.arrancar_con(|o| {
         o.raiz = raiz;
         o.documentos = Documentos(Arc::new(UnCubo));
         o.consultas = Consultas(Arc::new(UnCubo));
     });
-    a
 }
 
 fn hive(a: &Armado) -> Valor {
@@ -88,6 +100,7 @@ fn orden_con(
         zona: ZonaHoraria::Fija { minutos: 0 },
         dispositivo: Some("equipo-e2e".to_owned()),
         demonio: &puerta,
+        compartidas: &|| contar_compartidas(bd, config),
     };
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let (mut o, mut e) = (Vec::new(), Vec::new());
@@ -97,6 +110,13 @@ fn orden_con(
         String::from_utf8(o).unwrap(),
         String::from_utf8(e).unwrap(),
     )
+}
+
+/// Una herramienta del asistente, que tiene que salir bien.
+fn usar(a: &Armado, nombre: &str, args: &str) {
+    let mut c = a.cruda_autenticada();
+    let (t, error) = herramienta(&mut c, 1.0, "S", nombre, args);
+    assert!(!error, "{nombre}: {t}");
 }
 
 fn recordar(a: &Armado, sesion: &str) {
@@ -320,21 +340,108 @@ fn la_baja_para_el_enlace_del_demonio() {
     assert!(o.contains("no estaba dado de alta"), "{o}");
 }
 
+/// Cuántos Sparks se sirven a la Colmena según el demonio.
+fn en_equipo(a: &Armado) -> f64 {
+    let mut c = a.cruda_autenticada();
+    let r = c.llamar(1.0, "admin.snapshot", vacio());
+    r.campo("result")
+        .and_then(|v| v.campo("share"))
+        .and_then(|v| v.campo("team"))
+        .and_then(Valor::como_numero)
+        .unwrap_or_else(|| panic!("snapshot sin share.team: {r:?}"))
+}
+
+#[test]
+fn el_alta_dice_cuantos_se_ofrecen_y_como_ocultarlos() {
+    let broker = Broker::lanzar();
+    let a = demonio(&broker, "cons-alta-recuento", "ana", false);
+    recordar(&a, "SA");
+    usar(
+        &a,
+        "remember",
+        r#"{"trigger":"poda","lesson":"en invierno","evidence":"e","force":true}"#,
+    );
+    assert_eq!(orden(&a, &[], &["ocultar", "1"]).0, 0);
+    let panel = broker.url_panel();
+    let extra = [("ENGRAM_HIVE_PANEL_URL", panel.as_str())];
+    let (c, o, e) = orden(&a, &extra, &["unir", "ana|equipo-e2e"]);
+    assert_eq!(c, 0, "{o}\n{e}");
+    for trozo in [
+        "ofreces 1 de 2",
+        "engram colmena ocultar <id>",
+        "los puede leer cualquiera de tu empresa",
+        "no borra las copias",
+    ] {
+        assert!(o.contains(trozo), "falta «{trozo}»: {o}");
+    }
+}
+
+#[test]
+fn lo_ocultado_con_la_colmena_apagada_no_se_sirve_al_encenderla() {
+    let broker = Broker::lanzar();
+    let a = demonio(&broker, "cons-apagada-a", "ana", true);
+    let mut b = Armado::nuevo("cons-apagada-b");
+    alta(&broker, &b.dir, "ana", "equipo-e2e");
+    arrancar(&mut b);
+    recordar(&b, "SB");
+    usar(
+        &b,
+        "remember",
+        r#"{"trigger":"poda","lesson":"en invierno","evidence":"e","force":true}"#,
+    );
+    assert_eq!(en_equipo(&b), 2.0, "los Sparks nacen compartidos");
+    // La orden y el demonio, los dos con la Colmena apagada.
+    let (c, o, e) = orden_con(&b.config, &b.bd, identidad_de(&b), &["ocultar", "1"]);
+    assert_eq!(c, 0, "{o}\n{e}");
+    b.apagar();
+    encender(&broker, &mut b);
+    arrancar(&mut b);
+    assert!(esperar_hasta(PLAZO, || conectada(&a) && conectada(&b)));
+    let preguntar = |t: &str| orden(&a, &[], &["preguntar", t, "--espera", "1500"]).1;
+    let o = preguntar("riego por goteo");
+    assert!(!o.contains("leccion de B"), "{o}");
+    let o = preguntar("poda");
+    assert!(
+        o.contains("en invierno"),
+        "el que sigue compartido sí llega: {o}"
+    );
+}
+
+/// Las herramientas del asistente que hacen que un Spark salga de otro.
+#[test]
+fn ninguna_herramienta_saca_a_la_luz_lo_oculto() {
+    let mut a = Armado::nuevo("cons-herencia");
+    arrancar(&mut a);
+    recordar(&a, "S");
+    let ocultar = |id: &str| {
+        let (c, _, e) = orden_con(&a.config, &a.bd, identidad_de(&a), &["ocultar", id]);
+        assert_eq!(c, 0, "{e}");
+    };
+    ocultar("1");
+    usar(&a, "correct", r#"{"id":1,"lesson":"corregida"}"#);
+    assert_eq!(en_equipo(&a), 0.0, "correct");
+    usar(
+        &a,
+        "remember",
+        r#"{"trigger":"riego nuevo","lesson":"dos","evidence":"e","supersedes":1}"#,
+    );
+    assert_eq!(en_equipo(&a), 0.0, "remember con supersedes");
+    usar(
+        &a,
+        "remember",
+        r#"{"trigger":"poda","lesson":"tres","evidence":"e","force":true}"#,
+    );
+    assert_eq!(en_equipo(&a), 1.0, "una nueva nace compartida");
+    usar(&a, "supersede", r#"{"old_id":2,"new_id":3,"reason":"r"}"#);
+    assert_eq!(en_equipo(&a), 0.0, "supersede");
+}
+
 #[test]
 fn compartir_y_ocultar_cambian_la_visibilidad_por_el_demonio() {
     let broker = Broker::lanzar();
     let a = demonio(&broker, "cons-compartir", "ana", true);
     recordar(&a, "SA");
-    // Cuántos Sparks están compartidos con el círculo según el snapshot del demonio.
-    let en_equipo = || {
-        let mut c = a.cruda_autenticada();
-        let r = c.llamar(1.0, "admin.snapshot", vacio());
-        r.campo("result")
-            .and_then(|v| v.campo("share"))
-            .and_then(|v| v.campo("team"))
-            .and_then(Valor::como_numero)
-            .unwrap_or_else(|| panic!("snapshot sin share.team: {r:?}"))
-    };
+    let en_equipo = || en_equipo(&a);
     let (c, o, e) = orden(&a, &[], &["ocultar", "1", "999"]);
     assert_eq!(c, 0, "{o}\n{e}");
     assert!(o.contains("1 Spark(s) devueltos a privado"), "{o}");
@@ -342,6 +449,6 @@ fn compartir_y_ocultar_cambian_la_visibilidad_por_el_demonio() {
     assert_eq!(en_equipo(), 0.0, "ocultar debe dejarlo privado");
     let (c, o, _) = orden(&a, &[], &["compartir", "1"]);
     assert_eq!(c, 0);
-    assert!(o.contains("1 Spark(s) marcados compartibles"), "{o}");
+    assert!(o.contains("1 Spark(s) compartidos con la Colmena"), "{o}");
     assert_eq!(en_equipo(), 1.0, "compartir debe dejarlo en el equipo");
 }

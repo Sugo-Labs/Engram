@@ -4,7 +4,7 @@
 //! Es el ÚNICO dueño de esa forma, en los dos sentidos: el respondedor la escribe con los Sparks
 //! preparados y el iniciador la lee al completar el reensamblado. La forma de cada Spark que sale
 //! es de [`crate::colmena::emparejar::SparkCompartido::a_json`] (sin `id` local) y la regla de qué
-//! Spark recibido tiene forma válida es de [`crate::colmena::seccion::spark_con_forma_valida`]:
+//! Spark recibido tiene forma válida es de [`crate::colmena::ajeno::spark_con_forma_valida`]:
 //! aquí solo se envuelven y se cuentan.
 //!
 //! Lectura estricta: un objeto con la clave `sparks` (una lista) y NINGUNA otra. La ampliación
@@ -17,9 +17,9 @@
 
 use std::fmt;
 
+use crate::colmena::ajeno::spark_con_forma_valida;
 use crate::colmena::emparejar::SparkCompartido;
 use crate::colmena::protocolo::{campos, MAX_DOCUMENTO, MAX_SPARKS_POR_ENTREGA};
-use crate::colmena::seccion::spark_con_forma_valida;
 use crate::json::{escribir, leer, Objeto, Valor};
 
 /// Por qué un documento de entrega no se pudo escribir o leer.

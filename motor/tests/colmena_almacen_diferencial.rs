@@ -25,18 +25,18 @@
 
 mod comun;
 
+use comun::colmena::render_en_forma_de_node;
 use comun::congelado::cargar_bases;
 use comun::{dir_temporal, Limpieza};
 use engram_motor::almacen::colmena::ya_es_local;
 use engram_motor::almacen::{Almacen, Opciones};
 use engram_motor::catalogo::entorno_de_node::{traducir, Traduccion};
+use engram_motor::colmena::ajeno::EntregaDePar;
 use engram_motor::colmena::emparejar::{emparejar_local, ConfigEmparejado};
-use engram_motor::colmena::seccion::{
-    construir_seccion, EntregaDePar, ResultadoDelAsker, TOP_N_DE_LA_SECCION,
-};
+use engram_motor::colmena::seccion::{construir_seccion, ResultadoDelAsker, TOP_N_DE_LA_SECCION};
 use engram_motor::config::Config;
 use engram_motor::error::ErrorAlmacen;
-use engram_motor::formato::{render_colmena, SeccionColmena, SparkDeColmena};
+use engram_motor::formato::{SeccionColmena, SparkDeColmena};
 use engram_motor::json::Valor;
 use std::path::Path;
 
@@ -195,20 +195,18 @@ fn asker_de(raw: &Valor) -> Option<ResultadoDelAsker> {
         .and_then(Valor::como_lista)
         .map(|rs| {
             rs.iter()
-                .map(|r| EntregaDePar {
-                    dueno: r
-                        .campo("from_owner")
-                        .and_then(Valor::como_texto)
-                        .map(str::to_string),
-                    par: r
-                        .campo("from_peer")
-                        .and_then(Valor::como_texto)
-                        .map(str::to_string),
-                    ask_id: None,
-                    sparks: r
-                        .campo("sparks")
-                        .and_then(Valor::como_lista)
-                        .map(<[Valor]>::to_vec),
+                .enumerate()
+                .map(|(i, r)| {
+                    let t = |c: &str| r.campo(c).and_then(Valor::como_texto);
+                    let sparks = r.campo("sparks").and_then(Valor::como_lista);
+                    // Cada entrega de un crudo de Node es de un nodo distinto.
+                    EntregaDePar::del_cable(
+                        &format!("nodo-{i}"),
+                        t("from_owner"),
+                        t("from_peer"),
+                        None,
+                        sparks.unwrap_or_default(),
+                    )
                 })
                 .collect()
         });
@@ -226,20 +224,6 @@ fn tope_de(v: &Valor) -> f64 {
         Valor::Texto(t) if t == "-Infinity" => f64::NEG_INFINITY,
         otro => otro.como_numero().unwrap(),
     }
-}
-
-/// DIVERGENCIA DELIBERADA D-705 (tabla única de esta prueba): Rust sanea lo que llega de otros
-/// nodos y convierte a espacio cada carácter de control; Node lo imprime crudo. El generador
-/// ofrece una evidencia con salto de línea (`EVIDENCIAS` de `gen_colmena_emparejado.mjs`), así
-/// que lo esperado de Node se lleva a la forma saneada. Lo que está dentro de tope y sin
-/// controles sigue comparándose byte a byte.
-const DIVERGENCIAS_D705: &[(&str, &str)] = &[("con\nsalto", "con salto")];
-
-/// Aplica [`DIVERGENCIAS_D705`] a un texto esperado de Node.
-fn con_d705(t: &str) -> String {
-    DIVERGENCIAS_D705
-        .iter()
-        .fold(t.to_string(), |acc, (node, rust)| acc.replace(node, rust))
 }
 
 /// La sección de Node (`{sparks, peers, received, alreadyLocal, ms}`) en el tipo de Rust.
@@ -262,7 +246,7 @@ fn seccion_de(v: &Valor) -> SeccionColmena {
                 evidencia: s
                     .campo("evidence")
                     .and_then(Valor::como_texto)
-                    .map(con_d705),
+                    .map(str::to_string),
                 sim: s.campo("sim").and_then(Valor::como_numero),
             })
             .collect(),
@@ -273,11 +257,16 @@ fn seccion_de(v: &Valor) -> SeccionColmena {
     }
 }
 
+/// DIFERENCIA DELIBERADA CON NODE: secciones del oráculo editadas a propósito, cada una con las
+/// reglas que la tocan en `divergencia`: lo ajeno se sanea al entrar (controles a espacio, similitud
+/// en [0, 1], sin origen vacío ni repetidos) y los huecos se reparten por turnos entre nodos.
+const DIVERGENTES: usize = 168;
+
 fn comprobar_secciones(dir: &Path, referencia: &Valor) -> (usize, usize) {
     let mut almacen = Almacen::abrir(Opciones::nuevas(dir.join("principal.db")))
         .unwrap()
         .0;
-    let (mut comparadas, mut con_contenido) = (0, 0);
+    let (mut comparadas, mut con_contenido, mut divergentes) = (0, 0, 0);
     for (i, caso) in lista(referencia, "secciones").iter().enumerate() {
         let raw = caso.campo("raw").unwrap();
         let tope = tope_de(caso.campo("top_n").unwrap());
@@ -302,15 +291,17 @@ fn comprobar_secciones(dir: &Path, referencia: &Valor) -> (usize, usize) {
                 }
                 assert_eq!(rust, esperada, "{que}");
                 assert_eq!(
-                    render_colmena(&rust),
-                    con_d705(texto(caso, "render")),
+                    render_en_forma_de_node(&rust),
+                    texto(caso, "render"),
                     "render de {que}"
                 );
                 con_contenido += 1;
+                divergentes += usize::from(caso.campo("divergencia").is_some());
             }
         }
         comparadas += 1;
     }
+    assert_eq!(divergentes, DIVERGENTES, "secciones editadas en el oráculo");
     (comparadas, con_contenido)
 }
 

@@ -17,14 +17,10 @@ fn con_dos_enlaces_la_entrega_llega_se_registra_se_cobra_y_se_avala() {
     // La autoría es la del carnet verificado en el apretón, no la palabra del bróker.
     assert_eq!(e.dueno.as_deref(), Some("b@e2e.test"));
     assert_eq!(e.par.as_deref(), Some(b.peer_id().as_str()));
-    let sparks = e.sparks.as_ref().unwrap();
+    let sparks = &e.sparks;
     assert_eq!(sparks.len(), 3);
-    // La evidencia de 20 000 caracteres viajó en dos TROZO y llegó entera.
-    assert!(sparks.iter().any(|s| texto(s, "evidence").len() == 20_000));
-    assert!(
-        sparks.iter().all(|s| s.campo("id").is_none()),
-        "el id local no viaja"
-    );
+    // La evidencia de 20 000 caracteres viajó en dos TROZO y se acota al admitirla.
+    assert!(sparks.iter().any(evidencia_acotada));
 
     // B sirvió y lo anotó (hive_serves) con el dueño VERIFICADO de A.
     assert!(esperar_hasta(PLAZO, || b.diario().servidas.len() == 1));

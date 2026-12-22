@@ -328,7 +328,6 @@ impl Hilo {
                         vector: peticion.vector,
                         presupuesto: peticion.presupuesto,
                         ventana: peticion.ventana,
-                        top_n: peticion.top_n,
                     }));
                 }
                 OrdenAlEnlace::Avalar {

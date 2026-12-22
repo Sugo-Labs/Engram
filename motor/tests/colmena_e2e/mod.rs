@@ -29,6 +29,7 @@ use std::time::{Duration, Instant};
 use crate::comun::{dir_temporal, Limpieza};
 use engram_motor::almacen::IdMemoria;
 use engram_motor::cifra::{base64url_codificar, base64url_decodificar, ClavePrivadaEd25519};
+use engram_motor::colmena::ajeno::SparkAjeno;
 use engram_motor::colmena::emparejar::SparkCompartido;
 use engram_motor::colmena::enlace::{
     AnfitrionDelEnlace, ConfigDelEnlace, Enlace, EstadoDelEnlace, PeticionDePregunta,
@@ -311,7 +312,6 @@ impl Nodo {
             vector: vec![0.5, -0.25, 1.0, 0.0, 0.125, -1.0, 0.75, 0.0625],
             presupuesto,
             ventana: VENTANA.min(presupuesto),
-            top_n: None,
         })
     }
 
@@ -348,13 +348,15 @@ impl Drop for Nodo {
     }
 }
 
+/// ¿Lleva la evidencia larga de los Sparks de prueba, ya acotada al tope de lo ajeno?
+pub fn evidencia_acotada(s: &SparkAjeno) -> bool {
+    let e = s.visible.evidencia.as_deref().unwrap_or_default();
+    e.chars().count() == 1_000
+}
+
 /// Los Sparks recibidos en total en una respuesta.
 pub fn recibidos(r: &ResultadoDelAsker) -> usize {
-    r.resultados
-        .iter()
-        .flatten()
-        .map(|e| e.sparks.as_ref().map_or(0, Vec::len))
-        .sum()
+    r.resultados.iter().flatten().map(|e| e.sparks.len()).sum()
 }
 
 /// Nada adoptado por `a` (conectado) en la respuesta `r`, y nada cobrado por él en el bróker.

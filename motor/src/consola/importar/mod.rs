@@ -143,6 +143,13 @@ fn memoria_nueva(c: &Objeto, vector: &[f32], fuente: &Fuente) -> Result<NuevaMem
         generated_by_model: Some("imported".to_owned()),
         generated_by_client: Some(format!("import-{}", fuente.etiqueta())),
         generated_by_provider: Some("manual".to_owned()),
+        // Un corpus trasladado conserva lo oculto. Lo que no se entiende cuenta como privado, igual
+        // que en el gate de la Colmena.
+        visibility: match c.obtener("visibility") {
+            None | Some(Valor::Nulo) => None,
+            Some(Valor::Texto(v)) if v == "team" => None,
+            Some(_) => Some("private".to_owned()),
+        },
         vector: vector.to_vec(),
         ..NuevaMemoria::default()
     })

@@ -154,7 +154,8 @@ pub(super) fn servir(
 /// Iniciador: el canal y lo reensamblado de la entrega.
 pub(super) struct Recepcion {
     pub(super) transporte: Transporte,
-    /// Dueño VERIFICADO del carnet del respondedor.
+    /// `node_id` y dueño VERIFICADOS del carnet del respondedor.
+    nodo: String,
     dueno: String,
     reensamblado: Reensamblado,
 }
@@ -167,6 +168,7 @@ pub(super) enum PasoDeLaRecepcion {
     Completa {
         documento: DocumentoRecibido,
         acuse: DatosRele,
+        nodo: String,
         dueno: String,
     },
     /// El respondedor cerró antes de completar.
@@ -174,9 +176,10 @@ pub(super) enum PasoDeLaRecepcion {
 }
 
 impl Recepcion {
-    pub(super) fn nueva(transporte: Transporte, dueno: String) -> Recepcion {
+    pub(super) fn nueva(transporte: Transporte, nodo: String, dueno: String) -> Recepcion {
         Recepcion {
             transporte,
+            nodo,
             dueno,
             reensamblado: Reensamblado::nuevo(),
         }
@@ -205,6 +208,7 @@ impl Recepcion {
                         Ok(PasoDeLaRecepcion::Completa {
                             documento,
                             acuse,
+                            nodo: std::mem::take(&mut self.nodo),
                             dueno: std::mem::take(&mut self.dueno),
                         })
                     }

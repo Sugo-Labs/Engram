@@ -153,8 +153,6 @@ pub struct Consulta {
     pub presupuesto: Duration,
     /// Ventana de ofertas (se recorta al presupuesto).
     pub ventana: Duration,
-    /// Tope opcional del total de Sparks devueltos, por similitud.
-    pub top_n: Option<usize>,
 }
 
 /// Una orden de registrar entregas servidas en el almacén (`hive_serves`), como datos.

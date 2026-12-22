@@ -4,8 +4,8 @@
 //! Por qué existe aparte de [`seccion`](super::seccion): la sección del recall es una vista corta
 //! (como mucho tres Sparks, ordenados por similitud, sin el origen de la pregunta); la consola
 //! enseña TODO lo recibido, agrupado por nodo y con el `ask_id` que hace falta para avalar. Las
-//! reglas que SÍ son las mismas no se copian: la forma válida de un Spark es
-//! `spark_saneado` y «¿ya es mío?» llega como predicado del dueño del
+//! reglas que SÍ son las mismas no se copian: qué se admite de otro nodo es de
+//! [`ajeno`](super::ajeno) y «¿ya es mío?» llega como predicado del dueño del
 //! corpus (`almacen::colmena::ya_es_local`). Lo que difiere de verdad (sin tope, sin reordenar,
 //! con agrupado) es lo que vive aquí.
 //!
@@ -14,29 +14,18 @@
 //! lleva claves, carnets ni credenciales: solo experiencia ajena y cifras.
 //!
 //! Los textos recibidos son entrada NO fiable de otro nodo (pueden traer instrucciones para un
-//! agente): aquí solo se descarta lo que no tiene forma válida; quien los pinte decide qué
-//! hacer con ellos. La consola los imprime como datos, tal cual.
+//! agente): llegan ya saneados, y al leer la tubería se vuelven a admitir con la misma regla, por si
+//! quien contesta no es nuestro demonio.
 //!
 //! Puerta pública: [`EstadoDeLaConsulta`], [`ConsultaResuelta`], [`EntregaRecibida`],
 //! [`SparkRecibido`] y [`RespuestaDeAval`].
 
+use super::ajeno::EntregaDePar;
+pub use super::ajeno::SparkRecibido;
 use super::nodo::ResultadoDelAval;
-use super::seccion::{spark_saneado, ResultadoDelAsker};
+use super::seccion::ResultadoDelAsker;
 use crate::colmena::protocolo::VENTANA_DE_AVAL;
 use crate::json::{objeto, Objeto, Valor};
-
-/// Un Spark recibido de otro nodo, con forma válida.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SparkRecibido {
-    /// Trigger.
-    pub trigger: String,
-    /// Lección.
-    pub leccion: String,
-    /// Evidencia, si viajó y no estaba vacía.
-    pub evidencia: Option<String>,
-    /// Similitud con la consulta, si es un número.
-    pub sim: Option<f64>,
-}
 
 /// Lo que entregó UN nodo: de quién, a qué pregunta y qué Sparks nuevos (los que no estaban ya en
 /// el corpus propio).
@@ -90,17 +79,6 @@ pub struct ConsultaResuelta {
     pub omitidos_ya_locales: usize,
 }
 
-/// Un Spark del cable convertido, si tiene forma válida.
-fn spark_de(v: &Valor) -> Option<SparkRecibido> {
-    let s = spark_saneado(v)?;
-    Some(SparkRecibido {
-        trigger: s.trigger,
-        leccion: s.leccion,
-        evidencia: s.evidencia,
-        sim: s.sim,
-    })
-}
-
 impl ConsultaResuelta {
     /// Una consulta que no obtuvo respuesta: sin entregas.
     pub fn sin_entregas(estado: EstadoDeLaConsulta, ms: Option<f64>) -> ConsultaResuelta {
@@ -112,7 +90,7 @@ impl ConsultaResuelta {
         }
     }
 
-    /// Compone la respuesta de un asker que contestó: descarta lo malformado y lo que ya es del
+    /// Compone la respuesta de un asker que contestó: descarta lo que ya es del
     /// corpus propio (`ya_local(trigger, lesson)`), cuenta lo omitido y conserva el agrupado por
     /// nodo y el orden de llegada.
     ///
@@ -126,11 +104,11 @@ impl ConsultaResuelta {
         let mut omitidos = 0;
         for e in crudo.resultados.iter().flatten() {
             let mut nuevos = Vec::new();
-            for s in e.sparks.iter().flatten().filter_map(spark_de) {
-                if ya_local(&s.trigger, &s.leccion)? {
+            for s in &e.sparks {
+                if s.es_mio(&mut ya_local)? {
                     omitidos += 1;
                 } else {
-                    nuevos.push(s);
+                    nuevos.push(s.visible.clone());
                 }
             }
             if !nuevos.is_empty() {
@@ -217,16 +195,20 @@ impl ConsultaResuelta {
         let entregas = lista
             .iter()
             .map(|e| {
-                let propio = |c: &str| e.campo(c).and_then(Valor::como_texto).map(str::to_owned);
+                let propio = |c: &str| e.campo(c).and_then(Valor::como_texto);
+                let crudos = e.campo("sparks").and_then(Valor::como_lista);
+                let e = EntregaDePar::del_cable(
+                    "",
+                    propio("from_owner"),
+                    propio("from_peer"),
+                    propio("ask_id"),
+                    crudos.unwrap_or_default(),
+                );
                 EntregaRecibida {
-                    ask_id: propio("ask_id"),
-                    dueno: propio("from_owner"),
-                    par: propio("from_peer"),
-                    sparks: e
-                        .campo("sparks")
-                        .and_then(Valor::como_lista)
-                        .map(|l| l.iter().filter_map(spark_de).collect())
-                        .unwrap_or_default(),
+                    ask_id: e.ask_id,
+                    dueno: e.dueno,
+                    par: e.par,
+                    sparks: e.sparks.into_iter().map(|s| s.visible).collect(),
                 }
             })
             .collect();
@@ -351,20 +333,19 @@ impl RespuestaDeAval {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::colmena::seccion::EntregaDePar;
+    use crate::colmena::ajeno::SparkAjeno;
     use crate::json::leer;
     use std::convert::Infallible;
 
     fn entrega(dueno: &str, sparks: &str) -> EntregaDePar {
-        EntregaDePar {
-            dueno: Some(dueno.into()),
-            par: Some("par".into()),
-            ask_id: Some("ask-1".into()),
-            sparks: match leer(sparks).unwrap() {
-                Valor::Lista(l) => Some(l),
-                _ => None,
-            },
-        }
+        let sparks = leer(sparks).unwrap();
+        EntregaDePar::del_cable(
+            dueno,
+            Some(dueno),
+            Some("par"),
+            Some("ask-1"),
+            sparks.como_lista().unwrap_or_default(),
+        )
     }
 
     fn crudo(entregas: Vec<EntregaDePar>) -> ResultadoDelAsker {
@@ -470,7 +451,7 @@ mod pruebas {
         o.insertar("trigger", Valor::Texto("t".into()));
         o.insertar("lesson", enorme);
         assert_eq!(
-            spark_de(&Valor::Objeto(o)).map(|s| s.leccion.chars().count()),
+            SparkAjeno::del_cable(&Valor::Objeto(o)).map(|s| s.visible.leccion.chars().count()),
             Some(crate::captura::lint::LECCION_DURA)
         );
     }
