@@ -401,7 +401,7 @@
     },
     {
       "name": "health",
-      "description": "Diagnóstico de INTEGRACIÓN de SUGO Engram para el cliente actual: ¿está todo\nbien montado o falta algo? Es una comprobación BAJO DEMANDA, no un autochequeo\nde cada turno: llámala SOLO cuando el USUARIO pregunte si todo está bien\n(\"¿está todo OK?\", \"¿funcionan los hooks?\") o tras instalar/migrar (también en\nCLI/setup). No la corras de rutina ni al arrancar la sesión.\n\nDevuelve en verde/rojo: servidor + conexión MCP, base de datos y nº de\nmemorias, modelo de embeddings (caché), genoma ADN (src/adn.js), preferencias\ndel usuario y todos los hooks del cliente (arranque, recall, termómetro,\npre/post-acción y captura en caliente (M7/PostToolUse), fallo y cierre) + canary.\nTrae `ok`, `summary` y `fails` para ver de un vistazo qué falta.\n\nDistinto de `stats` (distribución del corpus) y de `doctor` (entorno/GPU, comando\nCLI, NO una tool de aquí): esto mide si la INTEGRACIÓN está completa, no el\ncontenido ni el hardware.",
+      "description": "Diagnóstico de INTEGRACIÓN de SUGO Engram para el cliente actual: ¿está todo\nbien montado o falta algo? Es una comprobación BAJO DEMANDA, no un autochequeo\nde cada turno: llámala SOLO cuando el USUARIO pregunte si todo está bien\n(\"¿está todo OK?\", \"¿funcionan los hooks?\") o tras instalar/migrar (también en\nCLI/setup). No la corras de rutina ni al arrancar la sesión.\n\nDevuelve en verde/rojo: servidor + conexión MCP, base de datos y nº de\nmemorias, modelo de embeddings (caché), genoma ADN (recursos/adn.json), preferencias\ndel usuario y todos los hooks del cliente (arranque, recall, termómetro,\npre/post-acción y captura en caliente (M7/PostToolUse), fallo y cierre) + canary.\nTrae `ok`, `summary` y `fails` para ver de un vistazo qué falta.\n\nDistinto de `stats` (distribución del corpus) y de `doctor` (entorno/GPU, comando\nCLI, NO una tool de aquí): esto mide si la INTEGRACIÓN está completa, no el\ncontenido ni el hardware.",
       "inputSchema": {
         "type": "object",
         "properties": {}
@@ -523,7 +523,7 @@
     },
     {
       "name": "get_adn",
-      "description": "Devuelve el ADN/genoma operativo de SUGO Engram (los Sparks que definen invariantes, garantías y arquitectura del motor). CARRIL PULL: en clientes sin inyección automática, llámalo AL ARRANCAR para cargar el ADN — el server lo lee de src/adn.js desde su propia instalación, NO del corpus (recall no lo recupera). Es el equivalente PULL al PUSH que reciben los clientes con hook.",
+      "description": "Devuelve el ADN/genoma operativo de SUGO Engram (los Sparks que definen invariantes, garantías y arquitectura del motor). CARRIL PULL: en clientes sin inyección automática, llámalo AL ARRANCAR para cargar el ADN — el server lo lee de recursos/adn.json desde su propia instalación, NO del corpus (recall no lo recupera). Es el equivalente PULL al PUSH que reciben los clientes con hook.",
       "inputSchema": {
         "type": "object",
         "properties": {

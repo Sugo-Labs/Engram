@@ -1,4 +1,6 @@
 //!
+//! DIFERENCIA DELIBERADA CON NODE: las descripciones de `health` y `get_adn` citan el genoma donde está, `recursos/adn.json`. El oráculo se editó a propósito en esas dos frases; NO se regenera.
+//!
 //! DIFERENCIA DELIBERADA CON NODE: las descripciones de `recall` y `mark_useful` no presumen un gancho que inyecte Sparks. El oráculo se editó a propósito en esas dos frases; NO se regenera.
 #![expect(
     clippy::panic,

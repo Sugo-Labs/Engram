@@ -224,7 +224,7 @@ pub(crate) fn a_texto_de_catalogo(texto: &str) -> String {
 
 /// [`a_texto_de_rust`] con SOLO las filas de la divergencia `d`: para quien lleva a la forma de
 /// Rust una respuesta entera (todos sus textos) y no debe tocar textos que el resto de filas, de
-/// otros contextos, cambiaría (p. ej. `src/adn.js` en la descripción de `health`, que Rust conserva).
+/// otros contextos, cambiaría.
 pub(crate) fn a_texto_de_rust_de(d: &str, texto: &str) -> String {
     TEXTOS_DIVERGENTES
         .iter()
