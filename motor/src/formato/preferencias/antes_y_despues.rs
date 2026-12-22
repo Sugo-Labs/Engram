@@ -11,8 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::almacen::capas::NombreDeCapa;
 use crate::almacen::preferencias::{
-    medida_de_capa, nombre_visible, Conjunto, Cuenta, Destino, Entrada, FormaDeCapa, IdEntrada,
-    Simulacion, Tocada, TOPE_DE_CAPA,
+    medida_de_capa, medida_del_cuerpo, nombre_visible, palabras, Conjunto, Cuenta, Destino,
+    Entrada, FormaDeCapa, IdEntrada, Simulacion, Tocada, CUANDO_PALABRAS_AVISO, CUERPO_AVISO,
+    TOPE_DE_CAPA,
 };
 
 /// El texto que enseña lo que cambia `simulacion` sobre `antes`: cambios de capas, entradas
@@ -39,6 +40,9 @@ pub fn render_antes_y_despues(antes: &Conjunto, simulacion: &Simulacion) -> Stri
         "**Cambio propuesto sobre la revisión {}**",
         antes.revision
     )];
+    if let Some(s) = seccion_de_avisos(simulacion) {
+        secciones.push(s);
+    }
     if let Some(s) = seccion_de_capas(antes, simulacion) {
         secciones.push(s);
     }
@@ -85,6 +89,36 @@ pub fn render_antes_y_despues(antes: &Conjunto, simulacion: &Simulacion) -> Stri
     let mut texto = secciones.join("\n\n");
     texto.push('\n');
     texto
+}
+
+/// Avisos de longitud de lo que el plan escribe de nuevo; no impiden el cambio.
+fn seccion_de_avisos(s: &Simulacion) -> Option<String> {
+    let mut lineas: Vec<String> = Vec::new();
+    for t in &s.tocadas {
+        let Some(d) = &t.despues else { continue };
+        let a = t.antes.as_ref();
+        let cuando_nuevo = a.is_none_or(|a| a.trigger != d.trigger);
+        let n = palabras(&d.trigger);
+        if cuando_nuevo && n > CUANDO_PALABRAS_AVISO {
+            lineas.push(format!(
+                "- {}: el «Cuándo» tiene {n} palabras (conviene no pasar de {CUANDO_PALABRAS_AVISO}).",
+                t.id
+            ));
+        }
+        let medida = medida_del_cuerpo(&d.trigger, &d.lesson);
+        if a.is_none_or(|a| !a.mismo_texto(d)) && medida > CUERPO_AVISO {
+            lineas.push(format!(
+                "- {}: el cuerpo (Cuándo, regla y Permitido) mide {medida} caracteres (conviene no pasar de {CUERPO_AVISO}).",
+                t.id
+            ));
+        }
+    }
+    (!lineas.is_empty()).then(|| {
+        format!(
+            "**Avisos de longitud** (no impiden el cambio)\n\n{}",
+            lineas.join("\n")
+        )
+    })
 }
 
 /// Nombre con que se cita una capa (`None` = base).

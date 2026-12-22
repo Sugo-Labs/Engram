@@ -57,7 +57,10 @@ pub use plan::{NuevaEntrada, Operacion, Plan};
 pub use propuestas::{Propuesta, Propuesto};
 pub use repaso::Repaso;
 pub use simulacion::{simular, Simulacion, Tocada};
-pub use textos::{Leccion, Motivo, Resumen, Trigger};
+pub use textos::{
+    medida_del_cuerpo, palabras, Leccion, Motivo, Resumen, Trigger, CUANDO_PALABRAS_AVISO,
+    CUERPO_AVISO,
+};
 
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};

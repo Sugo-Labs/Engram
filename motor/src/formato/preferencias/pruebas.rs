@@ -360,3 +360,39 @@ fn una_respuesta_dentro_del_tope_no_se_toca_y_una_pasada_se_recorta_en_un_salto_
     let cuerpo = recortada.split("\n\n[Respuesta recortada").next().unwrap();
     assert!(cuerpo.lines().all(|l| l == "línea de relleno con tildes ñ"));
 }
+
+#[test]
+fn avisa_de_longitudes_solo_en_lo_que_el_plan_escribe() {
+    let larga = "x".repeat(950);
+    let antes = conjunto_para_planes(&larga);
+    // La entrada 1 ya es larga, pero el plan no la toca: ni ella ni las cortas avisan.
+    let p = plan(r#"[{"op":"retocar","id":2,"lesson":"corta","motivo":"m"}]"#);
+    let texto = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
+    assert!(!texto.contains("Avisos de longitud"), "{texto}");
+    // Moverla tampoco: su texto es el de antes.
+    let p = plan(r#"[{"op":"mover","id":1,"capa":"rust"}]"#);
+    let texto = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
+    assert!(!texto.contains("Avisos de longitud"), "{texto}");
+    // Un «Cuándo» nuevo de 26 palabras y un cuerpo de más de 900 sí; uno de 25, no.
+    let cuando = ["palabra"; 26].join(" ");
+    let justo = ["vale"; 25].join(" ");
+    let p = plan(&format!(
+        r#"[{{"op":"retocar","id":2,"trigger":"{cuando}","motivo":"m"}},
+            {{"op":"retocar","id":3,"trigger":"{justo}","motivo":"m"}},
+            {{"op":"retocar","id":1,"lesson":"{larga}y","motivo":"m"}},
+            {{"op":"retocar","id":4,"lesson":"Regla.\nEjemplo: {larga}","motivo":"m"}}]"#
+    ));
+    let texto = render_antes_y_despues(&antes, &simular(&antes, &p, None).unwrap());
+    assert!(
+        texto.contains("- #2: el «Cuándo» tiene 26 palabras"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("- #1: el cuerpo (Cuándo, regla y Permitido) mide 959 caracteres"),
+        "{texto}"
+    );
+    assert!(
+        !texto.contains("- #3:") && !texto.contains("- #4:"),
+        "{texto}"
+    );
+}
