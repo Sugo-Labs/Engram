@@ -5,7 +5,8 @@
 //! Puerta pública: [`Obra`].
 
 use super::coste::es_herramienta_de_engram;
-use super::orden_git::{asunto_en_la_salida, mensaje_de_commit, CONSOLAS};
+use super::orden_git::{mensaje_de_commit, mensaje_guardado, CONSOLAS};
+use super::turno::bloques_de_texto;
 use crate::almacen::IdMemoria;
 use crate::json::Valor;
 
@@ -100,15 +101,16 @@ impl Obra {
             let Some(uso) = texto(bloque, "tool_use_id") else {
                 continue;
             };
+            let Some(i) = self.commits.iter().position(|c| c.uso == uso) else {
+                continue;
+            };
+            let Commit { uso, mensaje } = self.commits.remove(i);
             if bloque.campo("is_error") == Some(&Valor::Booleano(true)) {
-                self.commits.retain(|c| c.uso != uso);
-            } else if let Some(c) = self
-                .commits
-                .iter_mut()
-                .find(|c| c.uso == uso && c.mensaje.is_empty())
-            {
-                let salida = texto(bloque, "content").and_then(asunto_en_la_salida);
-                c.mensaje = salida.unwrap_or_default().to_string();
+                continue;
+            }
+            let salida = bloques_de_texto(bloque.campo("content")).join("\n");
+            if let Some(mensaje) = mensaje_guardado(mensaje, &salida) {
+                self.commits.insert(i, Commit { uso, mensaje });
             }
         }
     }
@@ -183,5 +185,22 @@ mod pruebas {
             r#"[{"type":"tool_result","tool_use_id":"u1","content":"[master 1234567] Uno"}]"#;
         o.anotar_resultados(leer(bien).ok().as_ref());
         assert_eq!(o.commits(), ["Uno"]);
+    }
+
+    #[test]
+    fn la_salida_puede_venir_en_bloques_y_desmentir_el_commit() {
+        let resultado = |texto: &str| {
+            leer(&format!(
+                r#"[{{"type":"tool_result","tool_use_id":"u1","content":[{{"type":"text","text":"aviso"}},{{"type":"text","text":"{texto}"}}]}}]"#
+            ))
+            .ok()
+        };
+        let mut o = tras(&[uso("Bash", r#"{"command":"git commit -F m.txt"}"#)]);
+        o.anotar_resultados(resultado("[master 1234567] Uno").as_ref());
+        assert_eq!(o.commits(), ["Uno"]);
+        let orden = r#"{"command":"git commit -m 'Uno'; git status"}"#;
+        let mut o = tras(&[uso("PowerShell", orden)]);
+        o.anotar_resultados(resultado("no changes added to commit").as_ref());
+        assert!(o.commits().is_empty());
     }
 }

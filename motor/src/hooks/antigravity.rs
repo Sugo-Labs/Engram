@@ -208,7 +208,8 @@ fn orden_de(evento: &Valor) -> Option<&str> {
     llamada.campo("args")?.campo("CommandLine")?.como_texto()
 }
 
-/// Deja en el buzón la nota si la orden acaba de guardar un commit.
+/// Deja en el buzón la nota si la orden acaba de guardar un commit. El evento no trae la salida de la
+/// orden: solo se sabe que falló si lo dice `error`.
 fn dejar_nota_tras_commit(ctx: &mut Contexto, evento: &Valor) {
     let mensaje = orden_de(evento)
         .and_then(mensaje_de_commit)

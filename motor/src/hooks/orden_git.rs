@@ -3,10 +3,10 @@
 //!
 //! No es un intérprete de órdenes: reconoce las formas con las que un modelo escribe un commit
 //! (`-m "…"`, documento incrustado de Bash, cadena de varias líneas de PowerShell). El mensaje que no
-//! se ve en la orden (`-F fichero`, `--amend`) sale del resumen que imprime git
-//! ([`asunto_en_la_salida`]).
+//! se ve en la orden (`-F fichero`, `--amend`) sale del resumen que imprime git, que también dice si no
+//! llegó a guardarse ([`mensaje_guardado`]).
 //!
-//! Puerta pública: [`mensaje_de_commit`], [`asunto_en_la_salida`] y [`CONSOLAS`].
+//! Puerta pública: [`mensaje_de_commit`], [`mensaje_guardado`] y [`CONSOLAS`].
 
 /// Herramientas de Claude Code que ejecutan órdenes de consola.
 pub const CONSOLAS: [&str; 2] = ["Bash", "PowerShell"];
@@ -123,6 +123,11 @@ fn palabras(orden: &str) -> Vec<Palabra> {
     let mut letras = orden.char_indices().peekable();
     while let Some((i, c)) = letras.next() {
         if comilla.is_none() {
+            // Al final de una línea, la barra (Bash) y el acento grave (PowerShell) la unen con la siguiente.
+            if matches!(c, '\\' | '`') && letras.next_if(|(_, s)| *s == '\n').is_some() {
+                lista.extend(actual.take());
+                continue;
+            }
             let separa = matches!(c, ';' | '&' | '|' | '\n' | '(' | ')' | '{' | '}');
             if separa || c.is_whitespace() {
                 lista.extend(actual.take());
@@ -213,8 +218,40 @@ fn cierra(linea: &str, fin: &str) -> bool {
         .is_some_and(|resto| !resto.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
+/// Lo que imprime git cuando no hay nada que guardar.
+const NADA_QUE_GUARDAR: [&str; 3] = [
+    "nothing to commit",
+    "no changes added to commit",
+    "nothing added to commit",
+];
+
+/// El mensaje del commit una vez vista la `salida` de su orden: `None` si consta que no se guardó o si
+/// el mensaje no estaba en la orden (`de_la_orden` vacío) ni sale en ella.
+///
+/// El código de salida no basta: en `git commit …; git status` manda el de la última orden. Y no se
+/// exige el resumen de git, porque `-q` o `| tail -1` lo quitan: solo cuenta en contra una señal de que
+/// falló.
+pub fn mensaje_guardado(de_la_orden: String, salida: &str) -> Option<String> {
+    let asunto = asunto_en_la_salida(salida);
+    if asunto.is_none() && no_se_guardo(salida) {
+        return None;
+    }
+    if de_la_orden.is_empty() {
+        return asunto.map(str::to_owned);
+    }
+    Some(de_la_orden)
+}
+
+fn no_se_guardo(salida: &str) -> bool {
+    NADA_QUE_GUARDAR.iter().any(|s| salida.contains(s))
+        || salida.lines().any(|l| {
+            let l = l.trim_start();
+            l.starts_with("fatal:") || l.starts_with("error:")
+        })
+}
+
 /// El asunto del commit en lo que imprime git al guardarlo: `[rama 1a2b3c4] Asunto`.
-pub fn asunto_en_la_salida(salida: &str) -> Option<&str> {
+fn asunto_en_la_salida(salida: &str) -> Option<&str> {
     salida.lines().find_map(|l| {
         let (cabecera, asunto) = l.strip_prefix('[')?.split_once("] ")?;
         let sha = cabecera.rsplit(' ').next()?;
@@ -258,6 +295,9 @@ mod pruebas {
             ),
             ("& 'C:\\Program Files\\Git\\bin\\git.exe' commit -m 'Uno'", "Uno"),
             ("if ($?) { git commit -m 'Uno' }", "Uno"),
+            ("git -C repo \\\n  commit -m \"Uno\"", "Uno"),
+            ("git -C repo `\r\n  commit `\r\n  -m 'Uno'", "Uno"),
+            ("git commit -a \\\n -F - <<EOF\nTítulo\nEOF", "Título"),
         ];
         for (orden, esperado) in casos {
             assert_eq!(mensaje(orden).as_deref(), Some(esperado), "{orden}");
@@ -307,6 +347,32 @@ mod pruebas {
         ] {
             assert_eq!(asunto_en_la_salida(otra), None, "{otra}");
         }
+    }
+
+    #[test]
+    fn un_commit_que_git_dice_que_no_guardo_no_cuenta() {
+        let con = |salida: &str| mensaje_guardado("Uno".into(), salida);
+        for salida in [
+            "On branch master\nnothing to commit, working tree clean",
+            "Changes not staged for commit:\n\nno changes added to commit (use \"git add\")",
+            "nothing added to commit but untracked files present",
+            "fatal: not a git repository",
+            "error: pathspec 'x' did not match\nOn branch master",
+        ] {
+            assert_eq!(con(salida), None, "{salida}");
+        }
+        for salida in [
+            "",
+            " 1 file changed, 2 insertions(+)",
+            "corrige el error: era otro",
+            // El `git status` de detrás no desmiente un commit que sí consta.
+            "[master 1a2b3c4] Uno\n 1 file changed\nnothing to commit, working tree clean",
+        ] {
+            assert_eq!(con(salida).as_deref(), Some("Uno"), "{salida}");
+        }
+        let sin_mensaje = |salida: &str| mensaje_guardado(String::new(), salida);
+        assert_eq!(sin_mensaje("[master 1a2b3c4] Dos").as_deref(), Some("Dos"));
+        assert_eq!(sin_mensaje(""), None);
     }
 
     #[test]

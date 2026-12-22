@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use super::demonio::{con_limite, pedir_hook_sin_arrancar, Desenlace, Peticion};
-use super::orden_git::{asunto_en_la_salida, mensaje_de_commit, CONSOLAS};
+use super::orden_git::{mensaje_de_commit, mensaje_guardado, CONSOLAS};
 use super::rele::{superficie_de, tope_bajo_el_host};
 use super::Contexto;
 use crate::compat_js::recortar_js;
@@ -68,31 +68,37 @@ pub(super) fn es_de_consola(entrada: &Valor) -> bool {
         .is_some_and(|h| CONSOLAS.contains(&h))
 }
 
-/// `PostToolUse` de Claude Code: la nota si la orden acaba de guardar un commit.
-pub fn tras_herramienta(ctx: &Contexto, entrada: &Valor) -> Option<String> {
-    let mut mensaje = mensaje_de_commit(orden_de(entrada)?)?;
+/// El commit que acaba de guardar la orden de un `PostToolUse` de Claude Code, si guardó alguno.
+fn commit_de(entrada: &Valor) -> Option<CommitGuardado> {
+    let de_la_orden = mensaje_de_commit(orden_de(entrada)?)?;
     let respuesta = entrada.campo("tool_response");
     // Una orden que falló puede llegar aquí con el error como texto suelto; una cortada, con su marca.
     let cortada = respuesta.and_then(|r| r.campo("interrupted")) == Some(&Valor::Booleano(true));
     if cortada || matches!(respuesta, Some(Valor::Texto(_))) {
         return None;
     }
-    if mensaje.is_empty() {
-        let salida = respuesta?.campo("stdout")?.como_texto()?;
-        mensaje = asunto_en_la_salida(salida)?.to_string();
-    }
+    let salida: Vec<&str> = ["stdout", "stderr"]
+        .into_iter()
+        .filter_map(|campo| respuesta?.campo(campo)?.como_texto())
+        .collect();
+    let mensaje = mensaje_guardado(de_la_orden, &salida.join("\n"))?;
+    Some(CommitGuardado {
+        mensaje,
+        en_subagente: entrada
+            .campo("agent_id")
+            .and_then(Valor::como_texto)
+            .is_some_and(|a| !a.is_empty()),
+    })
+}
+
+/// `PostToolUse` de Claude Code: la nota si la orden acaba de guardar un commit.
+pub fn tras_herramienta(ctx: &Contexto, entrada: &Valor) -> Option<String> {
     tras_commit(
         ctx,
         CLIENTE,
         entrada.campo("session_id"),
         entrada.campo("cwd").and_then(Valor::como_texto),
-        &CommitGuardado {
-            mensaje,
-            en_subagente: entrada
-                .campo("agent_id")
-                .and_then(Valor::como_texto)
-                .is_some_and(|a| !a.is_empty()),
-        },
+        &commit_de(entrada)?,
         tope_bajo_el_host(timeout_de("hook-posttooluse.js")),
     )
 }
@@ -127,4 +133,33 @@ pub fn al_acabar_turno(
     let enviado = payload(Some(&sesion), carpeta, turno.campos());
     let limite = tope_bajo_el_host(timeout_de("hook-stop.js"));
     pedir(ctx, EVENTO_CIERRE_TURNO, CLIENTE, enviado, limite)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::json::leer;
+
+    #[test]
+    fn el_commit_se_da_por_guardado_segun_lo_que_devuelve_la_consola() {
+        let mensaje = |orden: &str, respuesta: &str| {
+            let evento = format!(
+                r#"{{"tool_name":"PowerShell","tool_input":{{"command":"{orden}"}},"tool_response":{respuesta}}}"#
+            );
+            commit_de(&leer(&evento).unwrap()).map(|c| c.mensaje)
+        };
+        let (con, sin) = ("git commit -m 'Uno'; git status", "git commit --amend");
+        let bien = r#"{"stdout":"[master 1a2b3c4] Dos","stderr":""}"#;
+        assert_eq!(mensaje(con, bien).as_deref(), Some("Uno"));
+        assert_eq!(mensaje(sin, bien).as_deref(), Some("Dos"));
+        for mal in [
+            r#"{"stdout":"nothing to commit, working tree clean","stderr":""}"#,
+            r#"{"stdout":"On branch master","stderr":"fatal: cannot lock ref"}"#,
+            r#"{"stdout":"","stderr":"","interrupted":true}"#,
+            r#""Error: exit 1""#,
+        ] {
+            assert_eq!(mensaje(con, mal), None, "{mal}");
+        }
+        assert_eq!(mensaje(sin, r#"{"stdout":"","stderr":""}"#), None);
+    }
 }
