@@ -55,6 +55,10 @@
           "name": "Estado"
         },
         {
+          "id": "engramPendientes",
+          "name": "Pendientes"
+        },
+        {
           "id": "engramPrefs",
           "name": "Preferencias"
         }
@@ -110,6 +114,30 @@
         "command": "sugoEngram.sparkDetalle",
         "title": "Ver detalle del Spark",
         "category": "Engram"
+      },
+      {
+        "command": "sugoEngram.pendHecho",
+        "title": "Hecho",
+        "category": "Engram",
+        "icon": "$(check)"
+      },
+      {
+        "command": "sugoEngram.pendPosponer",
+        "title": "Posponer…",
+        "category": "Engram",
+        "icon": "$(clock)"
+      },
+      {
+        "command": "sugoEngram.pendDescartar",
+        "title": "Descartar",
+        "category": "Engram",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "sugoEngram.pendReabrir",
+        "title": "Reabrir",
+        "category": "Engram",
+        "icon": "$(history)"
       },
       {
         "command": "sugoEngram.prefNueva",
@@ -249,6 +277,11 @@
           "group": "navigation"
         },
         {
+          "command": "sugoEngram.refrescar",
+          "when": "view == engramPendientes",
+          "group": "navigation"
+        },
+        {
           "command": "sugoEngram.prefsEditor",
           "when": "view == engramPrefs",
           "group": "navigation"
@@ -289,6 +322,26 @@
           "command": "sugoEngram.repararCheck",
           "when": "view == engramStatus && viewItem == engramCheck.fixable",
           "group": "reparar"
+        },
+        {
+          "command": "sugoEngram.pendHecho",
+          "when": "view == engramPendientes && viewItem == engramPendiente",
+          "group": "inline@1"
+        },
+        {
+          "command": "sugoEngram.pendPosponer",
+          "when": "view == engramPendientes && viewItem == engramPendiente",
+          "group": "inline@2"
+        },
+        {
+          "command": "sugoEngram.pendDescartar",
+          "when": "view == engramPendientes && viewItem == engramPendiente",
+          "group": "inline@3"
+        },
+        {
+          "command": "sugoEngram.pendReabrir",
+          "when": "view == engramPendientes && viewItem == engramCerrado",
+          "group": "inline"
         },
         {
           "command": "sugoEngram.prefEditar",

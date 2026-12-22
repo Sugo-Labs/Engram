@@ -304,6 +304,14 @@ body {
 .pref-acciones { display: flex; gap: 8px; margin-top: 4px; }
 .pref-card-edicion { gap: 8px; }
 .pref-etiqueta { font-size: 12px; color: var(--texto-tenue); }
+/* ── Pendientes ── */
+.pend-cerrados { margin-top: 18px; }
+.pend-item { background: var(--tarjeta); border: 1px solid var(--tarjeta-borde); border-radius: var(--radio); padding: 0 14px; }
+.pend-cabecera-item { cursor: pointer; padding: 10px 0; word-break: break-word; }
+.pend-titulo { font-weight: 600; margin-right: 8px; }
+.pend-etiqueta { display: inline-block; margin: 0 4px 0 0; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--acento-tenue); color: var(--acento); }
+.pend-cuerpo-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 14px; word-break: break-word; }
+.pend-acciones { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
 .boton-peligro { color: #ff9ea1; border-color: rgba(229, 72, 77, 0.4); }
 .boton-peligro:hover { border-color: var(--peligro); background: rgba(229, 72, 77, 0.10); }
 

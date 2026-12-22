@@ -6,7 +6,7 @@
  * con textContent — NUNCA con innerHTML — para no interpretar HTML incrustado (anti-XSS)
  * y conservarlo verbatim.
  *
- * UI de PESTAÑAS (5 secciones, mostradas/ocultas por JS; enrutado por hash para que F5
+ * UI de PESTAÑAS (6 secciones, mostradas/ocultas por JS; enrutado por hash para que F5
  * conserve la pestaña; sin hash o con uno desconocido, #mapa):
  *   #mapa         → la vista del mapa de la extensión en un marco (/panel/mapa/). Lo suyo vive en
  *                   panel-mapa.js y mapa/anfitrion-web.js; aquí solo el alta de la pestaña y el
@@ -15,6 +15,7 @@
  *                   con selección múltiple + botonera de colmena. Modelo en memoria: una
  *                   carga (GET /mcp/list_memories, PEREZOSA: la primera vez que se entra en la pestaña) y
  *                   los filtros re-renderizan sin red. Puede llegar con un Spark localizado desde el mapa.
+ *   #pendientes   → por proyecto, con sus acciones y los cerrados (panel-pendientes.js).
  *   #preferencias → alta/edición/borrado de preferencias (endpoints /mcp/*_preference).
  *   #config       → TODAS las variables del `.env` con su estado real (GET /api/env), agrupadas
  *                   por dominio, editables in situ (PUT /api/env) y con su utilidad, default y
@@ -142,7 +143,7 @@ function fecha(iso) { return (iso || '').slice(0, 10); }
 // Enrutado por pestañas (hash → sección visible)
 // ══════════════════════════════════════════════════════════════════════════════
 // 'mapa' va la primera y es la de por defecto (decisión de producto: al abrir el panel se ve el mapa).
-var PESTANAS = ['mapa', 'sparks', 'preferencias', 'config', 'estado'];
+var PESTANAS = ['mapa', 'sparks', 'pendientes', 'preferencias', 'config', 'estado'];
 // Sub-pestañas de Estado (hash compuesto #estado/<sub>). El orden = el de la sub-nav del HTML.
 var SUBESTADOS = ['salud', 'daemon', 'colmena', 'entorno'];
 
@@ -182,6 +183,7 @@ function mostrarPestana(nombre) {
     }
     if (nombre === 'mapa') EngramPanelMapa.asegurarMarco($('mapa-contenedor'), document);
     else if (nombre === 'sparks') mostrarSparks();
+    else if (nombre === 'pendientes') EngramPanelPendientes.abrir();
     else if (nombre === 'preferencias') cargarPreferencias();
     else if (nombre === 'config') cargarConfig();
     else if (nombre === 'estado') mostrarSubEstado(subEstadoActual());

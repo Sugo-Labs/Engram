@@ -20,13 +20,13 @@
 //! decide el dueño al aplicar el plan.
 
 use super::super::respuesta::json;
-use super::{cuerpo_o_vacio, rechazo};
+use super::{cuerpo_o_vacio, id_positivo, rechazo};
 use crate::almacen::id::IdMemoria;
 use crate::almacen::preferencias::{
     leer_conjunto_fechado, nombre_visible, Conjunto, Entrada, Leccion, Motivo, Operacion, Origen,
     Plan, Resumen, Trigger,
 };
-use crate::compat_js::{es_entero_js, iso_desde_ms, recortar_js};
+use crate::compat_js::{iso_desde_ms, recortar_js};
 use crate::demonio::estado::Estado;
 use crate::demonio::metodos::preferencias::{aplicar_en_persona, capas_a_json};
 use crate::error::ErrorAlmacen;
@@ -104,14 +104,6 @@ fn texto_obligatorio<'a>(v: Option<&'a Valor>, nombre: &str) -> Result<&'a str, 
     match v {
         Some(Valor::Texto(t)) if !recortar_js(t).is_empty() => Ok(t),
         _ => Err(format!("{nombre} es obligatorio (string)")),
-    }
-}
-
-/// `assertPositiveInt`: entero de JSON mayor o igual que 1, o el mensaje de Node.
-fn id_positivo(v: Option<&Valor>) -> Result<f64, String> {
-    match v {
-        Some(Valor::Numero(n)) if es_entero_js(*n) && *n >= 1.0 => Ok(*n),
-        _ => Err("id debe ser un entero positivo".to_string()),
     }
 }
 

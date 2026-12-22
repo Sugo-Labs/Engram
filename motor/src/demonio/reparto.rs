@@ -19,6 +19,7 @@
 //! | `hook.event` | implementado: los ocho eventos del enum cerrado [`super::eventos::Evento`] (`user-prompt`, `session-start`, `subagent-start`, `post-model-switch`, `toque-limite`, `antigravity-session`, `antigravity-pre`, `guardas`); un nombre fuera del enum es `unknown_hook` |
 //! | `admin.snapshot`, `admin.list`, `admin.share`, `admin.serves` | implementados (panel, sobre la base del demonio) |
 //! | `admin.spark`, `admin.grafo`, `admin.grafoEntidad` | propios de Rust (detalle de un Spark por número y mapa del corpus; Node no los tiene) |
+//! | `admin.pendientes` | propio de Rust (pendientes por proyecto y cerrados recientes, para las pantallas; Node no lo tiene) |
 //! | `admin.preferenciasAplicar` | propio de Rust (puerta humana de las preferencias: la extensión escribe por aquí un plan con origen `extension`, sin repaso ni propuesta; Node no lo tiene) |
 //! | `admin.panelVale` | propio de Rust (vale de un solo uso con el que se abre el panel; Node no lo tiene) |
 //! | `admin.colmena.preguntar`,`admin.colmena.avalar`, `admin.colmena.reconectar` | propios de Rust (consola de la Colmena sobre el enlace único del demonio; Node no los tiene) |
@@ -33,7 +34,8 @@
 
 use super::estado::Estado;
 use super::metodos::{
-    admin, colmena, entorno, evento, herramienta, mapa, oido, panel, preferencias, status,
+    admin, colmena, entorno, evento, herramienta, mapa, oido, panel, pendientes, preferencias,
+    status,
 };
 use crate::error::ErrorTuberia;
 use crate::json::Valor;
@@ -167,6 +169,10 @@ pub const METODOS: &[Metodo] = &[
         ejecutar: mapa::grafo_entidad,
     },
     Metodo {
+        nombre: "admin.pendientes",
+        ejecutar: pendientes::pendientes,
+    },
+    Metodo {
         nombre: "admin.preferenciasAplicar",
         ejecutar: preferencias::aplicar,
     },
@@ -222,8 +228,8 @@ mod pruebas {
     use super::*;
 
     #[test]
-    fn la_tabla_tiene_los_veinticinco_metodos_sin_repetir() {
-        assert_eq!(METODOS.len(), 25);
+    fn la_tabla_tiene_los_veintiseis_metodos_sin_repetir() {
+        assert_eq!(METODOS.len(), 26);
         for (i, m) in METODOS.iter().enumerate() {
             assert!(
                 METODOS[i + 1..].iter().all(|o| o.nombre != m.nombre),

@@ -34,6 +34,9 @@
 //! habría ignorado, así que lo comparado sigue siendo el contrato. Lo que pasa SIN sesión lo fijan las
 //! pruebas de `demonio_rest.rs` y `demonio_rest_sesion.rs`. Los ficheros del panel que cambian por ella
 //! (`index.html`, `panel.js`) se editaron en el oráculo en el mismo commit.
+//!
+//! DIFERENCIA DELIBERADA CON NODE, la pestaña de pendientes: `index.html`, `panel.js` y `panel.css` la
+//! llevan y se editaron en el oráculo.
 
 mod comun;
 

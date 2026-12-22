@@ -37,6 +37,8 @@
 pub(crate) mod acciones;
 mod listas;
 
+pub(crate) use listas::{las_que_no_tocan_al_final, CERRADOS_VISIBLES};
+
 use self::acciones::una_linea;
 use super::super::argumentos::{
     debe_ser_numero, debe_ser_texto, id_obligatorio, texto_opcional, IdObligatorio,
@@ -339,10 +341,12 @@ fn detalle_guardado(l: &Lectura<'_>, id: IdMemoria) -> Result<Option<String>, Er
 
 /// Mensaje de `#requireProspective`.
 fn no_es_pendiente() -> ErrorAlmacen {
-    ErrorAlmacen::regla("Solo se pueden gestionar acciones pendientes (type=\"prospective\")")
+    ErrorAlmacen::regla(
+        "No hay ningún pendiente abierto con ese id; si ya se cerró, se ve entre los cerrados",
+    )
 }
 
-/// `#requireProspective`: la fila si es una pendiente; si no, el error de Node.
+/// `#requireProspective`: la fila si es una pendiente; si no, [`no_es_pendiente`].
 fn exigir_pendiente(
     l: &Lectura<'_>,
     id: Option<IdMemoria>,

@@ -5,8 +5,8 @@
   El pintado del contenido del corpus usa DOM API (textContent), NUNCA innerHTML con datos:
   triggers/lessons pueden contener HTML y no deben interpretarse (anti-XSS + fidelidad).
 
-  UI de PESTAÑAS (Mapa · Sparks · Preferencias · Config · Estado): cada pestaña es una <section>
-  que el JS muestra/oculta. El enrutado va por hash (#mapa/#sparks/#preferencias/#config/#estado)
+  UI de PESTAÑAS (Mapa · Sparks · Pendientes · Preferencias · Config · Estado): cada pestaña es una <section>
+  que el JS muestra/oculta. El enrutado va por hash (#mapa/#sparks/#pendientes/#preferencias/#config/#estado)
   para que F5 y los enlaces conserven la pestaña; default #mapa. El panel se ve en navegador y
   embebido en un iframe del IDE, así que la maqueta es responsive simple (no depende del ancho
   completo).
@@ -29,6 +29,7 @@
     <nav class="pestanas" aria-label="Secciones del panel">
         <a href="#mapa" class="pestana" id="pestana-mapa">Mapa</a>
         <a href="#sparks" class="pestana" id="pestana-sparks">Sparks</a>
+        <a href="#pendientes" class="pestana" id="pestana-pendientes">Pendientes</a>
         <a href="#preferencias" class="pestana" id="pestana-preferencias">Preferencias</a>
         <a href="#config" class="pestana" id="pestana-config">Config</a>
         <a href="#estado" class="pestana" id="pestana-estado">Estado</a>
@@ -119,6 +120,18 @@
         </nav>
 
         <p class="pie-conteo"><span id="pie-conteo">–</span></p>
+    </section>
+
+    <!-- ══════════════════════════ Pestaña PENDIENTES ══════════════════════════ -->
+    <section id="tab-pendientes" class="tab" aria-label="Pendientes" hidden>
+        <div class="pref-cabecera">
+            <span id="pend-contador" class="pref-contador">–</span>
+            <span class="pref-nota">Lo que queda por hacer, tuyo y de tus asistentes.</span>
+        </div>
+        <p id="pend-aviso" class="banner-ok" role="status" hidden></p>
+        <p id="pend-estado" class="vacio" role="status" hidden></p>
+        <div id="pend-listado" class="pref-listado"></div>
+        <div id="pend-cerrados" class="pref-listado pend-cerrados"></div>
     </section>
 
     <!-- ══════════════════════════ Pestaña PREFERENCIAS ══════════════════════════ -->
@@ -239,6 +252,8 @@
     <script src="/panel/panel-mapa.js"></script>
     <!-- panel-capas.js (las preferencias agrupadas por capas) también ANTES que panel.js. -->
     <script src="/panel/panel-capas.js"></script>
+    <!-- panel-pendientes.js (la pestaña Pendientes) también ANTES que panel.js. -->
+    <script src="/panel/panel-pendientes.js"></script>
     <!-- panel-sesion.js (la sesión con el demonio) también ANTES que panel.js, que la abre. -->
     <script src="/panel/panel-sesion.js"></script>
     <!-- panel-bloqueo.js (bloqueo por inactividad) también ANTES que panel.js, que lo arma. -->

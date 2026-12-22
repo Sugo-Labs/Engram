@@ -121,12 +121,12 @@ pub(crate) fn posponer<B: Base>(
             let ahora = t.lectura().ahora();
             if hasta <= ahora {
                 return Err(ErrorAlmacen::regla(
-                    "`until` tiene que ser una fecha futura (ms epoch)",
+                    "para posponer hace falta una fecha futura",
                 ));
             }
             if hasta > ahora.saturating_add(APLAZAMIENTO_MAX_MS) {
                 return Err(ErrorAlmacen::regla(
-                    "`until` admite como mucho dos años: si no toca hacerlo, descártalo con `cancel`",
+                    "no se puede posponer más de dos años: si no toca hacerlo, descártalo",
                 ));
             }
             estado::posponer(t, id, hasta, quien)?;
