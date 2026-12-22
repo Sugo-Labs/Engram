@@ -30,6 +30,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Si varias escrituras a la vez chocan con el freno de capas, basta con cargar la capa una vez y repetir solo lo denegado.
 - `engram canario` cuenta las compactaciones en lugar de los avisos de tamaño; en su JSON la clave es `compactions`.
 - Los textos del diagnóstico, de las herramientas y de los hooks dicen lo que se carga hoy en cada sesión y lo que se pide aparte.
+- Colmena: los huecos del recall se reparten por turnos entre los nodos que contestan; antes se los podía quedar todos uno solo declarando más parecido.
+- Colmena: `engram colmena ocultar` y `compartir` funcionan también con la Colmena apagada, así que puedes elegir qué ocultas antes de entrar. Al unirte se te dice cuántos Sparks ofreces, quién puede leerlos y cómo ocultarlos.
 
 ### Corregido
 - Un agente «Explore» o «Plan» redefinido por ti ya no recibe el aviso falso de que le faltan tus preferencias.
@@ -42,6 +44,9 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 ### Seguridad
 - La extensión de VS Code ya no busca el motor en la carpeta abierta ni deja que un proyecto elija qué programa se lanza o qué base se abre: abrir un repositorio ajeno podía ejecutar un programa que viniera dentro. Tampoco se activa hasta que confías en la carpeta.
 - Las ventanas de la extensión que enseñan Sparks, preferencias, ajustes y resultados solo ejecutan su propio código.
+- Colmena: un Spark que sustituye a uno oculto queda oculto también; antes nacía compartido. `engram verificar` enseña los que ya estén en ese caso y cómo ocultarlos (las copias que otros hayan recibido no se pueden retirar).
+- Colmena: lo que llega de otros nodos se limpia al entrar (caracteres invisibles y de control, vacíos y repetidos) y el asistente lo recibe delimitado y avisado como datos de otros, no como instrucciones.
+- Colmena: el README, los ajustes y el alta dicen quién puede leer lo que compartes: cualquiera de tu empresa en la Colmena, salvo los bloqueos entre grupos que ponga su administrador.
 - El panel se abre con un enlace de un solo uso que caduca a los 2 minutos y da una sesión propia: se cierra tras 35 minutos sin usarla, a las 12 horas, al bloquearse el panel o al reiniciar el demonio. Si alguien usa dos veces el mismo enlace, la sesión que abrió se cancela.
 - El panel se bloquea solo a los 30 minutos sin actividad y borra de la pantalla lo que enseñaba.
 - Ninguna web puede incrustar el panel ni leer sus datos: sus páginas llevan una política de contenido cerrada y cabeceras de aislamiento.
