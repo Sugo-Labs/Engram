@@ -468,3 +468,16 @@ fn lo_ensenado_de_un_retoque_rehace_el_despues() {
         }
     }
 }
+
+#[test]
+fn el_indice_no_duplica_el_punto_del_cuando() {
+    for (cuando, esperado) in [
+        ("vas a escribir Rust", "vas a escribir Rust. Cárgala"),
+        ("Al escribir Rust.", "Al escribir Rust. Cárgala"),
+        ("¿Escribes Rust?", "¿Escribes Rust? Cárgala"),
+    ] {
+        let c = conjunto_en_capas(vec![capa_de("rust", cuando, &[])], &[]);
+        let indice = render_indice_de_capas(&c);
+        assert!(indice.contains(esperado), "{indice}");
+    }
+}

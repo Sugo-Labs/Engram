@@ -6,6 +6,7 @@
 //! [`sustituida`], [`linea_auto_supersede`], [`desupersedida`], [`no_desupersedida`],
 //! [`AUTO_DESHABILITADO`], [`AUTO_SIN_VERDAD`], [`auto_tope`].
 
+use super::como_frase;
 use crate::almacen::IdMemoria;
 
 /// `No existe memoria con id=N.` (`id` en el formato de un `Number`).
@@ -61,7 +62,8 @@ pub fn sustituida(vieja: IdMemoria, nueva: IdMemoria, auto: bool) -> String {
 
 /// Rastro de un supersede automático (Node lo escribía por `stderr`).
 pub fn linea_auto_supersede(vieja: IdMemoria, nueva: IdMemoria, motivo: &str) -> String {
-    format!("[engram auto-supersede] #{vieja}→#{nueva} (auto-ship): {motivo}. Revertir: unsupersede {vieja}")
+    let motivo = como_frase(motivo);
+    format!("[engram auto-supersede] #{vieja}→#{nueva} (auto-ship): {motivo} Revertir: unsupersede {vieja}")
 }
 
 /// Rechazo del carril automático con el interruptor apagado.

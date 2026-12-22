@@ -18,6 +18,16 @@ pub mod colmena;
 pub mod preferencias;
 pub mod spark;
 
+/// El texto libre cerrado como frase: con punto final si no acaba ya en puntuación de cierre. Es la
+/// regla única para intercalarlo en una línea sin duplicar el punto.
+pub(crate) fn como_frase(texto: &str) -> String {
+    if texto.ends_with(['.', '!', '?', '…']) {
+        texto.to_owned()
+    } else {
+        format!("{texto}.")
+    }
+}
+
 pub use cifras::formatear_bytes;
 pub use colmena::{
     render_colmena, render_puentes, render_resumen_colmena, ParDePuente, PuenteSaliente, Puentes,

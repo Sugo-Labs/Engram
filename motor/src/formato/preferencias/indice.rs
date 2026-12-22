@@ -4,6 +4,7 @@
 
 use crate::almacen::capas::Capa;
 use crate::almacen::preferencias::Conjunto;
+use crate::formato::como_frase;
 
 /// Título del bloque.
 const TITULO: &str = "**📚 Capas bajo demanda**";
@@ -50,8 +51,8 @@ fn linea_de_capa(conjunto: &Conjunto, capa: &Capa) -> String {
         format!("{n} entradas")
     };
     let mut linea = format!(
-        "- **{nombre}** ({entradas}): {}. Cárgala con `get_preferences(capa: \"{nombre}\")`.",
-        capa.cuando.como_texto()
+        "- **{nombre}** ({entradas}): {} Cárgala con `get_preferences(capa: \"{nombre}\")`.",
+        como_frase(capa.cuando.como_texto())
     );
     let patrones = capa.ficheros.como_lista();
     if !patrones.is_empty() {
