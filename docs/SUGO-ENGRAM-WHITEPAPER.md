@@ -195,7 +195,7 @@ Para escalas mayores hay índices vectoriales (HNSW, IVF) que se pueden añadir 
 
 ### 4.1 Hook automático: `UserPromptSubmit`
 
-Lo que diferencia a SLE de una API de memoria "tradicional" es que se monta como **hook del cliente MCP**. En cada turno del usuario, el hook de turno (`UserPromptSubmit` en Claude Code; la primera llamada al modelo de cada turno, vía `PreInvocation`, en Antigravity) inyecta un bloque ligero: fecha y hora, un toque que recuerda consultar `recall` y pendientes vencidas. El corpus no se inyecta solo: es PULL, y el agente llama a `recall` cuando lo necesita (un auto-PUSH de Sparks por similitud se midió y se descartó porque no aportaba lo suficiente).
+Lo que diferencia a SLE de una API de memoria "tradicional" es que se monta como **hook del cliente MCP**. En cada turno del usuario, el hook de turno (`UserPromptSubmit` en Claude Code; la primera llamada al modelo de cada turno, vía `PreInvocation`, en Antigravity) inyecta un bloque ligero: fecha y hora, un toque que recuerda consultar `recall` y los pendientes del proyecto (la lista, en el primer mensaje). El corpus no se inyecta solo: es PULL, y el agente llama a `recall` cuando lo necesita (un auto-PUSH de Sparks por similitud se midió y se descartó porque no aportaba lo suficiente).
 
 La sobrecarga medida es ≈ 50 ms por turno — imperceptible para el usuario y muy por debajo del tiempo de inferencia del LLM (típicamente 2–10 s).
 
@@ -366,7 +366,7 @@ El siguiente paso es el **empaquetado público y los primeros pilotos con client
 | **Evidence** | Caso real (fecha, proyecto, conversación) que justificó la memoria |
 | **Spark** | Memoria devuelta por `recall` con metadatos de similitud y score |
 | **Supersede** | Marcar una memoria como sustituida por otra, preservando la cadena |
-| **Hook de turno** | Bloque ligero que el cliente inyecta en cada turno (fecha, toque de recall, pendientes vencidas); no inyecta Sparks |
+| **Hook de turno** | Bloque ligero que el cliente inyecta en cada turno (fecha, toque de recall, pendientes); no inyecta Sparks |
 | **Power law de recencia** | Curva `1 / (1 + age·volatility)` que modula el ranking por edad |
 
 ## Apéndice B — Referencias técnicas

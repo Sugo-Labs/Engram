@@ -96,12 +96,12 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 
 | Evento | Orden | Timeout | Qué aporta |
 |--------|-------|---------|------------|
-| `SessionStart` | `engram hook session-start` | 30 s | Reflejos del ADN (salvo en `resume`, que ya los lleva), pendientes y handoff en el arranque; si no caben, una línea que dice que existen |
-| `UserPromptSubmit` | `engram hook user-prompt` | 15 s | Consciencia temporal, taps, canario, pendientes vencidas |
+| `SessionStart` | `engram hook session-start` | 30 s | Reflejos del ADN (salvo en `resume`, que ya los lleva) y handoff en el arranque; si no caben, una línea que dice que existen |
+| `UserPromptSubmit` | `engram hook user-prompt` | 15 s | Consciencia temporal, taps, canario y pendientes: la lista en el primer mensaje y, después, los que se parezcan a lo que se pide (ver «Pendientes») |
 | `PreToolUse` | `engram hook pretooluse` | 5 s | Tap «recall antes de investigar» y guardas de las capas de preferencias: freno de escritura y guarda de turno (matcher: el del ADN más las herramientas vigiladas) |
-| `PostToolUse` | `engram hook posttooluse` | 5 s | Tap de captura en caliente y marca de la capa cargada tras `get_preferences(capa)` |
+| `PostToolUse` | `engram hook posttooluse` | 5 s | Tap de captura en caliente y marca de la capa cargada tras `get_preferences(capa)`. Con `Bash` y `PowerShell`, solo mira si la orden guardó un commit |
 | `PostToolUseFailure` | `engram hook posttoolusefailure` | 5 s | Tap «¿hemos visto este error?» |
-| `Stop` | `engram hook stop` | 10 s | Termómetro de utilidad y cosecha del turno |
+| `Stop` | `engram hook stop` | 10 s | Pendientes sin decir o quizá cumplidos y, si no hay nada de eso, termómetro de utilidad y cosecha del turno |
 | `Stop` (2.º hook, toque) | `engram hook oido` | 86400 s, `asyncRewake` | Oído: espera en segundo plano y despierta la sesión (toque en el hombro) |
 | `StopFailure` (toque) | `engram hook stopfailure` | 10 s, matcher `rate_limit` | Anota la hora de reposición del límite de uso |
 | `SubagentStart` | `engram hook subagent-start` | 20 s | Petición de aprendizajes candidatos y preferencias si el agente no carga CLAUDE.md |
@@ -111,6 +111,23 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 | `PostModelSwitch` | `engram hook postmodelswitch` | 10 s | Modelo real de la sesión |
 
 La línea de estado de coste de contexto de Claude Code es `engram statusline`.
+
+### Pendientes
+
+El arranque ya no los lleva: se dicen con el primer mensaje, que es cuando hay un usuario al otro lado y un turno en el que contestarle.
+
+| Momento | Qué recibe el modelo |
+|---|---|
+| Primer mensaje de la sesión | Los que hay que decirle al usuario, las notas con condición que comprueba el modelo y el resto de los títulos para que los reconozca |
+| Primer mensaje tras compactar | La misma lista como contexto, sin volver a decirla |
+| Mensajes siguientes | Los que se parecen a lo que se pide, si no se han señalado ya |
+| Tras un commit | Hasta 3 que se parecen a su mensaje, para que compruebe si alguno queda cumplido |
+| Al acabar el turno | La lista, si no consta que la dijera; o la pregunta por hasta 2 que lo hecho puede haber cumplido |
+
+- El motor nunca cierra un pendiente: señala y pregunta.
+- No se dicen a un subagente ni en una sesión lanzada por un programa (`claude -p` y los SDK, que se declaran `sdk-*` en `CLAUDE_CODE_ENTRYPOINT`).
+- El parecido solo se mide con el modelo ya cargado; el hook no espera a que cargue.
+- `ENGRAM_PENDIENTES_DISABLE=1` apaga los cinco momentos. La herramienta `pending` sigue igual.
 
 ### Eventos que NO se cablean, y por qué
 
@@ -182,9 +199,9 @@ Dos detalles del formato: los eventos de herramienta (`PostToolUse`) van **agrup
 | Evento Antigravity | Orden | Gemelo en Claude Code | Salida |
 |---|---|---|---|
 | `SessionStart` | `antigravity-session` | `SessionStart` | `{injectSteps:[{systemMessage:{systemMessage}}]}` una vez por conversación; `{}` si ya hubo arranque |
-| `PreInvocation`, 1.ª llamada del turno (`invocationNum` ausente o 0) | `antigravity-pre` | `UserPromptSubmit` | `{injectSteps:[{ephemeralMessage}]}` con el bloque de turno, precedido del arranque en `systemMessage` si toca plan B o resiembra |
+| `PreInvocation`, 1.ª llamada del turno (`invocationNum` ausente o 0) | `antigravity-pre` | `UserPromptSubmit` | `{injectSteps:[{ephemeralMessage}]}` con el bloque de turno, precedido del arranque en `systemMessage` si toca plan B o resiembra. Lleva los pendientes del primer mensaje, como en Claude Code |
 | `PreInvocation`, llamadas siguientes (`invocationNum` >= 1) | `antigravity-pre` | (entrega lo que Claude Code inyecta en `PostToolUse`) | `{injectSteps:[{ephemeralMessage}]}` si hay toque en el buzón; si no, `{}` |
-| `PostToolUse` | `antigravity-tool` | `PostToolUse` / `PostToolUseFailure` | siempre `{}`; el toque se deja en el buzón |
+| `PostToolUse` | `antigravity-tool` | `PostToolUse` / `PostToolUseFailure` | siempre `{}`; el toque, o la nota tras un commit, se deja en el buzón |
 | `Stop` | `antigravity-stop` | `Stop` | siempre `{}` (cierre libre); anota una línea `antigravity_stop` (conversación y razón) en el registro del canario |
 | `PostInvocation` | sin adaptador (**no cableado**) | (ninguno) | dispararía por cada llamada al modelo |
 | `PreToolUse` | (ninguno) | `PreToolUse` | sin adaptador: su contrato decide permisos, no inyecta contexto |
@@ -192,8 +209,9 @@ Dos detalles del formato: los eventos de herramienta (`PostToolUse`) van **agrup
 Cómo encajan:
 
 - **Arranque persistente.** `systemMessage` se queda en la conversación entre turnos; `ephemeralMessage` se descarta al acabar el turno. Por eso el arranque va como sistema, una sola vez (deduplicado contra la tabla de sesiones), y el bloque de turno como efímero. Si alguna superficie no dispara `SessionStart`, `PreInvocation` siembra el mismo arranque en la primera llamada de la conversación (plan B), con la misma deduplicación: los dos caminos nunca suman dos arranques. Si `initialNumSteps` baja de un turno al siguiente (el host resumió o recortó la conversación), se vuelve a sembrar.
-- **Buzón de toques.** `PostToolUse` no puede inyectar: decide el toque (fallo de la herramienta o lectura de una fuente) y lo escribe en un fichero efímero por conversación; el `PreInvocation` que corre justo después lo recoge, lo borra y lo inyecta.
+- **Buzón de toques.** `PostToolUse` no puede inyectar: decide el toque (fallo de la herramienta, lectura de una fuente o commit recién guardado que se parece a un pendiente) y lo escribe en un fichero efímero por conversación; el `PreInvocation` que corre justo después lo recoge, lo borra y lo inyecta.
 - **Cierre.** `Stop` no bloquea nunca, sea cual sea la razón de terminación: este host rechaza la respuesta vacía, así que obligar a continuar costaría una invocación completa del modelo por turno, y su transcript no tiene el formato que analiza la sonda. Solo anota en el registro del canario una línea por cierre (`type: "antigravity_stop"`, `session_id`, `reason`) y responde `{}`. Quien mida el termómetro de utilidad lo hace a posteriori sobre ese registro.
+- **Pendientes.** Hay lista en el primer mensaje, parecidos en los siguientes y nota tras un commit. No hay recordatorio al acabar el turno, porque `Stop` no puede pedir nada. A una conversación abierta por un programa (`SYSTEM_SDK` al comienzo del transcript: así empiezan los subagentes) no se le dan; una lanzada con `agy -p` desde otro programa no se distingue de la de una persona.
 - **Sin veto por modelo.** Gemini y Claude reciben lo mismo; los reflejos del ADN se omiten del arranque para todos solo si el fichero de reglas (`~/.gemini/GEMINI.md` o el `AGENTS.md` del workspace) ya los trae.
 
 **Campos del payload** (entrada estándar, JSON en camelCase). Comunes a todos los eventos: `conversationId`, `workspacePaths`, `transcriptPath`, `artifactDirectoryPath`, `modelName`, `lastUserInput`. Propios: `invocationNum` e `initialNumSteps` (PreInvocation), `toolCall`, `stepIdx` y `error` (PostToolUse), `executionNum`, `terminationReason` y `fullyIdle` (Stop).
