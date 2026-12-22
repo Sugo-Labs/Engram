@@ -6,6 +6,7 @@
 //! - [`memoria`]: `GET /mcp/stats` y `/mcp/list_memories`.
 //! - [`preferencias`]: `GET /mcp/get_preferences` y los `POST` de preferencias (adaptadores de la
 //!   puerta humana, origen `panel`).
+//! - [`pendientes`]: `GET`/`POST /api/pendientes`.
 //! - [`entorno`]: `GET`/`PUT /api/env`.
 //! - [`demonio`]: `GET /api/daemon/status`.
 //! - [`mapa`]: `POST /api/mapa` y `/api/mapa/entidad`, el mapa del corpus.
@@ -18,13 +19,14 @@ mod demonio;
 mod entorno;
 mod mapa;
 mod memoria;
+mod pendientes;
 mod preferencias;
 mod salud;
 pub(super) mod sesion;
 
 use super::doctor::ServicioDoctor;
 use super::respuesta::error_json;
-use crate::compat_js::es_verdadero_js;
+use crate::compat_js::{es_entero_js, es_verdadero_js};
 use crate::demonio::estado::Estado;
 use crate::json::{leer, objeto, Valor};
 use crate::red::http::servidor::{MetodoHttp, PeticionHttp, RespuestaHttp};
@@ -54,6 +56,8 @@ pub(super) fn despachar(
         (MetodoHttp::Post, "/mcp/delete_preference") => {
             Some(preferencias::eliminar_preferencia(estado, p))
         }
+        (MetodoHttp::Get, "/api/pendientes") => Some(pendientes::listar(estado)),
+        (MetodoHttp::Post, "/api/pendientes") => Some(pendientes::actuar(estado, p)),
         (MetodoHttp::Get, "/api/daemon/status") => Some(demonio::estado_del_demonio(estado)),
         (MetodoHttp::Get, "/api/doctor") => Some(salud::doctor(doctor)),
         (MetodoHttp::Get, "/api/env") => Some(entorno::leer(estado)),
@@ -75,6 +79,14 @@ pub(super) fn cuerpo_o_vacio(p: &PeticionHttp) -> Valor {
     match leer(&texto) {
         Ok(v) if es_verdadero_js(&v) => v,
         _ => objeto([]),
+    }
+}
+
+/// `assertPositiveInt`: entero de JSON mayor o igual que 1, o el mensaje de Node.
+pub(super) fn id_positivo(v: Option<&Valor>) -> Result<f64, String> {
+    match v {
+        Some(Valor::Numero(n)) if es_entero_js(*n) && *n >= 1.0 => Ok(*n),
+        _ => Err("id debe ser un entero positivo".to_string()),
     }
 }
 

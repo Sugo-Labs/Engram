@@ -37,6 +37,8 @@
 pub(crate) mod acciones;
 mod listas;
 
+pub(crate) use listas::{las_que_no_tocan_al_final, CERRADOS_VISIBLES};
+
 use self::acciones::una_linea;
 use super::super::argumentos::{
     debe_ser_numero, debe_ser_texto, id_obligatorio, texto_opcional, IdObligatorio,

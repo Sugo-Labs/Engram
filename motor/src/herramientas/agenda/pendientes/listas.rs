@@ -20,7 +20,7 @@ use crate::pendientes::cercania::{DiscoReal, Lugar, Nivel};
 use crate::vocabulario::clave_de_ambito;
 
 /// Cuántos cerrados enseña `closed: true`.
-const CERRADOS_VISIBLES: u32 = 20;
+pub(crate) const CERRADOS_VISIBLES: u32 = 20;
 /// Tanda del repaso: lo que se comprueba de una sentada.
 const TANDA_DE_REPASO: usize = 10;
 
@@ -60,7 +60,11 @@ fn todas<B: Base>(cx: &Contexto<'_, B>) -> Result<Vec<Pendiente>, ErrorAlmacen> 
 
 /// Las que todavía no tocan, al final: las que esperan a otra y luego las pospuestas, por fecha. El
 /// resto conserva su orden.
-fn las_que_no_tocan_al_final<T>(filas: &mut [T], fila: impl Fn(&T) -> &Pendiente, ahora: i64) {
+pub(crate) fn las_que_no_tocan_al_final<T>(
+    filas: &mut [T],
+    fila: impl Fn(&T) -> &Pendiente,
+    ahora: i64,
+) {
     filas.sort_by_key(|x| {
         let p = fila(x);
         match p.pospuesta_hasta.filter(|_| p.pospuesta_en(ahora)) {
