@@ -47,8 +47,8 @@ pub mod medicion;
 mod motor;
 pub mod mundo;
 mod origen_trasladado;
-mod skills_enlazadas;
 pub mod privacidad;
+mod skills_enlazadas;
 mod traslado;
 
 pub use arranque::{Arranque, LectorDeArranque};
