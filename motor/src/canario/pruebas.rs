@@ -218,6 +218,9 @@ fn con_d690(node: &str) -> String {
     fuera.join("\n")
 }
 
+/// DIFERENCIA DELIBERADA CON NODE: de la higiene de sesión queda solo el recuento de
+/// compactaciones (sin avisos, porcentajes, consejos ni mediana de tokens); esa sección del texto
+/// y la clave `compactions` del JSON se editaron a mano en el oráculo.
 #[test]
 fn canario_da_lo_mismo_que_analyze_hook_log_js() {
     let banco = Banco::cargar();

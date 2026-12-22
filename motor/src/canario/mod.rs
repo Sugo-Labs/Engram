@@ -6,7 +6,7 @@
 //! Un módulo por responsabilidad, planos y sin capas intermedias:
 //!
 //! - [`registro`]: lectura tolerante del JSONL y accesores de campo.
-//! - [`concentracion`], [`profundidad`], [`higiene`], [`grafo`], [`bucle`]: agregados puros.
+//! - [`concentracion`], [`profundidad`], [`compactaciones`], [`grafo`], [`bucle`]: agregados puros.
 //! - [`informe`]: las dos presentaciones (texto y JSON) del informe de `canario`.
 //! - [`orden_canario`], [`orden_afinar`], [`orden_demanda`], [`orden_pulso`]: una orden cada una
 //!   (cada una declara su `GRAMATICA` ante `crate::argumentos`, dueño de la lectura de argumentos y
@@ -27,9 +27,9 @@
 //! Puerta pública: [`Entorno`], [`Orden`], [`ejecutar_proceso`] y los módulos de las órdenes.
 
 pub mod bucle;
+pub mod compactaciones;
 pub mod concentracion;
 pub mod grafo;
-pub mod higiene;
 pub mod informe;
 pub mod numeros;
 pub mod orden_afinar;

@@ -13,9 +13,9 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use super::bucle::{agregar_celdas, recalls_manuales, unir_tuplas};
+use super::compactaciones::analizar as analizar_compactaciones;
 use super::concentracion::{analizar as analizar_concentracion, clasificar_motor, Calibracion};
 use super::grafo::{bandas, bandas_del_backend, canales, coocurrencia, cruzar_utilidad, Cubo};
-use super::higiene::analizar as analizar_higiene;
 use super::informe::{error_json, sonda_suelta, FilaDominante, Grafo, Informe};
 use super::numeros::conteo;
 use super::profundidad::analizar as analizar_profundidad;
@@ -214,7 +214,7 @@ pub fn ejecutar(
     let bandas_def = bandas_del_backend(umbrales.as_ref());
     let bd = bandas(&filtrados, &bandas_def, &backend);
     let profundidad = analizar_profundidad(&filtrados);
-    let higiene = analizar_higiene(&filtrados);
+    let compactaciones = analizar_compactaciones(&filtrados);
 
     let n_top = recorte(top, analisis.por_id.len());
     let con_grafo = a.hay("grafo") && !json;
@@ -276,7 +276,7 @@ pub fn ejecutar(
         dominantes,
         profundidad,
         profundidad_util,
-        higiene,
+        compactaciones,
         grafo: Grafo {
             canales_util: cruzar(&cn.cubos),
             bandas_util: cruzar(&bd.cubos),

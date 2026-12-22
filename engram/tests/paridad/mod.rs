@@ -437,11 +437,6 @@ pub fn ejecutar(caso: &Caso) -> Observado {
     }
     if canary.is_file() {
         let contenido = String::from_utf8_lossy(&std::fs::read(&canary).unwrap()).into_owned();
-        let contenido = if apunta_a_la_carpeta(caso) {
-            tokens_de_carpeta_a_cero(&contenido)
-        } else {
-            contenido
-        };
         ficheros.insert("canary.jsonl".to_string(), normalizar_canary(&contenido));
     }
     if let Some(p) = peticiones {
@@ -454,36 +449,6 @@ pub fn ejecutar(caso: &Caso) -> Observado {
 /// El caso `oido/toque_largo` (única entrada de la lista cerrada de `comparar`).
 fn es_toque_largo(caso: &Caso) -> bool {
     caso.hook == "oido" && caso.nombre == "toque_largo"
-}
-
-/// El caso pasa el propio cajón (una carpeta) como `transcript_path`.
-fn apunta_a_la_carpeta(caso: &Caso) -> bool {
-    caso.llamadas
-        .iter()
-        .any(|l| String::from_utf8_lossy(&l.stdin).contains("\"transcript_path\":\"{CAJON}\""))
-}
-
-/// Lleva a 0 todo `tokens_est` de un caso que pasa la propia carpeta como transcript.
-///
-/// Causa raíz: `metadata().len()` de una carpeta lo decide el sistema de ficheros, no el hook
-/// (NTFS da 0, ext4 un bloque de 4096, APFS un tamaño que crece al crear ficheros dentro), y el
-/// hook lo mide en un instante, dentro de su llamada, que la prueba no puede muestrear. Node y
-/// Rust coinciden entre sí en cada sistema, así que el valor no es comparable entre sistemas y se
-/// normaliza sin depender de ningún tamaño observado. Solo se aplica a los casos de la lista
-/// cerrada de `apunta_a_la_carpeta`; los `tokens_est` de ficheros normales se comparan tal cual.
-fn tokens_de_carpeta_a_cero(canary: &str) -> String {
-    const CLAVE: &str = "\"tokens_est\":";
-    let mut salida = String::with_capacity(canary.len());
-    let mut resto = canary;
-    while let Some(pos) = resto.find(CLAVE) {
-        let (hasta, desde) = resto.split_at(pos + CLAVE.len());
-        salida.push_str(hasta);
-        salida.push('0');
-        let digitos = desde.bytes().take_while(u8::is_ascii_digit).count();
-        resto = desde.get(digitos..).unwrap_or_default();
-    }
-    salida.push_str(resto);
-    salida
 }
 
 /// Texto de la entrada de una llamada con `{CAJON}` sustituido por la ruta del cajón escapada

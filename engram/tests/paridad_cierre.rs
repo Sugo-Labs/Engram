@@ -17,6 +17,10 @@
 //! cierran libres; `senal_en_el_prompt_del_usuario` la dice el usuario y bloquea.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (`stop`): el termómetro pregunta por los Sparks que el modelo trajo con `recall`, porque ningún gancho los inyecta por turno. Los vectores `stop*.json` se editaron a propósito en esa frase; NO se regeneran.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`precompact`): la línea del registro no lleva el tamaño estimado
+//! del transcript, que nadie lee. Los vectores `precompact*.json` se editaron a propósito en esa
+//! línea; NO se regeneran.
 
 mod paridad;
 

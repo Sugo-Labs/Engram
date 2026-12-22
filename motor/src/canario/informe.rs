@@ -1,5 +1,5 @@
 //! Informe de `engram canario` (porte de `printHuman`, `printGraph`, `printAutoDepth`,
-//! `printSessionHygiene`, `printManualRecallProbe` y `printAdaptiveLoop` de
+//! `printSessionHygiene` (solo las compactaciones), `printManualRecallProbe` y `printAdaptiveLoop` de
 //! `bin/analyze-hook-log.js`, más el JSON de la orden). Es el dueño de las DOS presentaciones de
 //! los mismos datos: texto humano y JSON de máquina, alternativas que nunca se mezclan.
 //!
@@ -11,9 +11,9 @@
 use std::collections::HashMap;
 
 use super::bucle::{Celda, RecallsManuales, Totales};
+use super::compactaciones::Compactaciones;
 use super::concentracion::{AnalisisLog, Calibracion, Motor, StatId};
 use super::grafo::{Bandas, Canales, Coocurrencia, CuboUtil};
-use super::higiene::Higiene;
 use super::numeros::{conteo, r3_json, redondear};
 use super::profundidad::Profundidad;
 use super::veredicto::{rotulo_umbrales_solape, sin_firma_de_crowding, LecturaSolape, NivelGini};
@@ -70,8 +70,8 @@ pub struct Informe {
     pub profundidad: Profundidad,
     /// Cruce de utilidad de los ids con disparo.
     pub profundidad_util: CuboUtil,
-    /// Higiene de sesión.
-    pub higiene: Higiene,
+    /// Compactaciones de contexto registradas.
+    pub compactaciones: Compactaciones,
     /// Bloque del grafo (siempre en JSON; en texto solo con `--grafo`).
     pub grafo: Grafo,
     /// Sonda de recalls manuales.
@@ -122,7 +122,7 @@ impl Informe {
         self.profundidad.inserta_json(&mut ad);
         ad.insertar("utility", self.profundidad_util.a_json());
         o.insertar("auto_depth", Valor::Objeto(ad));
-        o.insertar("session_hygiene", self.higiene.a_json());
+        o.insertar("compactions", self.compactaciones.a_json());
         o.insertar("manual_recall_probe", self.sonda.a_json());
         Valor::Objeto(o)
     }
@@ -132,7 +132,7 @@ impl Informe {
         let mut s = String::new();
         self.cabecera_y_dominantes(&mut s, p, zona);
         self.profundidad_texto(&mut s, p);
-        self.higiene_texto(&mut s, p);
+        self.compactaciones_texto(&mut s, p);
         if con_grafo {
             self.grafo.texto(&mut s, p);
         }
@@ -624,85 +624,13 @@ impl Informe {
         }
     }
 
-    fn higiene_texto(&self, s: &mut String, p: &Paleta) {
-        let h = &self.higiene;
+    fn compactaciones_texto(&self, s: &mut String, p: &Paleta) {
+        let c = &self.compactaciones;
         linea(
             s,
             format!(
-                "\n{}— Higiene de sesión (monitor de contexto + compactaciones, 3.12.0) —{}",
-                p.bold, p.reset
-            ),
-        );
-        if h.sesiones == 0 {
-            linea(
-                s,
-                format!(
-                    "{}  Aún no hay datos (los eventos session_hygiene/precompact/session_end se escriben",
-                    p.gray
-                ),
-            );
-            linea(
-                s,
-                format!(
-                    "  desde esta versión con ENGRAM_SESSION_HYGIENE=1; acumula sesiones y repite).{}",
-                    p.reset
-                ),
-            );
-            return;
-        }
-        let warn = if h.warn_pct.unwrap_or(0.0) >= 50.0 {
-            p.yellow
-        } else {
-            p.green
-        };
-        let alert = if h.alert_pct.unwrap_or(0.0) >= 25.0 {
-            p.red
-        } else {
-            p.green
-        };
-        linea(
-            s,
-            format!(
-                "  sesiones observadas: {}{}{} · cruzaron warn: {warn}{} ({}%){} · cruzaron alert: {alert}{} ({}%){}",
-                p.bold,
-                h.sesiones,
-                p.reset,
-                h.sesiones_warn,
-                h.warn_pct.map_or_else(|| "0".to_owned(), numero_a_texto),
-                p.reset,
-                h.sesiones_alert,
-                h.alert_pct.map_or_else(|| "0".to_owned(), numero_a_texto),
-                p.reset
-            ),
-        );
-        linea(
-            s,
-            format!(
-                "  compactaciones: {} (manual {} · auto {}) · mediana de tokens máx./sesión: {}",
-                h.compactaciones.total,
-                h.compactaciones.manual,
-                h.compactaciones.auto,
-                h.mediana_tokens_max
-                    .map_or_else(|| "—".to_owned(), |m| format!("~{}", numero_a_texto(m)))
-            ),
-        );
-        linea(
-            s,
-            format!(
-                "{}  Lectura: si casi ninguna sesión cruza warn, los umbrales van holgados; si el alert",
-                p.gray
-            ),
-        );
-        linea(
-            s,
-            "  abunda o las compactaciones son mayormente 'auto' (tardías), conviene bajar los umbrales"
-                .to_owned(),
-        );
-        linea(
-            s,
-            format!(
-                "  (ENGRAM_HYGIENE_WARN_TOKENS / ENGRAM_HYGIENE_ALERT_TOKENS) para avisar antes.{}",
-                p.reset
+                "\n{}Compactaciones de contexto:{} {} (manual {} · auto {})",
+                p.bold, p.reset, c.total, c.manual, c.auto
             ),
         );
     }
