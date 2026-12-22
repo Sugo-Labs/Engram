@@ -87,7 +87,7 @@ Sin `--apply` solo enseña el plan. Con `--en`, el ejecutable se copia a `<carpe
 
 Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale con error si algún cliente sigue arrancando la 4.x, porque su memoria iría a la base vieja) y `engram doctor` (versión, modelos, GPU y estado del corpus). Si lo único pendiente es algo que te toca hacer a mano (clientes que siguen en la 4.x), el instalador y `engram preparar` dicen que Engram está instalado y qué falta, sin mandarte repetir la instalación. La guía paso a paso, cliente por cliente, está en [docs/QUICKSTART.md](docs/QUICKSTART.md); para deshacerlo, `engram desinstalar` (nunca borra tus datos salvo con `--borrar-datos`).
 
-El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
+El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x u otra instalación de Engram, o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
 Con Claude Code también deja la orden `/engram-panel`, que abre el panel local en el navegador del sistema, con las carpetas del proyecto encendidas en el mapa y sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
 
