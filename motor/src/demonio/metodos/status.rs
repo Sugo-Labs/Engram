@@ -20,7 +20,8 @@
 //! - `turn_log`: cuántas medidas de turnos hay por hacer y cuántas se registraron, se descartaron o
 //!   fallaron desde el arranque (clave añadida al final; Node medía dentro del turno y no tenía cola).
 //!
-//! Puerta pública: [`status`], [`CAMPO_MEDIDAS`], [`CAMPO_DESCARTADAS`].
+//! Puerta pública: [`status`], [`CAMPO_MEDIDAS`], [`CAMPO_DESCARTADAS`],
+//! [`CAMPO_FALLIDAS`].
 
 use crate::actualizador::version::Version;
 use crate::compat_js::ahora_ms;
@@ -40,6 +41,8 @@ const DIMENSION_QWEN: f64 = 1024.0;
 pub const CAMPO_MEDIDAS: &str = "turn_log";
 /// Medidas descartadas, dentro de [`CAMPO_MEDIDAS`]: lo que lee `engram verificar`.
 pub const CAMPO_DESCARTADAS: &str = "dropped";
+/// Medidas fallidas, dentro de [`CAMPO_MEDIDAS`]: lo que lee `engram verificar`.
+pub const CAMPO_FALLIDAS: &str = "failed";
 
 fn texto(t: &str) -> Valor {
     Valor::Texto(t.to_string())
@@ -159,7 +162,7 @@ fn medidas(e: &Estado) -> Valor {
         ("pending", Valor::Numero(c.pendientes as f64)),
         ("recorded", Valor::Numero(c.registradas as f64)),
         (CAMPO_DESCARTADAS, Valor::Numero(c.descartadas as f64)),
-        ("failed", Valor::Numero(c.fallidas as f64)),
+        (CAMPO_FALLIDAS, Valor::Numero(c.fallidas as f64)),
     ])
 }
 

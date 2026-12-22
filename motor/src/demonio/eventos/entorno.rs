@@ -63,7 +63,7 @@ pub struct EntornoEvento<'a, B: Base> {
     pub ahora: i64,
     /// Zona con la que se pintan las horas.
     pub zona: ZonaDelUsuario,
-    /// Contexto de los módulos de hooks que ya son dueños de taps, higiene y cerrojos.
+    /// Contexto de los módulos de hooks que ya son dueños de taps y cerrojos.
     pub hooks: Contexto,
     /// Lanza el afinador de la profundidad automática (proceso independiente). `None` en las
     /// pruebas: marcar el plazo se prueba, lanzar procesos no.

@@ -44,7 +44,7 @@ struct HookClaude {
 const HOOKS_CLAUDE: [HookClaude; 11] = [
     HookClaude {
         id: "hook_recall",
-        etiqueta: "Hook recall (UserPromptSubmit)",
+        etiqueta: "Hook de turno (UserPromptSubmit)",
         evento: "UserPromptSubmit",
         si_falta: Estado::Fallo,
         cableado: "cableado → da la hora en cada turno y, cuando toca, los hábitos del ADN, las pendientes vencidas y el bloque de arranque que la sesión aún no tenga; el corpus es PULL on-demand vía recall()",

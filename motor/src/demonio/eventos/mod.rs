@@ -5,7 +5,7 @@
 //! canario es el de la herramienta (`crate::herramientas::recall::comun`);
 //! el ADN, [`crate::adn`]; las preferencias, [`crate::formato::preferencias`] y su espejo; las
 //! pendientes y el handoff, el almacén y [`crate::formato::agenda`]; el candado de avisos, el
-//! cerrojo de los hooks (el mismo que usa el reloj de toques); los taps y la higiene, sus módulos de
+//! cerrojo de los hooks (el mismo que usa el reloj de toques); los taps, su módulo de
 //! [`crate::hooks`]; las sesiones, [`crate::almacen::sesiones`]; la cosecha,
 //! [`crate::almacen::cosecha`]. Aquí solo se ORDENAN esos pasos y se pega su texto.
 //!
