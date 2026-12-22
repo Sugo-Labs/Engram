@@ -5,7 +5,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto, textoAvisoRechazadas } = require('../src/ajustes');
+const { esRutaLocal, leerAjustes, guardarRaiz, textoAvisoRechazadas } = require('../src/ajustes');
 const pkg = require('../package.json');
 
 /** Configuración de prueba: `valores[clave]` es lo que devolvería `inspect(clave)`. */
@@ -61,16 +61,6 @@ test('la raíz se guarda en los ajustes de usuario', () => {
   const escrito = [];
   guardarRaiz({ update: (...a) => { escrito.push(a); } }, 'C:\\x');
   assert.deepEqual(escrito, [['projectRoot', 'C:\\x', true]]);
-});
-
-test('el aviso nombra las claves que fija algún proyecto y nunca su valor', () => {
-  const claves = clavesDelProyecto([
-    cfg({ projectRoot: { globalValue: 'C:\\mio' } }),
-    cfg({ dbPath: { workspaceFolderValue: 'C:\\secreto' }, projectRoot: { workspaceValue: '' } }),
-  ]);
-  assert.deepEqual(claves, ['sugoEngram.dbPath']);
-  assert.match(textoAvisoProyecto(claves), /sugoEngram\.dbPath.*ajustes de usuario/);
-  assert.doesNotMatch(textoAvisoProyecto(claves), /secreto/);
 });
 
 test('el aviso de rutas rechazadas nombra las claves', () => {

@@ -5,18 +5,16 @@
 //
 // Solo cuenta lo que decide el usuario (`globalValue`) o el valor de fábrica: un proyecto abierto no
 // puede elegir qué ejecutable se lanza ni contra qué base, traiga lo que traiga su
-// `.vscode/settings.json`.
+// `.vscode/settings.json`. VS Code ya descarta en un proyecto los ajustes de ámbito `machine`; aquí se
+// vuelve a cerrar para los editores derivados que no lo hagan.
 
 /** Intervalo de sondeo de fábrica y sus límites; por encima del máximo, `setInterval` cae a 1 ms. */
 const INTERVALO_DEFECTO_MS = 15000;
 const INTERVALO_MIN_MS = 1000;
 const INTERVALO_MAX_MS = 2147483647;
 
-/** Ajustes de ruta, los que se avisan si vienen definidos en el proyecto. */
+/** Ajustes de ruta. */
 const CLAVES_DE_RUTA = ['projectRoot', 'dbPath'];
-
-/** Ámbitos de `inspect()` que pertenecen al proyecto abierto. */
-const AMBITOS_DEL_PROYECTO = ['workspaceValue', 'workspaceFolderValue', 'workspaceLanguageValue', 'workspaceFolderLanguageValue'];
 
 /**
  * ¿Es una ruta absoluta de este equipo? Fuera quedan las relativas (dependen de dónde se mire), las
@@ -74,28 +72,6 @@ function guardarRaiz(cfg, carpeta) {
 }
 
 /**
- * Claves de ruta que algún proyecto abierto intenta fijar (y que se ignoran).
- * @param {Array<{inspect: Function}>} configuraciones La general y la de cada carpeta abierta.
- * @returns {string[]} Nombres completos (`sugoEngram.…`), sin repetir.
- */
-function clavesDelProyecto(configuraciones) {
-  return CLAVES_DE_RUTA.filter((clave) => configuraciones.some((cfg) => {
-    const i = cfg.inspect(clave) || {};
-    return AMBITOS_DEL_PROYECTO.some((a) => i[a] !== undefined && i[a] !== '');
-  })).map((clave) => 'sugoEngram.' + clave);
-}
-
-/**
- * Texto del aviso de ajustes del proyecto ignorados. Nombra las claves, nunca sus valores.
- * @param {string[]} claves
- * @returns {string}
- */
-function textoAvisoProyecto(claves) {
-  return 'SUGO Engram: por seguridad se ignora ' + claves.join(' y ') + ' de los ajustes de este proyecto. '
-    + 'Si lo necesitas, ponlo en tus ajustes de usuario.';
-}
-
-/**
  * Texto del aviso de rutas del usuario que no se admiten. Nombra las claves, nunca sus valores.
  * @param {string[]} rechazadas Las de {@link leerAjustes}.
  * @returns {string}
@@ -105,4 +81,4 @@ function textoAvisoRechazadas(rechazadas) {
     + 'solo valen rutas completas de este equipo, no de red. Mientras tanto se usa la de la instalación.';
 }
 
-module.exports = { esRutaLocal, leerAjustes, guardarRaiz, clavesDelProyecto, textoAvisoProyecto, textoAvisoRechazadas };
+module.exports = { esRutaLocal, leerAjustes, guardarRaiz, textoAvisoRechazadas };

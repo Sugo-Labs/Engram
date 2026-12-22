@@ -128,7 +128,6 @@ const vscodeStub = {
       get: () => '',
       inspect: (k) => ({
         globalValue: { projectRoot: EMPTY_ROOT, dbPath: '\\\\servidor\\base.db' }[k],
-        workspaceValue: k === 'dbPath' ? 'VALOR-DEL-PROYECTO' : undefined,
       }),
       update: () => Promise.resolve(),
     }),
@@ -209,9 +208,6 @@ async function esperarSmoke(cond, que, ms = 3000) {
     process.exit(1);
   }
 
-  const informados = [];
-  const origInformar = vscodeStub.window.showInformationMessage;
-  vscodeStub.window.showInformationMessage = (m) => { informados.push(m); return Promise.resolve(undefined); };
   const advertidos = [];
   const origAdvertir = vscodeStub.window.showWarningMessage;
   vscodeStub.window.showWarningMessage = (m) => { advertidos.push(m); return Promise.resolve(undefined); };
@@ -223,13 +219,9 @@ async function esperarSmoke(cond, que, ms = 3000) {
     process.exit(1);
   }
   assert(true, 'activate() no lanzó');
-  vscodeStub.window.showInformationMessage = origInformar;
   vscodeStub.window.showWarningMessage = origAdvertir;
   assert(advertidos.filter((m) => /no se usa sugoEngram\.dbPath/.test(m)).length === 1,
     'una ruta del usuario que no se admite se avisa en pantalla una vez');
-  const ignorados = informados.filter((m) => /se ignora sugoEngram\.dbPath/.test(m));
-  assert(ignorados.length === 1 && !ignorados[0].includes('VALOR-DEL-PROYECTO'),
-    'un ajuste de ruta puesto por el proyecto se avisa una vez, sin enseñar su valor');
 
   // Dar tiempo al init async del core (import dinámico + init).
   await new Promise((r) => setTimeout(r, 300));
