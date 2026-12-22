@@ -26,6 +26,20 @@
 
 pub(crate) use so::{abrir, Biblioteca};
 
+/// Desde aquí, este proceso solo busca en la carpeta del sistema las bibliotecas que alguien pida
+/// por su nombre, aunque no use [`abrir`]: la biblioteca estándar de Rust pide así `dbghelp.dll`
+/// al escribir la traza de un fallo. No afecta a los procesos hijos. Fuera de Windows no hace
+/// nada: `dlopen` no mira la carpeta del ejecutable.
+///
+/// Es lo primero que hace `main`. Las importaciones del propio ejecutable se resuelven antes y las
+/// protege el enlace (`engram/build.rs`).
+///
+/// # Errors
+/// El motivo, si Windows rechaza el límite.
+pub fn limitar_bibliotecas_al_sistema() -> Result<(), String> {
+    so::limitar_al_sistema()
+}
+
 #[cfg(windows)]
 mod so {
     use std::ffi::{c_char, c_void, CStr};
@@ -36,10 +50,21 @@ mod so {
             -> *mut c_void;
         fn GetProcAddress(modulo: *mut c_void, nombre: *const c_char) -> *mut c_void;
         fn GetLastError() -> u32;
+        fn SetDefaultDllDirectories(banderas: u32) -> i32;
     }
 
     /// Busca solo en la carpeta del sistema (`System32`), nunca en la actual ni en el `PATH`.
     const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+
+    /// Ver [`super::limitar_bibliotecas_al_sistema`].
+    pub(super) fn limitar_al_sistema() -> Result<(), String> {
+        // SAFETY: sin punteros; solo fija una opción del cargador para este proceso.
+        if unsafe { SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32) } != 0 {
+            return Ok(());
+        }
+        // SAFETY: solo lee el último error del hilo, que acaba de fijar la llamada anterior.
+        Err(format!("error de Windows {}", unsafe { GetLastError() }))
+    }
 
     /// Manejador de la biblioteca abierta. Sin `Drop`: no se cierra nunca (ver la cabecera).
     pub(crate) struct Biblioteca(*mut c_void);
@@ -103,6 +128,15 @@ mod so {
     #[cfg(not(target_os = "macos"))]
     const RTLD_LOCAL: c_int = 0;
 
+    /// Ver [`super::limitar_bibliotecas_al_sistema`].
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "la firma es la misma en todos los sistemas; en Windows sí puede fallar"
+    )]
+    pub(super) fn limitar_al_sistema() -> Result<(), String> {
+        Ok(())
+    }
+
     /// Manejador de la biblioteca abierta. Sin `Drop`: no se cierra nunca (ver la cabecera).
     pub(crate) struct Biblioteca(*mut c_void);
 
@@ -138,5 +172,60 @@ mod so {
             // cadena terminada en cero viva durante la llamada; si no existe devuelve nulo.
             unsafe { dlsym(self.0, nombre.as_ptr()) }
         }
+    }
+}
+
+#[cfg(all(test, windows))]
+mod pruebas {
+    use std::ffi::{c_char, c_void};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryA(nombre: *const c_char) -> *mut c_void;
+    }
+
+    const SENUELO: &str = "engram-senuelo.dll";
+    const ERROR_MOD_NOT_FOUND: i32 = 126;
+    const ERROR_BAD_EXE_FORMAT: i32 = 193;
+
+    /// Lo que hace el proceso hijo de la prueba de abajo: el límite no se puede deshacer y no debe
+    /// quedarse puesto en el proceso de las demás pruebas.
+    #[test]
+    #[ignore = "la lanza el_limite_deja_fuera_la_carpeta_del_ejecutable como proceso aparte"]
+    fn hijo_que_pide_una_biblioteca_por_su_nombre() {
+        let pedir = || {
+            // SAFETY: literal terminado en cero; el fichero es texto y Windows no llega a cargarlo.
+            let h = unsafe { LoadLibraryA(c"engram-senuelo.dll".as_ptr()) };
+            assert!(h.is_null());
+            std::io::Error::last_os_error().raw_os_error()
+        };
+        assert_eq!(
+            pedir(),
+            Some(ERROR_BAD_EXE_FORMAT),
+            "sin límite, lo encuentra"
+        );
+        super::limitar_bibliotecas_al_sistema().unwrap();
+        assert_eq!(pedir(), Some(ERROR_MOD_NOT_FOUND), "con límite, ni lo mira");
+    }
+
+    #[test]
+    fn el_limite_deja_fuera_la_carpeta_del_ejecutable() {
+        let base = std::env::temp_dir().join(format!("engram-limite-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::write(base.join(SENUELO), "no soy una DLL").unwrap();
+        let copia = base.join("pruebas.exe");
+        std::fs::copy(std::env::current_exe().unwrap(), &copia).unwrap();
+        let salida = std::process::Command::new(&copia)
+            .args(["--ignored", "--exact"])
+            .arg("biblioteca::pruebas::hijo_que_pide_una_biblioteca_por_su_nombre")
+            .output()
+            .unwrap();
+        let texto = String::from_utf8_lossy(&salida.stdout).into_owned();
+        let _ = std::fs::remove_dir_all(&base);
+        assert!(
+            salida.status.success() && texto.contains("1 passed"),
+            "{texto}"
+        );
     }
 }

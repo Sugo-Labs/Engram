@@ -82,6 +82,7 @@ pub mod argumentos;
 pub mod avisos;
 pub mod azar;
 mod biblioteca;
+pub use biblioteca::limitar_bibliotecas_al_sistema;
 pub mod bloque_semilla;
 pub mod canario;
 pub mod captura;
