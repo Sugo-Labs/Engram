@@ -12,15 +12,24 @@
 //! Fallo de fecha: donde Node lanzaría `RangeError: Invalid time value` (un instante fuera del rango
 //! de fechas de JS) estas funciones devuelven `None` y el llamador pone el error.
 //!
+//! Las listas de pendientes (`list`, `review`, cerrados) viven en `agenda/lista.rs`.
+//!
 //! Puerta pública: [`MARGEN_REPOSICION_MS`], [`render_pendientes`], [`GrupoDeAmbito`],
 //! [`otros_ambitos`], [`indice_de_ambitos`], [`render_vencida`], [`render_handoff`],
 //! [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`].
 
+mod lista;
+
+pub use lista::{
+    linea_de_siguientes, orden_de_cierre, render_cercanas, render_cerradas, render_pendientes,
+    render_repaso, render_todas,
+};
+
 use super::spark::fecha_corta;
 use crate::almacen::modelo::{Memoria, Pendiente, PendienteVencida};
 use crate::compat_js::{
-    comparar_locale, cortar_utf16, es_espacio_js, fecha_corta_local, hora_local, longitud_utf16,
-    redondear_js, ZonaHoraria,
+    cortar_utf16, es_espacio_js, fecha_corta_local, hora_local, longitud_utf16, redondear_js,
+    ZonaHoraria,
 };
 use crate::vocabulario::clave_de_ambito;
 
@@ -58,28 +67,6 @@ fn etiqueta_temporal(due_at: Option<i64>, ahora: i64) -> String {
     }
 }
 
-/// `render(rows, {now})`: una línea por pendiente y, si el detalle difiere del trigger, su `↳`.
-pub fn render_pendientes(filas: &[Pendiente], ahora: i64) -> String {
-    let mut lineas = Vec::new();
-    for r in filas {
-        let despierta = if r.wake_origin.is_some() {
-            " · 🔔 despierta la sesión"
-        } else {
-            ""
-        };
-        lineas.push(format!(
-            "📋 #{} · {}{despierta} · {}",
-            r.id,
-            etiqueta_temporal(r.due_at, ahora),
-            r.trigger
-        ));
-        if !r.lesson.is_empty() && r.lesson != r.trigger {
-            lineas.push(format!("↳ {}", r.lesson));
-        }
-    }
-    lineas.join("\n")
-}
-
 /// Pendientes vivas de un proyecto ajeno, agrupadas (`listOtherScopes`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GrupoDeAmbito {
@@ -97,43 +84,19 @@ pub struct GrupoDeAmbito {
 /// del ámbito pedido), más pendientes primero y, en empate, por nombre. Recibe TODAS las vivas.
 pub fn otros_ambitos(todas: &[Pendiente], ambito: Option<&str>) -> Vec<GrupoDeAmbito> {
     let clave = clave_de_ambito(ambito);
-    let mut grupos: Vec<(String, GrupoDeAmbito)> = Vec::new();
-    for fila in todas {
-        let Some(k) = clave_de_ambito(fila.project_scope.as_deref()) else {
-            continue;
-        };
-        if Some(&k) == clave.as_ref() {
-            continue;
-        }
-        let ambito_fila = fila.project_scope.clone().unwrap_or_default();
-        match grupos.iter_mut().find(|(g, _)| *g == k) {
-            None => grupos.push((
-                k,
-                GrupoDeAmbito {
-                    ambito: ambito_fila,
-                    cuenta: 1,
-                    ultima: fila.updated_at,
-                    trigger: fila.trigger.clone(),
-                },
-            )),
-            Some((_, g)) => {
-                g.cuenta += 1;
-                if fila.updated_at > g.ultima {
-                    g.ultima = fila.updated_at;
-                    g.trigger = fila.trigger.clone();
-                    g.ambito = ambito_fila;
-                }
-            }
-        }
-    }
-    let mut lista: Vec<GrupoDeAmbito> = grupos.into_iter().map(|(_, g)| g).collect();
-    // `sort` de JS es estable, como `sort_by`.
-    lista.sort_by(|a, b| {
-        b.cuenta
-            .cmp(&a.cuenta)
-            .then_with(|| comparar_locale(&a.ambito, &b.ambito))
-    });
-    lista
+    lista::por_proyecto(todas)
+        .into_iter()
+        .filter_map(|(nombre, grupo)| {
+            let nombre = nombre.filter(|n| clave_de_ambito(Some(n)) != clave)?;
+            let ultima = lista::mas_reciente(&grupo)?;
+            Some(GrupoDeAmbito {
+                ambito: nombre.to_string(),
+                cuenta: grupo.len(),
+                ultima: ultima.updated_at,
+                trigger: ultima.trigger.clone(),
+            })
+        })
+        .collect()
 }
 
 /// `#recorta`: corta en `max` unidades UTF-16, por el último espacio si queda más allá del 60 %,
@@ -175,10 +138,10 @@ pub fn render_vencida(fila: &PendienteVencida, zona: ZonaHoraria) -> Option<Stri
         ));
     }
     Some(format!(
-        "⏰ PENDIENTE VENCIDA: {} (venció {}) — al cumplirla: `pending done {}`",
+        "⏰ PENDIENTE VENCIDA: {} (venció {}) — {}",
         fila.trigger,
         fecha_corta_local(fila.due_at, zona)?,
-        fila.id
+        orden_de_cierre(fila.id)
     ))
 }
 
@@ -245,23 +208,8 @@ pub fn linea_de_otros_traspasos(vivos: &[Memoria], nombrados: usize) -> Option<S
 
 #[cfg(test)]
 mod pruebas {
+    use super::lista::pruebas::pendiente;
     use super::*;
-    use crate::almacen::id::idm;
-
-    fn pendiente(id: i64, ambito: Option<&str>, actualizada: i64, trigger: &str) -> Pendiente {
-        Pendiente {
-            id: idm(id),
-            trigger: trigger.to_string(),
-            lesson: trigger.to_string(),
-            cue_kind: Some("event".into()),
-            due_at: None,
-            project_scope: ambito.map(str::to_string),
-            created_at: actualizada,
-            updated_at: actualizada,
-            wake_origin: None,
-            wake_session: None,
-        }
-    }
 
     #[test]
     fn deltas_como_math_round() {

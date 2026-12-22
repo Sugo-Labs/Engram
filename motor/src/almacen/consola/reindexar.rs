@@ -27,6 +27,7 @@ use crate::almacen::estadisticas::{estadisticas, listar_memorias, FiltrosListado
 use crate::almacen::memorias::reembeber;
 use crate::almacen::meta::sellar_perfil;
 use crate::almacen::modelo::lleva_vector;
+use crate::almacen::pendientes::estado::{condiciones, texto_a_embeber};
 use crate::almacen::Espacio;
 use crate::almacen::{IdMemoria, ModoAlmacen};
 use crate::argumentos::{Gramatica, Leidos};
@@ -81,7 +82,8 @@ fn etiqueta_modelo(config: &crate::config::Config) -> String {
     format!("qwen-gguf · {modelo}")
 }
 
-/// Una memoria a reembeber: su id, el texto de su trigger y el de su lesson, que es `None` si el
+/// Una memoria a reembeber: su id, el texto de su trigger (con su condición, si es un pendiente que
+/// la tiene: ver [`texto_a_embeber`]) y el de su lesson, que es `None` si el
 /// tipo no lleva vector de lesson (las pendientes): ni se embebe ni se gasta inferencia en ella.
 pub(crate) type AReindexar = (IdMemoria, String, Option<String>);
 
@@ -90,23 +92,25 @@ pub(crate) type AReindexar = (IdMemoria, String, Option<String>);
 pub(crate) fn memorias_a_reindexar(
     almacen: &mut crate::almacen::Almacen,
 ) -> Result<Vec<AReindexar>, ErrorAlmacen> {
-    let filas = almacen.leer(|l| {
-        listar_memorias(
+    let (filas, condiciones) = almacen.leer(|l| {
+        let filas = listar_memorias(
             l,
             &FiltrosListado {
                 limite: Some(1_000_000.0),
                 ..FiltrosListado::default()
             },
-        )
+        )?;
+        Ok((filas, condiciones(l)?))
     })?;
     Ok(filas
         .into_iter()
         .filter(|f| lleva_vector(f.tipo.as_deref(), Espacio::Trigger))
         .filter_map(|f| {
             let con_lesson = lleva_vector(f.tipo.as_deref(), Espacio::Lesson);
-            IdMemoria::nuevo(f.id)
-                .ok()
-                .map(|id| (id, f.trigger, con_lesson.then_some(f.lesson)))
+            let id = IdMemoria::nuevo(f.id).ok()?;
+            let condicion = condiciones.get(&id).map(String::as_str);
+            let texto = texto_a_embeber(&f.trigger, condicion).into_owned();
+            Some((id, texto, con_lesson.then_some(f.lesson)))
         })
         .collect())
 }

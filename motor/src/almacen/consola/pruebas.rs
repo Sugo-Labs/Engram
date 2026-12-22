@@ -198,14 +198,14 @@ fn estado_de_una_base_nueva_y_de_una_migrada() {
     let r = m.correr(&["estado", "--db", &texto(&nueva)]);
     assert_eq!(r.codigo, 0, "{}", r.err);
     assert!(
-        r.out.contains("al día") && r.out.contains("esquema: 3"),
+        r.out.contains("al día") && r.out.contains("esquema: 4"),
         "{}",
         r.out
     );
     let j = m.correr(&["estado", "--db", &texto(&nueva), "--json"]);
     assert_eq!(j.codigo, 0, "{}", j.err);
     let v = json_de(&j);
-    assert_eq!(campo_num(&v, "version_esquema"), 3.0);
+    assert_eq!(campo_num(&v, "version_esquema"), 4.0);
     assert_eq!(
         v.campo("necesita_migracion").unwrap().como_booleano(),
         Some(false)
@@ -373,9 +373,9 @@ fn migrar_deja_copia_previa_y_es_idempotente() {
     assert_eq!(r.codigo, 0, "{}", r.err);
     let v = json_de(&r);
     assert_eq!(campo_num(&v, "version_inicial"), 1.0);
-    assert_eq!(campo_num(&v, "version_final"), 3.0);
+    assert_eq!(campo_num(&v, "version_final"), 4.0);
     assert_eq!(v.campo("sin_cambios").unwrap().como_booleano(), Some(false));
-    assert_eq!(version_de(&ruta), 3);
+    assert_eq!(version_de(&ruta), 4);
     let carpeta = dir.fichero("pre-5.0.0");
     let copias = |c: &Path| std::fs::read_dir(c).unwrap().count();
     let antes = copias(&carpeta);

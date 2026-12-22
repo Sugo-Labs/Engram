@@ -33,7 +33,7 @@
 use super::entorno::EntornoHerramientas;
 use crate::almacen::preferencias::{Conjunto, Repaso, Revision};
 use crate::almacen::{Almacen, IdMemoria};
-use crate::demonio::sesiones::Ambito;
+use crate::demonio::sesiones::{Ambito, Origen};
 use crate::embeddings::proveedor::ProveedorEmbebedor;
 use crate::embeddings::Embebedor;
 use crate::error::{ErrorAlmacen, ErrorEmbeddings};
@@ -246,6 +246,8 @@ pub struct Contexto<'a, B: Base> {
     pub entorno: &'a EntornoHerramientas,
     /// Ámbito de proyecto que informó el canal de la sesión.
     pub ambito: &'a Ambito,
+    /// Carpeta y programa del cliente, si el canal los manda.
+    pub origen: &'a Origen,
     /// Tope del supersede automático de la sesión.
     pub presupuesto: &'a dyn PresupuestoAuto,
     /// ¿Existe esta ruta? (anclas de `evidence`; las relativas, contra la carpeta del proceso).

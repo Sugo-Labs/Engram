@@ -13,22 +13,33 @@
 //! llega ya calculado y fila y vector van en un solo punto de guardado). Los mensajes de error y
 //! el orden de las comprobaciones son los de Node.
 //!
-//! Puerta pública: [`insertar_pendiente`], [`actualizar_pendiente`],
+//! Un pendiente cerrado no se queda aquí: pasa al histórico de [`cierre`]. Lo que se sabe de uno vivo
+//! además de su fila (origen, a quién espera, revisión) es de [`estado`]; cuál va después de cuál, de [`cadena`].
+//!
+//! Puerta pública: [`insertar_pendiente`], [`insertar_si_no_hay_parecida`], [`actualizar_pendiente`],
 //! [`listar_pendientes`], [`pendientes_vencidas`], [`proximo_despertar`], [`despertares_vencidos`],
 //! [`limite_de_sesion`], [`fijar_limite`], [`limpiar_despertar`], [`ResultadoCreacion`] y los
 //! tipos de entrada.
 
+pub mod cadena;
+pub mod cierre;
+pub mod estado;
 pub mod handoff;
 
+use self::cadena::{espera_de, exigir_anterior};
+use self::estado::{anotar_alta, DatosDeEstado, Espera};
+use super::esquema::tiene_vida_de_pendientes;
 use super::id::IdMemoria;
 use super::memorias::{hash_de_contenido, id_por_hash, PONER_HASH};
 use super::modelo::{tipo_pendiente, Despertar, LimiteDespertar, Pendiente, PendienteVencida};
+use super::recuperacion::{candidatos_similares_entre, CandidatoSimilar};
 use super::sqlite::NumeroJs;
 use super::transaccion::{Lectura, Transaccion};
 use super::Espacio;
 use crate::compat_js::{instante_js_valido, iso_desde_ms, longitud_utf16, recortar_js};
 use crate::error::ErrorAlmacen;
-use crate::vocabulario::clave_de_ambito;
+use crate::vocabulario::{clave_de_ambito, clave_de_casado};
+use std::collections::HashSet;
 
 /// Tope del trigger de una pendiente (`SparkStore.js:509`), en unidades UTF-16 como `.length`.
 pub(crate) const TRIGGER_MAX: usize = 150;
@@ -41,7 +52,17 @@ const TOCAR: &str = "UPDATE memories SET updated_at = ?1 WHERE id = ?2";
 const INSERTAR_PENDIENTE: &str = concat!("INSERT INTO memories (trigger, lesson, type, evidence, content_hash, created_at, updated_at, cue_kind, due_at, project_scope, sector, topic, wake_origin, wake_session, generated_by_model, generated_by_client, generated_by_version, generated_by_provider) VALUES (?1, ?2, '", tipo_pendiente!(), "', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)");
 /// Desempates por `id` (ver `memorias.rs`): el orden en empate de fecha no lo fija ningún motor.
 /// SparkStore.listPending (`SparkStore.js:579`): tres tramos (vencida, con plazo, por evento).
-const LISTAR_PENDIENTES: &str = concat!("SELECT id, trigger, lesson, cue_kind, due_at, project_scope, created_at, updated_at, wake_origin, wake_session FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL ORDER BY CASE WHEN due_at IS NOT NULL AND due_at <= ?1 THEN 0 WHEN due_at IS NOT NULL THEN 1 ELSE 2 END ASC, due_at ASC, updated_at DESC, id ASC");
+/// El estado va aparte para poder leer también una base sin migrar, que no tiene su tabla.
+macro_rules! listar_pendientes_sql {
+    ($estado:expr, $union:literal) => {
+        concat!("SELECT id, trigger, lesson, cue_kind, due_at, project_scope, created_at, updated_at, wake_origin, wake_session, generated_by_client, generated_by_model, ", $estado, " FROM memories", $union, " WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL ORDER BY CASE WHEN due_at IS NOT NULL AND due_at <= ?1 THEN 0 WHEN due_at IS NOT NULL THEN 1 ELSE 2 END ASC, due_at ASC, updated_at DESC, id ASC")
+    };
+}
+const LISTAR_PENDIENTES: &str = listar_pendientes_sql!(concat!("carpeta_origen, COALESCE(espera, 'asistente'), revisada_en, revisada_por, COALESCE(veces_dicha, 0), dicha_en, pospuesta_hasta, condicion, despues_de, ", espera_de!()), " LEFT JOIN pendientes_estado ON memory_id = id");
+const LISTAR_PENDIENTES_SIN_ESTADO: &str = listar_pendientes_sql!(
+    "NULL, 'asistente', NULL, NULL, 0, NULL, NULL, NULL, NULL, NULL",
+    ""
+);
 /// SparkStore.duePending (`SparkStore.js:611`).
 const VENCIDAS: &str = concat!("SELECT id, trigger, lesson, due_at, project_scope, wake_origin, wake_session FROM memories WHERE type = '", tipo_pendiente!(), "' AND superseded_by IS NULL AND due_at IS NOT NULL AND due_at <= ?1 ORDER BY due_at ASC, id ASC");
 /// SparkStore.updatePending, lectura previa (`SparkStore.js:633`).
@@ -105,8 +126,34 @@ pub struct NuevaPendiente<'a> {
     pub generated_by_version: Option<&'a str>,
     /// Proveedor del modelo.
     pub generated_by_provider: Option<&'a str>,
-    /// Vector del trigger, ya embebido.
+    /// Carpeta de la sesión que lo crea (ruta absoluta), si se sabe.
+    pub carpeta_origen: Option<&'a str>,
+    /// De quién depende el siguiente paso.
+    pub espera: Espera,
+    /// Condición en lenguaje natural con la que toca hacerlo.
+    pub condicion: Option<&'a str>,
+    /// Pendiente vivo al que va detrás.
+    pub despues_de: Option<IdMemoria>,
+    /// Vector de su [`estado::texto_a_embeber`], ya embebido.
     pub vector: &'a [f32],
+}
+
+/// Lo que devuelve [`insertar_si_no_hay_parecida`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResultadoAlta {
+    /// Alta hecha, o ya existía una idéntica.
+    Hecha(ResultadoCreacion),
+    /// No se insertó nada: ya hay una viva parecida en el mismo proyecto.
+    Parecida(CandidatoSimilar),
+    /// No se insertó nada: ya hay una con el mismo título y detalle, pero con otra condición u otro
+    /// «después de». Tocarla sin más perdería lo que pide esta.
+    IgualConOtraCondicion(IdMemoria),
+}
+
+/// Un alta ya validada: lo que se calcula de la entrada antes de escribir.
+struct AltaValidada<'a> {
+    leccion: &'a str,
+    hash: String,
 }
 
 fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
@@ -171,6 +218,94 @@ pub fn insertar_pendiente(
     t: &mut Transaccion<'_>,
     p: &NuevaPendiente<'_>,
 ) -> Result<ResultadoCreacion, ErrorAlmacen> {
+    let alta = validar_alta(t, p)?;
+    escribir_alta(t, p, &alta)
+}
+
+/// [`insertar_pendiente`] salvo que ya haya otra viva del MISMO proyecto cuyo título se parezca al
+/// menos `parecido.umbral` (sin `parecido` no se mira): entonces no inserta y dice cuál. Se mira dentro de la transacción que inserta, así
+/// que dos sesiones que apuntan lo mismo a la vez no acaban con dos. Una idéntica sigue el camino de
+/// siempre (se toca y no se duplica).
+///
+/// # Errors
+///
+/// Los de [`insertar_pendiente`].
+pub fn insertar_si_no_hay_parecida(
+    t: &mut Transaccion<'_>,
+    p: &NuevaPendiente<'_>,
+    parecido: Option<Parecido<'_>>,
+) -> Result<ResultadoAlta, ErrorAlmacen> {
+    let alta = validar_alta(t, p)?;
+    let l = t.lectura();
+    match (id_por_hash(t.conexion(), &alta.hash)?, parecido) {
+        (Some(id), _) => {
+            let guardado = estado::leer(&l, id)?;
+            let pide = |pedido: bool, igual: bool| pedido && !igual;
+            if pide(
+                p.condicion.is_some(),
+                p.condicion == guardado.condicion.as_deref(),
+            ) || pide(p.despues_de.is_some(), p.despues_de == guardado.despues_de)
+            {
+                return Ok(ResultadoAlta::IgualConOtraCondicion(id));
+            }
+        }
+        (None, Some(parecido)) => {
+            if let Some(c) = parecida_viva(&l, p, parecido)? {
+                return Ok(ResultadoAlta::Parecida(c));
+            }
+        }
+        (None, None) => {}
+    }
+    escribir_alta(t, p, &alta).map(ResultadoAlta::Hecha)
+}
+
+/// Con qué se busca una repetida al dar de alta.
+#[derive(Debug, Clone, Copy)]
+pub struct Parecido<'a> {
+    /// Vector del título SOLO, sin la condición: con ella, dos encargos distintos para el mismo
+    /// momento («cuando se publique…») se parecerían por lo que comparten y no por lo que piden.
+    pub titulo: &'a [f32],
+    /// Desde qué parecido se da por repetida.
+    pub umbral: f64,
+}
+
+/// La pendiente viva del mismo proyecto más parecida a `p`: la que se llama igual o, si no, la de
+/// vector más cercano a su título. Las señales de límite no cuentan: su
+/// texto es siempre el mismo y no son encargos.
+fn parecida_viva(
+    l: &Lectura<'_>,
+    p: &NuevaPendiente<'_>,
+    parecido: Parecido<'_>,
+) -> Result<Option<CandidatoSimilar>, ErrorAlmacen> {
+    let clave = clave_de_ambito(p.project_scope);
+    let del_proyecto: Vec<Pendiente> = listar_pendientes(l, None, l.ahora())?
+        .into_iter()
+        .filter(|f| !f.es_senal_de_limite() && clave_de_ambito(f.project_scope.as_deref()) == clave)
+        .collect();
+    // Una guardada con condición tiene un vector que no es solo el de su título: la que se llama
+    // igual se reconoce por el nombre.
+    let titulo = clave_de_casado(p.trigger);
+    if let Some(f) = del_proyecto
+        .iter()
+        .find(|f| clave_de_casado(&f.trigger) == titulo)
+    {
+        return Ok(Some(CandidatoSimilar {
+            id: f.id,
+            trigger: f.trigger.clone(),
+            topic: None,
+            created_at: f.created_at,
+            similitud: 1.0,
+        }));
+    }
+    let admitidas: HashSet<IdMemoria> = del_proyecto.iter().map(|f| f.id).collect();
+    let similares = candidatos_similares_entre(l, parecido.titulo, 1, &admitidas, parecido.umbral)?;
+    Ok(similares.into_iter().next())
+}
+
+fn validar_alta<'a>(
+    t: &Transaccion<'_>,
+    p: &NuevaPendiente<'a>,
+) -> Result<AltaValidada<'a>, ErrorAlmacen> {
     if recortar_js(p.trigger).is_empty() {
         return Err(ErrorAlmacen::regla(
             "insertPending: trigger es obligatorio (string no vacío)",
@@ -219,26 +354,37 @@ pub fn insertar_pendiente(
     validar_despertar("insertPending", p.wake_origin, p.cue_kind)?;
     t.validar_vector(Espacio::Trigger, None, p.vector)?;
 
+    if let Some(anterior) = p.despues_de {
+        exigir_anterior(&t.lectura(), None, anterior)?;
+    }
     let hash = hash_de_pendiente(p.trigger, leccion, p.wake_origin, p.wake_session);
+    Ok(AltaValidada { leccion, hash })
+}
+
+fn escribir_alta(
+    t: &mut Transaccion<'_>,
+    p: &NuevaPendiente<'_>,
+    AltaValidada { leccion, hash }: &AltaValidada<'_>,
+) -> Result<ResultadoCreacion, ErrorAlmacen> {
     let ahora = t.lectura().ahora();
     t.anidada(|t| {
         let c = t.conexion();
-        if let Some(id) = id_por_hash(c, &hash)? {
+        if let Some(id) = id_por_hash(c, hash)? {
             // Misma acción y detalle ya pendientes: no se duplica (criterio de `insertMemory`).
             c.preparar(TOCAR)?
                 .ejecutar(&[&NumeroJs::from(ahora), &NumeroJs::from(id)])?;
             return Ok(ResultadoCreacion { id, creada: false });
         }
-        let evidencia = format!("Acción pendiente registrada {}", iso_desde_ms(ahora));
+        let evidencia = evidencia_de_alta(&iso_desde_ms(ahora));
         let due = (p.cue_kind == "time")
             .then_some(p.due_at)
             .flatten()
             .map(NumeroJs::from);
         c.preparar(INSERTAR_PENDIENTE)?.ejecutar(&[
             &p.trigger,
-            &leccion,
+            leccion,
             &evidencia,
-            &hash,
+            hash,
             &NumeroJs::from(ahora),
             &NumeroJs::from(ahora),
             &p.cue_kind,
@@ -258,8 +404,20 @@ pub fn insertar_pendiente(
         // `insertMissingVector`, que comprobaba antes si había vector; una fila recién insertada no
         // puede tenerlo (los ids AUTOINCREMENT no se reutilizan y la cascada limpia al borrar).
         t.poner_vector(Espacio::Trigger, id, p.vector)?;
+        let datos = DatosDeEstado {
+            carpeta_origen: p.carpeta_origen.map(str::to_owned),
+            espera: p.espera,
+            condicion: p.condicion.map(str::to_owned),
+            despues_de: p.despues_de,
+        };
+        anotar_alta(t, id, &datos)?;
         Ok(ResultadoCreacion { id, creada: true })
     })
+}
+
+/// `evidence` de una pendiente: cuándo se apuntó. Reabrir una cerrada la rehace con su fecha de alta.
+fn evidencia_de_alta(fecha: &str) -> String {
+    format!("Acción pendiente registrada {fecha}")
 }
 
 /// Cambios pedidos a una pendiente (`updatePending`). `None` = no tocar; en `due_at` y
@@ -442,9 +600,14 @@ pub fn listar_pendientes(
     ambito: Option<&str>,
     ahora: i64,
 ) -> Result<Vec<Pendiente>, ErrorAlmacen> {
+    let sql = if tiene_vida_de_pendientes(l.conexion())? {
+        LISTAR_PENDIENTES
+    } else {
+        LISTAR_PENDIENTES_SIN_ESTADO
+    };
     let filas = l
         .conexion()
-        .preparar(LISTAR_PENDIENTES)?
+        .preparar(sql)?
         .filas(&[&NumeroJs::from(ahora)], Pendiente::de_fila)?;
     // `if (!projectScope) return rows`: sin ámbito o con cadena vacía, todas.
     let Some(ambito) = ambito.filter(|a| !a.is_empty()) else {

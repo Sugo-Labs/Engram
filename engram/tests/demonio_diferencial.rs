@@ -43,6 +43,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE (recuento de las medidas de los turnos): `admin.status` termina con el bloque `turn_log`, que Node no tenía porque medía dentro del turno. El oráculo se editó a propósito en las tres fotos; NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros. El oráculo se editó a propósito en esos textos; NO se regenera.
+//!
 //! Las pruebas se SERIALIZAN: varios demonios arrancando a la vez comerían el presupuesto de arranque.
 
 mod demonio_proceso;

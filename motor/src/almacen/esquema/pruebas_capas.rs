@@ -38,6 +38,11 @@ fn poblar(c: &Conexion) {
     }
 }
 
+/// La migración 3 aislada: las posteriores tienen sus propias pruebas.
+fn hasta_la_3(c: &Conexion) -> InformeEsquema {
+    preparar_hasta(c, &PERFIL_POR_DEFECTO, 3, true).unwrap()
+}
+
 fn contenido_anterior(c: &Conexion) -> Vec<String> {
     c.preparar(CONTENIDO_ANTERIOR)
         .unwrap()
@@ -80,7 +85,7 @@ fn una_base_del_esquema_2_con_preferencias_pasa_a_3_sin_perder_nada() {
         .collect();
     assert!(!columnas(&c, "memories").iter().any(|n| n == "capa"));
 
-    let informe = preparar(&c).unwrap();
+    let informe = hasta_la_3(&c);
 
     assert_eq!((informe.version_inicial, informe.version_final), (2, 3));
     assert_eq!(informe.migraciones.len(), 1);
@@ -132,11 +137,11 @@ fn una_segunda_pasada_no_cambia_nada() {
     let c = abrir(&dir.fichero("t.db"));
     preparar_hasta(&c, &PERFIL_POR_DEFECTO, 2, true).unwrap();
     poblar(&c);
-    preparar(&c).unwrap();
+    hasta_la_3(&c);
 
     let huellas = huellas_de_tablas(&c).unwrap();
     let esquema = huella_esquema(&c).unwrap();
-    let segunda = preparar(&c).unwrap();
+    let segunda = hasta_la_3(&c);
 
     assert_eq!((segunda.version_inicial, segunda.version_final), (3, 3));
     assert!(segunda.migraciones.is_empty());
@@ -157,7 +162,7 @@ fn una_segunda_pasada_no_cambia_nada() {
 fn una_base_nueva_queda_en_3_sin_copia_previa() {
     let dir = Carpeta::nueva();
     let c = abrir(&dir.fichero("t.db"));
-    let informe = preparar(&c).unwrap();
+    let informe = hasta_la_3(&c);
     assert_eq!((informe.version_inicial, informe.version_final), (0, 3));
     assert!(informe.copia_previa.is_none());
     assert!(informe.cierre.is_none());
@@ -174,7 +179,7 @@ fn una_base_del_esquema_1_con_datos_hace_una_sola_copia_y_llega_a_3() {
     let c = abrir(&dir.fichero("t.db"));
     preparar_hasta(&c, &PERFIL_POR_DEFECTO, 1, true).unwrap();
     poblar(&c);
-    let informe = preparar(&c).unwrap();
+    let informe = hasta_la_3(&c);
     assert_eq!((informe.version_inicial, informe.version_final), (1, 3));
     assert_eq!(informe.migraciones.len(), 2);
     assert!(informe.copia_previa.is_some());
@@ -202,24 +207,6 @@ fn migrar_solo_hasta_el_2_no_crea_nada_de_las_capas() {
 }
 
 #[test]
-fn un_esquema_4_es_futuro_y_no_se_toca() {
-    let dir = Carpeta::nueva();
-    let c = abrir(&dir.fichero("t.db"));
-    preparar(&c).unwrap();
-    c.ejecutar("PRAGMA user_version = 4").unwrap();
-    let antes = huella_esquema(&c).unwrap();
-    assert_eq!(
-        preparar(&c),
-        Err(ErrorAlmacen::EsquemaFuturo {
-            version: 4,
-            maxima: 3
-        })
-    );
-    assert_eq!(huella_esquema(&c).unwrap(), antes);
-    assert_eq!(leer_version(&c).unwrap(), 4);
-}
-
-#[test]
 fn las_tablas_nuevas_estan_en_la_huella_y_el_esquema_impone_sus_claves() {
     for tabla in capas::TABLAS {
         assert!(
@@ -227,7 +214,6 @@ fn las_tablas_nuevas_estan_en_la_huella_y_el_esquema_impone_sus_claves() {
             "{tabla} falta en TABLAS_DE_DATOS"
         );
     }
-    assert_eq!(TABLAS_DE_DATOS.len(), 15);
 
     let dir = Carpeta::nueva();
     let c = abrir(&dir.fichero("t.db"));

@@ -19,9 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{entero, ErrorArnes};
-use crate::almacen::esquema::capas;
 use crate::almacen::esquema::huella::{codificar_fila, huellas_de_tablas, secuencias};
-use crate::almacen::esquema::Espacio;
+use crate::almacen::esquema::{capas, vida_pendientes, Espacio};
 use crate::almacen::sqlite::Conexion;
 use crate::cifra::{hex_codificar, sha256, Sha256};
 use crate::error::ErrorAlmacen;
@@ -171,8 +170,9 @@ impl Estado {
         let mut e = Estado::default();
         // MIG-3: Node no tiene las tablas de las capas ni las dos columnas nuevas de `memories`; se
         // compara lo que Node conoce, exacto, y lo que añade la migración 3 lo cubren sus pruebas.
+        // MIG-4: lo mismo con las dos tablas de la vida de los pendientes.
         for h in huellas_de_tablas(c)? {
-            if capas::TABLAS.contains(&h.tabla) {
+            if capas::TABLAS.contains(&h.tabla) || vida_pendientes::TABLAS.contains(&h.tabla) {
                 continue;
             }
             let (filas, huella) = if h.tabla == "memories" {

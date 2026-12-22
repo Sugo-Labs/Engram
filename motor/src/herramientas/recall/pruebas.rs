@@ -7,7 +7,7 @@ use crate::almacen::pruebas_comunes::Carpeta;
 use crate::almacen::IdMemoria;
 use crate::almacen::{Almacen, Opciones};
 use crate::config::Config;
-use crate::demonio::sesiones::Ambito;
+use crate::demonio::sesiones::{Ambito, Origen};
 use crate::error::ErrorReranker;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::{
@@ -103,6 +103,10 @@ fn contexto<'a>(
     reranker: &'a dyn Puntuador,
 ) -> Contexto<'a, Mutex<Almacen>> {
     static AMBITO: Ambito = Ambito::SinInformar;
+    static ORIGEN: Origen = Origen {
+        carpeta: None,
+        cliente: None,
+    };
     static PREFERENCIAS: RepasoEnMemoria = RepasoEnMemoria::nueva("prueba");
     static EXISTE: fn(&str) -> bool = |_| false;
     Contexto {
@@ -115,6 +119,7 @@ fn contexto<'a>(
         preferencias: &PREFERENCIAS,
         entorno,
         ambito: &AMBITO,
+        origen: &ORIGEN,
         presupuesto: &SinTope,
         existe: &EXISTE,
         ahora: 1_780_000_000_000,

@@ -107,11 +107,11 @@ fn comprobar_igual_a_las_tablas(a: &Almacen) {
 }
 
 #[test]
-fn una_base_nueva_abre_vacia_en_la_version_3_con_un_informe_de_carga() {
+fn una_base_nueva_abre_vacia_en_la_version_4_con_un_informe_de_carga() {
     let dir = Carpeta::nueva();
     let (a, informe) = Almacen::abrir(opciones(&dir, ModoAlmacen::Demonio, DIM)).unwrap();
     let e = informe.esquema.as_ref().unwrap();
-    assert_eq!((e.version_inicial, e.version_final), (0, 3));
+    assert_eq!((e.version_inicial, e.version_final), (0, 4));
     assert_eq!(informe.indice.origen, OrigenCarga::Tablas);
     assert_eq!(
         informe.indice.trigger.cargados + informe.indice.lesson.cargados,
@@ -798,17 +798,17 @@ fn un_fichero_ajeno_o_de_esquema_futuro_se_rechaza_tambien_en_solo_lectura() {
     let dir = Carpeta::nueva();
     drop(Almacen::abrir(opciones(&dir, ModoAlmacen::Demonio, DIM)).unwrap());
     abrir(&dir.fichero("t.db"))
-        .ejecutar("PRAGMA user_version = 4")
+        .ejecutar("PRAGMA user_version = 5")
         .unwrap();
     let futuro = Almacen::abrir(opciones(&dir, ModoAlmacen::SoloLectura, DIM));
     assert!(matches!(
         futuro,
-        Err(ErrorAlmacen::EsquemaFuturo { version: 4, .. })
+        Err(ErrorAlmacen::EsquemaFuturo { version: 5, .. })
     ));
     let futuro = Almacen::abrir(opciones(&dir, ModoAlmacen::Demonio, DIM));
     assert!(matches!(
         futuro,
-        Err(ErrorAlmacen::EsquemaFuturo { version: 4, .. })
+        Err(ErrorAlmacen::EsquemaFuturo { version: 5, .. })
     ));
 }
 

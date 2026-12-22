@@ -25,12 +25,13 @@ use crate::almacen::sqlite::{Conexion, Fila, Valor};
 use crate::cifra::Sha256;
 use crate::error::{ErrorAlmacen, ErrorSqlite};
 
-/// Las 15 tablas de datos (incluida la heredada `user_preferences`, que el esquema actual ya no
-/// crea pero las bases viejas conservan, y las cuatro tablas de la migración 3: capas, historial
-/// y propuestas de preferencias y marcas de los hooks). Lista fija: es lo que permite componer el
+/// Las 17 tablas de datos (incluida la heredada `user_preferences`, que el esquema actual ya no
+/// crea pero las bases viejas conservan, las cuatro tablas de la migración 3: capas, historial
+/// y propuestas de preferencias y marcas de los hooks, y las dos de la migración 4: estado de los
+/// pendientes e histórico de cerrados). Lista fija: es lo que permite componer el
 /// SQL de la huella sin aceptar nombres de nadie. Las nuevas van al final para no mover el orden
 /// de las que ya se compararon con Node.
-pub const TABLAS_DE_DATOS: [&str; 15] = [
+pub const TABLAS_DE_DATOS: [&str; 17] = [
     "memories",
     "memory_entities",
     "memory_edges",
@@ -46,6 +47,8 @@ pub const TABLAS_DE_DATOS: [&str; 15] = [
     "preferencias_revisiones",
     "preferencias_propuestas",
     "marcas_de_hook",
+    "pendientes_estado",
+    "pendientes_cerradas",
 ];
 
 const ESQUEMA: &str = "SELECT type, name, tbl_name, sql FROM sqlite_schema ORDER BY rowid";

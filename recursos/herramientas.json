@@ -570,7 +570,7 @@
     },
     {
       "name": "pending",
-      "description": "Gestiona ACCIONES PENDIENTES (memoria prospectiva): intenciones DIFERIDAS que quieres\nrecordar EJECUTAR más adelante («al volver, actualizar el plugin Y»; «mañana a las 10\nrevisar el deploy»). Distinta de remember: una pendiente MUERE al cumplirse; un Spark\nENSEÑA para siempre. Criterio de frontera: si al hacerla desaparece → pending; si deja\nun aprendizaje → remember. NO uses pending para preferencias (set_preference) ni para\nconocimiento (remember).\n\nOp-based (un solo tool, campo `op`):\n- add: crea una pendiente (requiere `action`). cue_kind=\"event\" (default) → aflora por\n  CONTEXTO (similitud, como el recall normal); cue_kind=\"time\" → además vence a una hora\n  (requiere `due_at`). El lenguaje natural temporal («mañana 10:00») lo parseas TÚ a ms\n  epoch y lo pasas en `due_at` (coherente con created_after/before de recall).\n- list: lista las pendientes del proyecto actual (+ globales).\n- edit: modifica una pendiente (requiere `id`).\n- done: ciérrala como CUMPLIDA (borrado físico). Hazlo EN EL MISMO TURNO en que la\n  ejecutes: una pendiente cumplida sin cerrar hace que el siguiente agente la re-ejecute.\n- cancel: ciérrala como ABANDONADA (ya no procede; borrado físico).",
+      "description": "Pendientes del EQUIPO (memoria prospectiva): lo que hay que hacer más adelante. La lista es\ndel usuario y de todos los modelos; cualquiera la apunta, la repasa y la cierra. Si al hacerlo\ndesaparece → pending; si deja un aprendizaje → remember; si es el trabajo a medias de esta\nsesión → handoff; las preferencias, a set_preference.\n\nUn encargo por pendiente, con un título que se pueda dar por hecho («actualizar el plugin Y»,\nno «mirar cosas de Y»). Si depende de algo que no es una hora, dilo en `when` («cuando salga\nla 5.2 en GitHub») o en `after` (el id del pendiente que va antes).\n\nUn solo tool, campo `op`:\n- add: apunta uno (requiere `action`). Sin más, aflora por contexto; con cue_kind=\"time\" y\n  `due_at` vence a su hora (el lenguaje natural lo pasas TÚ a ms epoch). Si ya hay uno\n  parecido en el proyecto, no lo crea y te dice cuál. Al apuntarlo, díselo al usuario.\n- list: los de esta carpeta con su detalle. `all`: todos, solo id y título. `closed`: los\n  últimos cerrados, con quién, cómo y su prueba.\n- edit: cambia lo que pases (requiere `id`). Solo con `id`, consta que lo has comprobado y\n  sigue sin hacer.\n- done: hecho (requiere `id` y `proof`). Ciérralo EN EL MISMO TURNO en que lo hagas: si queda\n  abierto, el siguiente agente lo repite.\n- cancel: ya no procede (requiere `id`; el motivo, en `proof`).\n- snooze: no volver a decirlo hasta `until` (requiere `id` y `until`).\n- reopen: devuelve a la lista uno cerrado, con el mismo `id`.\n- review: una tanda de 10 para repasar y qué hacer con cada uno. Hazlo tú, no un subagente.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -578,16 +578,19 @@
             "type": "string",
             "enum": [
               "add",
+              "list",
               "edit",
               "done",
               "cancel",
-              "list"
+              "snooze",
+              "reopen",
+              "review"
             ],
             "description": "Operación a realizar."
           },
           "action": {
             "type": "string",
-            "description": "La acción pendiente (el trigger, ≤150 chars). Requerido en add."
+            "description": "Lo que hay que hacer (≤150 chars): un solo encargo. Requerido en add."
           },
           "detail": {
             "type": "string",
@@ -609,14 +612,67 @@
             "type": "boolean",
             "description": "Solo con cue_kind=time: a su hora, Engram despierta la sesión del proyecto aunque nadie escriba; requiere el demonio y Claude Code."
           },
+          "when": {
+            "type": "string",
+            "description": "En add/edit: la condición que tiene que cumplirse, en lenguaje natural (≤150 chars). La comprueba quien la lea. En edit, `null` la quita."
+          },
+          "after": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "En add/edit: id del pendiente vivo que va antes; este espera a que se cierre. En edit, `null` lo quita."
+          },
+          "waits_for": {
+            "type": "string",
+            "enum": [
+              "assistant",
+              "user"
+            ],
+            "description": "En add/edit: de quién depende el siguiente paso. assistant (default) o user, si solo puede decidirlo o hacerlo el usuario."
+          },
           "project_scope": {
             "type": "string",
-            "description": "Proyecto de la pendiente. Por defecto, el proyecto de la sesión (lo transporta el canal; en modo directo, basename del cwd)."
+            "description": "Proyecto de la pendiente. Por defecto, el proyecto de la sesión (lo transporta el canal; en modo directo, basename del cwd). En list/review, solo los de ese proyecto."
           },
           "id": {
             "type": "integer",
-            "description": "ID de la pendiente. Requerido en edit/done/cancel.",
+            "description": "ID de la pendiente. Requerido en edit/done/cancel/snooze/reopen.",
             "minimum": 1
+          },
+          "proof": {
+            "type": "string",
+            "description": "En done, obligatorio: cómo se sabe que está hecho (commit, versión, fichero o lo que dijo el usuario; ≤300 chars). En cancel, opcional: por qué ya no procede."
+          },
+          "until": {
+            "type": "integer",
+            "description": "En snooze: ms epoch hasta el que no se vuelve a decir (como mucho, dos años)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "En add: apúntalo aunque haya uno parecido, porque es otro encargo."
+          },
+          "all": {
+            "type": "boolean",
+            "description": "En list y review: los de todos los proyectos."
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "En list: los últimos cerrados en vez de los vivos."
+          },
+          "generated_by_client": {
+            "type": "string",
+            "description": "Quién apunta, cambia o cierra: tu cliente en kebab-case («claude-code», «antigravity»). Si falta, se usa el que informa el canal."
+          },
+          "generated_by_model": {
+            "type": "string",
+            "description": "En add: el modelo que lo apunta. Opcional."
+          },
+          "generated_by_version": {
+            "type": "string",
+            "description": "En add: la versión del cliente. Opcional."
+          },
+          "generated_by_provider": {
+            "type": "string",
+            "description": "En add: el proveedor del modelo. Opcional."
           }
         },
         "required": [

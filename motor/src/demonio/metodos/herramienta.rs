@@ -12,7 +12,8 @@
 //!    herramienta (`isError`) y no se ejecuta nada ([`herramientas::validar_claves`]).
 //! 5. Se resuelve (y crea) la sesión y, si la clave `client_scope` viaja, se fija su scope. La
 //!    presencia de la clave importa: ausente = host anterior a 4.10.0 y no se toca; con `null` o
-//!    vacío el cliente AFIRMA «sin proyecto».
+//!    vacío el cliente AFIRMA «sin proyecto». `client_cwd` (carpeta de trabajo) y `client_id`
+//!    (programa) son opcionales: si faltan o no valen, la sesión sigue con lo que supiera.
 //! 6. Despacho. `get_adn` se sirve aquí (no toca la base); las demás herramientas anunciadas
 //!    (todas portadas al marco común, [`crate::herramientas`]) se ejecutan con el contexto de la
 //!    sesión; `not_implemented` queda solo para un nombre que el marco aún no conozca. Los
@@ -46,7 +47,7 @@ use crate::demonio::estado::Estado;
 use crate::demonio::herramientas;
 use crate::demonio::opciones::Opciones;
 use crate::demonio::reparto::{Peticion, Resultado};
-use crate::demonio::sesiones::{Ambito, Sesiones};
+use crate::demonio::sesiones::{nombre_de_cliente, Ambito, Sesiones};
 use crate::error::{ErrorAlmacen, ErrorTuberia};
 use crate::espejo_preferencias::regenerar_de_base;
 use crate::herramientas::respuesta::forma_mcp;
@@ -57,6 +58,7 @@ use crate::herramientas::{
 use crate::hooks::canario::registrar_evento;
 use crate::json::Valor;
 use crate::recall::anclajes::umbrales_organicos;
+use crate::rutas::ajena::carpeta_ajena;
 use crate::rutas::Rutas;
 use crate::salud::Mundo;
 use crate::tuberia::{resolver_ambito, ContextoRutas};
@@ -133,9 +135,18 @@ pub fn tool_call(p: &Peticion) -> Resultado {
         .params
         .campo("client_scope")
         .map(|v| Ambito::desde_normalizado(texto_recortado(Some(v))));
+    let texto = |campo: &str| p.params.campo(campo).and_then(Valor::como_texto);
+    let carpeta = texto("client_cwd").and_then(carpeta_ajena);
+    let cliente = texto("client_id").and_then(nombre_de_cliente);
     p.estado.sesiones.resolver(session_id, |s| {
         if let Some(a) = ambito {
             s.ambito = a;
+        }
+        if let Some(c) = carpeta {
+            s.origen.carpeta = Some(c.to_owned());
+        }
+        if cliente.is_some() {
+            s.origen.cliente = cliente;
         }
     });
     // Despacho en vuelo: mientras no baje a 0, la descarga de modelos no libera nada (un cálculo
@@ -268,7 +279,10 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
     // Solo `health` mira fuera del almacén (`package.json`, carpeta de trabajo, usuario): las demás
     // herramientas no pagan esas lecturas en cada llamada.
     let entorno = entorno_de_herramientas(opciones, h == Herramienta::Health);
-    let ambito = p.estado.sesiones.resolver(session_id, |s| s.ambito.clone());
+    let (ambito, origen) = p
+        .estado
+        .sesiones
+        .resolver(session_id, |s| (s.ambito.clone(), s.origen.clone()));
     let presupuesto = PresupuestoDeSesion {
         sesiones: &p.estado.sesiones,
         id: session_id,
@@ -292,6 +306,7 @@ fn del_marco(p: &Peticion, h: Herramienta, session_id: &str, args: Option<&Valor
         preferencias: &preferencias,
         entorno: &entorno,
         ambito: &ambito,
+        origen: &origen,
         presupuesto: &presupuesto,
         existe: &existe,
         ahora: ahora_ms(),

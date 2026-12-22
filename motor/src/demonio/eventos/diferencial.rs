@@ -48,6 +48,7 @@ use crate::config::Config;
 use crate::herramientas::diferencial::congelado::cargar;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::diferencial::texto;
+use crate::herramientas::diferencial::textos::a_texto_de_rust_de;
 use crate::herramientas::EntornoHerramientas;
 use crate::json::{Objeto, Valor};
 use crate::recall::anclajes::umbrales_organicos;
@@ -282,7 +283,8 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             .and_then(|s| s.campo("output"))
             .and_then(Valor::como_texto)
             .unwrap();
-        igual(&salida, esperado, &format!("salida en {lugar}"));
+        let esperado = a_texto_de_rust_de("pendientes", esperado);
+        igual(&salida, &esperado, &format!("salida en {lugar}"));
         let registro: String = e.registro().iter().map(|l| format!("{l}\n")).collect();
         igual(
             &registro,

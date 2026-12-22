@@ -15,6 +15,7 @@
 //! [`Despertar`], [`LimiteDespertar`], [`CampoFila`] y la macro `columnas_memoria!`.
 
 use crate::almacen::id::IdMemoria;
+use crate::almacen::pendientes::estado::Espera;
 use crate::almacen::sqlite::Fila;
 use crate::almacen::Espacio;
 use crate::error::ErrorSqlite;
@@ -387,7 +388,8 @@ definir_fila! {
 }
 
 definir_fila! {
-    /// Una acción pendiente activa tal como la lista `listPending`.
+    /// Una acción pendiente activa tal como la lista `listPending`, con quién la
+    /// apuntó y su estado (las columnas desde `carpeta_origen`, de `pendientes_estado`; por defecto si no tiene fila allí).
     Pendiente {
         id: IdMemoria = "id",
         trigger: String = "trigger",
@@ -399,6 +401,82 @@ definir_fila! {
         updated_at: i64 = "updated_at",
         wake_origin: Option<String> = "wake_origin",
         wake_session: Option<String> = "wake_session",
+        generated_by_client: Option<String> = "generated_by_client",
+        generated_by_model: Option<String> = "generated_by_model",
+        carpeta_origen: Option<String> = "carpeta_origen",
+        espera: Espera = "espera",
+        revisada_en: Option<i64> = "revisada_en",
+        revisada_por: Option<String> = "revisada_por",
+        veces_dicha: i64 = "veces_dicha",
+        dicha_en: Option<i64> = "dicha_en",
+        pospuesta_hasta: Option<i64> = "pospuesta_hasta",
+        condicion: Option<String> = "condicion",
+        despues_de: Option<IdMemoria> = "despues_de",
+        /// El pendiente vivo al que espera (`pendientes::cadena`): mientras lo esté, este no toca.
+        esperando_a: Option<IdMemoria> = "esperando_a",
+    }
+}
+
+/// En qué punto está un pendiente respecto a lo que lo desencadena.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Situacion {
+    /// Va después de otro que sigue vivo: todavía no toca.
+    EnEspera(IdMemoria),
+    /// Toca cuando se cumpla su condición, que comprueba quien lo lee.
+    ConCondicion,
+    /// Toca ya.
+    Normal,
+}
+
+impl Pendiente {
+    /// En qué punto está. Esperar a otro manda sobre la condición.
+    pub fn situacion(&self) -> Situacion {
+        match (self.esperando_a, &self.condicion) {
+            (Some(id), _) => Situacion::EnEspera(id),
+            (None, Some(_)) => Situacion::ConCondicion,
+            (None, None) => Situacion::Normal,
+        }
+    }
+
+    /// Las claves de un pendiente que Node también tiene, en su orden.
+    #[cfg(test)]
+    pub(crate) const CLAVES_DE_NODE: [&'static str; 10] = [
+        "id",
+        "trigger",
+        "lesson",
+        "cue_kind",
+        "due_at",
+        "project_scope",
+        "created_at",
+        "updated_at",
+        "wake_origin",
+        "wake_session",
+    ];
+
+    /// [`Pendiente::a_json`] sin lo que Node no tiene: con lo que devuelve su `listPending`.
+    #[cfg(test)]
+    pub(crate) fn a_json_como_node(&self) -> Json {
+        let mut o = Objeto::new();
+        if let Json::Objeto(completo) = self.a_json() {
+            for (clave, valor) in completo
+                .iter()
+                .filter(|(k, _)| Self::CLAVES_DE_NODE.contains(k))
+            {
+                o.insertar(clave, valor.clone());
+            }
+        }
+        Json::Objeto(o)
+    }
+
+    /// ¿Está pospuesta y aún no ha llegado su día?
+    pub fn pospuesta_en(&self, ahora: i64) -> bool {
+        self.pospuesta_hasta.is_some_and(|h| h > ahora)
+    }
+
+    /// ¿Es la señal de un límite de uso? La crea el motor para despertar una sesión: no es un
+    /// encargo de nadie y no se enseña como tal.
+    pub fn es_senal_de_limite(&self) -> bool {
+        self.wake_origin.as_deref() == Some("limite")
     }
 }
 

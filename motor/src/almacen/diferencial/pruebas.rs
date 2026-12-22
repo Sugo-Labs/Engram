@@ -35,7 +35,7 @@ fn el_catalogo_tiene_las_once_da_del_9_2_y_lo_previsto_por_la_migracion() {
         ids,
         [
             "DA-1", "DA-2", "DA-3", "DA-4", "DA-5", "DA-6", "DA-7", "DA-8", "DA-8a", "DA-9",
-            "DA-10", "DA-11", "DA-12", "DA-13", "DA-14", "MIG-2", "MIG-3"
+            "DA-10", "DA-11", "DA-12", "DA-13", "DA-14", "MIG-2", "MIG-3", "MIG-4"
         ]
     );
     for d in Divergencia::TODAS {
@@ -688,7 +688,7 @@ fn lo_amparado_queda_en_arrastre_y_no_oculta_diferencias_en_otro_sitio() {
 }
 
 #[test]
-fn el_esquema_acepta_solo_las_migraciones_2_y_3_y_ningun_otro_cambio() {
+fn el_esquema_acepta_solo_las_migraciones_2_a_4_y_ningun_otro_cambio() {
     let comun = vec!["table|memories|memories|CREATE TABLE memories(id)".to_owned()];
     let mut con_vectores = comun.clone();
     con_vectores
@@ -698,11 +698,11 @@ fn el_esquema_acepta_solo_las_migraciones_2_y_3_y_ningun_otro_cambio() {
     );
 
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 3, &con_vectores, &mut inf);
+    comparar_esquema(1, &comun, 4, &con_vectores, &mut inf);
     assert!(inf.cuadra(), "{inf:?}");
     assert_eq!(
         divergencias(&inf),
-        BTreeSet::from([Divergencia::Mig2, Divergencia::Mig3])
+        BTreeSet::from([Divergencia::Mig2, Divergencia::Mig3, Divergencia::Mig4])
     );
 
     // Una versión inesperada.
@@ -717,22 +717,22 @@ fn el_esquema_acepta_solo_las_migraciones_2_y_3_y_ningun_otro_cambio() {
     ];
     let invertido: Vec<String> = dos.iter().rev().cloned().collect();
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &dos, 3, &invertido, &mut inf);
+    comparar_esquema(1, &dos, 4, &invertido, &mut inf);
     assert!(inf.cuadra(), "{inf:?}");
     assert_eq!(
         inf.amparos.len(),
-        3,
-        "user_version (MIG-2 y MIG-3) y orden: {inf:?}"
+        4,
+        "user_version (MIG-2 a MIG-4) y orden: {inf:?}"
     );
 
     // Un objeto de más o de menos o cambiado.
     let mut cambiada = comun.clone();
     cambiada[0] = "table|memories|memories|CREATE TABLE memories(id, otra)".to_owned();
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 3, &cambiada, &mut inf);
+    comparar_esquema(1, &comun, 4, &cambiada, &mut inf);
     assert!(!inf.cuadra());
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 3, &[], &mut inf);
+    comparar_esquema(1, &comun, 4, &[], &mut inf);
     assert!(!inf.cuadra());
 }
 
@@ -786,7 +786,12 @@ fn el_guion_vacio_sobre_la_base_recien_migrada_cuadra_salvo_lo_catalogado() {
         // huérfanos que dejaron las bajas de Node (F-1).
         assert_eq!(
             informe.divergencias(),
-            BTreeSet::from([Divergencia::Da3, Divergencia::Mig2, Divergencia::Mig3]),
+            BTreeSet::from([
+                Divergencia::Da3,
+                Divergencia::Mig2,
+                Divergencia::Mig3,
+                Divergencia::Mig4
+            ]),
             "{nombre}: {:#?}",
             informe.inicial
         );
@@ -1256,7 +1261,12 @@ fn el_guion_colmena_se_reproduce_sin_diferencias_no_catalogadas() {
 /// prueba: MIG-2 (la base inicial pasa del esquema 1 al 2) y DA-3 (las dos bajas del sembrado dejan
 /// vectores de lesson huérfanos en Node).
 fn amparos_de_base() -> BTreeSet<Divergencia> {
-    BTreeSet::from([Divergencia::Mig2, Divergencia::Mig3, Divergencia::Da3])
+    BTreeSet::from([
+        Divergencia::Mig2,
+        Divergencia::Mig3,
+        Divergencia::Mig4,
+        Divergencia::Da3,
+    ])
 }
 
 /// Divergencias que amparan algo en un caso, SIN las de la base (ver [`amparos_de_base`]).

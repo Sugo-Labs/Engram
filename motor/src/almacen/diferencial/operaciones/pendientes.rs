@@ -60,6 +60,7 @@ fn op_pendiente_alta(a: &mut Almacen, args: &Json, _reloj: i64) -> Result<Json, 
         generated_by_version: texto_opcional(args, "generated_by_version")?,
         generated_by_provider: texto_opcional(args, "generated_by_provider")?,
         vector: &vector,
+        ..NuevaPendiente::default()
     };
     let r = a.escribir(|t| insertar_pendiente(t, &nueva))?;
     Ok(id_y_creada(r.id, r.creada))
@@ -74,7 +75,9 @@ fn op_pendientes(a: &mut Almacen, args: &Json, reloj: i64) -> Result<Json, Error
     let ambito = texto_opcional(args, "projectScope")?;
     let ahora = ahora(args, reloj)?;
     let filas = a.leer(|l| listar_pendientes(l, ambito, ahora))?;
-    Ok(Json::Lista(filas.iter().map(|f| f.a_json()).collect()))
+    Ok(Json::Lista(
+        filas.iter().map(|f| f.a_json_como_node()).collect(),
+    ))
 }
 
 fn op_pendientes_vencidas(

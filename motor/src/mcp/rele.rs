@@ -50,7 +50,7 @@ use crate::tuberia::TIEMPO_LLAMADA;
 use crate::tuberia::{ambito_del_proceso, Aviso, Cliente, ContextoRutas, TipoCliente};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 /// Esperas de los reintentos proactivos tras una caída: aleatoria de 20 a 40 s, 60 s y 120 s.
@@ -80,6 +80,10 @@ pub struct Rele {
     /// `client_scope` del proceso: `Nulo` es un valor legítimo («sin proyecto»), distinto
     /// de «el campo no viajó»; por eso se envía SIEMPRE.
     ambito: Valor,
+    /// `client_cwd`: carpeta de trabajo de este proceso, que es la que abrió el usuario.
+    carpeta: String,
+    /// `client_id`: cómo se llama a sí mismo el cliente en `initialize`. Vacío hasta entonces.
+    programa: OnceLock<String>,
     salida: Arc<Salida>,
     /// Hay una caída pendiente de aviso.
     caido: AtomicBool,
@@ -106,14 +110,16 @@ impl Rele {
         esperas: Vec<Duration>,
     ) -> Arc<Self> {
         let mut opciones = demonio::opciones(ctx);
+        let rutas = ContextoRutas::del_proceso();
         opciones.tipo = TipoCliente::Mcp;
         let rele = Arc::new(Self {
             opciones,
             habilitado: demonio::permitido(ctx),
             cliente: Mutex::new(None),
             sesion,
-            ambito: ambito_del_proceso(&ctx.config, &ContextoRutas::del_proceso())
-                .map_or(Valor::Nulo, Valor::Texto),
+            ambito: ambito_del_proceso(&ctx.config, &rutas).map_or(Valor::Nulo, Valor::Texto),
+            carpeta: rutas.cwd,
+            programa: OnceLock::new(),
             salida,
             caido: AtomicBool::new(false),
             esperas,
@@ -134,6 +140,12 @@ impl Rele {
             );
         }
         rele
+    }
+
+    /// Anota cómo se llama el cliente (`clientInfo.name`). Cuenta la primera vez: es el mismo proceso
+    /// toda la sesión.
+    pub fn anotar_programa(&self, nombre: &str) {
+        let _ = self.programa.set(nombre.to_owned());
     }
 
     /// Cierto si hay una conexión viva con el demonio.
@@ -239,6 +251,13 @@ impl Rele {
             ),
             ("session_id", Valor::Texto(self.sesion.clone())),
             ("client_scope", self.ambito.clone()),
+            ("client_cwd", Valor::Texto(self.carpeta.clone())),
+            (
+                "client_id",
+                self.programa
+                    .get()
+                    .map_or(Valor::Nulo, |p| Valor::Texto(p.clone())),
+            ),
         ]);
         let resultado = self.cliente().and_then(|c| {
             c.llamar_por_defecto_notificando("tool.call", params, &|| turno.liberar())

@@ -141,25 +141,40 @@ fn a_respuesta_de_rust(v: &Valor) -> Valor {
     json::leer(&textos::a_texto_de_rust(&t)).unwrap()
 }
 
-/// Divergencia deliberada H1: `pending add` termina su texto con «\n📝 Detalle: …» y `pending edit`
-/// añade `detail` a su JSON, para que se vea lo que quedó guardado (Node no lo enseñaba, y un
+/// Divergencia deliberada: `pending add` termina su texto con «\n📝 Detalle: …» (si lo hay) y la
+/// petición de contárselo al usuario, y `pending edit` añade `detail` y `reviewed` a su JSON, para que se vea lo que quedó guardado (Node no lo enseñaba, y un
 /// detalle mal nombrado se perdía sin rastro). Se quita aquí, en el lado de Rust, para seguir
 /// comparando el resto de la respuesta con las grabaciones de Node, que no se tocan.
-pub(crate) fn sin_detalle_guardado(h: Herramienta, r: Respuesta) -> Respuesta {
+pub(crate) fn sin_lo_que_anade_pending(h: Herramienta, r: Respuesta) -> Respuesta {
     if h != Herramienta::Pending {
         return r;
     }
     match r {
-        Respuesta::Texto(t) => match t.find("\n📝 Detalle: ") {
-            Some(i) => Respuesta::Texto(t[..i].to_string()),
-            None => Respuesta::Texto(t),
-        },
+        Respuesta::Texto(t) => {
+            let corte = t
+                .find("\n📝 Detalle: ")
+                .or_else(|| t.find("\n\nDíselo al usuario en una línea."));
+            Respuesta::Texto(t[..corte.unwrap_or(t.len())].to_string())
+        }
         Respuesta::Json(Valor::Objeto(mut o)) => {
             o.eliminar("detail");
+            o.eliminar("reviewed");
             Respuesta::Json(Valor::Objeto(o))
         }
         otra => otra,
     }
+}
+
+/// `pending done` exige `proof` y Node no la conocía: se añade a los `done` de la grabación que traen
+/// un id, para seguir comparando lo que hacen. La exigencia tiene su prueba en `agenda`.
+fn con_la_prueba_que_exige_done(h: Herramienta, args: &Valor) -> Option<Valor> {
+    let es_done = h == Herramienta::Pending && args.campo("op")?.como_texto() == Some("done");
+    let Valor::Objeto(o) = args else { return None };
+    es_done.then(|| {
+        let mut o = o.clone();
+        o.insertar("proof", Valor::Texto("lo dice la grabación".to_string()));
+        Valor::Objeto(o)
+    })
 }
 
 pub(crate) fn texto<'a>(v: &'a Valor, campo: &str) -> &'a str {
@@ -363,6 +378,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
             preferencias: &PREFERENCIAS_DE_PRUEBA,
             entorno: &entorno,
             ambito: &ambito,
+            origen: &Default::default(),
             presupuesto: &presupuesto,
             existe: &existe,
             ahora: reloj,
@@ -370,6 +386,8 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         };
         let sin_args = paso.campo("sin_args") == Some(&Valor::Booleano(true));
         let args = if sin_args { None } else { paso.campo("args") };
+        let con_prueba = args.and_then(|a| con_la_prueba_que_exige_done(h, a));
+        let args = con_prueba.as_ref().or(args);
         // `set_preference` ya no guarda una preferencia suelta (5.1.0): el estado que Node dejó se
         // reproduce con el alta de siempre y la respuesta no se compara (ver `emular_alta_de_node`).
         let respuesta = if h == Herramienta::SetPreference {
@@ -380,7 +398,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         // H1: lo único que Rust añade a propósito a la respuesta de `pending add`/`edit` es el
         // detalle guardado; se comparan las dos respuestas sin él (la prueba propia del detalle
         // vive en `agenda::pendientes`).
-        let respuesta_comparable = sin_detalle_guardado(h, respuesta.clone());
+        let respuesta_comparable = sin_lo_que_anade_pending(h, respuesta.clone());
         // El efecto del espejo, escrito como lo escribe el demonio: su línea va al registro.
         if let Some(conjunto) = cx.efectos.espejo.take() {
             if let Some(linea) =

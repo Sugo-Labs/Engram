@@ -122,6 +122,13 @@ impl Servidor {
         let params = p.params.as_ref();
         match p.metodo.as_str() {
             "initialize" => {
+                let programa = params
+                    .and_then(|p| p.campo("clientInfo"))
+                    .and_then(|c| c.campo("name"))
+                    .and_then(Valor::como_texto);
+                if let Some(nombre) = programa {
+                    self.rele.anotar_programa(nombre);
+                }
                 let r = validar_inicializar(params)
                     .map(|v| respuesta_inicializar(&v))
                     .map_err(|e| e.mensaje());

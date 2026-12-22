@@ -20,6 +20,14 @@
 
 mod comun;
 
+/// Tabla única de textos que Rust dice distinto de Node (la misma que usan las pruebas del motor).
+#[expect(
+    dead_code,
+    reason = "este fichero se comparte con las pruebas del motor; aquí solo se usa la tabla"
+)]
+#[path = "../src/herramientas/diferencial/textos.rs"]
+mod textos;
+
 const ORACULO: &str = "formato_diferencial_node.json";
 
 use comun::colmena::render_en_forma_de_node;
@@ -386,6 +394,13 @@ fn bloques_de_sparks_como_node() {
             let completo = render_completo(&c.sparks, &opciones, &p, AHORA);
             let indice = render_indice(&c.sparks, &opciones, &p, AHORA);
             let bloque = render_bloque(&c.sparks, &opciones, &p, AHORA);
+            // Del lado de Node solo hay huellas: el texto que diverge se lleva aquí a su forma.
+            let como_node = |t: &str| {
+                textos::TEXTOS_DIVERGENTES
+                    .iter()
+                    .filter(|(d, _, _)| *d == "pendientes")
+                    .fold(t.to_string(), |t, (_, node, rust)| t.replace(rust, node))
+            };
             let propio = Valor::Objeto(Objeto::desde_pares(vec![
                 (
                     "tiers".to_string(),
@@ -395,9 +410,9 @@ fn bloques_de_sparks_como_node() {
                             .map(|x| Valor::Texto(nivel_a_texto(*x).to_string())),
                     ),
                 ),
-                ("bloque".to_string(), Valor::Texto(bloque.clone())),
-                ("completo".to_string(), Valor::Texto(completo.clone())),
-                ("indice".to_string(), Valor::Texto(indice.clone())),
+                ("bloque".to_string(), Valor::Texto(como_node(&bloque))),
+                ("completo".to_string(), Valor::Texto(como_node(&completo))),
+                ("indice".to_string(), Valor::Texto(como_node(&indice))),
             ]));
             assert_eq!(
                 &huella_de_valor(&propio),

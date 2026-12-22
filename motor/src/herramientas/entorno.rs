@@ -17,6 +17,7 @@ use super::recall::EntornoDelRecall;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
 use crate::recall::umbrales_organicos::Umbrales;
+use crate::rutas::directorio_personal;
 use crate::salud::Mundo;
 use std::path::PathBuf;
 
@@ -73,6 +74,8 @@ pub struct EntornoHerramientas {
     /// Zona con la que se pinta la hora local de la agenda (la del sistema salvo que quien llama
     /// fije otra con [`EntornoHerramientas::con_zona`]).
     pub zona: ZonaHoraria,
+    /// Directorio personal del usuario: no agrupa proyectos (ver [`crate::pendientes::cercania`]).
+    pub directorio_personal: Option<String>,
     /// Lo que lee la herramienta `recall`.
     pub recall: EntornoDelRecall,
     /// Carpeta de los anclajes (`<raíz>/data`) para el corte semántico del backend sellado
@@ -114,6 +117,7 @@ impl EntornoHerramientas {
             ambito_local,
             ttl_handoff_ms: ttl_handoff_ms(config),
             zona: ZonaHoraria::Sistema,
+            directorio_personal: directorio_personal(config),
             recall: EntornoDelRecall::nuevo(config, organicos),
             anclajes: None,
             salud: None,

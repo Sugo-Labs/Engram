@@ -55,7 +55,8 @@ Una tubería con nombre o un socket Unix, según el sistema (el mismo contrato e
 ### 4.1 `tool.call` - las tools MCP (superficie principal)
 
 ```
-params:  { name: "<tool MCP>", args: <object>, session_id: "<string>", client_scope?: <string|null> }
+params:  { name: "<tool MCP>", args: <object>, session_id: "<string>", client_scope?: <string|null>,
+           client_cwd?: "<string>", client_id?: "<string>" }
 result:  <objeto de respuesta MCP>
          (shape { content: [...], isError? } - el cliente stdio lo reenvía VERBATIM)
 ```
@@ -69,6 +70,8 @@ result:  <objeto de respuesta MCP>
 - **Por qué el cliente y no el demonio**: el demonio corre con su carpeta de instalación como directorio de trabajo, así que la heurística del nombre de la carpeta de trabajo resolvería «Engram» para CUALQUIER workspace (un `handoff get` sin scope desde otro workspace devolvería el handoff del motor). Solo el proceso llamante conoce el workspace real: los clientes MCP arrancan el stdio con `cwd = raíz del workspace`.
 - **Campo AUSENTE** (cliente antiguo): el demonio NO aplica la heurística de la carpeta de trabajo. Respeta `ENGRAM_PROJECT_SCOPE` si está fijada en su entorno y, si no, resuelve `null` («sin proyecto»). Un null honesto es preferible a estampar «Engram» a todo el mundo.
 - **Compatibilidad bidireccional**: un demonio antiguo IGNORA el campo (los parámetros desconocidos no rompen nada) y un cliente antiguo simplemente no lo manda. Ninguna combinación falla.
+
+**`client_cwd` y `client_id` (OPCIONALES en `tool.call`, desde la 5.2.0):** la carpeta de trabajo del proceso llamante y el programa que lo lanzó (el `clientInfo.name` de su `initialize`). Los usa `pending`: la carpeta, para enseñar los pendientes que caen cerca y apuntar dónde nació cada uno; el programa, para decir quién lo apuntó y quién lo cerró, salvo que la llamada traiga `generated_by_client`. El demonio normaliza el nombre a kebab-case e ignora los valores que no son texto, los demasiado largos y las carpetas de red. **Ausentes**: `pending` se limita al proyecto y no sabe quién apunta. Un demonio anterior los ignora.
 
 **`session_id` (obligatorio en `tool.call`):** identifica la SESIÓN del cliente El cliente MCP genera uno por proceso, al arrancar. El demonio mantiene por `session_id` el estado de la sesión (Sparks ya servidos para el render escalonado, cabecera ya mostrada) y el presupuesto anti-cascada del auto-supersede. **Purga: TTL 24 h desde el último uso** (sweep perezoso al tocar sesiones). Estado volátil: se pierde al reiniciar el demonio (aceptado).
 

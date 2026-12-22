@@ -89,12 +89,13 @@ fn op(args: Option<&Valor>) -> Option<&str> {
     args.and_then(|a| a.campo("op")).and_then(Valor::como_texto)
 }
 
-/// `pending`: `add` se deduplica (repetible); `list` no escribe; `edit`, `done` y `cancel` se
+/// `pending`: `add` se deduplica (repetible, también con `force`: el título idéntico no se duplica) y
+/// `snooze` deja la misma fecha; `list` y `review` no escriben; `edit`, `done`, `cancel` y `reopen` se
 /// comprueban (la segunda `done` ya no encuentra la fila).
 fn efecto_de_pending(args: Option<&Valor>) -> Efecto {
     match op(args) {
-        Some("add") => Efecto::EscrituraRepetible,
-        Some("list") => Efecto::Lectura,
+        Some("add" | "snooze") => Efecto::EscrituraRepetible,
+        Some("list" | "review") => Efecto::Lectura,
         _ => Efecto::EscrituraAComprobar,
     }
 }
@@ -213,6 +214,9 @@ mod pruebas {
         assert_eq!(c("pending", "list"), Efecto::Lectura);
         assert_eq!(c("pending", "done"), Efecto::EscrituraAComprobar);
         assert_eq!(c("pending", "edit"), Efecto::EscrituraAComprobar);
+        assert_eq!(c("pending", "reopen"), Efecto::EscrituraAComprobar);
+        assert_eq!(c("pending", "snooze"), Efecto::EscrituraRepetible);
+        assert_eq!(c("pending", "review"), Efecto::Lectura);
         assert_eq!(c("handoff", "set"), Efecto::EscrituraRepetible);
         assert_eq!(c("handoff", "get"), Efecto::Lectura);
         assert_eq!(c("handoff", "clear"), Efecto::EscrituraAComprobar);

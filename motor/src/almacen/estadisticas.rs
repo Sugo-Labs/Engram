@@ -23,6 +23,7 @@
 
 use super::memorias::contar_filas;
 use super::modelo::{definir_fila, tipo_pendiente, tipo_preferencia, tipo_relevo, CampoFila};
+use super::pendientes::estado::{condiciones, texto_a_embeber};
 use super::sqlite::NumeroJs;
 use super::transaccion::Lectura;
 use super::IdMemoria;
@@ -752,14 +753,18 @@ pub fn memorias_sin_vector(l: &Lectura<'_>) -> Result<i64, ErrorAlmacen> {
     contar(l, SIN_VECTOR)
 }
 
-/// Las memorias que [`memorias_sin_vector`] cuenta, con su trigger (`repair`, paso 1).
+/// Las memorias que [`memorias_sin_vector`] cuenta, con el texto a embeber: su trigger o, si es un
+/// pendiente con condición, el que decide [`texto_a_embeber`] (`repair`, paso 1).
 ///
 /// # Errors
 ///
 /// [`ErrorAlmacen`] si falla la lectura en SQLite.
 pub fn memorias_a_reembeber(l: &Lectura<'_>) -> Result<Vec<(IdMemoria, String)>, ErrorAlmacen> {
+    let condiciones = condiciones(l)?;
     Ok(l.conexion().preparar(SIN_VECTOR_FILAS)?.filas(&[], |f| {
-        Ok((IdMemoria::leer(f, 0)?, f.texto(1)?.to_owned()))
+        let id = IdMemoria::leer(f, 0)?;
+        let condicion = condiciones.get(&id).map(String::as_str);
+        Ok((id, texto_a_embeber(f.texto(1)?, condicion).into_owned()))
     })?)
 }
 

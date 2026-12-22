@@ -64,7 +64,8 @@ fn pending_enseña_el_detalle_guardado() {
         r#"{"op":"add","action":"Llamar","detail":"con el presupuesto","project_scope":"p"}"#,
     );
     assert!(
-        !error && t.ends_with("\n📝 Detalle: con el presupuesto"),
+        !error
+            && t.ends_with("\n📝 Detalle: con el presupuesto\n\nDíselo al usuario en una línea."),
         "{t}"
     );
     let id = id_de(&t);
@@ -82,7 +83,7 @@ fn pending_enseña_el_detalle_guardado() {
         3.0,
         "S1",
         "pending",
-        r#"{"op":"add","action":"Otra cosa","detail":"   ","project_scope":"p"}"#,
+        r#"{"op":"add","action":"Otra cosa","detail":"   ","project_scope":"p","force":true}"#,
     );
     assert!(!error && !t.contains("Detalle"), "{t}");
     let otra = id_de(&t);
@@ -110,7 +111,7 @@ fn pending_por_el_demonio() {
     );
     assert!(!error, "{t}");
     assert!(
-        t.ends_with("creada.\n\n🎯 Revisar el informe\n🔔 Cue: event (aflora por contexto)"),
+        t.ends_with("creada.\n\n🎯 Revisar el informe\n🔔 Cue: event (aflora por contexto)\n\nDíselo al usuario en una línea."),
         "{t}"
     );
     let id = id_de(&t);
@@ -127,7 +128,7 @@ fn pending_por_el_demonio() {
         3.0,
         "S1",
         "pending",
-        &format!(r#"{{"op":"done","id":{id}}}"#),
+        &format!(r#"{{"op":"done","id":{id},"proof":"enviado"}}"#),
     );
     assert!(!error, "{t}");
     assert_eq!(
@@ -142,6 +143,65 @@ fn pending_por_el_demonio() {
         r#"{"op":"list","project_scope":"p"}"#,
     );
     assert_eq!(t, "📋 No hay acciones pendientes.");
+}
+
+/// El canal dice en qué carpeta está la sesión y qué programa es: con eso se sabe qué cae cerca y quién
+/// apunta y cierra. Una llamada que no lo manda no borra lo que ya se sabía.
+#[test]
+fn el_canal_dice_la_carpeta_y_el_programa_de_la_sesion() {
+    let (a, _) = montar("da-canal");
+    let taller = a.dir.join("Taller");
+    std::fs::create_dir_all(taller.join("Motor")).unwrap();
+    let mut c = a.cruda_autenticada();
+    let mut n = 0.0;
+    let mut pedir = |args: Valor, canal: &[(&str, Valor)]| {
+        n += 1.0;
+        let mut p = engram_motor::json::Objeto::new();
+        p.insertar("name", Valor::Texto("pending".into()));
+        p.insertar("args", args);
+        p.insertar("session_id", Valor::Texto("S1".into()));
+        for (k, v) in canal {
+            p.insertar(*k, v.clone());
+        }
+        let r = c.llamar(n, "tool.call", Valor::Objeto(p));
+        r.campo("result")
+            .and_then(|r| r.campo("content"))
+            .and_then(Valor::como_lista)
+            .and_then(|l| l[0].campo("text"))
+            .and_then(Valor::como_texto)
+            .unwrap()
+            .to_owned()
+    };
+    let canal = [
+        ("client_scope", Valor::Texto("Taller".into())),
+        (
+            "client_cwd",
+            Valor::Texto(taller.to_string_lossy().into_owned()),
+        ),
+        ("client_id", Valor::Texto("Claude Code".into())),
+    ];
+    let t = pedir(
+        json(r#"{"op":"add","action":"Engrasar","project_scope":"Motor"}"#),
+        &canal,
+    );
+    assert!(t.contains("creada"), "{t}");
+    let id = id_de(&t);
+    let t = pedir(json(r#"{"op":"list"}"#), &[]);
+    assert!(
+        t.contains("Engrasar") && t.contains("«Motor» · apuntado por claude-code"),
+        "{t}"
+    );
+    // Lo que no vale se ignora.
+    let t = pedir(
+        json(&format!(r#"{{"op":"done","id":{id},"proof":"hecho"}}"#)),
+        &[
+            ("client_cwd", Valor::Texto("relativa".into())),
+            ("client_id", Valor::Numero(3.0)),
+        ],
+    );
+    assert!(t.contains("cumplida"), "{t}");
+    let t = pedir(json(r#"{"op":"list","closed":true}"#), &[]);
+    assert!(t.contains("cerrado por claude-code"), "{t}");
 }
 
 /// Token de una propuesta de `set_preference`.
@@ -347,7 +407,7 @@ fn el_reloj_de_toques_despierta_al_oido() {
     );
     let (t, error) = herramienta(&mut c, 1.0, "S1", "pending", &args);
     assert!(
-        !error && t.ends_with("⏰ Despertará la sesión a su hora"),
+        !error && t.contains("⏰ Despertará la sesión a su hora\n"),
         "{t}"
     );
     let id = id_de(&t);

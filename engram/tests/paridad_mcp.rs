@@ -22,6 +22,8 @@
 //! DIFERENCIA DELIBERADA CON NODE: las descripciones de `recall` y `mark_useful` no presumen un gancho que inyecte Sparks. `mcp-reales.json` se editó a propósito en esas dos frases.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040, y la descripción de `set_preference` remite a la guía del genoma. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros; también el aviso de operación desconocida y el final de un alta. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
 
 mod paridad;
 
@@ -154,6 +156,41 @@ fn cierre_de_entrada_es_limpio_con_demonio() {
     let o = ejecutar(&s);
     assert_eq!(o.codigo, Some(0));
     assert_eq!(o.lineas, vec![r#"{"result":{},"jsonrpc":"2.0","id":1}"#]);
+}
+
+/// Quién apunta un pendiente y desde dónde lo sabe el demonio porque lo dice cada llamada: la carpeta de
+/// trabajo de este proceso y el nombre que dio el cliente en `initialize` (antes de él, `null`).
+#[test]
+fn cada_llamada_dice_la_carpeta_y_el_programa() {
+    let _g = serie();
+    let llamada = r#"{"name":"stats","arguments":{}}"#;
+    let s = Sesion::nueva("canal", Demonio::Falso(config_con_stats(None, "ok")))
+        .envia(&pet("1", "tools/call", Some(llamada)))
+        .espera(1)
+        .envia(&pet(
+            "2",
+            "initialize",
+            Some(r#"{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}"#),
+        ))
+        .espera(2)
+        .envia(&pet("3", "tools/call", Some(llamada)))
+        .espera(3);
+    let o = ejecutar(&s);
+    let params: Vec<_> = o
+        .peticiones
+        .as_deref()
+        .unwrap()
+        .lines()
+        .map(|l| engram_motor::json::leer(l).unwrap())
+        .filter(|v| v.campo("metodo").and_then(|m| m.como_texto()) == Some("tool.call"))
+        .map(|v| v.campo("params").unwrap().clone())
+        .collect();
+    let texto = |i: usize, k: &str| params[i].campo(k).unwrap().como_texto().map(str::to_owned);
+    assert_eq!(params.len(), 2, "{:?}", o.peticiones);
+    assert_eq!(texto(0, "client_id"), None);
+    assert_eq!(texto(1, "client_id").as_deref(), Some("claude-code"));
+    let carpeta = std::path::PathBuf::from(texto(1, "client_cwd").unwrap());
+    assert!(carpeta.join("Cargo.toml").is_file(), "{carpeta:?}");
 }
 
 // ---------------------------------------------------------------------------

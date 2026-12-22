@@ -345,6 +345,7 @@ fn health_como_el_de_node() {
             preferencias: &PREFERENCIAS_DE_PRUEBA,
             entorno: &entorno,
             ambito: &Ambito::SinInformar,
+            origen: &Default::default(),
             presupuesto: &presupuesto,
             existe: &existe,
             ahora,

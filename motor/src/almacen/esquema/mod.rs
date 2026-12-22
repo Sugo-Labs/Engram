@@ -6,14 +6,16 @@
 //! - 1: Engram de Node 3.23+ y 4.x, y lo que deja la migración 1 de aquí;
 //! - 2: esquema de Rust 5.0 con vectores propios (tablas normales en vez de `vec0`);
 //! - 3: esquema de Rust 5.1 con las capas de preferencias (registro de capas, marcas de los hooks,
-//!   historial y propuestas del conjunto, y las columnas `capa` y `orden` de `memories`).
+//!   historial y propuestas del conjunto, y las columnas `capa` y `orden` de `memories`);
+//! - 4: esquema de Rust 5.2 con la vida de los pendientes (su estado y el histórico de cerrados).
 //!
 //! Reparto: `base` es la migración 1 (porte de `migrate` de Node, sin `vec0`); `vectores` es la
 //! migración 2 y la absorción de lo que un Engram 4.x escriba después, apoyada en `vec0` (el
 //! decodificador de las sombras de sqlite-vec) y en `copia_previa` (la copia antes y las
 //! comprobaciones y el `VACUUM` después, que no caben en una transacción); `capas` es la
 //! migración 3 (aditiva, con los ayudantes de `base`; su copia previa la hace también
-//! `copia_previa`, sin cierre posterior); `arreglos` son los
+//! `copia_previa`, sin cierre posterior); `vida_pendientes` es la migración 4, con el mismo
+//! patrón que la 3; `arreglos` son los
 //! arreglos de datos idempotentes (F-8, DA-9) que corren dentro de la 2 y de la absorción;
 //! `huella` verifica.
 //!
@@ -37,6 +39,7 @@ pub mod huella;
 pub mod restauracion;
 pub mod vec0;
 mod vectores;
+pub(crate) mod vida_pendientes;
 
 pub use copia_previa::{
     apartar_previa_de_la_migracion, hacer_copia_previa, huella_antes_de_migrar, CierreMigracion,
@@ -59,6 +62,8 @@ mod pruebas_capas;
 pub(crate) mod pruebas_copia_previa;
 #[cfg(test)]
 mod pruebas_vectores;
+#[cfg(test)]
+mod pruebas_vida_pendientes;
 
 use crate::almacen::sqlite::{Conexion, GuardaDeTransaccion, TipoTransaccion};
 use crate::error::ErrorAlmacen;
@@ -101,11 +106,16 @@ pub const MIGRACIONES: &[Migracion] = &[
     (1, "esquema de Node", migracion_1),
     (2, "vectores propios", vectores::migracion_2),
     (VERSION_CAPAS, "capas de preferencias", capas::migracion_3),
+    (
+        VERSION_PENDIENTES,
+        "vida de los pendientes",
+        vida_pendientes::migracion_4,
+    ),
 ];
 
 /// Mayor `user_version` que este ejecutable sabe llevar. Un fichero con una versión mayor lo
 /// dejó una versión posterior de Engram y no se toca ([`ErrorAlmacen::EsquemaFuturo`]).
-pub const VERSION_MAXIMA: u32 = 3;
+pub const VERSION_MAXIMA: u32 = 4;
 
 /// Número de la migración 1 y de la versión en la que Node deja la base («esquema de Node»).
 const VERSION_NODE: u32 = 1;
@@ -114,9 +124,12 @@ const VERSION_NODE: u32 = 1;
 /// 4.x recree, que se absorben).
 const VERSION_VECTORES: u32 = 2;
 
-/// Versión de la migración de las capas de preferencias (5.1.0). Debe coincidir con
-/// [`VERSION_MAXIMA`] mientras sea la última.
+/// Versión de la migración de las capas de preferencias (5.1.0).
 const VERSION_CAPAS: u32 = 3;
+
+/// Versión de la migración de la vida de los pendientes (5.2.0). Debe coincidir con
+/// [`VERSION_MAXIMA`] mientras sea la última.
+const VERSION_PENDIENTES: u32 = 4;
 
 /// Resultado de [`preparar`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -174,6 +187,17 @@ pub fn leer_version(c: &Conexion) -> Result<i64, ErrorAlmacen> {
 /// Los de [`leer_version`].
 pub fn tiene_esquema_de_capas(c: &Conexion) -> Result<bool, ErrorAlmacen> {
     Ok(leer_version(c)? >= i64::from(VERSION_CAPAS))
+}
+
+/// ¿Tiene este fichero ya las tablas de la vida de los pendientes (migración 4 o posterior)? Mismo
+/// papel que [`tiene_esquema_de_capas`]: en solo lectura sobre una base sin migrar, sus dueños
+/// devuelven los valores por defecto en vez de fallar por una tabla que aún no existe.
+///
+/// # Errors
+///
+/// Los de [`leer_version`].
+pub(crate) fn tiene_vida_de_pendientes(c: &Conexion) -> Result<bool, ErrorAlmacen> {
+    Ok(leer_version(c)? >= i64::from(VERSION_PENDIENTES))
 }
 
 /// Esquema (`user_version`) de la base de `ruta` SIN migrar ni escribir nada: `None` si el fichero

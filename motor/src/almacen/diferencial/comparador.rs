@@ -65,7 +65,7 @@ use super::resultados::{
     vecinos_sin_huerfanos, Comparacion,
 };
 use crate::almacen::ciclo::MENSAJE_SIN_VECTOR;
-use crate::almacen::esquema::{capas, Espacio};
+use crate::almacen::esquema::{capas, vida_pendientes, Espacio};
 use crate::json::Valor as Json;
 
 /// Una diferencia amparada por una divergencia del catálogo.
@@ -485,6 +485,12 @@ pub(super) fn comparar_esquema(
             .nth(2)
             .is_some_and(|t| capas::TABLAS.contains(&t))
     };
+    let es_de_pendientes = |l: &String| {
+        l.split('|')
+            .nth(2)
+            .is_some_and(|t| vida_pendientes::TABLAS.contains(&t))
+    };
+    let nuevos_pendientes = rust_esquema.iter().filter(|l| es_de_pendientes(l)).count();
     let nuevos = rust_esquema.iter().filter(|l| es_de_vectores(l)).count();
     let nuevos_capas = rust_esquema.iter().filter(|l| es_de_capas(l)).count();
     // MIG-3: las dos columnas nuevas de `memories` se añaden al final de su `CREATE TABLE`; se
@@ -499,26 +505,31 @@ pub(super) fn comparar_esquema(
     };
     let rust_propio: Vec<String> = rust_esquema
         .iter()
-        .filter(|l| !es_de_vectores(l) && !es_de_capas(l))
+        .filter(|l| !es_de_vectores(l) && !es_de_capas(l) && !es_de_pendientes(l))
         .map(sin_la_3)
         .collect();
     let rust_comparable: Vec<&String> = rust_propio.iter().collect();
 
-    if (node_version, rust_version) == (1, 3) {
+    if (node_version, rust_version) == (1, 4) {
         inf.amparo(
             Divergencia::Mig2,
             "esquema",
-            format!("user_version 1 -> 3 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
+            format!("user_version 1 -> 4 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
         );
         inf.amparo(
             Divergencia::Mig3,
             "esquema",
             format!("{nuevos_capas} objetos de esquema nuevos de las capas y las columnas capa y orden de memories"),
         );
+        inf.amparo(
+            Divergencia::Mig4,
+            "esquema",
+            format!("{nuevos_pendientes} objetos de esquema nuevos de la vida de los pendientes"),
+        );
     } else {
         inf.fallo(
             "esquema",
-            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 3)"),
+            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 4)"),
         );
     }
     let node_refs: Vec<&String> = node_esquema.iter().collect();

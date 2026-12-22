@@ -355,7 +355,7 @@ fn seccion_de_pendientes<B: Base>(
             return None;
         }
         let mostradas = &propias[..n.min(propias.len())];
-        let mut bloque = render_pendientes(mostradas, ahora);
+        let mut bloque = render_pendientes(mostradas, ahora, e.herramientas.zona);
         if propias.len() > mostradas.len() {
             bloque.push_str(&format!(
                 "\n*(+{} pendientes más — `pending list`)*",

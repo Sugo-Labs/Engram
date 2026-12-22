@@ -18,6 +18,7 @@ use crate::almacen::ciclo::{cabeza_activa, cadena};
 use crate::almacen::grafo::poner_entidades;
 use crate::almacen::memorias::{cambiar, por_id_ligera, CamposEditables};
 use crate::almacen::modelo::MemoriaLigera;
+use crate::almacen::pendientes::estado::{leer as leer_estado, texto_a_embeber};
 use crate::almacen::IdMemoria;
 use crate::captura::sanear_carga_de_memoria;
 use crate::compat_js::recortar_js;
@@ -160,7 +161,20 @@ fn corregir<B: Base>(
             _ => Ok(None),
         }
     };
-    let v_trigger = vector(&editables.trigger)?;
+    // Un pendiente con condición se busca por las dos cosas: corregir su título no la puede perder.
+    let titulo = match &editables.trigger {
+        Some(Some(t)) => {
+            let estado = cx
+                .base
+                .con(|a| a.leer(|l| leer_estado(l, id)))
+                .map_err(|e| e.mensaje_cliente())?;
+            Some(Some(
+                texto_a_embeber(t, estado.condicion.as_deref()).into_owned(),
+            ))
+        }
+        _ => None,
+    };
+    let v_trigger = vector(&titulo)?;
     let v_leccion = vector(&editables.lesson)?;
     let actualizada = cx
         .base

@@ -19,6 +19,8 @@
 //! DIFERENCIA DELIBERADA CON NODE: las descripciones de `recall` y `mark_useful` no presumen un gancho que inyecte Sparks. El oráculo se editó a propósito en esas dos frases; NO se regenera.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (guía de preferencias): la descripción de `set_preference` remite a la guía del genoma. El oráculo se editó a propósito en esa frase; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros. El oráculo se editó a propósito en esos textos; NO se regenera.
 
 mod comun;
 

@@ -374,6 +374,25 @@ fn normalizar_peticiones(texto: &str, cajon: &Path) -> String {
         .collect()
 }
 
+/// DIFERENCIA DELIBERADA CON NODE: cada `tool.call` dice además la carpeta de la sesión y el programa
+/// (`client_cwd`, `client_id`). Se quitan de lo observado para seguir comparando el resto; que viajan
+/// lo prueba `cada_llamada_dice_la_carpeta_y_el_programa`.
+fn sin_lo_que_node_no_mandaba(peticiones: &str) -> String {
+    peticiones
+        .lines()
+        .map(|l| {
+            let Ok(Valor::Objeto(mut linea)) = leer(l) else {
+                return format!("{l}\n");
+            };
+            if let Some(Valor::Objeto(p)) = linea.obtener_mut("params") {
+                p.eliminar("client_cwd");
+                p.eliminar("client_id");
+            }
+            format!("{}\n", escribir(&Valor::Objeto(linea)).unwrap())
+        })
+        .collect()
+}
+
 fn ejecutar_paso(
     paso: &Paso,
     respuestas: Option<usize>,
@@ -453,10 +472,14 @@ pub fn comparar(sesion: &Sesion, esperado: &Observado, obtenido: &Observado) -> 
             esperado.codigo, obtenido.codigo
         ));
     }
-    if esperado.peticiones != obtenido.peticiones {
+    let peticiones = obtenido
+        .peticiones
+        .as_deref()
+        .map(sin_lo_que_node_no_mandaba);
+    if esperado.peticiones != peticiones {
         dif.push(format!(
             "peticiones al demonio:\n   esperadas: {:?}\n   obtenidas: {:?}",
-            esperado.peticiones, obtenido.peticiones
+            esperado.peticiones, peticiones
         ));
     }
     if dif.is_empty() {

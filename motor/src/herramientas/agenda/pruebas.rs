@@ -12,14 +12,14 @@ use crate::almacen::preferencias::{guardar_preferencia, leer_conjunto, Conjunto,
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::almacen::{Almacen, IdMemoria, Opciones};
 use crate::config::Config;
-use crate::demonio::sesiones::Ambito;
+use crate::demonio::sesiones::{Ambito, Origen};
 use crate::formato::preferencias::render_base_e_indice;
 use crate::json;
 use crate::reranker::proveedor::SinReranker;
 use std::collections::HashSet;
 use std::sync::Mutex;
 
-struct SesionVacia;
+pub(super) struct SesionVacia;
 impl SesionDeRender for SesionVacia {
     fn servidos(&self) -> HashSet<IdMemoria> {
         HashSet::new()
@@ -30,7 +30,7 @@ impl SesionDeRender for SesionVacia {
     fn anotar(&self, _: &[IdMemoria]) {}
 }
 
-struct SinTope;
+pub(super) struct SinTope;
 impl PresupuestoAuto for SinTope {
     fn limites(&self) -> (u32, u32) {
         (0, 0)
@@ -98,6 +98,7 @@ impl Banco {
             preferencias: sesion,
             entorno: &self.entorno,
             ambito: &Ambito::SinInformar,
+            origen: &Origen::default(),
             presupuesto: &SinTope,
             existe: &existe,
             ahora: 1_780_000_000_000,

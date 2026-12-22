@@ -13,7 +13,7 @@
 //! En Node el registro de la petición viaja con `AsyncLocalStorage` porque los manejadores
 //! ceden el control con `await`; aquí se pasa explícito (cada manejador recibe lo que necesita).
 //!
-//! Puerta pública: [`Sesiones`], [`Sesion`], [`Ambito`], [`AutoSupersede`], [`TTL_SESION_MS`].
+//! Puerta pública: [`Sesiones`], [`Sesion`], [`Ambito`], [`Origen`], [`nombre_de_cliente`], [`AutoSupersede`], [`TTL_SESION_MS`].
 
 use crate::almacen::preferencias::Repaso;
 use crate::almacen::IdMemoria;
@@ -75,6 +75,38 @@ impl Ambito {
     }
 }
 
+/// Desde dónde y con qué trabaja una sesión, según el canal. Un cliente anterior no lo manda y queda
+/// sin saber: nada lo exige.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Origen {
+    /// Carpeta de trabajo de la sesión (`client_cwd`), ya aceptada por
+    /// [`crate::rutas::ajena::carpeta_ajena`].
+    pub carpeta: Option<String>,
+    /// Programa cliente (`client_id`), en kebab-case: `claude-code`, `antigravity`...
+    pub cliente: Option<String>,
+}
+
+/// Máximo de caracteres de un nombre de cliente.
+const MAX_NOMBRE_DE_CLIENTE: usize = 40;
+
+/// El nombre de un cliente en kebab-case («Claude Code» y «claude-code» son el mismo), acotado:
+/// acaba en líneas que lee un modelo y lo manda otro programa. `None` si no queda nada.
+pub fn nombre_de_cliente(crudo: &str) -> Option<String> {
+    let mut nombre = String::new();
+    for c in crudo.chars() {
+        if nombre.chars().count() >= MAX_NOMBRE_DE_CLIENTE {
+            break;
+        }
+        if c.is_alphanumeric() {
+            nombre.extend(c.to_lowercase());
+        } else if !nombre.is_empty() && !nombre.ends_with('-') {
+            nombre.push('-');
+        }
+    }
+    let nombre = nombre.trim_end_matches('-');
+    (!nombre.is_empty()).then(|| nombre.to_owned())
+}
+
 /// Tope anti-cascada del auto-supersede de una sesión.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutoSupersede {
@@ -109,6 +141,8 @@ pub struct Sesion {
     pub auto_supersede: AutoSupersede,
     /// Scope del workspace del cliente.
     pub ambito: Ambito,
+    /// Carpeta y programa del cliente.
+    pub origen: Origen,
     /// Capas de preferencias que la sesión ha leído en modo repaso y en qué revisión: lo que
     /// `set_preference` exige antes de aceptar un plan. Volátil como el resto de la sesión:
     /// perderlo solo obliga a repasar de nuevo.

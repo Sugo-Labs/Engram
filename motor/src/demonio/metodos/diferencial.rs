@@ -13,6 +13,10 @@
 //! DIFERENCIA DELIBERADA CON NODE, las capas en las interfaces: el snapshot añade la lista `capas`
 //! junto a las preferencias. El oráculo se editó a propósito en el mismo commit.
 //!
+//! DIFERENCIA DELIBERADA CON NODE, la vida de los pendientes: el snapshot los da con su estado (quién
+//! los apuntó, a qué esperan). Se quita del lado de Rust, sin tocar el oráculo; ver
+//! [`sin_la_vida_de_los_pendientes`].
+//!
 //! El oráculo ejecutó cada método sobre una base con datos de todas las clases (topics, sin topic
 //! nulo y vacío, compartidos, supersedidos, preferencias, pendientes de dos proyectos, handoff y
 //! traza de la colmena) a reloj congelado, y guarda el resultado ENTERO (o el error con el código
@@ -22,6 +26,7 @@
 use super::panel::{compartir, entregas, foto, listar};
 use crate::almacen::diferencial::estado::{diferencias, Diferencia, Estado};
 use crate::almacen::diferencial::jugador::{fijar_reloj, reloj_del_arnes};
+use crate::almacen::modelo::Pendiente;
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::almacen::{Almacen, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
 use crate::config::Config;
@@ -29,7 +34,7 @@ use crate::demonio::reparto::Resultado;
 use crate::error::ErrorTuberia;
 use crate::herramientas::diferencial::congelado::cargar;
 use crate::herramientas::diferencial::texto;
-use crate::json::{escribir, Valor};
+use crate::json::{escribir, Objeto, Valor};
 use crate::sincro::bloquear;
 use std::sync::Mutex;
 
@@ -52,6 +57,29 @@ fn igual(real: &Valor, esperado: &Valor, lugar: &str) {
         trozo(&r),
         trozo(&e)
     );
+}
+
+/// El snapshot con los pendientes como los daba Node: sus claves, sin las del estado.
+fn sin_la_vida_de_los_pendientes(foto: Valor) -> Valor {
+    let Valor::Objeto(mut o) = foto else {
+        return foto;
+    };
+    if let Some(Valor::Lista(filas)) = o.obtener("pendientes").cloned() {
+        let como_node = |f: Valor| match f {
+            Valor::Objeto(p) => Valor::Objeto(p.iter().fold(Objeto::new(), |mut n, (k, v)| {
+                if Pendiente::CLAVES_DE_NODE.contains(&k) {
+                    n.insertar(k, v.clone());
+                }
+                n
+            })),
+            otro => otro,
+        };
+        o.insertar(
+            "pendientes",
+            Valor::Lista(filas.into_iter().map(como_node).collect()),
+        );
+    }
+    Valor::Objeto(o)
 }
 
 /// El `code` que el router de Node asigna a un error del demonio.
@@ -101,7 +129,10 @@ fn los_metodos_del_panel_son_los_de_node() {
         fijar_reloj(ahora);
         let params = paso.campo("params").unwrap();
         let (r, indice): (Resultado, usize) = match metodo {
-            "admin.snapshot" => (foto(&base, params, &config, ahora), 0),
+            "admin.snapshot" => (
+                foto(&base, params, &config, ahora).map(sin_la_vida_de_los_pendientes),
+                0,
+            ),
             "admin.list" => (listar(&base, params), 1),
             "admin.serves" => (entregas(&base, params), 2),
             "admin.share" => (compartir(&base, params), 3),

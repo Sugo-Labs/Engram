@@ -7,7 +7,7 @@
 //! Puerta pública: [`pending`], [`handoff`], [`get_preferences`] y [`set_preference`].
 
 mod handoff;
-mod pendientes;
+pub(crate) mod pendientes;
 mod preferencias;
 mod propuesta;
 
@@ -18,3 +18,5 @@ pub use propuesta::set_preference;
 
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_pendientes;

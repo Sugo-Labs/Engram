@@ -20,6 +20,7 @@ use crate::almacen::transaccion::Lectura;
 use crate::almacen::Espacio;
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
+use std::collections::HashSet;
 
 /// Filas de los vecinos (`Retrieval.js:707-715`): activas y, si se pide, distintas del excluido.
 /// `?2` es el interruptor del excluido y `?3` su id (`m.id != ?` de Node, con el `Number` como
@@ -97,8 +98,36 @@ pub fn candidatos_similares(
     excluir: Option<IdMemoria>,
     umbral: f64,
 ) -> Result<Vec<CandidatoSimilar>, ErrorAlmacen> {
+    buscar(l, consulta, top_k, excluir, None, umbral)
+}
+
+/// [`candidatos_similares`] solo entre las memorias `admitidas`: para quien compara dentro de un
+/// grupo (los pendientes de un proyecto) sin que los vecinos de fuera le ocupen los huecos.
+///
+/// # Errors
+///
+/// Los de [`candidatos_similares`].
+pub fn candidatos_similares_entre(
+    l: &Lectura<'_>,
+    consulta: &[f32],
+    top_k: usize,
+    admitidas: &HashSet<IdMemoria>,
+    umbral: f64,
+) -> Result<Vec<CandidatoSimilar>, ErrorAlmacen> {
+    buscar(l, consulta, top_k, None, Some(admitidas), umbral)
+}
+
+fn buscar(
+    l: &Lectura<'_>,
+    consulta: &[f32],
+    top_k: usize,
+    excluir: Option<IdMemoria>,
+    admitidas: Option<&HashSet<IdMemoria>>,
+    umbral: f64,
+) -> Result<Vec<CandidatoSimilar>, ErrorAlmacen> {
     comprobar_dimension(l, consulta, "findSimilarCandidates: queryEmbedding")?;
-    let vecinos = l.vecinos(Espacio::Trigger, consulta, top_k.saturating_mul(3), None)?;
+    let k = top_k.saturating_mul(3);
+    let vecinos = l.vecinos(Espacio::Trigger, consulta, k, admitidas)?;
     if vecinos.is_empty() {
         return Ok(Vec::new());
     }

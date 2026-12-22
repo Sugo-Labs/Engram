@@ -26,6 +26,7 @@
 //! [`construir_cabecera`], [`pie_de_pendiente`], [`linea_de_supersede`], [`icono_de_frescura`],
 //! [`huele_a_podrido`], [`detectar_pares_de_refinamiento`], [`desempate_por_fecha`].
 
+use super::agenda::orden_de_cierre;
 use crate::almacen::modelo::TIPO_PENDIENTE;
 use crate::almacen::IdMemoria;
 use crate::compat_js::{a_fijo_js, cortar_utf16, iso_desde_ms, longitud_utf16};
@@ -598,7 +599,7 @@ pub fn construir_cabecera(
 /// pendiente cumplida sin cerrar es un error de comisión: el siguiente agente la re-ejecuta).
 pub fn pie_de_pendiente(s: &Spark) -> Option<String> {
     match (s.tipo.as_deref(), s.id) {
-        (Some(TIPO_PENDIENTE), Some(id)) => Some(format!("→ al cumplirla: `pending done {id}`")),
+        (Some(TIPO_PENDIENTE), Some(id)) => Some(format!("→ {}", orden_de_cierre(id))),
         _ => None,
     }
 }

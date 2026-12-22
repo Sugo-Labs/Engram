@@ -52,7 +52,7 @@ pub use candidatos::{candidatos, filas_que_pasan, Candidato, FiltrosRecall};
 pub(in crate::almacen) use compartibles::{sql_compartible, sql_visible};
 pub use compartibles::{vecinos_compartibles, FilaCompartible};
 pub use corpus::vectores_de_activas;
-pub use duplicados::{candidatos_similares, CandidatoSimilar};
+pub use duplicados::{candidatos_similares, candidatos_similares_entre, CandidatoSimilar};
 pub use lexico::rango_lexico;
 pub use obsoletas::{hermanas_obsoletas, HermanaObsoleta, OpcionesObsoletas};
 pub use propiedades::{hijas_directas, muestra_para_duplicados, supersedidas, MuestraDuplicado};
