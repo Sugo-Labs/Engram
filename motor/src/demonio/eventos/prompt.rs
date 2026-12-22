@@ -3,27 +3,29 @@
 //!
 //! Turno, en el orden de Node: línea de hora (siempre primera, arriba del bloque de Engram) ->
 //! arranque de la sesión si es su primera materialización ([`super::arranque`]) -> toque en el
-//! hombro (taps del genoma) -> pendientes vencidas. Cada paso accesorio va aislado: su fallo se
-//! anota y el turno sigue. La telemetría del canario, que embebe, no es un paso del turno: con la
+//! hombro (taps del genoma) -> los pendientes ([`super::pendientes`]) -> pendientes vencidas. Cada paso
+//! accesorio va aislado: su fallo se anota y el turno sigue. La telemetría del canario, que embebe, no es un paso del turno: con la
 //! respuesta ya compuesta se encarga a quien la hace aparte ([`super::canario_turno`]).
 //!
 //! Puerta pública: [`user_prompt`], [`session_start`].
 
-use super::arranque::{arrancar, Arranque, Origen};
+use super::arranque::{arrancar, Arranque, Origen, TOPE_DE_SALIDA};
 use super::canario_turno::encargar_medida;
+use super::pendientes::{al_empezar_sesion as olvidar_pendientes, primer_mensaje, Hablado};
 use super::vencidas::avisos_de_vencidas;
 use super::zona::linea_de_hora;
 use super::{EntornoEvento, Entrada};
 use crate::compat_js::{a_cadena_js, es_verdadero_js, longitud_utf16, recortar_js};
+use crate::formato::agenda::TOPE_DEL_BLOQUE;
 use crate::herramientas::contexto::Base;
 use crate::hooks::genoma::{ruta_genoma, Genoma};
 use crate::hooks::guardas::servidor::al_empezar_sesion;
 use crate::hooks::taps;
 use crate::json::Valor;
 
-/// Longitud mínima (unidades UTF-16) del prompt para que el hook haga algo. Dueño único del
-/// umbral: lo usa también la decisión de despachar el evento sin abrir nada.
-pub const LONGITUD_MINIMA_PROMPT: usize = 5;
+/// Longitud mínima (unidades UTF-16) del prompt para que el hook haga algo más que decir los
+/// pendientes: esos se dicen también si el usuario solo saluda.
+const LONGITUD_MINIMA_PROMPT: usize = 5;
 
 /// Un campo del payload como cadena si es verdadero en JS (`event.x || undefined`).
 fn campo_verdadero(entrada: &Entrada<'_>, nombre: &str) -> Option<String> {
@@ -49,7 +51,7 @@ fn id_de_sesion(entrada: &Entrada<'_>, defecto: &str) -> String {
 pub fn user_prompt<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> String {
     let prompt = match entrada.campo("prompt") {
         Some(Valor::Texto(t)) if longitud_utf16(recortar_js(t)) >= LONGITUD_MINIMA_PROMPT => t,
-        _ => return String::new(),
+        _ => return primer_mensaje(e, entrada).texto,
     };
     let id = id_de_sesion(entrada, "claude-code-default");
     let cwd = campo_verdadero(entrada, "cwd");
@@ -91,7 +93,18 @@ pub fn user_prompt<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> 
         Some(Valor::Texto(s)) => Some(s.as_str()),
         _ => None,
     };
-    for linea in avisos_de_vencidas(e, sesion_texto) {
+    // Si el arranque ha viajado en este mensaje y los dos no caben bajo el tope del cliente, los
+    // pendientes esperan al siguiente: recortados, el modelo leería la mitad de la lista.
+    let hablado = if longitud_utf16(&salida) + TOPE_DEL_BLOQUE <= TOPE_DE_SALIDA {
+        primer_mensaje(e, entrada)
+    } else {
+        Hablado::default()
+    };
+    if !hablado.texto.is_empty() {
+        salida.push_str("\n\n");
+        salida.push_str(&hablado.texto);
+    }
+    for linea in avisos_de_vencidas(e, sesion_texto, &hablado.dichos) {
         if !salida.is_empty() {
             salida.push_str("\n\n");
         }
@@ -135,6 +148,7 @@ pub fn session_start<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -
     if let Some(aviso) = al_empezar_sesion(e.base, &id, origen) {
         e.avisar(aviso);
     }
+    olvidar_pendientes(e, &id, origen);
     arrancar(
         e,
         &Arranque {

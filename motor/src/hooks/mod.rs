@@ -24,10 +24,11 @@
 //! reutiliza su temporizador de seguridad).
 //!
 //! Los taps de herramienta (`pretooluse`, `posttooluse`) y `subagent-stop` consultan además al
-//! demonio por las guardas de las capas de preferencias ([`guardas`]), sin arrancarlo si no está.
+//! demonio por las guardas de las capas de preferencias ([`guardas`]), sin arrancarlo si no está; y
+//! `posttooluse`, `antigravity-tool` y `stop`, por los pendientes ([`pendientes`]), igual.
 //!
 //! Puerta pública: [`Contexto`], [`Resultado`], [`Hook`], [`HOOKS`], [`buscar`],
-//! [`ejecutar_proceso`], [`ejecutar_con`].
+//! [`ejecutar_proceso`], [`ejecutar_con`], [`herramientas_del_hook`].
 
 pub mod adaptador_taps;
 pub mod antigravity;
@@ -46,8 +47,11 @@ pub mod esqueleto;
 pub mod genoma;
 pub mod guardas;
 pub mod linea_estado;
+pub mod obra;
 pub mod oido;
+pub mod orden_git;
 pub(crate) mod palabras_usuario;
+pub mod pendientes;
 pub mod perfiles;
 pub mod precompact;
 #[cfg(test)]
@@ -253,6 +257,18 @@ pub const HOOKS: &[Hook] = &[
         ejecutar: rele::post_model_switch,
     },
 ];
+
+/// Herramientas para las que el cliente tiene que lanzar el hook de `fase`, además de las que pidan los
+/// reflejos del genoma: las que vigilan las guardas y, después, las consolas (la nota tras un commit).
+/// De aquí salen el filtro que cablea el instalador y el que `salud` exige.
+pub fn herramientas_del_hook(fase: guardas::herramientas::Fase) -> Vec<&'static str> {
+    use guardas::herramientas::{vigiladas, Fase};
+    let mut lista = vigiladas(fase);
+    if fase == Fase::Despues {
+        lista.extend(orden_git::CONSOLAS);
+    }
+    lista
+}
 
 /// Busca un hook por nombre.
 pub fn buscar(nombre: &str) -> Option<&'static Hook> {

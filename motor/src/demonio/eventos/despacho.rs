@@ -7,7 +7,8 @@
 //!
 //! Los cinco primeros son los de Node; los dos de Antigravity son propios de Rust (divergencia
 //! D-184): en Node esa lógica vivía dentro del proceso de cada hook. El de las guardas de las capas
-//! es el octavo y también propio de Rust.
+//! es el octavo y también propio de Rust, como los dos de los pendientes: tras un commit y al acabar un
+//! turno.
 //!
 //! Puerta pública: [`Evento`], [`SalidaDeEvento`].
 
@@ -17,12 +18,14 @@
 
 use super::antigravity::{sembrar_si_no_consta, sembrar_si_toca};
 use super::guardas::guardas;
+use super::pendientes::{cierre_turno, tras_commit};
 use super::{
     post_model_switch, session_start, subagent_start, toque_limite, user_prompt, EntornoEvento,
     Entrada,
 };
 use crate::demonio::reloj_toques::Reloj;
 use crate::herramientas::contexto::Base;
+use crate::pendientes::avisos::{EVENTO_CIERRE_TURNO, EVENTO_TRAS_COMMIT};
 
 /// Un evento de `hook.event`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +47,10 @@ pub enum Evento {
     /// Freno de escritura, guarda de turno y marcado de las capas cargadas (`PreToolUse`,
     /// `PostToolUse` y `SubagentStop` de Claude Code).
     Guardas,
+    /// Se acaba de guardar un commit: ¿cumple algún pendiente?
+    TrasCommit,
+    /// Acaba un turno: ¿se dijeron los pendientes?, ¿se ha cumplido alguno?
+    CierreTurno,
 }
 
 /// Lo que devuelve un evento: el texto del hook y si hay que rearmar el reloj de toques.
@@ -57,7 +64,7 @@ pub struct SalidaDeEvento {
 
 impl Evento {
     /// Todos, en el orden del contrato.
-    pub const TODOS: [Evento; 8] = [
+    pub const TODOS: [Evento; 10] = [
         Evento::UserPrompt,
         Evento::SessionStart,
         Evento::SubagentStart,
@@ -66,6 +73,8 @@ impl Evento {
         Evento::AntigravitySession,
         Evento::AntigravityPre,
         Evento::Guardas,
+        Evento::TrasCommit,
+        Evento::CierreTurno,
     ];
 
     /// Nombre con el que lo pide el cliente.
@@ -79,6 +88,8 @@ impl Evento {
             Evento::AntigravitySession => "antigravity-session",
             Evento::AntigravityPre => "antigravity-pre",
             Evento::Guardas => "guardas",
+            Evento::TrasCommit => EVENTO_TRAS_COMMIT,
+            Evento::CierreTurno => EVENTO_CIERRE_TURNO,
         }
     }
 
@@ -110,6 +121,8 @@ impl Evento {
             Evento::AntigravitySession => texto(sembrar_si_no_consta(e, entrada)),
             Evento::AntigravityPre => texto(sembrar_si_toca(e, entrada)),
             Evento::Guardas => texto(guardas(e, entrada)),
+            Evento::TrasCommit => texto(tras_commit(e, entrada)),
+            Evento::CierreTurno => texto(cierre_turno(e, entrada)),
         }
     }
 }

@@ -438,6 +438,40 @@ impl Pendiente {
         }
     }
 
+    /// Un pendiente sin nada especial, como los de antes de tener estado.
+    #[cfg(test)]
+    pub(crate) fn de_prueba(
+        id: i64,
+        ambito: Option<&str>,
+        actualizada: i64,
+        trigger: &str,
+    ) -> Pendiente {
+        Pendiente {
+            id: crate::almacen::id::idm(id),
+            trigger: trigger.to_string(),
+            lesson: trigger.to_string(),
+            cue_kind: Some("event".into()),
+            due_at: None,
+            project_scope: ambito.map(str::to_string),
+            created_at: actualizada,
+            updated_at: actualizada,
+            wake_origin: None,
+            wake_session: None,
+            generated_by_client: None,
+            generated_by_model: None,
+            carpeta_origen: None,
+            espera: Espera::Asistente,
+            revisada_en: None,
+            revisada_por: None,
+            veces_dicha: 0,
+            dicha_en: None,
+            pospuesta_hasta: None,
+            condicion: None,
+            despues_de: None,
+            esperando_a: None,
+        }
+    }
+
     /// Las claves de un pendiente que Node también tiene, en su orden.
     #[cfg(test)]
     pub(crate) const CLAVES_DE_NODE: [&'static str; 10] = [

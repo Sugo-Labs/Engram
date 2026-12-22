@@ -32,6 +32,11 @@
 //! en el plan ni en `~/.claude/skills`; en su lugar están las que lleva el ejecutable, materializadas
 //! en la raíz, y la verificación del cierre enseña los enlaces a skills de proyectos. Los vectores se
 //! regeneraron con motivo escrito, comprobando que solo cambia eso.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (los pendientes): el matcher de `PostToolUse` lleva además `Bash` y
+//! `PowerShell` (el gancho mira si la orden guardó un commit) y la frase de `SessionStart` ya no dice
+//! que cargue los pendientes, que se dicen con el primer mensaje. Los vectores se regeneraron con
+//! motivo escrito, comprobando que solo cambia eso y el sello de cada fichero.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

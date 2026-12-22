@@ -75,6 +75,8 @@ pub struct EntornoEvento<'a, B: Base> {
     /// Recibe la medida del turno para hacerla después de contestar (la cola del demonio); no debe
     /// esperar. `None` donde no hay quien mida: el turno responde igual y no se mide.
     pub medidor: Option<&'a dyn Fn(MedidaDeTurno)>,
+    /// ¿Está cargado el modelo de parecidos? `None` = no se sabe, y se da por no cargado.
+    comprobar_modelo: Option<&'a dyn Fn() -> bool>,
     registro: Mutex<Vec<String>>,
 }
 
@@ -109,6 +111,7 @@ impl<'a, B: Base> EntornoEvento<'a, B> {
             afinador: None,
             refrescador: None,
             medidor: None,
+            comprobar_modelo: None,
             registro: Mutex::new(Vec::new()),
         }
     }
@@ -132,6 +135,18 @@ impl<'a, B: Base> EntornoEvento<'a, B> {
     pub fn con_medidor(mut self, encargar: &'a dyn Fn(MedidaDeTurno)) -> Self {
         self.medidor = Some(encargar);
         self
+    }
+
+    /// Enchufa cómo saber si el modelo de parecidos está cargado.
+    #[must_use]
+    pub fn con_modelo(mut self, comprobar: &'a dyn Fn() -> bool) -> Self {
+        self.comprobar_modelo = Some(comprobar);
+        self
+    }
+
+    /// ¿Se puede embeber ya, sin esperar a que se cargue el modelo?
+    pub fn modelo_cargado(&self) -> bool {
+        self.comprobar_modelo.is_some_and(|c| c())
     }
 
     /// La zona con la que se pintan las horas locales.

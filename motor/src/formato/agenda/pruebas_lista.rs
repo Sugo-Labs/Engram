@@ -10,30 +10,7 @@ pub(in crate::formato::agenda) fn pendiente(
     actualizada: i64,
     trigger: &str,
 ) -> Pendiente {
-    Pendiente {
-        id: idm(id),
-        trigger: trigger.to_string(),
-        lesson: trigger.to_string(),
-        cue_kind: Some("event".into()),
-        due_at: None,
-        project_scope: ambito.map(str::to_string),
-        created_at: actualizada,
-        updated_at: actualizada,
-        wake_origin: None,
-        wake_session: None,
-        generated_by_client: None,
-        generated_by_model: None,
-        carpeta_origen: None,
-        espera: Espera::Asistente,
-        revisada_en: None,
-        revisada_por: None,
-        veces_dicha: 0,
-        dicha_en: None,
-        pospuesta_hasta: None,
-        condicion: None,
-        despues_de: None,
-        esperando_a: None,
-    }
+    Pendiente::de_prueba(id, ambito, actualizada, trigger)
 }
 
 const UTC: ZonaHoraria = ZonaHoraria::Fija { minutos: 0 };

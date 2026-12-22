@@ -128,12 +128,12 @@ fn los_datos_normalizados_son_los_de_node() {
         ("tipos", lista(rust.tipos.iter().map(|s| t(s)))),
         ("niveles", lista(rust.niveles_edicion.iter().map(|s| t(s)))),
     ]);
-    // Y las diez que Node no tenía se quitan del lado de Rust.
+    // Y las once que Node no tenía se quitan del lado de Rust.
     assert!(engram_motor::catalogo::retiradas::sin_claves_nuevas(
         &mut propio
     ));
     assert_eq!(canon(&de_node), canon(&propio));
-    assert_eq!(rust.entradas.len(), 128);
+    assert_eq!(rust.entradas.len(), 129);
 }
 
 #[test]

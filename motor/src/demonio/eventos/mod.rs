@@ -10,7 +10,7 @@
 //! [`crate::almacen::cosecha`]. Aquí solo se ORDENAN esos pasos y se pega su texto.
 //!
 //! Reparto por responsabilidad (ningún fichero conoce dos eventos):
-//! - [`arranque`]: `SessionStartHandler` (reflejos, preferencias, avisos, pendientes, handoff).
+//! - [`arranque`]: `SessionStartHandler` (reflejos, preferencias, avisos, handoff).
 //! - [`avisos`]: los avisos de arranque (registro de `notices.js`).
 //! - [`prompt`]: el hook de turno (`runUserPromptHook`).
 //! - [`canario_turno`]: la telemetría de sombra del turno (lo único que embebe; se hace tras contestar).
@@ -20,6 +20,7 @@
 //! - [`antigravity`]: cuándo sembrar el arranque de Antigravity y la evidencia de turnos de su `Stop`.
 //! - [`guardas`]: el freno de escritura y la guarda de turno de las capas de preferencias.
 //! - [`despacho`]: el `enum` cerrado de eventos ([`Evento`]) y su ejecución.
+//! - `pendientes`: decirlos con el primer mensaje, sugerirlos tras un commit y preguntar al acabar.
 //! - `vencidas`: el toque de pendientes vencidas del turno.
 //! - [`zona`]: la zona del usuario y la línea de hora.
 //!
@@ -41,6 +42,7 @@ mod entorno;
 pub mod guardas;
 pub mod limite;
 pub mod modelo;
+mod pendientes;
 pub mod prompt;
 pub mod subagente;
 mod vencidas;

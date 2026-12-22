@@ -9,6 +9,10 @@
 //! usuario se despide (hay que dejar el handoff). Un turno estéril cierra libre: no se piensa
 //! en vacío.
 //!
+//! Antes que nada de eso van los pendientes ([`super::pendientes`]): si falta decírselos al usuario o
+//! lo hecho puede cumplir alguno, el cierre lleva SOLO ese texto y la evaluación espera al siguiente.
+//! Saltan el límite de frecuencia, pero no el anti-bucle.
+//!
 //! Garantías y trampas que conviene tener presentes:
 //! - ANTI-BUCLE: Claude Code manda `stop_hook_active: true` en la continuación forzada; solo
 //!   el booleano exacto `true` cuenta, y entonces el cierre es libre.
@@ -30,14 +34,17 @@ use super::cerrojo::{
     cerrojo_vigente, leer_huella, ruta_cerrojo, ruta_huella, sellar_cerrojo, sellar_huella,
 };
 use super::esqueleto::evento_recortado;
+use super::pendientes::al_acabar_turno;
 use super::sonda::UMBRAL_MOMENTO;
 use super::textos_cierre::{recordatorio_claude_code, HANDOFF_NUDGE};
 use super::turno::{analizar_ultimo_turno, UltimoTurno};
 use super::{Contexto, Resultado};
 use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::ahora_ms;
+use crate::formato::agenda::DE_PASO;
 use crate::json::{Objeto, Valor};
 use crate::lectura_acotada::leer_texto_laxo;
+use crate::pendientes::activos;
 use crate::transcripts::TOPE_TRANSCRIPT;
 
 /// Ventana por defecto del cerrojo de frecuencia, en segundos.
@@ -71,6 +78,7 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
             continuacion_forzada,
             transcript: texto_de(&evento, "transcript_path"),
             sesion: texto_de(&evento, "session_id"),
+            carpeta: texto_de(&evento, "cwd"),
         },
     );
     match motivo {
@@ -141,6 +149,8 @@ struct Cierre<'a> {
     transcript: Option<&'a str>,
     /// Sesión dueña de la huella de la última evaluación; sin ella no se deduplica.
     sesion: Option<&'a str>,
+    /// Carpeta de trabajo de la sesión.
+    carpeta: Option<&'a str>,
 }
 
 /// Decide si bloquear el cierre y con qué texto (`AgentOutputHandler.handle`). `None` = cierre
@@ -151,6 +161,12 @@ fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         return None;
     }
     let turno = analizar(cierre.transcript);
+    let de_pendientes = turno
+        .as_ref()
+        .and_then(|t| al_acabar_turno(ctx, cierre.sesion, cierre.carpeta, &t.acabado));
+    if de_pendientes.is_some() {
+        return de_pendientes;
+    }
 
     // ¿Hay MATERIA? Sin análisis fiable (`turno` ausente) se asume que sí para el termómetro.
     let captura_apagada = ctx.config.texto("ENGRAM_HARVEST_DISABLE") == Some("1");
@@ -208,11 +224,15 @@ fn decidir(ctx: &Contexto, cierre: &Cierre<'_>) -> Option<String> {
         sellar_huella(ruta, nueva);
     }
 
+    let de_paso = turno
+        .as_ref()
+        .is_some_and(|t| t.acabado.hizo_algo && activos(&ctx.config));
     Some(format!(
-        "{}{}{}",
+        "{}{}{}{}",
         recordatorio_claude_code(),
         cosecha.unwrap_or_default(),
-        handoff.unwrap_or_default()
+        handoff.unwrap_or_default(),
+        if de_paso { DE_PASO } else { "" }
     ))
 }
 
@@ -289,6 +309,7 @@ mod pruebas {
                     continuacion_forzada: false,
                     transcript: Some(transcript),
                     sesion: Some(sesion),
+                    carpeta: None,
                 },
             )
         }
@@ -400,6 +421,7 @@ mod pruebas {
             continuacion_forzada: true,
             transcript: None,
             sesion: None,
+            carpeta: None,
         };
         assert_eq!(decidir(&ctx, &cierre), None);
     }

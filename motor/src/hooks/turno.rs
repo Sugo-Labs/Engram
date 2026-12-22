@@ -19,14 +19,20 @@
 //! Los nombres de herramienta dependen del nombre del servidor MCP (`mcp__engram__*` y el
 //! antiguo `mcp__miura-recall__*`): con otro nombre el turno no cuenta como capturado.
 //!
+//! Qué hizo el asistente con las herramientas del turno (commits, cambios, pendientes tocados) lo
+//! interpreta [`super::obra`]; aquí solo se le entregan los bloques de cada turno.
+//!
 //! Puerta pública: [`Turno`], [`recorrer_turnos`], [`UltimoTurno`], [`analizar_ultimo_turno`],
 //! [`herramienta_de_engram`].
 
+use super::obra::Obra;
 use super::palabras_usuario::palabras_del_usuario;
 use super::sonda::{
     detectar_cierre, detectar_senales, extracto_alrededor, Fuente, Senales, RADIO_EXTRACTO,
 };
+use crate::compat_js::ms_desde_iso;
 use crate::json::{leer, Valor};
+use crate::pendientes::avisos::{ids_nombrados, TurnoAcabado};
 
 /// Qué herramienta de Engram es una herramienta de un transcript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,6 +77,8 @@ pub struct UltimoTurno {
     pub tiene_mark_useful: bool,
     /// El mensaje del usuario se despide.
     pub tiene_cierre_sesion: bool,
+    /// Lo que se hizo y se dijo en él, para los pendientes.
+    pub acabado: TurnoAcabado,
 }
 
 /// Un turno del transcript: prosa y herramientas de Engram usadas. Lo producen los recorridos
@@ -87,6 +95,10 @@ pub struct Turno {
     pub recall: bool,
     /// El asistente llamó a `mark_useful`.
     pub mark_useful: bool,
+    /// Lo que hizo con las demás herramientas.
+    pub obra: Obra,
+    /// Cuándo escribió el usuario (ms epoch), si la línea lo dice.
+    pub empezo: Option<i64>,
 }
 
 impl Turno {
@@ -179,10 +191,17 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
                         remembers: 0,
                         recall: false,
                         mark_useful: false,
+                        obra: Obra::default(),
+                        empezo: evento
+                            .campo("timestamp")
+                            .and_then(Valor::como_texto)
+                            .and_then(ms_desde_iso),
                     };
                     if let Some(previo) = actual.replace(nuevo) {
                         cerrado(previo);
                     }
+                } else if let Some(turno) = actual.as_mut() {
+                    turno.obra.anotar_resultados(contenido);
                 }
             }
             Some("assistant") => {
@@ -200,6 +219,7 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
                     if bloque.campo("type").and_then(Valor::como_texto) != Some("tool_use") {
                         continue;
                     }
+                    turno.obra.anotar_uso(bloque);
                     match bloque
                         .campo("name")
                         .and_then(Valor::como_texto)
@@ -238,6 +258,14 @@ pub fn analizar_ultimo_turno(transcript: &str) -> Option<UltimoTurno> {
         tiene_recall: turno.recall,
         tiene_mark_useful: turno.mark_useful,
         tiene_cierre_sesion: detectar_cierre(&turno.prosa_usuario),
+        acabado: TurnoAcabado {
+            nombrados: ids_nombrados(&turno.prosa),
+            commits: turno.obra.commits(),
+            hizo_algo: turno.obra.hizo_algo,
+            tocados: turno.obra.pendientes_tocados,
+            empezo: turno.empezo,
+            final_de_la_prosa: turno.prosa,
+        },
     })
 }
 
@@ -387,6 +415,30 @@ mod pruebas {
         .unwrap();
         assert_eq!(con, sin, "el informe no cambia el último turno");
         assert_eq!(con.ordinal, 0);
+    }
+
+    #[test]
+    fn el_ultimo_turno_trae_lo_hecho_y_lo_dicho_para_los_pendientes() {
+        let hecho = r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Cierro el #12."},{"type":"tool_use","name":"Bash","id":"c1","input":{"command":"git commit -m \"Arregla el redondeo\""}},{"type":"tool_use","name":"Bash","id":"c2","input":{"command":"git commit -m \"No llega a guardarse\""}},{"type":"tool_use","name":"mcp__engram__pending","id":"p","input":{"accion":"done","id":7}}]}}"#;
+        let salida = r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","content":"ok"},{"type":"tool_result","tool_use_id":"c2","is_error":true,"content":"nada que guardar"}]}}"#;
+        let t = [
+            usuario("mira el #99"),
+            asistente("Hablo del #98", &["Edit"]),
+            usuario("sigue"),
+            hecho.into(),
+            salida.into(),
+        ]
+        .join("\n");
+        let a = analizar_ultimo_turno(&t).unwrap().acabado;
+        let ids: Vec<i64> = a.nombrados.iter().map(|i| i.valor()).collect();
+        assert_eq!(ids, [12], "ni los del usuario ni los de otro turno");
+        assert_eq!(a.commits, ["Arregla el redondeo"]);
+        assert!(a.hizo_algo);
+        assert_eq!(a.tocados.len(), 1);
+        assert!(a.final_de_la_prosa.contains("Cierro el #12"));
+
+        let solo_lee = [usuario("mira"), asistente("Leo", &["Read"])].join("\n");
+        assert!(!analizar_ultimo_turno(&solo_lee).unwrap().acabado.hizo_algo);
     }
 
     #[test]

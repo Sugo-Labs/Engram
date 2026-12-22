@@ -87,6 +87,9 @@ struct Perfil {
     envolver: fn(String) -> Option<String>,
 }
 
+/// Cliente de los relés de Claude Code.
+const CLAUDE_CODE: &str = "claude-code";
+
 /// Evento sin tocar.
 fn tal_cual(evento: &Valor) -> Valor {
     evento.clone()
@@ -199,7 +202,7 @@ impl Perfil {
 
 const USER_PROMPT: Perfil = Perfil {
     hook: "user-prompt",
-    cliente_id: Some("claude-code"),
+    cliente_id: Some(CLAUDE_CODE),
     limite: Limite::SegunHost("hook-user-prompt.js"),
     emite_salida: true,
     base: "",
@@ -212,7 +215,7 @@ const USER_PROMPT: Perfil = Perfil {
 
 const SUBAGENT_START: Perfil = Perfil {
     hook: "subagent-start",
-    cliente_id: Some("claude-code"),
+    cliente_id: Some(CLAUDE_CODE),
     limite: Limite::SegunHost("hook-subagent-start.js"),
     emite_salida: true,
     base: "",
@@ -241,7 +244,7 @@ const POST_MODEL_SWITCH: Perfil = Perfil {
 /// agente) y el código de salida es siempre 0.
 const SESSION_START: Perfil = Perfil {
     hook: "session-start",
-    cliente_id: Some("claude-code"),
+    cliente_id: Some(CLAUDE_CODE),
     limite: Limite::SegunHost("hook-session-start.js"),
     emite_salida: true,
     base: "{}",
@@ -291,7 +294,7 @@ pub fn subagent_start(ctx: &mut Contexto, crudo: &str) -> Resultado {
     ejecutar(ctx, crudo, &SUBAGENT_START)
 }
 
-/// Hook `SessionStart`: el bloque de arranque (ADN, preferencias, pendientes, handoff) entra como
+/// Hook `SessionStart`: el bloque de arranque (ADN, preferencias, handoff) entra como
 /// contexto adicional al abrir la ventana.
 pub fn session_start(ctx: &mut Contexto, crudo: &str) -> Resultado {
     ejecutar(ctx, crudo, &SESSION_START)
@@ -332,6 +335,16 @@ fn ejecutar(ctx: &mut Contexto, crudo: &str, perfil: &'static Perfil) -> Resulta
     .unwrap_or_else(|| perfil.con_aviso(perfil.aviso_limite))
 }
 
+/// Por dónde se usa Claude Code (`cli`, `claude-vscode`, `sdk-cli`...): lo dice el entorno que el
+/// cliente da a sus hooks, que el demonio no ve. Sirve para saber si hay una persona delante.
+const VARIABLE_DE_SUPERFICIE: &str = "CLAUDE_CODE_ENTRYPOINT";
+
+fn superficie_de<'a>(ctx: &'a Contexto, perfil: &Perfil) -> Option<&'a str> {
+    (perfil.cliente_id == Some(CLAUDE_CODE))
+        .then(|| ctx.config.texto(VARIABLE_DE_SUPERFICIE))
+        .flatten()
+}
+
 fn servir(ctx: &Contexto, crudo: &str, perfil: &Perfil) -> Resultado {
     if entrada_vacia(crudo) {
         return perfil.nada();
@@ -358,7 +371,7 @@ fn servir(ctx: &Contexto, crudo: &str, perfil: &Perfil) -> Resultado {
         // Se lee del evento YA preparado: el perfil de VS Code lo traduce desde `sessionId`.
         sesion: enviado.campo("session_id"),
         cliente_id: perfil.cliente_id,
-        superficie: None,
+        superficie: superficie_de(ctx, perfil),
         ambito: None,
     };
     match pedir_hook(ctx, &peticion) {

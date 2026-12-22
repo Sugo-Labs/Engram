@@ -40,10 +40,12 @@ const DEL_SISTEMA: [&str; 22] = [
 ];
 
 /// Literales iguales a un nombre de la lista que no son un programa, con su fichero.
-const PERMITIDOS: [(&str, &str); 2] = [
+const PERMITIDOS: [(&str, &str); 3] = [
     // Extensiones de fichero.
     ("motor/src/instalador/ejecutables.rs", "cmd"),
     ("motor/src/instalador/version_claude.rs", "cmd"),
+    // La herramienta de Claude Code con ese nombre: se reconoce en un evento, no se lanza.
+    ("motor/src/hooks/orden_git.rs", "powershell"),
 ];
 
 /// Solo existen fuera de Windows, donde la búsqueda no mira la carpeta del ejecutable ni la actual.

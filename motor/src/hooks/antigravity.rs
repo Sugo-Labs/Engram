@@ -3,31 +3,41 @@
 //! El `PostToolUse` de Antigravity solo admite `{}` como respuesta, así que no puede
 //! inyectar contexto. En su lugar el hook decide el toque con los mismos taps que
 //! Claude Code y lo DEPOSITA en un buzón efímero, de donde lo recoge el siguiente
-//! `PreInvocation` (que sí puede inyectar). La salida es SIEMPRE `{}` + salto de línea.
+//! `PreInvocation` (que sí puede inyectar). La salida es SIEMPRE `{}` + salto de línea. Por el mismo
+//! camino va la nota tras un commit ([`super::pendientes`]): llega dentro del mismo turno.
 //!
 //! Es además el DUEÑO de las reglas del payload de Antigravity (conversación, modelo, workspace,
 //! superficie, transcript, semilla en reglas) y de la forma de sus respuestas de inyección: las usan
 //! las cáscaras de los hooks y los eventos del demonio, y un segundo dueño haría que la misma
 //! conversación acabase con dos claves distintas.
 //!
-//! Puerta pública: [`ejecutar`], [`ID_CLIENTE`], [`herramienta_equivalente`],
+//! Puerta pública: [`ejecutar`], [`ID_CLIENTE`], [`CONVERSACION_DESCONOCIDA`], [`herramienta_equivalente`],
 //! [`conversacion_del_payload`], [`ruta_buzon_toques`], [`derivar_superficie`],
 //! [`modelo_del_payload`], [`workspace_del_payload`], [`transcript_del_payload`],
-//! [`semilla_en_reglas`], [`paso_sistema`], [`paso_efimero`], [`respuesta_con_pasos`].
+//! [`semilla_en_reglas`], [`la_abre_un_programa`], [`paso_sistema`], [`paso_efimero`], [`respuesta_con_pasos`].
 
 use super::cerrojo::{depositar_en_buzon, ruta_cerrojo};
 use super::genoma::{ruta_genoma, Genoma};
+use super::orden_git::mensaje_de_commit;
+use super::pendientes::tras_commit;
+use super::rele::tope_bajo_el_host;
 use super::taps::{decidir, Destinatario};
 use super::{entrada_vacia, Contexto, Resultado};
 use crate::bloque_semilla::fichero_tiene_bloque_semilla;
 use crate::compat_js::{a_cadena_js, a_minusculas, es_verdadero_js, recortar_js};
 use crate::config::Config;
+use crate::instalador::hooks_antigravity::timeout_antigravity;
 use crate::json::{leer, objeto, Valor};
+use crate::pendientes::avisos::CommitGuardado;
 use crate::rutas::directorio_personal;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// Identificador del cliente en los perfiles y en la clave de los cerrojos.
 pub const ID_CLIENTE: &str = "antigravity";
+
+/// Conversación de un evento que no dice cuál es. No identifica a ninguna: la comparten todas.
+pub const CONVERSACION_DESCONOCIDA: &str = "default";
 
 /// Nombre de herramienta de Antigravity (en minúsculas) y su equivalente de Claude Code.
 /// Los matchers del genoma están escritos en el vocabulario de Claude Code, y el tap
@@ -45,6 +55,9 @@ const EQUIVALENTES: &[(&str, &str)] = &[
     ("read_url_content", "WebFetch"),
     ("search_web", "WebSearch"),
 ];
+
+/// Su herramienta de consola, en minúsculas. No tiene equivalente a propósito: no es de lectura.
+const CONSOLA: &str = "run_command";
 
 /// Nombre equivalente en Claude Code de una herramienta de Antigravity, o `None`.
 ///
@@ -77,7 +90,7 @@ pub fn conversacion_del_payload(evento: &Valor, config: &Config) -> String {
     }
     match config.texto("ANTIGRAVITY_TRAJECTORY_ID") {
         Some(t) if !t.is_empty() => t.to_string(),
-        _ => "default".to_string(),
+        _ => CONVERSACION_DESCONOCIDA.to_string(),
     }
 }
 
@@ -166,6 +179,64 @@ pub fn transcript_del_payload(evento: &Valor) -> Option<&str> {
     evento.campo("transcriptPath").and_then(Valor::como_texto)
 }
 
+/// Bytes del principio del transcript en los que sale quién abrió la conversación.
+const COMIENZO_DEL_TRANSCRIPT: u64 = 512;
+/// Origen del primer paso de una conversación que abre otro agente. Con las comillas sin escapar no
+/// puede venir del texto de un mensaje.
+const ABIERTA_POR_UN_PROGRAMA: &str = "\"source\":\"SYSTEM_SDK\"";
+
+/// ¿Abrió esta conversación otro agente (es un subagente) y no una persona? El evento no lo dice; el
+/// primer paso de su transcript, sí. Sin transcript legible se supone que hay alguien.
+pub fn la_abre_un_programa(evento: &Valor) -> bool {
+    let Some(ruta) = transcript_del_payload(evento).filter(|r| !r.is_empty()) else {
+        return false;
+    };
+    let mut comienzo = Vec::new();
+    std::fs::File::open(ruta)
+        .and_then(|f| f.take(COMIENZO_DEL_TRANSCRIPT).read_to_end(&mut comienzo))
+        .is_ok()
+        && String::from_utf8_lossy(&comienzo).contains(ABIERTA_POR_UN_PROGRAMA)
+}
+
+/// La orden de consola de un evento de herramienta.
+fn orden_de(evento: &Valor) -> Option<&str> {
+    let llamada = evento.campo("toolCall")?;
+    let nombre = llamada.campo("name")?.como_texto()?;
+    if a_minusculas(recortar_js(nombre)) != CONSOLA {
+        return None;
+    }
+    llamada.campo("args")?.campo("CommandLine")?.como_texto()
+}
+
+/// Deja en el buzón la nota si la orden acaba de guardar un commit.
+fn dejar_nota_tras_commit(ctx: &mut Contexto, evento: &Valor) {
+    let mensaje = orden_de(evento)
+        .and_then(mensaje_de_commit)
+        .filter(|m| !m.is_empty());
+    let Some(mensaje) = mensaje else {
+        return;
+    };
+    ctx.cargar_env();
+    let conversacion = conversacion_del_payload(evento, &ctx.config);
+    let nota = tras_commit(
+        ctx,
+        ID_CLIENTE,
+        Some(&Valor::Texto(conversacion.clone())),
+        workspace_del_payload(evento).as_deref(),
+        &CommitGuardado {
+            mensaje,
+            en_subagente: la_abre_un_programa(evento),
+        },
+        tope_bajo_el_host(timeout_antigravity("PostToolUse")),
+    );
+    if let Some(nota) = nota {
+        depositar_en_buzon(
+            &ruta_buzon_toques(&conversacion, &ctx.carpeta_de_cerrojos()),
+            &nota,
+        );
+    }
+}
+
 /// ¿El fichero de reglas que Antigravity carga solo trae ya la semilla de Engram (y con ella los
 /// reflejos)? Se miran `~/.gemini/GEMINI.md` y el `AGENTS.md` de la raíz del workspace. Gobierna
 /// `incluir_reflejos` del arranque: con semilla empujarlos los duplicaría en toda la conversación;
@@ -250,9 +321,11 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
     let equivalente = herramienta_equivalente(nombre);
     let fallo = hubo_error(&evento);
 
-    // Camino rápido: ni fallo ni lectura, así que no hay tap posible en esta herramienta.
-    // No carga ni el `.env` ni el genoma: es la inmensa mayoría de las llamadas.
+    // Camino rápido: ni fallo ni lectura, así que no hay tap posible en esta herramienta. No carga ni
+    // el `.env` ni el genoma, salvo que acabe de guardar un commit: es la inmensa mayoría de las
+    // llamadas.
     if !fallo && equivalente.is_none() {
+        dejar_nota_tras_commit(ctx, &evento);
         return salida;
     }
 

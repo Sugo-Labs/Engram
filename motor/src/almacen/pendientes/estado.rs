@@ -14,8 +14,8 @@
 //! `correct`, `repair` y reindexado) se lo pide.
 //!
 //! Puerta pública: [`Espera`], [`texto_a_embeber`] y, dentro del crate, `DatosDeEstado`,
-//! `CambiosDeEstado`, `leer`, `condiciones`, `anotar_alta`, `anotar_revision` y `posponer`. Quién va
-//! después de quién es de [`super::cadena`].
+//! `CambiosDeEstado`, `leer`, `condiciones`, `anotar_alta`, `anotar_revision`, `anotar_dichas` y
+//! `posponer`. Quién va después de quién es de [`super::cadena`].
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -31,10 +31,14 @@ use crate::error::{ErrorAlmacen, ErrorSqlite};
 use crate::json::Valor as Json;
 
 /// Tope de la condición, como el del título: las dos son una línea y se embeben juntas.
-const CONDICION_MAX: usize = 150;
+pub(crate) const CONDICION_MAX: usize = 150;
 
 const GUARDAR: &str = "INSERT INTO pendientes_estado (memory_id, carpeta_origen, espera, condicion, despues_de, revisada_en, revisada_por) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT(memory_id) DO UPDATE SET carpeta_origen = excluded.carpeta_origen, espera = excluded.espera, condicion = excluded.condicion, despues_de = excluded.despues_de, revisada_en = excluded.revisada_en, revisada_por = excluded.revisada_por, veces_dicha = 0";
 const POSPONER: &str = "INSERT INTO pendientes_estado (memory_id, revisada_en, pospuesta_hasta, revisada_por) VALUES (?1, ?2, ?3, ?4) ON CONFLICT(memory_id) DO UPDATE SET revisada_en = excluded.revisada_en, revisada_por = excluded.revisada_por, veces_dicha = 0, pospuesta_hasta = excluded.pospuesta_hasta";
+/// Decirlo otra vez el mismo día (dos ventanas, un reinicio) no cuenta como otra vez ignorado.
+const ANOTAR_DICHA: &str = "INSERT INTO pendientes_estado (memory_id, veces_dicha, dicha_en) SELECT id, 1, ?2 FROM memories WHERE id = ?1 ON CONFLICT(memory_id) DO UPDATE SET veces_dicha = veces_dicha + (dicha_en IS NULL OR excluded.dicha_en - dicha_en >= ?3), dicha_en = excluded.dicha_en";
+/// Entre dos veces que cuentan como dicho.
+const ENTRE_VECES_MS: i64 = 12 * 60 * 60 * 1000;
 const DATOS: &str = "SELECT carpeta_origen, espera, condicion, despues_de FROM pendientes_estado WHERE memory_id = ?1";
 const CONDICIONES: &str =
     "SELECT memory_id, condicion FROM pendientes_estado WHERE condicion IS NOT NULL";
@@ -255,5 +259,22 @@ pub(crate) fn posponer(
         &NumeroJs::from(hasta),
         &quien,
     ])?;
+    Ok(())
+}
+
+/// Se le han dicho al usuario ahora: la fecha se pone siempre (con ella rotan) y la cuenta solo sube
+/// si hacía [`ENTRE_VECES_MS`] que no se decían. Uno que se acaba de cerrar no cuenta ni estorba.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla la escritura en SQLite.
+pub(crate) fn anotar_dichas(t: &Transaccion<'_>, ids: &[IdMemoria]) -> Result<(), ErrorAlmacen> {
+    let ahora = NumeroJs::from(t.lectura().ahora());
+    let entre_veces = NumeroJs::from(ENTRE_VECES_MS);
+    for id in ids {
+        t.conexion()
+            .preparar(ANOTAR_DICHA)?
+            .ejecutar(&[id, &ahora, &entre_veces])?;
+    }
     Ok(())
 }

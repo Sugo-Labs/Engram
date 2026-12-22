@@ -1,0 +1,518 @@
+//! Los tres momentos contra un almacén real: qué se dice, cuándo y cuántas veces.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use super::super::zona::zona_del_usuario;
+use super::super::{session_start, user_prompt};
+use super::*;
+use crate::almacen::diferencial::jugador::{fijar_reloj, reloj_del_arnes};
+use crate::almacen::pendientes::cierre::{cerrar, Cierre};
+use crate::almacen::pendientes::{insertar_pendiente, NuevaPendiente};
+use crate::almacen::pruebas_comunes::Carpeta;
+use crate::almacen::{Almacen, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
+use crate::config::Config;
+use crate::herramientas::contexto::FuenteDeDocumento;
+use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
+use crate::herramientas::EntornoHerramientas;
+use crate::json::{escribir, leer, objeto};
+use crate::pendientes::avisos::{payload, CommitGuardado, TurnoAcabado};
+
+const T0: i64 = 1_780_000_000_000;
+const MINUTO: i64 = 60_000;
+const PIE: &str = "Arreglar el pie de la web en la vista móvil";
+/// Comparte casi todas las palabras con [`PIE`]: el embebedor sintético compara palabras.
+const COMMIT_DEL_PIE: &str = "Arreglar el pie de la web en la vista móvil estrecha";
+const TITULAR: &str = "Pendientes de web";
+
+struct Banco {
+    carpeta: Carpeta,
+    raiz: PathBuf,
+    web: String,
+    base: Mutex<Almacen>,
+    /// El modelo de parecidos está cargado.
+    modelo: bool,
+}
+
+impl Banco {
+    fn nuevo() -> Banco {
+        fijar_reloj(T0);
+        let carpeta = Carpeta::nueva();
+        let raiz = carpeta.fichero("raiz");
+        let web = carpeta.fichero("web");
+        for d in [raiz.join("data"), web.clone()] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let anclajes = "data/anchors-qwen-gguf.default.json";
+        std::fs::copy(repo.join(anclajes), raiz.join(anclajes)).unwrap();
+        let (almacen, _) = Almacen::abrir(Opciones {
+            ruta: carpeta.fichero("pendientes.db"),
+            perfil: PERFIL_POR_DEFECTO,
+            estricto: false,
+            sincronizacion: Sincronizacion::Normal,
+            modo: ModoAlmacen::Demonio,
+            reloj: reloj_del_arnes,
+        })
+        .unwrap();
+        Banco {
+            web: web.to_string_lossy().into_owned(),
+            carpeta,
+            raiz,
+            base: Mutex::new(almacen),
+            modelo: true,
+        }
+    }
+
+    fn apuntar(&self, titulo: &str, cambio: impl FnOnce(&mut NuevaPendiente<'_>)) -> IdMemoria {
+        let vector = EmbebedorSintetico.vector_de_documento(titulo).unwrap();
+        let mut n = NuevaPendiente {
+            trigger: titulo,
+            cue_kind: "event",
+            project_scope: Some("web"),
+            vector: &vector,
+            ..NuevaPendiente::default()
+        };
+        cambio(&mut n);
+        self.base
+            .lock()
+            .unwrap()
+            .escribir(|t| insertar_pendiente(t, &n))
+            .unwrap()
+            .id
+    }
+
+    fn evento<T>(
+        &self,
+        ahora: i64,
+        config: &[(&str, &str)],
+        f: impl FnOnce(&EntornoEvento<'_, Mutex<Almacen>>) -> T,
+    ) -> T {
+        fijar_reloj(ahora);
+        let mut pares = vec![("ENGRAM_DISABLE_STARTUP_NOTICES", "1")];
+        pares.extend_from_slice(config);
+        let config = Config::desde_pares(pares);
+        let herramientas = EntornoHerramientas::nuevo(&config, None, None);
+        let ruta_bd = self.carpeta.fichero("pendientes.db");
+        let cargado = || self.modelo;
+        let e = EntornoEvento::nuevo(
+            &self.base,
+            &herramientas,
+            &config,
+            &self.raiz,
+            &ruta_bd,
+            &EmbebedorSintetico,
+            &EmbebedorSintetico,
+            ahora,
+            zona_del_usuario(&config, ahora),
+        )
+        .con_modelo(&cargado);
+        let r = f(&e);
+        let registro = e.registro();
+        assert!(
+            !registro.iter().any(|l| l.contains("[pendientes]")),
+            "{registro:?}"
+        );
+        r
+    }
+
+    /// El evento de un mensaje, con la superficie y los campos extra dados.
+    fn mensaje_de(
+        &self,
+        ahora: i64,
+        prompt: &str,
+        superficie: Option<&str>,
+        extra: &str,
+        config: &[(&str, &str)],
+    ) -> String {
+        let p = leer(&format!(
+            r#"{{"prompt":{},"session_id":"s1","cwd":{}{extra}}}"#,
+            escribir(&Valor::Texto(prompt.into())).unwrap(),
+            escribir(&Valor::Texto(self.web.clone())).unwrap(),
+        ))
+        .unwrap();
+        self.evento(ahora, config, |e| {
+            user_prompt(
+                e,
+                &Entrada {
+                    payload: Some(&p),
+                    client_id: Some("claude-code"),
+                    client_surface: superficie,
+                    ..Entrada::default()
+                },
+            )
+        })
+    }
+
+    fn mensaje(&self, ahora: i64, prompt: &str) -> String {
+        self.mensaje_de(ahora, prompt, Some("cli"), "", &[])
+    }
+
+    fn empezar(&self, ahora: i64, origen: &str) -> String {
+        let p = objeto([
+            ("source", Valor::Texto(origen.into())),
+            ("session_id", Valor::Texto("s1".into())),
+            ("cwd", Valor::Texto(self.web.clone())),
+        ]);
+        self.evento(ahora, &[], |e| {
+            session_start(
+                e,
+                &Entrada {
+                    payload: Some(&p),
+                    client_id: Some("claude-code"),
+                    ..Entrada::default()
+                },
+            )
+        })
+    }
+
+    fn aviso<const N: usize>(
+        &self,
+        ahora: i64,
+        campos: [(&'static str, Valor); N],
+        f: impl FnOnce(&EntornoEvento<'_, Mutex<Almacen>>, &Entrada<'_>) -> String,
+    ) -> String {
+        let sesion = Valor::Texto("s1".into());
+        let p = payload(Some(&sesion), Some(&self.web), campos);
+        self.evento(ahora, &[], |e| {
+            f(
+                e,
+                &Entrada {
+                    payload: Some(&p),
+                    ..Entrada::default()
+                },
+            )
+        })
+    }
+
+    fn commit(&self, ahora: i64, mensaje: &str) -> String {
+        let c = CommitGuardado {
+            mensaje: mensaje.into(),
+            en_subagente: false,
+        };
+        self.aviso(ahora, c.campos(), tras_commit)
+    }
+
+    fn cierre(&self, ahora: i64, turno: &TurnoAcabado) -> String {
+        self.aviso(ahora, turno.campos(), cierre_turno)
+    }
+
+    fn cerrar(&self, id: IdMemoria) {
+        self.base
+            .lock()
+            .unwrap()
+            .escribir(|t| cerrar(t, id, Cierre::Hecho, Some("prueba"), None))
+            .unwrap();
+    }
+}
+
+/// Un turno que hizo algo y empezó en `empezo`.
+fn turno(empezo: i64) -> TurnoAcabado {
+    TurnoAcabado {
+        hizo_algo: true,
+        empezo: Some(empezo),
+        ..TurnoAcabado::default()
+    }
+}
+
+#[test]
+fn se_dicen_con_el_primer_mensaje_y_no_con_el_segundo() {
+    let b = Banco::nuevo();
+    b.apuntar(PIE, |_| {});
+    b.empezar(T0, "startup");
+    let primero = b.mensaje(T0 + 1, "Vamos a mirar el catálogo de productos");
+    assert!(
+        primero.contains(&format!("{TITULAR} (1 de 1)\n#")),
+        "{primero}"
+    );
+    assert!(
+        primero.starts_with("🕐"),
+        "la hora sigue la primera: {primero}"
+    );
+    let segundo = b.mensaje(T0 + 2, "Y ahora mira también las categorías");
+    assert!(!segundo.contains('📋'), "{segundo}");
+}
+
+#[test]
+fn se_dicen_aunque_solo_se_salude_y_lo_parecido_espera_al_mensaje_que_dice_algo() {
+    let b = Banco::nuevo();
+    b.apuntar(PIE, |_| {});
+    for i in 0..6 {
+        b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {});
+    }
+    b.empezar(T0, "startup");
+    let saludo = b.mensaje(T0 + 1, "hola");
+    assert!(saludo.contains(TITULAR), "{saludo}");
+    assert!(!saludo.contains("SE PARECEN"), "{saludo}");
+    let corto = b.mensaje(T0 + 2, "sigue con ello");
+    assert!(!corto.contains('📋'), "{corto}");
+    let peticion = b.mensaje(T0 + 3, COMMIT_DEL_PIE);
+    assert!(
+        peticion.contains("SE PARECEN A LO QUE PIDE EL USUARIO"),
+        "{peticion}"
+    );
+    assert!(peticion.contains(PIE), "{peticion}");
+    assert!(!peticion.contains("Encargo0"), "{peticion}");
+    let otra = b.mensaje(T0 + 4, COMMIT_DEL_PIE);
+    assert!(!otra.contains('📋'), "{otra}");
+}
+
+#[test]
+fn con_el_modelo_sin_cargar_se_dicen_igual_y_el_parecido_se_mira_despues() {
+    let mut b = Banco::nuevo();
+    b.apuntar(PIE, |_| {});
+    for i in 0..6 {
+        b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {});
+    }
+    b.modelo = false;
+    let primero = b.mensaje(T0 + 1, COMMIT_DEL_PIE);
+    assert!(
+        primero.contains(TITULAR) && !primero.contains("SE PARECEN"),
+        "{primero}"
+    );
+    let frio = b.mensaje(T0 + 2, COMMIT_DEL_PIE);
+    assert!(!frio.contains('📋'), "{frio}");
+    b.modelo = true;
+    let caliente = b.mensaje(T0 + 3, COMMIT_DEL_PIE);
+    assert!(caliente.contains("SE PARECEN"), "{caliente}");
+}
+
+#[test]
+fn sin_nadie_delante_ni_se_dicen_ni_se_gasta_la_vez() {
+    let b = Banco::nuevo();
+    b.apuntar(PIE, |_| {});
+    let sin_persona = format!(
+        ",\"{CAMPO}\":true",
+        CAMPO = crate::pendientes::avisos::CAMPO_SIN_PERSONA
+    );
+    let peticion = "Revisa el catálogo de la web";
+    let mudos = [
+        b.mensaje_de(T0, peticion, Some("sdk-cli"), "", &[]),
+        b.mensaje_de(T0, peticion, Some("sdk-py"), "", &[]),
+        b.mensaje_de(T0, peticion, None, &sin_persona, &[]),
+        b.mensaje(T0, "<task-notification>\nacabó la tarea en segundo plano"),
+        b.mensaje_de(
+            T0,
+            peticion,
+            Some("cli"),
+            "",
+            &[("ENGRAM_PENDIENTES_DISABLE", "1")],
+        ),
+    ];
+    for t in mudos {
+        assert!(!t.contains('📋'), "{t}");
+    }
+    assert!(b.mensaje(T0 + 1, peticion).contains(TITULAR));
+}
+
+#[test]
+fn al_compactar_vuelven_como_contexto_y_al_limpiar_se_dicen_otra_vez() {
+    let b = Banco::nuevo();
+    b.apuntar(PIE, |_| {});
+    b.empezar(T0, "startup");
+    b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    b.empezar(T0 + 2, "compact");
+    let tras = b.mensaje(T0 + 3, "sigue con el catálogo");
+    assert!(
+        tras.contains("contexto tras compactar") && tras.contains(PIE),
+        "{tras}"
+    );
+    assert!(!tras.contains("díselos"), "{tras}");
+    let otra = b.mensaje(T0 + 4, "sigue con el catálogo");
+    assert!(!otra.contains('📋'), "{otra}");
+    b.empezar(T0 + 5, "clear");
+    assert!(b.mensaje(T0 + 6, "otra cosa distinta").contains("díselos"));
+}
+
+#[test]
+fn si_el_arranque_viaja_en_el_mismo_mensaje_y_no_caben_los_dos_esperan_al_siguiente() {
+    let b = Banco::nuevo();
+    let adn = "recursos/adn.json";
+    std::fs::create_dir_all(b.raiz.join("recursos")).unwrap();
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join(adn),
+        b.raiz.join(adn),
+    )
+    .unwrap();
+    b.apuntar(PIE, |_| {});
+    let primero = b.mensaje(T0, "Mira el catálogo de productos");
+    assert!(
+        primero.contains("REFLEJOS") && !primero.contains(TITULAR),
+        "{primero}"
+    );
+    assert!(b.mensaje(T0 + 1, "sigue con ello").contains(TITULAR));
+}
+
+#[test]
+fn una_vencida_que_ya_se_dice_no_se_avisa_dos_veces() {
+    let b = Banco::nuevo();
+    let vence = |n: &mut NuevaPendiente<'_>| {
+        n.cue_kind = "time";
+        n.due_at = Some(T0 + MINUTO);
+    };
+    b.apuntar(PIE, vence);
+    let t = b.mensaje(T0 + 2 * MINUTO, "Mira el catálogo de productos");
+    assert_eq!(t.matches(PIE).count(), 1, "{t}");
+    // Una que vence más tarde, con la lista ya dicha, sí se avisa.
+    b.apuntar("Llamar al proveedor", |n| {
+        n.cue_kind = "time";
+        n.due_at = Some(T0 + 3 * MINUTO);
+    });
+    let t = b.mensaje(T0 + 4 * MINUTO, "Mira el catálogo de productos");
+    assert_eq!(t.matches("Llamar al proveedor").count(), 1, "{t}");
+}
+
+#[test]
+fn tras_un_commit_se_pregunta_por_los_que_se_parecen_y_no_se_repite_enseguida() {
+    let mut b = Banco::nuevo();
+    let pie = b.apuntar(PIE, |_| {});
+    b.apuntar("Llamar al proveedor de cajas", |_| {});
+    b.apuntar(COMMIT_DEL_PIE, |n| n.project_scope = Some("otra-web"));
+    assert_eq!(b.commit(T0, "Sube la versión del catálogo"), "");
+    b.modelo = false;
+    assert_eq!(b.commit(T0, COMMIT_DEL_PIE), "", "sin el modelo no se mide");
+    b.modelo = true;
+    let nota = b.commit(T0, COMMIT_DEL_PIE);
+    assert!(nota.contains(&format!("#{pie} · {PIE}")), "{nota}");
+    assert_eq!(
+        nota.matches('#').count(),
+        1,
+        "solo el que se parece y es de aquí: {nota}"
+    );
+    assert_eq!(b.commit(T0 + MINUTO, COMMIT_DEL_PIE), "");
+    assert_ne!(b.commit(T0 + 11 * MINUTO, COMMIT_DEL_PIE), "");
+    b.cerrar(pie);
+    assert_eq!(b.commit(T0 + 30 * MINUTO, COMMIT_DEL_PIE), "");
+}
+
+#[test]
+fn si_el_turno_acaba_sin_decirlos_se_piden_una_vez() {
+    let b = Banco::nuevo();
+    let pie = b.apuntar(PIE, |_| {});
+    let mudo = TurnoAcabado::default();
+    assert_eq!(
+        b.cierre(T0, &mudo),
+        "",
+        "aún no se le ha dado nada que decir"
+    );
+    b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    let orden = b.cierre(T0 + 2, &mudo);
+    assert!(
+        orden.starts_with("📋 Falta decirle") && orden.contains(&format!("#{pie} ")),
+        "{orden}"
+    );
+    assert_eq!(b.cierre(T0 + 3, &mudo), "", "no se insiste");
+}
+
+#[test]
+fn si_dijo_la_mitad_consta_como_dicho() {
+    let b = Banco::nuevo();
+    let ids: Vec<_> = (0..4)
+        .map(|i| b.apuntar(&format!("Encargo{i} distinto{i}"), |_| {}))
+        .collect();
+    b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    let dijo = TurnoAcabado {
+        nombrados: ids[..2].to_vec(),
+        ..TurnoAcabado::default()
+    };
+    assert_eq!(b.cierre(T0 + 2, &dijo), "");
+    assert_eq!(b.cierre(T0 + 3, &TurnoAcabado::default()), "");
+}
+
+/// Un banco con la lista ya dicha y dada por buena.
+fn con_la_lista_dicha() -> (Banco, IdMemoria) {
+    let b = Banco::nuevo();
+    let pie = b.apuntar(PIE, |_| {});
+    b.mensaje(T0 + 1, "Mira el catálogo de productos");
+    let dijo = TurnoAcabado {
+        nombrados: vec![pie],
+        ..TurnoAcabado::default()
+    };
+    assert_eq!(b.cierre(T0 + 2, &dijo), "");
+    (b, pie)
+}
+
+#[test]
+fn al_acabar_un_turno_se_pregunta_por_lo_que_puede_haberse_cumplido() {
+    let (b, pie) = con_la_lista_dicha();
+    let hecho = TurnoAcabado {
+        commits: vec![COMMIT_DEL_PIE.into()],
+        ..turno(T0 + 10 * MINUTO)
+    };
+    let sin_obra = TurnoAcabado {
+        hizo_algo: false,
+        ..hecho.clone()
+    };
+    assert_eq!(b.cierre(T0 + 11 * MINUTO, &sin_obra), "");
+    let ajeno = TurnoAcabado {
+        final_de_la_prosa: "He puesto al día el catálogo".into(),
+        ..turno(T0 + 10 * MINUTO)
+    };
+    assert_eq!(b.cierre(T0 + 11 * MINUTO, &ajeno), "");
+    let tocado = TurnoAcabado {
+        tocados: vec![pie],
+        ..hecho.clone()
+    };
+    assert_eq!(
+        b.cierre(T0 + 11 * MINUTO, &tocado),
+        "",
+        "ya lo ha puesto al día él"
+    );
+    let pregunta = b.cierre(T0 + 11 * MINUTO, &hecho);
+    assert!(
+        pregunta.starts_with("📋 Puede que") && pregunta.contains(&format!("#{pie} ")),
+        "{pregunta}"
+    );
+    // Otra vez, solo con un commit nuevo y pasado un rato.
+    let despues = turno(T0 + 40 * MINUTO);
+    let prosa = TurnoAcabado {
+        final_de_la_prosa: COMMIT_DEL_PIE.into(),
+        ..despues.clone()
+    };
+    assert_eq!(b.cierre(T0 + 41 * MINUTO, &prosa), "");
+    let con_commit = TurnoAcabado {
+        commits: hecho.commits,
+        ..despues
+    };
+    assert_ne!(b.cierre(T0 + 41 * MINUTO, &con_commit), "");
+}
+
+#[test]
+fn nombrarlo_basta_aunque_no_se_parezca_ni_este_el_modelo() {
+    let (mut b, pie) = con_la_lista_dicha();
+    b.modelo = false;
+    let nombrado = TurnoAcabado {
+        nombrados: vec![pie],
+        final_de_la_prosa: "Listo".into(),
+        ..turno(T0 + 10 * MINUTO)
+    };
+    assert!(b
+        .cierre(T0 + 11 * MINUTO, &nombrado)
+        .contains(&format!("#{pie} ")));
+}
+
+#[test]
+fn el_que_se_apunta_en_el_mismo_turno_no_se_da_por_cumplido() {
+    let (b, _) = con_la_lista_dicha();
+    fijar_reloj(T0 + 10 * MINUTO);
+    let nuevo = b.apuntar("Cambiar la foto de portada", |_| {});
+    let nombrado = TurnoAcabado {
+        nombrados: vec![nuevo],
+        ..turno(T0 + 5 * MINUTO)
+    };
+    assert_eq!(b.cierre(T0 + 11 * MINUTO, &nombrado), "");
+}
+
+#[test]
+fn en_el_turno_en_que_los_dice_nombrarlos_no_es_haberlos_cumplido() {
+    let b = Banco::nuevo();
+    let pie = b.apuntar(PIE, |_| {});
+    b.mensaje(T0 + MINUTO, "Mira el catálogo de productos");
+    let dijo = TurnoAcabado {
+        nombrados: vec![pie],
+        ..turno(T0 + MINUTO)
+    };
+    assert_eq!(b.cierre(T0 + 2 * MINUTO, &dijo), "");
+}

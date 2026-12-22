@@ -23,6 +23,8 @@
 //! comprobación que diverge, y en esa la forma de Rust.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. La versión y el recuento de `health` se editaron a propósito en el oráculo; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.30): el genoma suma el reflejo adn-041 y adn-038 se acorta. El oráculo se editó a propósito en esos textos; NO se regenera.
 
 use super::congelado::{cargar, raiz_repo};
 use super::dobles::{

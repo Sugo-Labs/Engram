@@ -662,6 +662,17 @@
       "requiereReinicio": "no"
     },
     {
+      "key": "ENGRAM_PENDIENTES_DISABLE",
+      "edicion": "libre",
+      "group": "reflejos y sesión",
+      "type": "bool",
+      "default": false,
+      "label": "No hablar de los pendientes",
+      "descripcion": "El asistente deja de decirte los pendientes con el primer mensaje, de mirar tras cada commit si cumple alguno y de preguntarlo al acabar un turno. La lista sigue ahí: se pide con «todos los pendientes» o desde el panel.",
+      "recomendacion": "Déjalo en OFF: sin él la lista crece sin que nadie la vea.",
+      "requiereReinicio": "daemon"
+    },
+    {
       "key": "ENGRAM_SESSION_END_HOOK_DISABLE",
       "edicion": "libre",
       "group": "reflejos y sesión",

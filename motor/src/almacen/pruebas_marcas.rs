@@ -153,8 +153,26 @@ fn borrar_por_sesion_por_agente_y_por_antiguedad() {
 
     // Por sesión: se van el principal y todos los peones de s1, s2 se queda.
     poblar(&mut a);
-    assert_eq!(a.escribir(|t| borrar_sesion(t, "s1")).unwrap(), 3);
+    assert_eq!(
+        a.escribir(|t| borrar_sesion(t, "s1", "pendientes."))
+            .unwrap(),
+        3
+    );
     assert_eq!(quedan(&mut a), [false, false, false, true]);
+    // Lo que el usuario ya oyó de sus pendientes sobrevive a la compactación.
+    a.escribir(|t| {
+        poner(t, &p1, "m", "v")?;
+        poner(t, &p1, "pendientes.visto.7", "v")
+    })
+    .unwrap();
+    assert_eq!(
+        a.escribir(|t| borrar_sesion(t, "s1", "pendientes."))
+            .unwrap(),
+        1
+    );
+    let queda = a.leer(|l| listar(l, &p1)).unwrap();
+    assert_eq!(queda.len(), 1);
+    assert_eq!(queda[0].0, "pendientes.visto.7");
 
     // Por agente: solo ese peón.
     poblar(&mut a);
@@ -240,7 +258,9 @@ fn cotas_de_tamano_y_agente_reservado() {
         motivo(e),
         MotivoMarcas::CampoFueraDeRango { campo: "marca", .. }
     ));
-    let e = a.escribir(|t| borrar_sesion(t, "")).unwrap_err();
+    let e = a
+        .escribir(|t| borrar_sesion(t, "", "pendientes."))
+        .unwrap_err();
     assert!(matches!(
         motivo(e),
         MotivoMarcas::CampoFueraDeRango {

@@ -12,9 +12,11 @@
 //! lecturas, [`Lectura`], igual que el resto de dueños del almacén.
 //!
 //! Puerta pública: [`Agente`], [`IdDePeon`], [`ContextoDeMarcas`], [`poner`], [`leer`],
-//! [`listar`], [`borrar_sesion`], [`borrar_agente`], [`podar_anteriores_a`] y los topes.
+//! [`listar`], [`listar_con_prefijo`], [`quitar`], [`borrar_sesion`],
+//! [`borrar_agente`], [`podar_anteriores_a`], [`Marca`] y los topes.
 
 use super::esquema::tiene_esquema_de_capas;
+use super::modelo::CampoFila;
 use super::transaccion::{Lectura, Transaccion};
 use crate::error::{ErrorAlmacen, MotivoMarcas};
 
@@ -34,7 +36,11 @@ const LEER: &str =
     "SELECT valor FROM marcas_de_hook WHERE sesion = ?1 AND agente = ?2 AND marca = ?3";
 const LISTAR: &str =
     "SELECT marca, valor FROM marcas_de_hook WHERE sesion = ?1 AND agente = ?2 ORDER BY marca";
-const BORRAR_SESION: &str = "DELETE FROM marcas_de_hook WHERE sesion = ?1";
+/// Por prefijo con `substr` y no con `LIKE`: el `_` de un nombre de marca sería un comodín.
+const LISTAR_CON_PREFIJO: &str = "SELECT marca, valor, creada_en FROM marcas_de_hook WHERE sesion = ?1 AND agente = ?2 AND substr(marca, 1, length(?3)) = ?3 ORDER BY creada_en, marca";
+const QUITAR: &str = "DELETE FROM marcas_de_hook WHERE sesion = ?1 AND agente = ?2 AND marca = ?3";
+const BORRAR_SESION: &str =
+    "DELETE FROM marcas_de_hook WHERE sesion = ?1 AND substr(marca, 1, length(?2)) <> ?2";
 const BORRAR_AGENTE: &str = "DELETE FROM marcas_de_hook WHERE sesion = ?1 AND agente = ?2";
 const PODAR: &str = "DELETE FROM marcas_de_hook WHERE creada_en < ?1";
 
@@ -123,6 +129,17 @@ impl ContextoDeMarcas {
     }
 }
 
+/// Una marca con su fecha.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marca {
+    /// Nombre de la marca.
+    pub nombre: String,
+    /// Su valor.
+    pub valor: String,
+    /// Cuándo se puso por última vez (ms desde la época).
+    pub creada_en: i64,
+}
+
 /// Guarda la marca `marca` del contexto con `valor`; si ya existía, la pisa (valor y fecha).
 ///
 /// # Errors
@@ -193,16 +210,66 @@ pub fn listar(
     )?)
 }
 
-/// Borra las marcas de TODOS los agentes de una sesión (compactar o limpiar la sesión). Devuelve
-/// cuántas.
+/// Las marcas del contexto cuyo nombre empieza por `prefijo`, con su fecha y la más antigua primero.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla SQLite.
+pub fn listar_con_prefijo(
+    l: &Lectura<'_>,
+    contexto: &ContextoDeMarcas,
+    prefijo: &str,
+) -> Result<Vec<Marca>, ErrorAlmacen> {
+    // Base sin migrar: aún no existe la tabla y por tanto no hay marcas.
+    if !tiene_esquema_de_capas(l.conexion())? {
+        return Ok(Vec::new());
+    }
+    Ok(l.conexion().preparar(LISTAR_CON_PREFIJO)?.filas(
+        &[
+            &contexto.sesion.as_str(),
+            &contexto.agente.como_texto(),
+            &prefijo,
+        ],
+        |f| {
+            Ok(Marca {
+                nombre: f.texto(0)?.to_owned(),
+                valor: f.texto(1)?.to_owned(),
+                creada_en: i64::leer(f, 2)?,
+            })
+        },
+    )?)
+}
+
+/// Quita una marca del contexto, si está.
+///
+/// # Errors
+///
+/// [`ErrorAlmacen`] si falla SQLite.
+pub fn quitar(
+    t: &Transaccion<'_>,
+    contexto: &ContextoDeMarcas,
+    marca: &str,
+) -> Result<(), ErrorAlmacen> {
+    t.conexion().preparar(QUITAR)?.ejecutar(&[
+        &contexto.sesion.as_str(),
+        &contexto.agente.como_texto(),
+        &marca,
+    ])?;
+    Ok(())
+}
+
+/// Borra las marcas de TODOS los agentes de una sesión (compactar o limpiar la sesión) menos las que
+/// empiezan por `salvo`, cuyo dueño decide por su cuenta cuándo se olvidan. Devuelve cuántas.
 ///
 /// # Errors
 ///
 /// [`MotivoMarcas::CampoFueraDeRango`] si `sesion` no mide entre 1 y 128 caracteres;
 /// [`ErrorAlmacen`] si falla SQLite.
-pub fn borrar_sesion(t: &Transaccion<'_>, sesion: &str) -> Result<u64, ErrorAlmacen> {
+pub fn borrar_sesion(t: &Transaccion<'_>, sesion: &str, salvo: &str) -> Result<u64, ErrorAlmacen> {
     acotar("sesion", sesion, 1, IDENTIFICADOR_MAX)?;
-    Ok(t.conexion().preparar(BORRAR_SESION)?.ejecutar(&[&sesion])?)
+    Ok(t.conexion()
+        .preparar(BORRAR_SESION)?
+        .ejecutar(&[&sesion, &salvo])?)
 }
 
 /// Borra las marcas de un agente de una sesión (cierra un peón) sin tocar las de los demás.

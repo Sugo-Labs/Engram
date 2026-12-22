@@ -38,10 +38,12 @@ const AVISO_DE_INTERRUPCION: &str = "[Request interrupted by user";
 const PRESENTACION_DE_OTRA_SESION: &str = "Another Claude session sent a message";
 
 /// Cómo empieza, tras la presentación si la hay, un turno que manda el cliente.
-const APERTURAS_DEL_CLIENTE: [&str; 3] = [
+const APERTURAS_DEL_CLIENTE: [&str; 4] = [
     "<task-notification>",
     "<agent-message ",
     "<cross-session-message ",
+    // Antigravity, al devolver el turno a quien lanzó algo.
+    "The following is a <SYSTEM_MESSAGE>",
 ];
 
 /// ¿El `prompt` de un turno lo escribe el cliente y no el usuario? Solo cuenta el comienzo: un
@@ -163,6 +165,7 @@ mod pruebas {
             "Another Claude session sent a message:\n<agent-message from=\"b2\">informe</agent-message>\n\nnota",
             "Another Claude session sent a message while you were working:\n<cross-session-message from=\"c3\">hola</cross-session-message>",
             "\n <agent-message from=\"b2\">sin presentación</agent-message>",
+            "The following is a <SYSTEM_MESSAGE> not actually sent by the user.",
         ] {
             assert!(lo_escribe_el_cliente(t), "{t}");
         }

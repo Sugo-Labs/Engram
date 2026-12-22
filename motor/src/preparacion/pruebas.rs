@@ -9,6 +9,8 @@
 //! bloques de configuración y las cifras— se compara BYTE A BYTE.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SessionEnd`, `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (nota tras un commit): el filtro de `PostToolUse` suma las consolas, Bash y PowerShell. El oráculo se editó a propósito en ese filtro; NO se regenera.
 
 use super::{ejecutar, Opciones, Preparacion};
 use crate::almacen::consola::banco::{estado_de, Banco, Caso};

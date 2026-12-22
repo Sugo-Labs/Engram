@@ -2,7 +2,7 @@
 //! `src/handoff.js`).
 //!
 //! Lo comparten la herramienta MCP (`pending list`, `handoff get`), el reloj de toques del demonio
-//! (el aviso de una pendiente vencida) y, cuando se porten, los hooks de arranque: un render por
+//! (el aviso de una pendiente vencida) y los eventos de hook: un render por
 //! salida, no uno por consumidor.
 //!
 //! Sin reloj ni zona ocultos: el instante y la zona horaria llegan como argumentos. Las horas que
@@ -12,18 +12,27 @@
 //! Fallo de fecha: donde Node lanzaría `RangeError: Invalid time value` (un instante fuera del rango
 //! de fechas de JS) estas funciones devuelven `None` y el llamador pone el error.
 //!
-//! Las listas de pendientes (`list`, `review`, cerrados) viven en `agenda/lista.rs`.
+//! Las listas de pendientes (`list`, `review`, cerrados) viven en `agenda/lista.rs`; lo que el modelo
+//! recibe con el primer mensaje, en `agenda/primer_mensaje.rs`, y lo que se le dice después para que
+//! se digan y se cierren, en `agenda/seguimiento.rs`.
 //!
 //! Puerta pública: [`MARGEN_REPOSICION_MS`], [`render_pendientes`], [`GrupoDeAmbito`],
 //! [`otros_ambitos`], [`indice_de_ambitos`], [`render_vencida`], [`render_handoff`],
-//! [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`].
+//! [`indice_de_handoffs`], [`LINEA_DE_TRASPASO_QUE_NO_CABE`], [`linea_de_otros_traspasos`] y lo que se
+//! reexporta de los tres ficheros de arriba.
 
 mod lista;
+mod primer_mensaje;
+mod seguimiento;
 
 pub use lista::{
-    linea_de_siguientes, orden_de_cierre, render_cercanas, render_cerradas, render_pendientes,
-    render_repaso, render_todas,
+    linea_de_condicion, linea_de_siguientes, orden_de_cierre, render_cercanas, render_cerradas,
+    render_pendientes, render_repaso, render_todas,
 };
+pub use primer_mensaje::{
+    render_parecidos, render_primer_mensaje, render_tras_compactar, TOPE_DEL_BLOQUE,
+};
+pub use seguimiento::{nota_tras_commit, orden_de_decirlos, pregunta_de_cierre, DE_PASO};
 
 use super::spark::fecha_corta;
 use crate::almacen::modelo::{Memoria, Pendiente, PendienteVencida};

@@ -23,6 +23,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040, y la descripción de `set_preference` remite a la guía del genoma. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.30): el genoma suma el reflejo adn-041 y adn-038 se acorta. El oráculo se editó a propósito en esos textos; NO se regenera.
+//!
 //! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros; también el aviso de operación desconocida y el final de un alta. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
 
 mod paridad;

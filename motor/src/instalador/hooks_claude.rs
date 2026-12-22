@@ -45,8 +45,8 @@ use super::version_claude::detectar_version_claude;
 use crate::adn::Adn;
 use crate::compat_js::a_cadena_js;
 use crate::config::interpretar_bool;
-use crate::hooks::guardas;
 use crate::hooks::transcript::{compara_version, CLAUDE_CODE_MIN_TOQUE};
+use crate::hooks::{guardas, herramientas_del_hook};
 use crate::json::{Objeto, Valor};
 use crate::regex::Regex;
 use crate::tuberia::Plataforma;
@@ -218,10 +218,10 @@ pub fn describir_toque(t: &DecisionToque) -> String {
 /// deriven). Une sin repetidos los matchers de los reflejos del evento; los de `*` (todas las
 /// herramientas) no aportan patrón. Vacío si no hay ninguno: el hook se registra sin matcher.
 ///
-/// Se UNEN también las herramientas que vigilan las guardas de las capas de preferencias
-/// ([`guardas::vigiladas`], su único dueño): sin ellas en el matcher Claude Code ni lanzaría el hook
+/// Se UNEN también las herramientas que necesitan los propios hooks ([`herramientas_del_hook`]: las que
+/// vigilan las guardas y las consolas de la nota tras un commit): sin ellas en el matcher Claude Code ni lanzaría el hook
 /// para un `Write` y el freno no actuaría jamás. Sin repetidos y en orden estable: primero los
-/// patrones de los reflejos, en el orden del ADN, y después las herramientas de las guardas.
+/// patrones de los reflejos, en el orden del ADN, y después esas herramientas.
 fn matcher_del_evento(adn: &Adn, evento: &str) -> Option<String> {
     let mut patrones: Vec<&str> = Vec::new();
     for s in &adn.reflejos {
@@ -240,7 +240,7 @@ fn matcher_del_evento(adn: &Adn, evento: &str) -> Option<String> {
         "PostToolUse" => Some(guardas::Fase::Despues),
         _ => None,
     };
-    for herramienta in fase.map(guardas::vigiladas).unwrap_or_default() {
+    for herramienta in fase.map(herramientas_del_hook).unwrap_or_default() {
         if !patrones.contains(&herramienta) {
             patrones.push(herramienta);
         }
@@ -1257,14 +1257,14 @@ mod pruebas {
     fn matchers_derivados_de_los_reflejos() {
         let adn = adn_de_prueba();
         // Los patrones de los reflejos van primero y detrás las herramientas de las guardas de las
-        // capas (freno de escritura y guarda de turno antes; carga de capa después).
+        // capas (freno de escritura y guarda de turno antes; carga de capa después) y las consolas.
         assert_eq!(
             matcher_del_evento(&adn, "PreToolUse").as_deref(),
             Some("Read|Grep|mcp__engram__(correct|forget)|Write|Edit|MultiEdit|NotebookEdit|mcp__engram__set_preference")
         );
         assert_eq!(
             matcher_del_evento(&adn, "PostToolUse").as_deref(),
-            Some("Read|mcp__engram__get_preferences"),
+            Some("Read|mcp__engram__get_preferences|Bash|PowerShell"),
             "sin repetidos"
         );
         assert_eq!(
@@ -1323,6 +1323,22 @@ mod pruebas {
             fusionar(&j, "PreToolUse", vec![def(pre, 5, nuevo.as_deref())]).0,
             0
         );
+    }
+
+    #[test]
+    fn el_filtro_de_despues_de_la_5_1_0_se_pone_al_dia_con_las_consolas() {
+        let adn = adn_de_prueba();
+        let post = "\"C:\\E\\bin\\engram.exe\" hook posttooluse";
+        let antiguo = "Read|mcp__engram__get_preferences";
+        let (_, instalado) = fusionar("{}", "PostToolUse", vec![def(post, 5, Some(antiguo))]);
+        let nuevo = matcher_del_evento(&adn, "PostToolUse").unwrap();
+        assert!(nuevo.ends_with("|Bash|PowerShell"), "{nuevo}");
+        let poner = |j: &str| fusionar(j, "PostToolUse", vec![def(post, 5, Some(&nuevo))]);
+        let (n, j) = poner(&instalado);
+        assert!(n >= 1, "la reconciliación debe cambiar algo");
+        assert_eq!(contar(&j, "PostToolUse"), 1);
+        assert!(j.contains(&format!("\"matcher\":\"{nuevo}\"")), "{j}");
+        assert_eq!(poner(&j).0, 0, "una segunda pasada no cambia nada");
     }
 
     #[test]

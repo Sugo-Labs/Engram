@@ -12,6 +12,8 @@
 //! - Una pendiente que despertaba ya llegó al usuario por este prompt: se le quita el despertar
 //!   (sigue viva como pendiente normal) para que otra sesión del proyecto no sea despertada por
 //!   algo que el usuario ya vio.
+//! - Las que ya se le están diciendo en este mensaje no se repiten: se sellan y se les quita el
+//!   despertar igual, pero sin línea.
 //! - Fail-safe: un hook jamás cae por el toque en el hombro; un fallo corta la lista en silencio.
 //!
 //! Puerta pública: [`avisos_de_vencidas`].
@@ -19,6 +21,7 @@
 use super::EntornoEvento;
 use crate::almacen::memorias::borrar;
 use crate::almacen::pendientes::{limpiar_despertar, pendientes_vencidas};
+use crate::almacen::IdMemoria;
 use crate::formato::agenda::render_vencida;
 use crate::herramientas::contexto::Base;
 use crate::hooks::cerrojo::{ruta_aviso_de_pendiente, sellar_cerrojo};
@@ -29,8 +32,13 @@ const ORIGEN_LIMITE: &str = "limite";
 const ORIGEN_USUARIO: &str = "usuario";
 
 /// Las líneas de aviso de las pendientes vencidas no avisadas aún en `sesion`. Con `sesion` ausente
-/// el nombre del candado usa «undefined», como la interpolación de Node.
-pub fn avisos_de_vencidas<B: Base>(e: &EntornoEvento<'_, B>, sesion: Option<&str>) -> Vec<String> {
+/// el nombre del candado usa «undefined», como la interpolación de Node. `ya_dichas` son las que este
+/// mismo mensaje ya le dice al usuario.
+pub fn avisos_de_vencidas<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    sesion: Option<&str>,
+    ya_dichas: &[IdMemoria],
+) -> Vec<String> {
     let mut salida = Vec::new();
     let Ok(vencidas) = e.base.con(|a| a.leer(|l| pendientes_vencidas(l, e.ahora))) else {
         return salida;
@@ -50,7 +58,9 @@ pub fn avisos_de_vencidas<B: Base>(e: &EntornoEvento<'_, B>, sesion: Option<&str
         let Some(texto) = render_vencida(fila, e.zona_horaria()) else {
             break;
         };
-        salida.push(texto);
+        if !ya_dichas.contains(&fila.id) {
+            salida.push(texto);
+        }
         let limpio = match origen {
             Some(ORIGEN_LIMITE) => e.base.con(|a| a.escribir(|t| borrar(t, fila.id))).is_ok(),
             Some(ORIGEN_USUARIO) => e

@@ -10,16 +10,20 @@
 //! `PreToolUse` (si deniega, el tap no se consume: no llegaría a verse) y marca la carga de una
 //! capa en `PostToolUse`.
 //!
+//! En `PostToolUse`, las consolas (Bash y PowerShell) van aparte: solo interesa si han guardado un
+//! commit ([`super::pendientes`]). Corren con cada orden, así que ni se carga el genoma.
+//!
 //! Puerta pública: [`pretooluse`], [`posttooluse`], [`posttoolusefailure`].
 
 use super::esqueleto::adaptador;
 use super::genoma::{ruta_genoma, Genoma};
 use super::guardas::cliente as guardas;
+use super::pendientes;
 use super::taps::{decidir, Destinatario};
 use super::{Contexto, Resultado};
 use crate::compat_js::{a_cadena_js, es_verdadero_js, recortar_js};
 use crate::error::ErrorHook;
-use crate::json::{Objeto, Valor};
+use crate::json::{objeto, Valor};
 
 /// Cliente de este adaptador: es de Claude Code, fijo, sin heurística de detección.
 const CLIENTE: &str = "claude-code";
@@ -86,6 +90,12 @@ pub fn posttoolusefailure(ctx: &mut Contexto, crudo: &str) -> Resultado {
 
 fn ejecutar(ctx: &mut Contexto, crudo: &str, evento: &Evento) -> Resultado {
     adaptador(evento.etiqueta, crudo, |entrada| {
+        if matches!(evento.guarda, Guarda::Marca) && pendientes::es_de_consola(entrada) {
+            return Ok(pendientes::tras_herramienta(ctx, entrada)
+                .map_or_else(Resultado::vacio, |nota| {
+                    contexto_adicional(evento.nombre, nota)
+                }));
+        }
         // El genoma se carga antes de mirar la entrada, como el `import` de Node: un
         // genoma roto debe verse siempre, no solo cuando el interruptor está encendido.
         let genoma = Genoma::cargar(&ruta_genoma(ctx.rutas.raiz()))?;
@@ -137,17 +147,17 @@ fn ejecutar(ctx: &mut Contexto, crudo: &str, evento: &Evento) -> Resultado {
             // Sin tap que inyectar (cerrojo vigente, herramienta sin coincidencia o desactivado).
             return Ok(Resultado::vacio());
         }
-        Ok(Resultado::json(&Valor::Objeto(Objeto::desde_pares(vec![
-            (
-                "hookSpecificOutput".to_string(),
-                Valor::Objeto(Objeto::desde_pares(vec![
-                    (
-                        "hookEventName".to_string(),
-                        Valor::Texto(evento.nombre.to_string()),
-                    ),
-                    ("additionalContext".to_string(), Valor::Texto(texto)),
-                ])),
-            ),
-        ]))))
+        Ok(contexto_adicional(evento.nombre, texto))
     })
+}
+
+/// El JSON con el que Claude Code añade `texto` al contexto del modelo.
+fn contexto_adicional(evento: &str, texto: String) -> Resultado {
+    Resultado::json(&objeto([(
+        "hookSpecificOutput",
+        objeto([
+            ("hookEventName", Valor::Texto(evento.to_string())),
+            ("additionalContext", Valor::Texto(texto)),
+        ]),
+    )]))
 }

@@ -11,6 +11,8 @@
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec 7.5): las lecciones adn-013 y adn-021 de `recursos/adn.json` nombran ahora las capas de preferencias (`get_preferences(capa)`). El oráculo se editó a propósito sustituyendo esas dos lecciones, tanto en el genoma que viaja como argumento como en lo que Node respondió; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El oráculo se editó a propósito con esas piezas y la versión nueva; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.30): el genoma suma el reflejo adn-041 y adn-038 se acorta. El oráculo se editó a propósito en esos textos; NO se regenera.
 
 mod comun;
 
@@ -176,7 +178,9 @@ fn spark_a_js(a: &mut Azar, s: &Spark) -> Valor {
 }
 
 /// Piezas del genoma que no existían cuando se congeló el oráculo.
-const GENOMA_1_29: [&str; 5] = ["adn-024", "adn-025", "adn-026", "adn-039", "adn-040"];
+const GENOMA_POSTERIOR: [&str; 6] = [
+    "adn-024", "adn-025", "adn-026", "adn-039", "adn-040", "adn-041",
+];
 
 #[test]
 fn composicion_y_bloques_igual_que_adn_composer() {
@@ -224,7 +228,7 @@ fn composicion_y_bloques_igual_que_adn_composer() {
         let sparks: Vec<Valor> = g
             .conjunto()
             .map(|s| {
-                let posterior = GENOMA_1_29.contains(&s.id.as_str());
+                let posterior = GENOMA_POSTERIOR.contains(&s.id.as_str());
                 spark_a_js(if posterior { &mut aparte } else { &mut a }, s)
             })
             .collect();

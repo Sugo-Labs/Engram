@@ -17,11 +17,13 @@
 
 use super::arranque::{arrancar, Arranque, Origen};
 use super::modelo::post_model_switch;
+use super::pendientes::al_empezar_sesion;
 use super::{EntornoEvento, Entrada};
 use crate::almacen::sesiones::buscar;
 use crate::herramientas::contexto::Base;
 use crate::hooks::antigravity::{
-    derivar_superficie, modelo_del_payload, workspace_del_payload, ID_CLIENTE,
+    derivar_superficie, modelo_del_payload, workspace_del_payload, CONVERSACION_DESCONOCIDA,
+    ID_CLIENTE,
 };
 use crate::json::{objeto, Valor};
 
@@ -29,7 +31,7 @@ use crate::json::{objeto, Valor};
 fn conversacion(entrada: &Entrada<'_>) -> String {
     match entrada.session_id {
         Some(Valor::Texto(t)) if !t.is_empty() => t.clone(),
-        _ => "default".to_string(),
+        _ => CONVERSACION_DESCONOCIDA.to_string(),
     }
 }
 
@@ -42,6 +44,7 @@ fn componer<B: Base>(
     conversacion: &str,
     origen: &str,
 ) -> String {
+    al_empezar_sesion(e, conversacion, Some(origen));
     let nulo = Valor::Nulo;
     let payload = entrada.payload.unwrap_or(&nulo);
     let cwd = workspace_del_payload(payload);

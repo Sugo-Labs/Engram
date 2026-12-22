@@ -25,6 +25,10 @@
 //! DIFERENCIA DELIBERADA CON NODE (`session-end`): el gancho ya no anota el cierre en el registro. Los vectores `session-end*.json` se editaron a propósito quitando esa línea; NO se regeneran.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (`stop`, negación): «no está mal» no es una corrección del usuario.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`stop`, pendientes): si el turno usó algo que no es de solo lectura
+//! ni de Engram, la evaluación acaba con la línea de los pendientes cumplidos. El vector `azar_26` se
+//! editó a propósito en ese final; NO se regenera.
 
 mod paridad;
 

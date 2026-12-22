@@ -23,6 +23,7 @@ use crate::config::Config;
 use crate::error::ErrorAlmacen;
 use crate::herramientas::contexto::Base;
 use crate::json::Valor;
+use crate::pendientes::sesion::PREFIJO as PREFIJO_DE_PENDIENTES;
 
 /// Cliente que se presume cuando la petición no declara ninguno (el único con hooks de
 /// herramienta que pueden denegar).
@@ -247,13 +248,14 @@ fn cierra_peon<B: Base>(base: &B, entrada: &Valor) -> Result<Respuesta, Fallo> {
 }
 
 /// `SessionStart`: tras `compact` o `clear` el modelo ha olvidado lo que cargó, así que se borran
-/// las marcas de la sesión ENTERA (principal y peones). Otro origen no toca nada. Devuelve la causa
+/// las marcas de la sesión ENTERA (principal y peones) menos las de los pendientes, que tienen su
+/// propio criterio (`pendientes::sesion`). Otro origen no toca nada. Devuelve la causa
 /// del fallo interno, si lo hubo, para el registro; el arranque sigue.
 pub fn al_empezar_sesion<B: Base>(base: &B, sesion: &str, origen: Option<&str>) -> Option<String> {
     if !origen.is_some_and(|o| ORIGENES_QUE_OLVIDAN.contains(&o)) {
         return None;
     }
-    match base.con(|a| a.escribir(|t| marcas::borrar_sesion(t, sesion))) {
+    match base.con(|a| a.escribir(|t| marcas::borrar_sesion(t, sesion, PREFIJO_DE_PENDIENTES))) {
         Ok(_) => None,
         Err(e) => {
             contar_fallo();

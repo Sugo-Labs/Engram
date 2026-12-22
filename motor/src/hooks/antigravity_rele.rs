@@ -16,18 +16,19 @@
 //! Puerta pública: [`sesion`], [`pre`].
 
 use super::antigravity::{
-    conversacion_del_payload, derivar_superficie, modelo_del_payload, paso_efimero, paso_sistema,
-    respuesta_con_pasos, ruta_buzon_toques, semilla_en_reglas, transcript_del_payload,
-    workspace_del_payload, ID_CLIENTE,
+    conversacion_del_payload, derivar_superficie, la_abre_un_programa, modelo_del_payload,
+    paso_efimero, paso_sistema, respuesta_con_pasos, ruta_buzon_toques, semilla_en_reglas,
+    transcript_del_payload, workspace_del_payload, ID_CLIENTE,
 };
 use super::cerrojo::{leer_sello, ruta_cerrojo, sellar_cerrojo, vaciar_buzon};
 use super::demonio::{aviso_inalcanzable, con_limite, pedir_hook, Desenlace, Peticion};
 use super::rele::tope_bajo_el_host;
 use super::{entrada_vacia, Contexto, Resultado};
-use crate::compat_js::{a_numero_js, longitud_utf16, recortar_js};
-use crate::demonio::eventos::prompt::LONGITUD_MINIMA_PROMPT;
+use crate::compat_js::a_numero_js;
+use crate::compat_js::recortar_js;
 use crate::instalador::hooks_antigravity::timeout_antigravity;
 use crate::json::{leer, objeto, Valor};
+use crate::pendientes::avisos::CAMPO_SIN_PERSONA;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -228,7 +229,7 @@ fn ultimo_prompt_del_usuario(evento: &Valor) -> &str {
 }
 
 /// Bloque de memoria del turno: el mismo evento `user-prompt` que sirve a Claude Code, con el
-/// perfil de Antigravity. Vacío si no hay mensaje o es demasiado corto para buscar nada.
+/// perfil de Antigravity. Vacío si no hay mensaje; si es corto, lo decide el demonio.
 fn bloque_de_turno(
     ctx: &Contexto,
     evento: &Valor,
@@ -237,7 +238,7 @@ fn bloque_de_turno(
     avisos: &mut Vec<String>,
 ) -> String {
     let prompt = ultimo_prompt_del_usuario(evento);
-    if longitud_utf16(recortar_js(prompt)) < LONGITUD_MINIMA_PROMPT {
+    if prompt.is_empty() {
         return String::new();
     }
     let mut campos = vec![
@@ -250,6 +251,9 @@ fn bloque_de_turno(
     }
     if let Some(ruta) = transcript_del_payload(evento) {
         campos.push(("transcript_path", Valor::Texto(ruta.to_string())));
+    }
+    if la_abre_un_programa(evento) {
+        campos.push((CAMPO_SIN_PERSONA, Valor::Booleano(true)));
     }
     let mut payload = objeto([]);
     if let Valor::Objeto(o) = &mut payload {

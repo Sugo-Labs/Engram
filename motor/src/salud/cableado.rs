@@ -13,7 +13,8 @@
 //! `entrada_mcp`, `bloque_antigravity`, `Propias`, `herramientas_sin_cubrir`.
 
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
-use crate::hooks::guardas::{vigiladas, Fase};
+use crate::hooks::guardas::Fase;
+use crate::hooks::herramientas_del_hook;
 use crate::hooks::taps::herramienta_casa;
 use crate::instalador::estilo_ruta::norm_path;
 use crate::instalador::hooks_antigravity::CLAVE_BLOQUE;
@@ -185,7 +186,7 @@ pub(super) fn herramientas_sin_cubrir<'a>(
         return None;
     }
     Some(
-        vigiladas(fase)
+        herramientas_del_hook(fase)
             .into_iter()
             .filter(|herramienta| {
                 !nuestros.iter().any(|g| match g.matcher.as_deref() {

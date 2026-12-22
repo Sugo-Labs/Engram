@@ -398,7 +398,7 @@ fn reinstalar_sustituye_un_genoma_anterior_y_guarda_el_que_habia() {
     let raiz = c.destino();
     let ruta = raiz.join("recursos").join("adn.json");
     let incrustado = std::fs::read(&ruta).unwrap();
-    let viejo = br#"{"version":"1.28","referencia":[],"reflejos":[]}"#;
+    let viejo = br#"{"version":"1.29","referencia":[],"reflejos":[]}"#;
     std::fs::write(&ruta, viejo).unwrap();
     let copias = || -> Vec<String> {
         comun::proceso::nombres_en(&raiz.join("recursos"))
@@ -415,7 +415,7 @@ fn reinstalar_sustituye_un_genoma_anterior_y_guarda_el_que_habia() {
     ] {
         assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
         assert!(
-            texto_de(&o).contains("(1.28) es anterior"),
+            texto_de(&o).contains("(1.29) es anterior"),
             "{}",
             texto_de(&o)
         );
@@ -426,7 +426,7 @@ fn reinstalar_sustituye_un_genoma_anterior_y_guarda_el_que_habia() {
     let o = c.lanzar(&instalado, &["instalar", "--apply", "--yes"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
     assert!(
-        texto_de(&o).contains("genoma ADN 1.28 sustituido"),
+        texto_de(&o).contains("genoma ADN 1.29 sustituido"),
         "{}",
         texto_de(&o)
     );

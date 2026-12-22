@@ -34,6 +34,10 @@
 //!   lo declara salvo en `post-model-switch`, donde el valor por defecto es el mismo en los dos lados.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos y la versión se editaron a propósito en el oráculo; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (pendientes): ya no van en el bloque de arranque, sino con el primer mensaje, que Node no conoce. El oráculo se editó a propósito quitando esa sección de `session-start` y aquí se apaga lo nuevo (`ENGRAM_PENDIENTES_DISABLE`), que tiene sus propias pruebas en `pendientes`; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (genoma 1.30): el genoma suma el reflejo adn-041 y adn-038 se acorta. El oráculo se editó a propósito en esos textos; NO se regenera.
 
 use super::canario_turno::registrar_turno;
 use super::zona::zona_del_usuario;
@@ -79,6 +83,7 @@ fn config_del_paso(paso: &Valor, canario: &Path, hogar: &Path) -> Config {
             canario.to_string_lossy().into_owned(),
         ),
         ("ENGRAM_DISABLE_STARTUP_NOTICES".into(), "1".into()),
+        ("ENGRAM_PENDIENTES_DISABLE".into(), "1".into()),
         ("ENGRAM_DISABLE_UPDATE_CHECK".into(), "1".into()),
         ("ENGRAM_TZ".into(), "Etc/GMT-2".into()),
         ("ENGRAM_PREFS_MIRROR".into(), "1".into()),

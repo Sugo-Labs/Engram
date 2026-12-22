@@ -83,7 +83,7 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
         etiqueta: "Hook de arranque (SessionStart)",
         evento: "SessionStart",
         si_falta: Estado::Aviso,
-        cableado: "cableado → al abrir la sesión carga los reflejos del ADN, las pendientes, el handoff y los avisos, y dice cómo llegar a las preferencias (BOOT)",
+        cableado: "cableado → al abrir la sesión carga los reflejos del ADN, el handoff y los avisos, y dice cómo llegar a las preferencias (BOOT)",
         sin_cablear: "no cableado → los reflejos del ADN y el resto del arranque entran en el 1er mensaje (colapsa con FIRST_MSG): funcional, pero sin arranque real",
         remedio: true,
     },

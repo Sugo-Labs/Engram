@@ -2,8 +2,8 @@
 //! cerrados y la tanda del repaso. Recibe las filas ya elegidas y ordenadas: aquí solo se escriben.
 //!
 //! Puerta pública (la reexporta [`super`]): [`render_pendientes`], [`render_cercanas`],
-//! [`render_todas`], [`render_cerradas`], [`render_repaso`], [`linea_de_siguientes`] y
-//! [`orden_de_cierre`].
+//! [`render_todas`], [`render_cerradas`], [`render_repaso`], [`linea_de_siguientes`],
+//! [`linea_de_condicion`] y [`orden_de_cierre`].
 
 use super::etiqueta_temporal;
 use crate::almacen::modelo::{Pendiente, Situacion};
@@ -21,6 +21,11 @@ const SIGUIENTES_VISIBLES: usize = 5;
 /// Cómo se le pide a un modelo que cierre un pendiente al hacerlo: la orden y lo que exige.
 pub fn orden_de_cierre(id: IdMemoria) -> String {
     format!("al cumplirla, con la prueba en `proof`: `pending done {id}`")
+}
+
+/// Cómo se escribe la condición de un pendiente.
+pub fn linea_de_condicion(condicion: &str) -> String {
+    format!("cuando: {condicion}")
 }
 
 fn fecha(ms: i64, zona: ZonaHoraria) -> String {
@@ -70,7 +75,7 @@ fn completo(f: &Pendiente, ahora: i64, zona: ZonaHoraria, con_proyecto: bool) ->
         f.trigger
     )];
     if let Some(c) = &f.condicion {
-        lineas.push(format!("↳ cuando: {c}"));
+        lineas.push(format!("↳ {}", linea_de_condicion(c)));
     }
     if !f.lesson.is_empty() && f.lesson != f.trigger {
         lineas.push(format!("↳ {}", f.lesson));
@@ -234,7 +239,7 @@ pub fn linea_de_siguientes(filas: &[Dependiente]) -> Option<String> {
         .iter()
         .take(SIGUIENTES_VISIBLES)
         .map(|d| match &d.condicion {
-            Some(c) => format!("#{} · {} (cuando: {c})", d.id, d.trigger),
+            Some(c) => format!("#{} · {} ({})", d.id, d.trigger, linea_de_condicion(c)),
             None => format!("#{} · {}", d.id, d.trigger),
         })
         .collect();

@@ -93,6 +93,12 @@ fn con_entorno<R>(
     let herramientas = entorno_de_herramientas(opciones, false);
     let afinador = || lanzar_afinador(estado);
     let refrescador = || lanzar_comprobacion(estado);
+    let modelo_cargado = || {
+        opciones
+            .modelos
+            .as_ref()
+            .is_some_and(|m| m.embebedor_cargado())
+    };
     let medidor = |medida| estado.medidas.encolar(medida, estado.despacho());
     let entorno = EntornoEvento::nuevo(
         &estado.base,
@@ -107,7 +113,8 @@ fn con_entorno<R>(
     )
     .con_afinador(&afinador)
     .con_refrescador(&refrescador)
-    .con_medidor(&medidor);
+    .con_medidor(&medidor)
+    .con_modelo(&modelo_cargado);
     let r = f(&entorno);
     for linea in entorno.registro() {
         estado.log(&linea);

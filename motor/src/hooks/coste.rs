@@ -103,7 +103,7 @@ fn contexto_inyectado(adjunto: &Valor) -> String {
 }
 
 /// ¿Es una herramienta MCP de Engram (por prefijo)?
-fn es_herramienta_de_engram(nombre: &str) -> bool {
+pub(super) fn es_herramienta_de_engram(nombre: &str) -> bool {
     PREFIJOS_ENGRAM.iter().any(|p| nombre.starts_with(p))
 }
 

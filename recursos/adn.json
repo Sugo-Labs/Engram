@@ -1,5 +1,5 @@
 {
-  "version": "1.29",
+  "version": "1.30",
   "referencia": [
     {
       "id": "adn-001",
@@ -296,8 +296,8 @@
     {
       "id": "adn-038",
       "trigger": "Surge una intención diferida («luego/mañana/cuando pase X, haz Y») o cierras sesión con trabajo a medias",
-      "lesson": "Tres cauces, NO los confundas: (1) cierras sesión o `/compact` con trabajo A MEDIAS (estado que muere al RETOMARSE) → `handoff set` (slot único por proyecto, se pisa solo, caduca ~14d); (2) intención DIFERIDA que se ejecuta y muere («luego/mañana haz Y») → `pending add` (cue event; o time+due_at, el NL lo parseas TÚ a ms) y ciérrala EN EL MISMO TURNO con `pending done <id>` al cumplirla (sin cerrar = error de comisión: el siguiente agente la re-ejecuta), `pending cancel` si ya no procede; (3) enseña para SIEMPRE → `remember`. Nunca un destello-Spark para el handoff.",
-      "adn_version": "1.25",
+      "lesson": "Tres cauces, NO los confundas: (1) cierras sesión o `/compact` con trabajo A MEDIAS → `handoff set` (uno por proyecto, se pisa solo, caduca ~14d); (2) intención DIFERIDA que se ejecuta y muere → `pending add`, como dice adn-041; (3) enseña para SIEMPRE → `remember`. Nunca un destello-Spark para el handoff.",
+      "adn_version": "1.30",
       "topic": "miura-recall-adn",
       "evidence": "memoria prospectiva v1 (3.25.0), mesa 2026-07-08 #1053/#1055; capa efímera handoff (4.4.0), mesa 2026-07-12: el destello-handoff como Spark contaminaba el corpus (pending-harvest lo cazaba a posteriori) → ahora muere en origen"
     },
@@ -308,6 +308,14 @@
       "adn_version": "1.29",
       "topic": "miura-recall-adn",
       "evidence": "Mesa de capas de preferencias, 2026-12-20, siete rondas entre dos modelos: la primera reescritura de 43 preferencias y de unas reglas de lenguaje perdió o rebajó sin aviso unas 75 afirmaciones firmadas, dejó ocho entradas por encima de 900 caracteres y estimó mal los tamaños; lo cazaron tablas de afirmaciones auditadas por un segundo modelo y un contador. Gemela de adn-019 (atomicidad de los recuerdos) para las preferencias."
+    },
+    {
+      "id": "adn-041",
+      "trigger": "Empiezas sesión, terminas algo o surge algo para después",
+      "lesson": "Los pendientes son la lista de trabajo del EQUIPO (el usuario y todos los modelos); mantenerla es cosa tuya. (1) VER: llegan con el primer mensaje; di los que vengan para decir. Sin ganchos, `pending list`. (2) TRABAJAR: si ya está apuntado, sigue ese #id; que esté no es permiso para hacerlo. (3) APUNTAR: un encargo comprobable cada uno; puede ir tras otro (`after`), esperar a algo (`when`) o al usuario. (4) CERRAR: antes de acabar un turno con trabajo, `done` con prueba real, `edit`, `snooze` o `cancel`. Lo que apuntes o cierres, dilo en una línea.",
+      "adn_version": "1.30",
+      "topic": "miura-recall-adn",
+      "evidence": "Mesa de pendientes, 2026-12: de 166 cierres reales, casi ninguno se hacía en el turno en que se cumplía y los modelos que no llevaban la lista la dejaban crecer sin que el usuario la viera. La regla de cerrar iba dentro de adn-038, que es de elegir cauce, y no pedía la prueba."
     }
   ]
 }

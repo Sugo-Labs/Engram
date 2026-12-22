@@ -1,25 +1,24 @@
 //! El arranque de una sesión (`SessionStartHandler` de Node): anota la interacción en la tabla de
 //! sesiones, deriva su evento virtual (`BOOT`, `FIRST_MSG`, `REST`) e inyecta el bloque de
 //! arranque SOLO en la primera materialización de la sesión (o tras compactar): reflejos del ADN,
-//! puntero a las preferencias, aviso de carpeta abierta, pendientes del proyecto, handoff de la sesión
-//! anterior y demás avisos.
+//! puntero a las preferencias, aviso de carpeta abierta, handoff de la sesión anterior y demás avisos.
+//! Los pendientes no van aquí: se dicen con el primer mensaje ([`super::pendientes`]).
 //!
 //! Decisiones que se conservan de Node, con su porqué:
 //! - El bloque cabe bajo el tope por evento del cliente (9 800 unidades UTF-16 de un tope de
 //!   10 000): pasarse no da error, TRUNCA, y unas preferencias truncadas se pierden. Por eso las
-//!   preferencias y el ADN de referencia no se empujan (un puntero dice dónde cargarlos) y las
-//!   pendientes se recortan a menos ítems antes de dejar fuera un ítem partido.
+//!   preferencias y el ADN de referencia no se empujan (un puntero dice dónde cargarlos).
 //! - El orden es el de la urgencia de lo que sigue: el aviso de carpeta abierta a otras cuentas
 //!   llega siempre, así que va delante y lo demás se reparte lo que quede; después, lo que el agente
-//!   debe retomar (pendientes y handoff), ANTES de los demás avisos, porque los reflejos ocupan casi
+//!   debe retomar (el handoff), ANTES de los demás avisos, porque los reflejos ocupan casi
 //!   todo el tope y lo último en llegar es lo que no cabe. Una sección que no cabe entera no calla:
 //!   deja una línea índice que dice que existe y cómo leerla, porque callar hacía concluir «no hay
-//!   nada pendiente».
+//!   nada a medias».
 //! - Con `resume` la conversación reanudada ya lleva los reflejos del arranque original: se omiten
-//!   (el puntero, las pendientes y el handoff sí, porque el estado pudo cambiar entre sesiones).
-//! - El ámbito de las pendientes y del handoff sale del `cwd` del `payload` y MANDA sobre el del
+//!   (el puntero y el handoff sí, porque el estado pudo cambiar entre sesiones).
+//! - El ámbito del handoff sale del `cwd` del `payload` y MANDA sobre el del
 //!   proceso: el demonio corre en la carpeta de instalación y estamparía el estado de OTRO proyecto.
-//!   Se resuelve UNA vez para que las dos secciones coincidan por construcción.
+//!   Los pendientes usan el mismo ([`ambito_de_arranque`]).
 //! - `compact` fuerza el re-arranque: al compactar se pierde la ventana y los taps-puntero quedan
 //!   huérfanos. Es también la razón de no cablear `PostCompact`, que duplicaría este bloque en el
 //!   sitio donde menos espacio sobra.
@@ -37,14 +36,12 @@ use super::EntornoEvento;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
 use crate::almacen::pendientes::handoff::{esta_vivo, leer_handoff, listar_handoffs_vivos};
-use crate::almacen::pendientes::listar_pendientes;
 use crate::almacen::preferencias::leer_conjunto;
 use crate::almacen::sesiones::{tocar, Toque};
 use crate::compat_js::{cortar_utf16, longitud_utf16, recortar_js};
 use crate::espejo_preferencias::{regenerar_de_base, Espejo};
 use crate::formato::agenda::{
-    linea_de_otros_traspasos, otros_ambitos, render_handoff, render_pendientes,
-    LINEA_DE_TRASPASO_QUE_NO_CABE,
+    linea_de_otros_traspasos, render_handoff, LINEA_DE_TRASPASO_QUE_NO_CABE,
 };
 use crate::formato::preferencias::render_base_e_indice;
 use crate::herramientas::contexto::Base;
@@ -52,10 +49,7 @@ use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
 
 /// Tope de salida por evento del cliente con su margen (`BOOT_OUTPUT_CAP`).
 pub(super) const TOPE_DE_SALIDA: usize = 9800;
-/// Pendientes que caben con el presupuesto pleno (`BOOT_BUDGET`).
-const PRESUPUESTO_DE_PENDIENTES: usize = 6;
-/// Proyectos que se nombran en las líneas de otros proyectos, de pendientes y de handoff
-/// (`BOOT_INDEX_HEAD`).
+/// Proyectos que se nombran en la línea de los handoffs de otros proyectos (`BOOT_INDEX_HEAD`).
 const PROYECTOS_NOMBRADOS: usize = 3;
 /// Separador entre secciones de los bloques de arranque.
 /// La línea en blanco previa es obligatoria: pegado a un párrafo, Markdown lee `---` como
@@ -147,7 +141,10 @@ fn largo(t: &str) -> usize {
 
 /// Ámbito del arranque: el `cwd` del payload manda; sin él, el del proceso. El resto de la
 /// precedencia (`ENGRAM_PROJECT_SCOPE`, guarda del directorio personal) es del dueño del ámbito.
-fn ambito_de_arranque<B: Base>(e: &EntornoEvento<'_, B>, cwd: Option<&str>) -> Option<String> {
+pub(super) fn ambito_de_arranque<B: Base>(
+    e: &EntornoEvento<'_, B>,
+    cwd: Option<&str>,
+) -> Option<String> {
     match cwd.filter(|c| !c.is_empty()) {
         Some(c) => ambito_del_proceso(e.config, &ContextoRutas::nuevo(Plataforma::actual(), c)),
         None => ambito_del_proceso(e.config, &ContextoRutas::del_proceso()),
@@ -251,7 +248,7 @@ fn hay_arranque_virtual(ev: &crate::almacen::sesiones::ResultadoToque) -> bool {
 }
 
 /// El bloque de la primera materialización: reflejos (salvo al reanudar), puntero, aviso de carpeta
-/// abierta, pendientes, handoff, los avisos que quepan y, en el carril sin tope, las preferencias.
+/// abierta, handoff, los avisos que quepan y, en el carril sin tope, las preferencias.
 fn bloque_de_arranque<B: Base>(
     e: &EntornoEvento<'_, B>,
     a: &Arranque<'_>,
@@ -292,13 +289,6 @@ fn bloque_de_arranque<B: Base>(
         texto.push_str(SEPARADOR);
         texto.push_str(&aviso);
     }
-    match seccion_de_pendientes(e, ambito, &texto) {
-        Ok(Some(trozo)) => texto.push_str(&trozo),
-        Ok(None) => {}
-        Err(m) => e.avisar(format!(
-            "[SessionStartHandler] warn: bloque de pendientes omitido: {m}"
-        )),
-    }
     match seccion_de_handoff(e, ambito, &texto) {
         Ok(Some(trozo)) => texto.push_str(&trozo),
         Ok(None) => {}
@@ -323,110 +313,10 @@ fn bloque_de_arranque<B: Base>(
     Ok(texto)
 }
 
-/// El bloque de pendientes (`Pending.bootBlock` con el presupuesto que se reduce hasta que cabe; si
-/// ni una cabe, una línea con cuántas hay) o, si el ámbito no tiene ninguna, UNA línea que avisa de
-/// las vivas en otros proyectos: sin ella el
-/// arranque callaba en un workspace que agrupa proyectos y el agente concluía «no hay nada
-/// pendiente» con decenas vivas una carpeta más abajo. Su texto es estable entre arranques sin
-/// cambios en el corpus (caché de prompt).
-fn seccion_de_pendientes<B: Base>(
-    e: &EntornoEvento<'_, B>,
-    ambito: Option<&str>,
-    previo: &str,
-) -> Result<Option<String>, String> {
-    let ahora = e.ahora;
-    let (propias, todas) = e
-        .base
-        .con(|x| {
-            x.leer(|l| {
-                let propias = listar_pendientes(l, ambito, ahora)?;
-                let todas = if propias.is_empty() {
-                    listar_pendientes(l, None, ahora)?
-                } else {
-                    Vec::new()
-                };
-                Ok((propias, todas))
-            })
-        })
-        .map_err(|x| x.mensaje_cliente())?;
-    let cabecera = format!("{SEPARADOR}## 📋 Pendientes (memoria prospectiva)\n\n");
-    let sobrio = |n: usize| -> Option<String> {
-        if propias.is_empty() {
-            return None;
-        }
-        let mostradas = &propias[..n.min(propias.len())];
-        let mut bloque = render_pendientes(mostradas, ahora, e.herramientas.zona);
-        if propias.len() > mostradas.len() {
-            bloque.push_str(&format!(
-                "\n*(+{} pendientes más — `pending list`)*",
-                propias.len() - mostradas.len()
-            ));
-        }
-        Some(bloque)
-    };
-    let mut presupuesto = PRESUPUESTO_DE_PENDIENTES;
-    let mut bloque = sobrio(presupuesto);
-    while let Some(b) = &bloque {
-        if presupuesto > 1 && largo(previo) + largo(&cabecera) + largo(b) > TOPE_DE_SALIDA {
-            presupuesto -= 1;
-            bloque = sobrio(presupuesto);
-        } else {
-            break;
-        }
-    }
-    Ok(match bloque {
-        Some(b) if largo(previo) + largo(&cabecera) + largo(&b) <= TOPE_DE_SALIDA => {
-            Some(format!("{cabecera}{b}"))
-        }
-        // Ni una pendiente cabe: la línea índice evita que el agente concluya que no hay ninguna.
-        Some(_) => linea_si_cabe(previo, &linea_de_propias(propias.len())),
-        None => {
-            linea_de_otros_proyectos(&todas, ambito).and_then(|linea| linea_si_cabe(previo, &linea))
-        }
-    })
-}
-
 /// `linea` precedida del separador, o `None` si no cabe bajo el tope detrás de `previo`.
 fn linea_si_cabe(previo: &str, linea: &str) -> Option<String> {
     (largo(previo) + largo(SEPARADOR) + largo(linea) <= TOPE_DE_SALIDA)
         .then(|| format!("{SEPARADOR}{linea}"))
-}
-
-/// La línea índice de las pendientes del proyecto cuando ninguna cabe en el bloque.
-fn linea_de_propias(total: usize) -> String {
-    format!(
-        "📋 {total} pendiente{} en este proyecto → `pending list`",
-        if total == 1 { "" } else { "s" }
-    )
-}
-
-/// `Pending.bootIndexLine`: cuántas pendientes vivas hay en otros proyectos y cuáles son los
-/// primeros. `None` si no hay ninguna.
-fn linea_de_otros_proyectos(
-    todas: &[crate::almacen::modelo::Pendiente],
-    ambito: Option<&str>,
-) -> Option<String> {
-    let grupos = otros_ambitos(todas, ambito);
-    if grupos.is_empty() {
-        return None;
-    }
-    let total: usize = grupos.iter().map(|g| g.cuenta).sum();
-    let cabeza = grupos
-        .iter()
-        .take(PROYECTOS_NOMBRADOS)
-        .map(|g| format!("{} ({})", g.ambito, g.cuenta))
-        .collect::<Vec<_>>()
-        .join(", ");
-    let resto = if grupos.len() > PROYECTOS_NOMBRADOS {
-        let n = grupos.len() - PROYECTOS_NOMBRADOS;
-        format!(" y {n} proyecto{} más", if n == 1 { "" } else { "s" })
-    } else {
-        String::new()
-    };
-    Some(format!(
-        "📋 Sin pendientes en este proyecto · {total} viva{} en otros: {cabeza}{resto} → `pending list` con `project_scope`",
-        if total == 1 { "" } else { "s" }
-    ))
 }
 
 /// El handoff vigente del proyecto, entero o nada: es un bloque pequeño y no se recorta a medias.

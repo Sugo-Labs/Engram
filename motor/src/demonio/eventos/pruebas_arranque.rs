@@ -1,8 +1,8 @@
 //! El bloque de arranque contra un almacén REAL y el ADN real: qué entra bajo el tope de 9 800
 //! unidades, en qué orden y qué deja como línea índice cuando una sección no cabe.
 //!
-//! La paridad con Node no puede cubrir esto (el oráculo apaga los avisos y no siembra pendientes
-//! ni handoffs junto a los reflejos reales); aquí solo el reparto del espacio.
+//! La paridad con Node no puede cubrir esto (el oráculo apaga los avisos y no siembra
+//! handoffs junto a los reflejos reales); aquí solo el reparto del espacio.
 
 use super::arranque::{arrancar, Arranque};
 use super::zona::zona_del_usuario;
@@ -24,6 +24,8 @@ const T0: i64 = 1_780_000_000_000;
 const DIA_MS: i64 = 86_400_000;
 const TOPE: usize = 9_800;
 const AMBITO: &str = "proyecto-a";
+/// Lo que mide el detalle de un traspaso largo de los que se guardan de verdad.
+const TRASPASO_REAL: usize = 1_500;
 /// Un trozo que solo aparece en el bloque de reflejos del ADN real.
 const MARCA_DE_REFLEJOS: &str = "REFLEJOS DE SUGO ENGRAM";
 const LINEA_DE_UN_TRASPASO_QUE_NO_CABE: &str =
@@ -70,19 +72,18 @@ impl Banco {
         }
     }
 
-    /// Un banco cuyo ADN lleva un reflejo de relleno que deja unos `libre` caracteres bajo el tope
-    /// tras los reflejos y el puntero: así una sección que no cabe se ejercita sin depender de
-    /// cuánto crezca el ADN real.
+    /// Un banco cuyo ADN es un solo reflejo de relleno que deja `libre` caracteres bajo el tope tras
+    /// los reflejos y el puntero: así una sección que no cabe se ejercita sin depender de cuánto
+    /// crezca el ADN real.
     fn con_hueco(libre: usize) -> Banco {
         let banco = Banco::nuevo();
         let adn = banco.raiz.join("recursos/adn.json");
-        let original = std::fs::read_to_string(&adn).unwrap();
         let con_relleno = |n: usize| {
-            let fila = format!(
-                r#""reflejos": [{{"id":"adn-900","trigger":"Relleno","lesson":"{}","adn_version":"1.28","topic":"prueba","evidence":"prueba"}},"#,
+            let genoma = format!(
+                r#"{{"version":"1.30","referencia":[],"reflejos":[{{"id":"adn-900","trigger":"Relleno","lesson":"{}","adn_version":"1.28","topic":"prueba","evidence":"prueba"}}]}}"#,
                 "x".repeat(n)
             );
-            std::fs::write(&adn, original.replacen(r#""reflejos": ["#, &fila, 1)).unwrap();
+            std::fs::write(&adn, genoma).unwrap();
             TOPE - largo(&banco.arranque("startup", T0, &[]))
         };
         // El hueco baja una unidad por cada carácter de relleno: con una medida basta.
@@ -209,46 +210,40 @@ impl Banco {
     }
 }
 
-/// Una pendiente propia de unos 450 caracteres (trigger y detalle distintos).
-fn pendiente_de_relleno(b: &Banco, i: usize) {
-    b.pendiente(
-        &format!("Pendiente número {i}: revisar el reparto del arranque del proyecto"),
-        &format!(
-            "Detalle de la pendiente {i}: {}",
-            "texto de relleno ".repeat(20)
-        ),
-        Some(AMBITO),
-    );
+/// Los pendientes se dicen con el primer mensaje: aquí el asistente aún no habla con nadie.
+#[test]
+fn los_pendientes_no_van_en_el_arranque() {
+    let b = Banco::nuevo();
+    b.pendiente("Encargo del proyecto", "Detalle.", Some(AMBITO));
+    b.pendiente("Encargo de otro", "Detalle.", Some("proyecto-b"));
+    for source in ["startup", "resume", "compact"] {
+        let t = b.arranque(source, T0, &[]);
+        assert!(!t.contains("Encargo"), "{source}: {t}");
+        assert!(!t.contains("📋"), "{source}: {t}");
+    }
 }
 
+/// Con los reflejos del genoma, un traspaso largo no cabe entero: tiene que quedar dicho que existe.
 #[test]
-fn con_reflejos_y_avisos_las_pendientes_propias_entran_y_el_total_cabe() {
+fn con_los_reflejos_de_verdad_un_traspaso_largo_deja_su_linea_y_el_total_cabe() {
     let b = Banco::nuevo()
         .con_aviso_de_version()
         .con_aviso_de_traspaso();
-    for i in 0..3 {
-        pendiente_de_relleno(&b, i);
-    }
+    b.handoff(&"r".repeat(140), &"d".repeat(TRASPASO_REAL), Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains(MARCA_DE_REFLEJOS), "faltan los reflejos");
-    // Con los reflejos del ADN real y los dos avisos caben enteras dos; la tercera se cuenta.
-    for i in 0..2 {
-        assert!(t.contains(&format!("Pendiente número {i}")), "{t}");
-    }
-    assert!(t.contains("+1 pendientes más"), "{t}");
+    assert!(t.contains(LINEA_DE_UN_TRASPASO_QUE_NO_CABE), "{t}");
     assert!(largo(&t) <= TOPE, "el bloque mide {}", largo(&t));
 }
 
-/// El aviso de seguridad no compite por el hueco: con las pendientes llenando el bloque sigue
+/// El aviso de seguridad no compite por el hueco: con un traspaso llenando el bloque sigue
 /// entrando, y con la carpeta cerrada no cambia ni un carácter.
 #[cfg(unix)]
 #[test]
-fn la_carpeta_abierta_llega_aunque_las_pendientes_llenen_el_bloque() {
+fn la_carpeta_abierta_llega_aunque_el_traspaso_llene_el_bloque() {
     use std::os::unix::fs::PermissionsExt;
     let b = Banco::nuevo();
-    for i in 0..3 {
-        pendiente_de_relleno(&b, i);
-    }
+    b.handoff("Traspaso", &"d".repeat(TRASPASO_REAL), Some(AMBITO));
     let datos = b.raiz.join("data");
     let poner = |modo: u32| {
         std::fs::set_permissions(&datos, std::fs::Permissions::from_mode(modo)).unwrap();
@@ -278,37 +273,11 @@ fn la_carpeta_abierta_llega_aunque_las_pendientes_llenen_el_bloque() {
 }
 
 #[test]
-fn las_pendientes_propias_que_no_caben_dejan_su_linea_indice() {
-    let b = Banco::con_hueco(200);
-    for i in 0..4 {
-        pendiente_de_relleno(&b, i);
-    }
-    let t = b.arranque("startup", T0, &[]);
-    assert!(
-        t.contains("📋 4 pendientes en este proyecto → `pending list`"),
-        "{t}"
-    );
-    assert!(!t.contains("Pendiente número"), "{t}");
-    assert!(largo(&t) <= TOPE);
-}
-
-#[test]
-fn una_sola_pendiente_que_no_cabe_se_dice_en_singular() {
-    let b = Banco::con_hueco(200);
-    pendiente_de_relleno(&b, 0);
-    let t = b.arranque("startup", T0, &[]);
-    assert!(
-        t.contains("📋 1 pendiente en este proyecto → `pending list`"),
-        "{t}"
-    );
-}
-
-#[test]
 fn si_ni_la_linea_indice_cabe_no_sale_nada() {
     let b = Banco::con_hueco(20);
-    pendiente_de_relleno(&b, 0);
+    b.handoff("Traspaso", "Detalle.", Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
-    assert!(!t.contains("📋"), "{t}");
+    assert!(!t.contains("🔄"), "{t}");
     assert!(largo(&t) <= TOPE);
 }
 
@@ -390,21 +359,16 @@ fn un_handoff_propio_que_no_cabe_deja_su_linea_indice() {
 
 #[test]
 fn un_handoff_propio_que_cabe_sale_entero_sin_linea_indice() {
-    let b = Banco::nuevo();
-    b.handoff("Handoff que cabe", "Detalle corto.", Some(AMBITO));
+    let b = Banco::con_hueco(2_000);
+    b.handoff("Handoff que cabe", &"d".repeat(TRASPASO_REAL), Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     assert!(t.contains("Handoff de la sesión anterior"), "{t}");
     assert!(!t.contains(LINEA_DE_UN_TRASPASO_QUE_NO_CABE), "{t}");
 }
 
 #[test]
-fn al_reanudar_no_hay_reflejos_pero_si_puntero_pendientes_y_handoff() {
+fn al_reanudar_no_hay_reflejos_pero_si_puntero_y_handoff() {
     let b = Banco::nuevo();
-    b.pendiente(
-        "Pendiente de reanudar",
-        "Detalle de reanudar.",
-        Some(AMBITO),
-    );
     b.handoff("Handoff de reanudar", "Detalle del handoff.", Some(AMBITO));
     let t = b.arranque("resume", T0, &[]);
     assert!(!t.contains(MARCA_DE_REFLEJOS), "{t}");
@@ -412,7 +376,6 @@ fn al_reanudar_no_hay_reflejos_pero_si_puntero_pendientes_y_handoff() {
         t.starts_with("## 📂 Preferencias y ADN de referencia"),
         "{t}"
     );
-    assert!(t.contains("Pendiente de reanudar"), "{t}");
     assert!(t.contains("Handoff de reanudar"), "{t}");
 }
 
@@ -471,10 +434,10 @@ fn el_aviso_que_no_cabe_se_omite_entero() {
     let b = Banco::con_hueco(300)
         .con_aviso_de_version()
         .con_aviso_de_traspaso();
-    b.pendiente("Pendiente corta", "Detalle corto.", Some(AMBITO));
+    b.handoff("Traspaso corto", "Detalle corto.", Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
-    assert!(t.contains("Pendiente corta"), "{t}");
-    // Cada aviso mide más de 400: ninguno cabe en el hueco que dejan las pendientes.
+    assert!(t.contains("Traspaso corto"), "{t}");
+    // Cada aviso mide más de 400: ninguno cabe en el hueco que deja el traspaso.
     assert!(!t.contains("actualización disponible"), "{t}");
     assert!(!t.contains("Miura Recall"), "{t}");
     assert!(largo(&t) <= TOPE);
@@ -482,7 +445,7 @@ fn el_aviso_que_no_cabe_se_omite_entero() {
 
 #[test]
 fn con_hueco_para_uno_solo_entra_el_primero_que_cabe_y_el_otro_se_omite() {
-    // 600 libres tras las pendientes: cabe un aviso (unos 480) pero no los dos.
+    // 600 libres tras el puntero: cabe un aviso (unos 480) pero no los dos.
     let b = Banco::con_hueco(600)
         .con_aviso_de_version()
         .con_aviso_de_traspaso();
@@ -496,9 +459,8 @@ fn con_hueco_para_uno_solo_entra_el_primero_que_cabe_y_el_otro_se_omite() {
 }
 
 #[test]
-fn el_orden_es_reflejos_puntero_pendientes_handoff_avisos() {
-    let b = Banco::nuevo().con_aviso_de_version();
-    b.pendiente("Pendiente corta", "Detalle corto.", Some(AMBITO));
+fn el_orden_es_reflejos_puntero_handoff_avisos() {
+    let b = Banco::con_hueco(2_000).con_aviso_de_version();
     b.handoff("Handoff corto", "Detalle corto.", Some(AMBITO));
     let t = b.arranque("startup", T0, &[]);
     let pos = |trozo: &str| {
@@ -508,7 +470,6 @@ fn el_orden_es_reflejos_puntero_pendientes_handoff_avisos() {
     let orden = [
         pos(MARCA_DE_REFLEJOS),
         pos("## 📂 Preferencias"),
-        pos("Pendiente corta"),
         pos("Handoff corto"),
         pos("actualización disponible"),
     ];
@@ -521,7 +482,6 @@ fn ninguna_raya_del_bloque_va_pegada_a_la_linea_anterior() {
     let b = Banco::nuevo()
         .con_aviso_de_version()
         .con_aviso_de_traspaso();
-    b.pendiente("Pendiente de la raya", "detalle", Some(AMBITO));
     b.handoff("Handoff de la raya", "detalle", Some(AMBITO));
     for t in [b.arranque("startup", T0, &[]), b.arranque_en_linea()] {
         let lineas: Vec<&str> = t.lines().collect();
