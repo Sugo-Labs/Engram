@@ -87,9 +87,8 @@ async function activate(context) {
   // Las preferencias llegan ESTRUCTURADAS (con id, para editar/borrar) vía
   // admin.snapshot — la tool get_preferences devuelve markdown, inservible para la UI.
   prefsProvider = new PrefsTreeProvider(async () => {
-    if (!core || !core.instalado) return [];
-    const snap = await core.snapshot();
-    return Array.isArray(snap.preferencias) ? snap.preferencias : [];
+    if (!core || !core.instalado) return null;
+    return cargarPrefs();
   });
   // createTreeView (no registerTreeDataProvider) para poder fijar .description con el
   // filtro activo (B5) y enfocar vistas desde el buscador (B4).
@@ -578,7 +577,7 @@ function registrarComandos(context) {
       value: pref.lesson || '',
     });
     if (lesson == null) return;
-    const plan = prefsPlan.planRetocar(await cargarPrefs(), pref.id, undefined, lesson);
+    const plan = prefsPlan.planRetocar((await cargarPrefs()).preferencias, pref.id, undefined, lesson);
     if (!plan) { vscode.window.showInformationMessage(`Preferencia #${pref.id} sin cambios.`); return; }
     await aplicarPlanDePrefs(plan);
     vscode.window.showInformationMessage(`Preferencia #${pref.id} actualizada.`);
@@ -799,22 +798,26 @@ async function aplicarPlanDePrefs(params) {
   return core.admin('preferenciasAplicar', params);
 }
 
-// Carga la lista ESTRUCTURADA de preferencias (con id/capa/fechas) vía admin.snapshot.
+// Carga las preferencias ESTRUCTURADAS (con id/capa/fechas) y la lista de capas vía
+// admin.snapshot. `capas` falta con un motor anterior.
 async function cargarPrefs() {
   const snap = await core.snapshot();
-  return Array.isArray(snap.preferencias) ? snap.preferencias : [];
+  return {
+    preferencias: Array.isArray(snap.preferencias) ? snap.preferencias : [],
+    capas: snap.capas,
+  };
 }
 
 // Abre (o reenfoca) el editor de preferencias y le cablea los callbacks de mutación.
-// Cada callback muta vía tool, refresca el árbol de prefs y devuelve la lista FRESCA
+// Cada callback muta vía tool, refresca el árbol de prefs y devuelve los datos FRESCOS
 // para que el panel re-renderice sus tarjetas (o null si la acción se canceló).
 async function abrirEditorPrefs(focusId) {
-  const prefs = await cargarPrefs();
-  PrefsEditorPanel.show(prefs, {
+  const datos = await cargarPrefs();
+  PrefsEditorPanel.show(datos, {
     extensionUri: _extensionContext.extensionUri,
     focusId,
     onSave: async ({ id, trigger, lesson }) => {
-      const plan = prefsPlan.planRetocar(await cargarPrefs(), id, trigger, lesson);
+      const plan = prefsPlan.planRetocar((await cargarPrefs()).preferencias, id, trigger, lesson);
       if (plan) await aplicarPlanDePrefs(plan);
       prefsProvider.refresh();
       return cargarPrefs();

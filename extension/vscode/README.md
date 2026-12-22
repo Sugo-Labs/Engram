@@ -15,7 +15,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Vista Estado**: instalación, demonio (pid/uptime/embedder/http/sesiones), Colmena,
   servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
-- **Vista Preferencias**: lista tus preferencias con la capa de cada una (la base o una capa por tema), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
+- **Vista Preferencias**: lista tus preferencias en un bloque plegable por capa (primero las generales, abiertas), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
 - **Status bar**: `N sparks · demonio ✓/✗`; click enfoca la vista.
 - **Mapa del corpus**: una pestaña con tus Sparks en 3D y sus relaciones (con la tarjeta gráfica y respaldo en 2D); ver la sección «Mapa del corpus».
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,

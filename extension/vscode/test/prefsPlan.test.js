@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { ORIGEN, planCrear, planRetocar, planBorrar, capaDe } = require(path.join(__dirname, '..', 'src', 'prefsPlan'));
+const { ORIGEN, planCrear, planRetocar, planBorrar } = require(path.join(__dirname, '..', 'src', 'prefsPlan'));
 
 const PREFS = [
   { id: 1, capa: 'base', trigger: 'al escribir', lesson: 'en español' },
@@ -41,10 +41,4 @@ test('borrar: retira por id con su motivo', () => {
   assert.deepEqual(planBorrar(7).plan, [
     { op: 'retirar', id: 7, motivo: 'borrado a mano desde la extensión' },
   ]);
-});
-
-test('capaDe: la capa del snapshot, o base si no viene', () => {
-  assert.equal(capaDe(PREFS[1]), 'rust');
-  assert.equal(capaDe({ id: 3 }), 'base');
-  assert.equal(capaDe(null), 'base');
 });
