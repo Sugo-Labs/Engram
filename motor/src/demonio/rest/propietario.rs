@@ -53,8 +53,6 @@ pub(super) enum Propietario {
     SinFila { en_wsl: bool },
     /// Alguna tabla no se ha podido leer entera, y en las demás no está. Lleva el motivo.
     Ilegible(String),
-    /// El usuario ha pedido que no se mire.
-    SinComprobar,
     /// Este sistema no publica de quién es un socket.
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     Desconocido,

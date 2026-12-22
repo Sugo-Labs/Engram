@@ -287,12 +287,12 @@ fn admin_panel_vale_da_un_vale_que_abre_o_dice_que_no_hay_panel() {
     assert_eq!(codigo.and_then(Valor::como_texto), Some("internal"));
 }
 
-/// La variable con la que el usuario quita la comprobación de quién abre el panel llega hasta el
-/// canje, y cada apertura sin comprobar queda en el registro.
+/// Con la variable puesta se sigue mirando quién abre el panel: al propio usuario se le abre sin
+/// apuntar nada, igual que sin ella.
 #[test]
-fn la_comprobacion_de_quien_abre_el_panel_se_quita_con_su_variable() {
-    let nota = "por ENGRAM_PANEL_SIN_COMPROBAR_DUENO (admitido)";
-    for (valor, se_anota) in [("0", false), ("1", true)] {
+fn la_variable_del_panel_no_deja_de_mirar_de_quien_es_el_navegador() {
+    let nota = "ENGRAM_PANEL_SIN_COMPROBAR_DUENO";
+    for valor in ["0", "1"] {
         let a = con_rest(
             &format!("rest-sin-comprobar-{valor}"),
             &[("ENGRAM_PANEL_SIN_COMPROBAR_DUENO", valor)],
@@ -301,7 +301,7 @@ fn la_comprobacion_de_quien_abre_el_panel_se_quita_con_su_variable() {
         let v = vale(&a);
         sesion_de(&canjear(&s, &v));
         let registro = a.log();
-        assert_eq!(registro.contains(nota), se_anota, "{valor}: {registro}");
+        assert!(!registro.contains(nota), "{valor}: {registro}");
         assert!(!registro.contains(&v));
     }
 }
