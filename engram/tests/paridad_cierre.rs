@@ -8,10 +8,13 @@
 //! lo mismo en el repositorio) y se construyen aquí con la salida que fija su construcción, y la
 //! divergencia D-6 fijada con valores a mano.
 //!
-//! DIFERENCIA DELIBERADA CON NODE (`stop`): la sonda lee solo la prosa del asistente (el prompt del
-//! usuario ya no entra en las señales ni en el extracto), el cierre no repite la evaluación de un
+//! DIFERENCIA DELIBERADA CON NODE (`stop`): la sonda busca cada señal solo en su fuente (la
+//! corrección y la prohibición, en el mensaje del usuario; el resto, en la prosa del asistente), el cierre no repite la evaluación de un
 //! mismo extracto en una sesión (deja un fichero de huella junto al cerrojo) y no hay aviso de
 //! higiene de contexto. Los vectores afectados se editaron a mano y se retiraron los `higiene_*`.
+//!
+//! Los casos `senal_correccion*` y `senal_prohibicion*` dicen la frase en boca del asistente y
+//! cierran libres; `senal_en_el_prompt_del_usuario` la dice el usuario y bloquea.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (`stop`): el termómetro pregunta por los Sparks que el modelo trajo con `recall`, porque ningún gancho los inyecta por turno. Los vectores `stop*.json` se editaron a propósito en esa frase; NO se regeneran.
 

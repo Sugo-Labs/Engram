@@ -9,7 +9,7 @@
 //!
 //! Puerta pública: [`analizar_demanda`], [`agregar`], [`veredicto`], [`informe`] y los tipos.
 
-use super::sonda::{detectar_senales, extracto_alrededor, UMBRAL_MOMENTO};
+use super::sonda::UMBRAL_MOMENTO;
 use super::turno::recorrer_turnos;
 use crate::compat_js::{a_fijo_js, cortar_utf16, longitud_utf16, rellenar_der_js, rellenar_izq_js};
 use crate::json::{objeto, Valor};
@@ -69,10 +69,7 @@ pub fn analizar_demanda(transcript: &str) -> AnalisisDemanda {
     let mut remembers = 0u32;
     recorrer_turnos(transcript, |turno| {
         remembers += turno.remembers;
-        let senales = detectar_senales(&turno.prosa);
-        let extracto = senales.primer_indice.map_or_else(String::new, |i| {
-            extracto_alrededor(&turno.prosa, i, RADIO_MUESTRA)
-        });
+        let (senales, extracto) = turno.senales_y_extracto(RADIO_MUESTRA);
         resumen.push(ResumenTurno {
             puntuacion: senales.puntuacion,
             etiquetas: senales.etiquetas,
@@ -304,7 +301,7 @@ pub fn informe(
         "  Límites (v1, deliberados): heurística léxica es-centrada = PROXY, no verdad-terreno;"
             .to_owned(),
     );
-    l.push("  solo prosa del asistente (usuario, tool_results y hooks fuera); ventana de captura ±2 turnos.".to_owned());
+    l.push("  señales en la prosa del asistente (corrección y prohibición, en la del usuario; tool_results y hooks fuera); ventana de captura ±2 turnos.".to_owned());
     l.join("\n")
 }
 
@@ -357,11 +354,30 @@ mod pruebas {
     }
 
     #[test]
-    fn el_texto_del_usuario_no_es_un_momento() {
+    fn el_diagnostico_del_usuario_no_es_un_momento() {
         let a = analizar_demanda(
             &[usuario("la causa raíz era el cierre"), asistente("vale")].join("\n"),
         );
         assert!(a.momentos.is_empty());
+    }
+
+    #[test]
+    fn mide_con_la_misma_vara_que_el_cierre() {
+        let t = [
+            usuario("no era eso, el precio va sin IVA"),
+            asistente("La causa raíz era el redondeo"),
+        ]
+        .join("\n");
+        let cierre = crate::hooks::turno::analizar_ultimo_turno(&t).unwrap();
+        let momento = &analizar_demanda(&t).momentos[0];
+        assert_eq!(momento.puntuacion, cierre.senales.puntuacion);
+        assert_eq!(momento.etiquetas, cierre.senales.etiquetas);
+        assert!(
+            momento.extracto.starts_with("no era eso"),
+            "{}",
+            momento.extracto
+        );
+        assert_eq!(momento.extracto, cierre.extracto);
     }
 
     #[test]

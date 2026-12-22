@@ -275,8 +275,8 @@ fn afinar_da_lo_mismo_que_autodepth_tune_js() {
     }
 }
 
-/// DIFERENCIA DELIBERADA CON NODE: la sonda lee solo la prosa del asistente (Node sumaba también la
-/// del usuario) y el informe lo dice así; los casos del oráculo con esa lectura se editaron a mano.
+/// DIFERENCIA DELIBERADA CON NODE: la sonda busca cada señal solo en su fuente, la prosa del
+/// asistente o el mensaje del usuario (Node sumaba las dos), y el informe lo dice así; los casos del oráculo con esa lectura se editaron a mano.
 #[test]
 fn demanda_da_lo_mismo_que_demand_probe_js() {
     let banco = Banco::cargar();
@@ -306,8 +306,8 @@ fn demanda_da_lo_mismo_que_demand_probe_js() {
     }
 }
 
-/// DIFERENCIA DELIBERADA CON NODE: el porcentaje de lección perdida sale de la sonda que lee solo la
-/// prosa del asistente; la línea y el diario del caso `pulso-aa` se editaron a mano en el oráculo.
+/// DIFERENCIA DELIBERADA CON NODE: el porcentaje de lección perdida sale de la sonda que busca
+/// cada señal solo en su fuente; la línea y el diario del caso `pulso-aa` se editaron a mano en el oráculo.
 #[test]
 fn pulso_da_lo_mismo_que_pulse_js() {
     let banco = Banco::cargar();

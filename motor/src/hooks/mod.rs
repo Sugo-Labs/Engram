@@ -47,6 +47,7 @@ pub mod genoma;
 pub mod guardas;
 pub mod linea_estado;
 pub mod oido;
+mod palabras_usuario;
 pub mod perfiles;
 pub mod precompact;
 #[cfg(test)]

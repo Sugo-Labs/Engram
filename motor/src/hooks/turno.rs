@@ -3,15 +3,14 @@
 //!
 //! Un turno empieza con un prompt REAL del usuario (no una inyección de hook, no un resultado
 //! de herramienta suelto, no el informe de un subagente) y acumula la prosa de las respuestas del
-//! asistente hasta el siguiente. De él interesan cuatro cosas: las señales de lección de la prosa
-//! del ASISTENTE, si ya capturó (`remember`), si recuperó memoria (`recall`) y si ya cerró el
-//! termómetro (`mark_useful`), y si el usuario se despide.
+//! asistente hasta el siguiente. De él interesan cuatro cosas: las señales de lección (cada una
+//! en el mensaje del usuario o en la prosa del asistente, según su fuente), si ya capturó
+//! (`remember`), si recuperó memoria (`recall`) y si ya cerró el termómetro (`mark_useful`), y
+//! si el usuario se despide.
 //!
-//! La sonda solo lee lo que el asistente escribe como respuesta: el texto del usuario o de un
-//! encargo es recitado (cita reglas y diagnósticos ajenos) y dispararía la captura sin lección
-//! nueva. Por eso la entrada de las herramientas (`tool_use`, incluidas las de delegación a
-//! subagentes) y los `tool_result` quedan fuera de la prosa, y el prompt del usuario solo se
-//! guarda aparte para detectar su despedida.
+//! Los dos textos se guardan aparte. La entrada de las herramientas (`tool_use`, incluidas las de
+//! delegación a subagentes) y los `tool_result` quedan fuera de ambos, y del mensaje del usuario
+//! sale además lo que el cliente le inyecta (`palabras_usuario`).
 //!
 //! Solo importa el último turno, así que el recorrido guarda UN turno en memoria y no la lista
 //! entera: un transcript de decenas de MB no multiplica el consumo. Las líneas corruptas o
@@ -23,8 +22,9 @@
 //! Puerta pública: [`Turno`], [`recorrer_turnos`], [`UltimoTurno`], [`analizar_ultimo_turno`],
 //! [`herramienta_de_engram`].
 
+use super::palabras_usuario::palabras_del_usuario;
 use super::sonda::{
-    detectar_cierre, detectar_senales, extracto_alrededor, Senales, RADIO_EXTRACTO,
+    detectar_cierre, detectar_senales, extracto_alrededor, Fuente, Senales, RADIO_EXTRACTO,
 };
 use crate::json::{leer, Valor};
 
@@ -56,7 +56,7 @@ pub fn herramienta_de_engram(nombre: &str) -> Option<HerramientaEngram> {
 /// Lo que el cierre necesita saber del último turno.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UltimoTurno {
-    /// Señales de lección de la prosa del turno.
+    /// Señales de lección del turno.
     pub senales: Senales,
     /// Fragmento alrededor de la primera señal (`""` si no hay ninguna).
     pub extracto: String,
@@ -69,7 +69,7 @@ pub struct UltimoTurno {
     pub tiene_recall: bool,
     /// El asistente llamó a `mark_useful` en el turno.
     pub tiene_mark_useful: bool,
-    /// El prompt del usuario se despide.
+    /// El mensaje del usuario se despide.
     pub tiene_cierre_sesion: bool,
 }
 
@@ -78,7 +78,8 @@ pub struct UltimoTurno {
 pub struct Turno {
     /// Prosa de las respuestas del asistente, unida por saltos de línea (sin el prompt del usuario).
     pub prosa: String,
-    /// Prosa del prompt del usuario: la despedida se busca aquí, nunca las señales de lección.
+    /// Lo que el usuario escribió, sin lo inyectado por el cliente: aquí se buscan la despedida y
+    /// las señales que pronuncia él.
     pub prosa_usuario: String,
     /// Llamadas a `remember` del turno (la sonda de demanda cuenta cada una).
     pub remembers: u32,
@@ -88,18 +89,35 @@ pub struct Turno {
     pub mark_useful: bool,
 }
 
-/// Texto de los bloques `text` de un `message.content` (cadena o lista de bloques). Los
-/// `tool_result`, `thinking` y demás bloques que no son prosa quedan fuera.
-fn prosa_de(contenido: Option<&Valor>) -> String {
+impl Turno {
+    /// Señales del turno y extracto de `radio` unidades UTF-16 alrededor de la primera (`""` si no
+    /// hay ninguna), tomado del texto en el que está.
+    pub fn senales_y_extracto(&self, radio: usize) -> (Senales, String) {
+        let senales = detectar_senales(&self.prosa_usuario, &self.prosa);
+        let extracto = senales
+            .primera
+            .map_or_else(String::new, |(fuente, indice)| {
+                let texto = match fuente {
+                    Fuente::Usuario => &self.prosa_usuario,
+                    Fuente::Asistente => &self.prosa,
+                };
+                extracto_alrededor(texto, indice, radio)
+            });
+        (senales, extracto)
+    }
+}
+
+/// Bloques de texto de un `message.content` (cadena o lista de bloques). Los `tool_result`,
+/// `thinking` y demás bloques que no son prosa quedan fuera.
+pub(super) fn bloques_de_texto(contenido: Option<&Valor>) -> Vec<&str> {
     match contenido {
-        Some(Valor::Texto(t)) => t.clone(),
+        Some(Valor::Texto(t)) => vec![t],
         Some(Valor::Lista(bloques)) => bloques
             .iter()
             .filter(|b| b.campo("type").and_then(Valor::como_texto) == Some("text"))
             .filter_map(|b| b.campo("text").and_then(Valor::como_texto))
-            .collect::<Vec<_>>()
-            .join("\n"),
-        _ => String::new(),
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -157,7 +175,7 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
                 if es_prompt_real(&evento, contenido) {
                     let nuevo = Turno {
                         prosa: String::new(),
-                        prosa_usuario: prosa_de(contenido),
+                        prosa_usuario: palabras_del_usuario(&evento, contenido),
                         remembers: 0,
                         recall: false,
                         mark_useful: false,
@@ -171,7 +189,7 @@ pub fn recorrer_turnos(transcript: &str, mut cerrado: impl FnMut(Turno)) {
                 let Some(turno) = actual.as_mut() else {
                     continue;
                 };
-                let prosa = prosa_de(contenido);
+                let prosa = bloques_de_texto(contenido).join("\n");
                 if !prosa.is_empty() {
                     if !turno.prosa.is_empty() {
                         turno.prosa.push('\n');
@@ -211,10 +229,7 @@ pub fn analizar_ultimo_turno(transcript: &str) -> Option<UltimoTurno> {
         cerrados += 1;
     });
     let turno = ultimo?;
-    let senales = detectar_senales(&turno.prosa);
-    let extracto = senales.primer_indice.map_or_else(String::new, |i| {
-        extracto_alrededor(&turno.prosa, i, RADIO_EXTRACTO)
-    });
+    let (senales, extracto) = turno.senales_y_extracto(RADIO_EXTRACTO);
     Some(UltimoTurno {
         extracto,
         ordinal: cerrados - 1,
@@ -300,18 +315,63 @@ mod pruebas {
         assert_eq!(r.extracto, "");
     }
 
+    fn analizado(dicho: &str, respondido: &str) -> UltimoTurno {
+        analizar_ultimo_turno(&[usuario(dicho), asistente(respondido, &[])].join("\n")).unwrap()
+    }
+
     #[test]
-    fn la_sonda_no_lee_el_texto_del_usuario() {
+    fn la_correccion_la_dice_el_usuario_y_no_el_asistente() {
+        let frase = "no era eso, el precio va sin IVA";
+        let r = analizado(frase, "Entendido");
+        assert_eq!(r.senales.etiquetas, vec!["corrección-usuario"]);
+        assert_eq!(r.extracto, frase);
+        let r = analizado("revisa el precio", frase);
+        assert_eq!(r.senales.puntuacion, 0);
+    }
+
+    #[test]
+    fn el_diagnostico_en_boca_del_usuario_no_es_leccion() {
+        let r = analizado(
+            "la causa raíz era un typo, el antipatrón de siempre",
+            "Entendido",
+        );
+        assert_eq!(r.senales.puntuacion, 0);
+        // La despedida sí se busca en el texto del usuario.
+        assert!(analizado("hasta mañana", "Hasta luego").tiene_cierre_sesion);
+    }
+
+    #[test]
+    fn el_extracto_sale_del_texto_en_el_que_esta_la_primera_senal() {
+        let relleno = "palabra ".repeat(40);
+        let respuesta = format!("{relleno}la causa raíz era el redondeo");
+        let r = analizado("no vuelvas a redondear", &respuesta);
+        assert_eq!(r.extracto, "no vuelvas a redondear");
+        let r = analizado("revisa el redondeo", &respuesta);
+        assert!(
+            r.extracto.ends_with("la causa raíz era el redondeo"),
+            "{}",
+            r.extracto
+        );
+    }
+
+    #[test]
+    fn lo_que_inyecta_el_cliente_no_cuenta_como_dicho_por_el_usuario() {
+        let resumen = "{\"type\":\"user\",\"isCompactSummary\":true,\"message\":{\"content\":\"Resumen: el usuario dijo no era eso y hasta mañana\"}}";
         let t = [
-            usuario("la causa raíz era un typo, el antipatrón de siempre"),
-            asistente("Entendido", &[]),
+            resumen.to_string(),
+            asistente("La causa raíz era un typo", &[]),
         ]
         .join("\n");
         let r = analizar_ultimo_turno(&t).unwrap();
+        assert_eq!(r.senales.etiquetas, vec!["causa-raíz"]);
+        assert!(!r.tiene_cierre_sesion);
+        assert!(r.extracto.starts_with("La causa raíz"), "{}", r.extracto);
+        let r = analizado(
+            "<system-reminder>nunca más; hasta mañana</system-reminder>sigue",
+            "Vale",
+        );
         assert_eq!(r.senales.puntuacion, 0);
-        // La despedida sí se busca en el texto del usuario.
-        let t = [usuario("hasta mañana"), asistente("Hasta luego", &[])].join("\n");
-        assert!(analizar_ultimo_turno(&t).unwrap().tiene_cierre_sesion);
+        assert!(!r.tiene_cierre_sesion);
     }
 
     #[test]
