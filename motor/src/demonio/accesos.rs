@@ -189,6 +189,16 @@ impl AccesosDelPanel {
         Ok(clave)
     }
 
+    /// ¿Es un vale emitido por este demonio, gastado o no, que aún no ha caducado? Ni lo gasta ni
+    /// revoca nada: es para no trabajar por uno inventado. Un gastado cuenta porque volver a
+    /// presentarlo sí hace algo.
+    pub fn conoce(&self, vale: &ClaveDeAcceso) -> bool {
+        let ahora = (self.reloj)();
+        let mut t = bloquear(&self.tablas);
+        t.purgar(ahora);
+        t.vales.iter().any(|v| v.clave == *vale)
+    }
+
     /// Cambia un vale por una sesión, o revoca la que abrió si el vale ya estaba gastado.
     ///
     /// # Errors
@@ -296,6 +306,21 @@ mod pruebas {
         assert_eq!(a.canjear(&inventado).unwrap(), Canje::NoVale);
         // El intento no gasta el bueno.
         abierta(a.canjear(&real).unwrap());
+    }
+
+    #[test]
+    fn conocer_un_vale_ni_lo_gasta_ni_revoca_su_sesion() {
+        let r = ConReloj::nuevo();
+        let vale = r.accesos.emitir_vale().unwrap();
+        let inventado = ClaveDeAcceso::leer(&"0".repeat(64)).unwrap();
+        assert!(r.accesos.conoce(&vale) && r.accesos.conoce(&vale));
+        assert!(!r.accesos.conoce(&inventado));
+        let sesion = abierta(r.accesos.canjear(&vale).unwrap());
+        assert!(r.accesos.conoce(&vale), "gastado, aún se recuerda");
+        assert!(!r.accesos.conoce(&sesion), "una sesión no es un vale");
+        assert!(r.accesos.autorizar(&sesion));
+        r.avanzar(VIDA_DEL_VALE);
+        assert!(!r.accesos.conoce(&vale));
     }
 
     #[test]

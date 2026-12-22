@@ -9,18 +9,22 @@
 //! llega por un proceso de root. Una fila de root SIN inodo es otra cosa: así publica el núcleo un
 //! socket que su proceso ya ha cerrado, sin decir de quién era, de modo que se toma por ajeno.
 //!
-//! No encontrar la fila no prueba nada (el navegador puede estar al otro lado de una red que el
-//! núcleo no enseña, como WSL en modo de red espejo): es [`Propietario::Desconocido`] y decide quien
-//! pregunta. Fuera de Linux siempre lo es.
+//! No saberlo no es una respuesta única, porque otro usuario puede provocarlo: con miles de sockets
+//! suyos la tabla pasa del tope, y agotando los descriptores del demonio no se puede ni abrir. Por eso
+//! cada motivo es un caso de [`Propietario`], y el «no lo sé» sin motivo solo existe donde el sistema
+//! no publica el dato.
 //!
 //! Puerta pública: [`Propietario`] y [`del_otro_extremo`].
 
 use crate::red::http::servidor::ContextoConexion;
 #[cfg(any(target_os = "linux", test))]
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::{
+    io,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
+};
 
-/// De quién es el socket del cliente.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// De quién es el socket del cliente, o por qué no se sabe.
+#[derive(Debug, PartialEq, Eq)]
 #[cfg_attr(
     not(any(target_os = "linux", test)),
     expect(dead_code, reason = "solo Linux publica de quién es un socket")
@@ -30,9 +34,23 @@ pub(super) enum Propietario {
     Propio,
     /// De otro usuario.
     Ajeno,
-    /// El sistema no lo dice.
+    /// Las tablas se han leído y no está. En WSL cabe que sea legítimo: con la red en modo espejo, el
+    /// navegador de Windows llega por una red que el núcleo de Linux no enseña.
+    SinFila { en_wsl: bool },
+    /// Alguna tabla no se ha podido leer entera, y en las demás no está. Lleva el motivo.
+    Ilegible(String),
+    /// Este sistema no publica de quién es un socket.
+    #[cfg(not(target_os = "linux"))]
     Desconocido,
 }
+
+/// Las tablas de sockets del núcleo.
+#[cfg(any(target_os = "linux", test))]
+const TABLAS: [&str; 2] = ["/proc/net/tcp", "/proc/net/tcp6"];
+
+/// La versión del núcleo.
+#[cfg(any(target_os = "linux", test))]
+const VERSION_DEL_NUCLEO: &str = "/proc/sys/kernel/osrelease";
 
 /// Tope de lectura de cada tabla (unos 100.000 sockets).
 #[cfg(target_os = "linux")]
@@ -41,18 +59,53 @@ const TOPE_DE_TABLA: u64 = 16 * 1024 * 1024;
 /// De quién es el socket que abrió esta conexión.
 #[cfg(target_os = "linux")]
 pub(super) fn del_otro_extremo(conexion: &ContextoConexion) -> Propietario {
-    let uid = crate::tuberia::usuario::uid_real();
-    ["/proc/net/tcp", "/proc/net/tcp6"]
-        .iter()
-        .filter_map(|ruta| crate::lectura_acotada::leer_texto_laxo(ruta, TOPE_DE_TABLA).ok())
-        .find_map(|tabla| en_la_tabla(&tabla, conexion.remoto, conexion.local, uid))
-        .unwrap_or(Propietario::Desconocido)
+    buscar(conexion, crate::tuberia::usuario::uid_real(), |ruta| {
+        crate::lectura_acotada::leer_texto_laxo(ruta, TOPE_DE_TABLA)
+    })
 }
 
 /// De quién es el socket que abrió esta conexión: este sistema no lo publica.
 #[cfg(not(target_os = "linux"))]
 pub(super) fn del_otro_extremo(_conexion: &ContextoConexion) -> Propietario {
     Propietario::Desconocido
+}
+
+/// [`del_otro_extremo`] con el sistema por parámetro: `leer` da el texto de un fichero de `/proc`.
+#[cfg(any(target_os = "linux", test))]
+fn buscar(
+    conexion: &ContextoConexion,
+    uid: u32,
+    leer: impl Fn(&str) -> io::Result<String>,
+) -> Propietario {
+    let mut fallo = None;
+    for ruta in TABLAS {
+        match leer(ruta) {
+            Ok(tabla) => {
+                if let Some(hallado) = en_la_tabla(&tabla, conexion.remoto, conexion.local, uid) {
+                    return hallado;
+                }
+            }
+            // Un núcleo sin IPv6 no tiene la segunda tabla: no hay sockets suyos que mirar.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => fallo = Some(e.to_string()),
+        }
+    }
+    match fallo {
+        Some(motivo) => Propietario::Ilegible(motivo),
+        None => Propietario::SinFila {
+            en_wsl: es_wsl(leer),
+        },
+    }
+}
+
+/// ¿Es el núcleo de WSL? Los de Microsoft llevan su nombre en la versión; uno compilado por el
+/// usuario, normalmente, «WSL». Si no se puede leer, no lo es.
+#[cfg(any(target_os = "linux", test))]
+fn es_wsl(leer: impl Fn(&str) -> io::Result<String>) -> bool {
+    leer(VERSION_DEL_NUCLEO).is_ok_and(|version| {
+        let version = version.to_ascii_lowercase();
+        version.contains("microsoft") || version.contains("wsl")
+    })
 }
 
 /// Busca en una tabla de sockets el que va de `cliente` a `servidor`. `None` si no está.
@@ -184,6 +237,103 @@ mod pruebas {
                 1000
             ),
             None
+        );
+    }
+
+    const NATIVO: &str = "6.8.0-49-generic\n";
+    const DE_WSL: &str = "6.18.58.1-microsoft-standard-WSL2\n";
+
+    fn conexion() -> ContextoConexion {
+        ContextoConexion {
+            remoto: "127.0.0.1:43000".parse().unwrap(),
+            local: "127.0.0.1:3001".parse().unwrap(),
+        }
+    }
+
+    fn tabla_con(uid: u32) -> io::Result<String> {
+        Ok(format!(
+            "{CABECERA}\n{}\n",
+            fila(CLIENTE, SERVIDOR, uid, 22)
+        ))
+    }
+
+    fn vacia() -> io::Result<String> {
+        Ok(format!("{CABECERA}\n"))
+    }
+
+    fn error(clase: io::ErrorKind) -> io::Result<String> {
+        Err(io::Error::new(clase, "no se deja leer"))
+    }
+
+    /// `del_otro_extremo` con esas dos tablas y esa versión del núcleo, para el usuario 1000.
+    fn con(
+        tcp: fn() -> io::Result<String>,
+        tcp6: fn() -> io::Result<String>,
+        version: fn() -> io::Result<String>,
+    ) -> Propietario {
+        buscar(&conexion(), 1000, |ruta| match ruta {
+            "/proc/net/tcp" => tcp(),
+            "/proc/net/tcp6" => tcp6(),
+            "/proc/sys/kernel/osrelease" => version(),
+            otra => panic!("no hay por qué leer {otra}"),
+        })
+    }
+
+    #[test]
+    fn una_tabla_que_no_se_puede_leer_entera_no_se_confunde_con_no_estar() {
+        let ilegible = Propietario::Ilegible("no se deja leer".to_string());
+        let muchos = || error(io::ErrorKind::FileTooLarge);
+        let sin_descriptores = || Err(io::Error::from_raw_os_error(24));
+        // En WSL tampoco: ahí solo se explica que falte la fila.
+        assert_eq!(con(muchos, vacia, || Ok(DE_WSL.into())), ilegible);
+        assert_eq!(con(vacia, muchos, || Ok(NATIVO.into())), ilegible);
+        assert!(matches!(
+            con(sin_descriptores, sin_descriptores, || Ok(DE_WSL.into())),
+            Propietario::Ilegible(_)
+        ));
+    }
+
+    #[test]
+    fn si_una_tabla_ya_da_la_fila_no_importa_que_falle_la_otra() {
+        let denegada = || error(io::ErrorKind::PermissionDenied);
+        let nativo = || Ok(NATIVO.to_string());
+        assert_eq!(
+            con(|| tabla_con(1000), denegada, nativo),
+            Propietario::Propio
+        );
+        assert_eq!(
+            con(denegada, || tabla_con(1000), nativo),
+            Propietario::Propio
+        );
+        assert_eq!(
+            con(denegada, || tabla_con(1001), nativo),
+            Propietario::Ajeno
+        );
+    }
+
+    #[test]
+    fn que_falte_la_fila_dice_si_es_wsl() {
+        let sin_fila = |version| con(vacia, vacia, version);
+        for (version, en_wsl) in [
+            (
+                (|| Ok(NATIVO.to_string())) as fn() -> io::Result<String>,
+                false,
+            ),
+            (|| Ok(DE_WSL.to_string()), true),
+            (|| Ok("4.4.0-19041-Microsoft\n".to_string()), true),
+            (|| Ok("6.6.0-mio-wsl2+\n".to_string()), true),
+            (|| error(io::ErrorKind::PermissionDenied), false),
+        ] {
+            assert_eq!(sin_fila(version), Propietario::SinFila { en_wsl });
+        }
+    }
+
+    #[test]
+    fn un_nucleo_sin_ipv6_no_es_un_fallo_de_lectura() {
+        let no_existe = || error(io::ErrorKind::NotFound);
+        assert_eq!(
+            con(vacia, no_existe, || Ok(DE_WSL.into())),
+            Propietario::SinFila { en_wsl: true }
         );
     }
 
