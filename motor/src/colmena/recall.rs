@@ -13,8 +13,7 @@
 //! No toca red, almacén ni reloj: el puente del demonio le da la respuesta ya recogida y el
 //! predicado «¿ya es mío?». Por eso se prueba sin ninguna pieza viva.
 //!
-//! Puerta pública: [`DialesDelRecall`], [`DesenlaceDeLaPregunta`], [`componer`], [`MARGEN`] y
-//! [`TOP_N`].
+//! Puerta pública: [`DialesDelRecall`], [`DesenlaceDeLaPregunta`], [`componer`] y [`MARGEN`].
 
 use std::fmt::Display;
 use std::time::Duration;
@@ -36,10 +35,6 @@ pub const MARGEN: Duration = Duration::from_millis(150);
 /// Fracción máxima del presupuesto que puede dedicarse a la ventana de ofertas: con un presupuesto
 /// pequeño la ventana no puede comerse el tiempo de negociar y recibir la entrega.
 const FRACCION_DE_LA_VENTANA: f64 = 0.6;
-
-/// Cuántos Sparks remotos pide el recall al asker (cap por similitud): los mismos que luego se
-/// surfean, pocos por diseño porque la adopción es manual.
-pub const TOP_N: usize = TOP_N_DE_LA_SECCION as usize;
 
 /// Variables del recall federado.
 const SUBGATE: &str = "ENGRAM_HIVE_RECALL";
@@ -112,17 +107,15 @@ impl DialesDelRecall {
             vector,
             presupuesto: self.presupuesto_del_asker(),
             ventana: self.ventana_efectiva(),
-            top_n: Some(TOP_N),
         }
     }
 }
 
 impl DialesDelRecall {
     /// La pregunta explícita de la consola: la ventana dada (o la del dial) y un presupuesto del
-    /// doble, sin tope de Sparks. Por qué el doble: en Node la ventana recogía ofertas y cada entrega
+    /// doble. Por qué el doble: en Node la ventana recogía ofertas y cada entrega
     /// tenía OTRA ventana entera desde su oferta, así que lo peor era dos ventanas; con un solo
-    /// presupuesto igual a la ventana una oferta tardía perdería su entrega. Sin `top_n`: la consola
-    /// enseña todo lo recibido.
+    /// presupuesto igual a la ventana una oferta tardía perdería su entrega.
     pub fn peticion_de_consola(
         &self,
         vector: Vec<f32>,
@@ -135,7 +128,6 @@ impl DialesDelRecall {
             vector,
             presupuesto: ventana.saturating_mul(2),
             ventana,
-            top_n: None,
         }
     }
 }
@@ -218,13 +210,13 @@ impl Cifras {
     }
 }
 
-/// Sparks recibidos y nodos que aportaron alguno, tal como llegaron (sin filtrar por forma): lo
-/// que Node cuenta en `hiveMeta` antes de deduplicar y recortar.
+/// Sparks admitidos y nodos que aportaron alguno, antes de descartar los que ya son propios y de
+/// repartir los huecos (`hiveMeta`).
 fn recibido_en_bruto(r: &ResultadoDelAsker) -> (usize, usize) {
     r.resultados
         .iter()
         .flatten()
-        .filter_map(|e| e.sparks.as_ref().map(Vec::len))
+        .map(|e| e.sparks.len())
         .filter(|n| *n > 0)
         .fold((0, 0), |(sparks, nodos), n| (sparks + n, nodos + 1))
 }
@@ -311,7 +303,7 @@ pub fn componer<E: Display>(
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::colmena::seccion::EntregaDePar;
+    use crate::colmena::ajeno::EntregaDePar;
     use crate::json::leer;
     use std::convert::Infallible;
 
@@ -320,15 +312,14 @@ mod pruebas {
     }
 
     fn entrega(sparks: &str) -> EntregaDePar {
-        EntregaDePar {
-            dueno: Some("b@ejemplo.test".into()),
-            par: Some("par-1".into()),
-            ask_id: None,
-            sparks: match leer(sparks).unwrap() {
-                Valor::Lista(l) => Some(l),
-                _ => None,
-            },
-        }
+        let sparks = leer(sparks).unwrap();
+        EntregaDePar::del_cable(
+            "nodo-b",
+            Some("b@ejemplo.test"),
+            Some("par-1"),
+            None,
+            sparks.como_lista().unwrap_or_default(),
+        )
     }
 
     fn respondida(entregas: Vec<EntregaDePar>) -> DesenlaceDeLaPregunta {
@@ -347,13 +338,12 @@ mod pruebas {
     }
 
     /// La consulta de consola espera 10 s por defecto (o lo que diga el entorno o la orden), da al
-    /// presupuesto el doble de la ventana y no recorta lo recibido.
+    /// presupuesto el doble de la ventana.
     #[test]
-    fn la_peticion_de_consola_duplica_la_ventana_y_no_recorta() {
+    fn la_peticion_de_consola_duplica_la_ventana() {
         let p = con(&[]).peticion_de_consola(vec![0.5], None);
         assert_eq!(p.ventana, Duration::from_millis(10_000));
         assert_eq!(p.presupuesto, Duration::from_millis(20_000));
-        assert_eq!(p.top_n, None);
         let p = con(&[("ENGRAM_HIVE_ASK_TIMEOUT_MS", "4000")]).peticion_de_consola(vec![], None);
         assert_eq!(p.ventana, Duration::from_millis(4_000));
         // El plazo que pide la orden manda sobre el del entorno.
@@ -410,7 +400,6 @@ mod pruebas {
         let p = d.peticion(vec![1.0]);
         assert_eq!(p.presupuesto, Duration::from_millis(2_850));
         assert_eq!(p.ventana, Duration::from_millis(600));
-        assert_eq!(p.top_n, Some(3));
         // Ventana configurada mayor que el 60 %: manda el 60 % (3000 * 0,6 = 1800).
         let d = con(&[
             ("ENGRAM_HIVE_RECALL_TIMEOUT_MS", "3000"),

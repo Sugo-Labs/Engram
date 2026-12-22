@@ -200,8 +200,6 @@ pub struct PeticionDePregunta {
     pub presupuesto: Duration,
     /// Ventana de ofertas (el núcleo la recorta al presupuesto).
     pub ventana: Duration,
-    /// Tope opcional del total de Sparks devueltos.
-    pub top_n: Option<usize>,
 }
 
 /// Por qué una respuesta no llegó.

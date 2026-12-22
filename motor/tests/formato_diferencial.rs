@@ -22,6 +22,7 @@ mod comun;
 
 const ORACULO: &str = "formato_diferencial_node.json";
 
+use comun::colmena::render_en_forma_de_node;
 use comun::congelado::{evaluar_huellas, evaluar_modulo, evaluar_modulo_con_env, huella_de_valor};
 use comun::Azar;
 use engram_motor::almacen::preferencias::{Conjunto, Entrada, Revision};
@@ -31,7 +32,7 @@ use engram_motor::compat_js::iso_desde_ms;
 use engram_motor::config::Config;
 use engram_motor::formato::{
     desempate_por_fecha, fecha_corta, planificar_niveles, render_base_e_indice, render_bloque,
-    render_colmena, render_completo, render_indice, render_puentes, render_resumen_colmena, Banda,
+    render_completo, render_indice, render_puentes, render_resumen_colmena, Banda,
     CadenaDeSupersede, Nivel, NodoDeCadena, OpcionesRender, ParDePuente, ParametrosFormato,
     PuenteSaliente, Puentes, ResumenColmena, SeccionColmena, Spark, SparkDeColmena,
 };
@@ -612,7 +613,7 @@ fn colmena_como_node() {
     let esperado = evaluar_modulo(ORACULO, MODULO, "return m.renderHive(caso);", &entrada);
     let mut con_seccion = 0;
     for (c, e) in casos.iter().zip(esperado.como_lista().unwrap()) {
-        let propio = render_colmena(c);
+        let propio = render_en_forma_de_node(c);
         assert_eq!(propio, e.como_texto().unwrap(), "{c:?}");
         con_seccion += usize::from(!propio.is_empty());
     }

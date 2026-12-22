@@ -5,7 +5,7 @@
 //! tabla de sesiones y la conexión son métodos de `NucleoNodo` (viven aquí porque son del que
 //! pregunta). Reglas que no se recalculan aquí: la suite y su negociación son de `rele::suite`; si
 //! una entrega vale, de la sesión (que solo da `Entregada` tras verificar el apretón y completar el
-//! reensamblado); la forma de lo que se enseña al recall, de `seccion`.
+//! reensamblado); qué se admite de lo entregado, de `ajeno`.
 //!
 //! Fail-closed: nada se adopta hasta que una sesión termina `Entregada`; el `owner` de `offers`
 //! solo sirve para enrutar y para compararlo con el carnet (lo hace la sesión), y el dueño que se
@@ -20,6 +20,7 @@ use super::diario::linea;
 use super::tabla::{Destino, OfertaAbierta, Viva};
 use super::tratos::ResultadoDelAval;
 use super::{Consulta, ContextoDelNodo, IdDeRespuesta, NucleoNodo, Salida};
+use crate::colmena::ajeno::EntregaDePar;
 use crate::colmena::protocolo::{
     milisegundos, MAX_DIMENSIONES_ASK, MAX_PREGUNTAS_VIVAS, MAX_RESPONDIDOS_POR_PREGUNTA,
     MAX_SESIONES_VIVAS, PLAZO_MINIMO_DE_OFERTA,
@@ -32,7 +33,7 @@ use crate::colmena::rele::suite::{
     SecretoDePregunta, Suite,
 };
 use crate::colmena::rele::trama::{AskId, CodigoDeAborto};
-use crate::colmena::seccion::{similitud_remota, EntregaDePar, ResultadoDelAsker};
+use crate::colmena::seccion::ResultadoDelAsker;
 use crate::json::Valor;
 
 /// Cómo va la entrega de una oferta.
@@ -66,7 +67,6 @@ pub(super) struct Pregunta {
     /// El rechazo de un carnet ya forzó la renovación de esta pregunta (una sola vez por pregunta,
     /// no por oferta: un bróker malicioso no convierte cada pregunta en N peticiones al panel).
     renovacion_forzada: bool,
-    top_n: Option<usize>,
 }
 
 impl Pregunta {
@@ -101,10 +101,9 @@ impl Pregunta {
         self.ranuras.get_mut(puesto)
     }
 
-    /// El resultado para quien preguntó: las entregas, en orden de llegada de las ofertas, con el
-    /// tope total por similitud si se pidió.
+    /// El resultado para quien preguntó: las entregas, en orden de llegada de las ofertas.
     fn resultado(&self, ahora_ms: u64) -> ResultadoDelAsker {
-        let mut entregas: Vec<EntregaDePar> = self
+        let entregas: Vec<EntregaDePar> = self
             .ranuras
             .iter()
             .filter_map(|r| match &r.estado {
@@ -112,55 +111,11 @@ impl Pregunta {
                 EstadoDeRanura::EnCurso | EstadoDeRanura::Fallida => None,
             })
             .collect();
-        if let Some(tope) = self.top_n.filter(|t| *t > 0) {
-            limitar_por_similitud(&mut entregas, tope);
-        }
         ResultadoDelAsker {
             resultados: Some(entregas),
             ms: Some(ahora_ms.saturating_sub(self.inicio_ms) as f64),
         }
     }
-}
-
-/// La similitud de un Spark recibido para ordenar (`sim ?? 0`): la regla de validez es la del dueño
-/// (`seccion::similitud_remota`); lo que no pasa cuenta como 0.
-fn similitud(spark: &Valor) -> f64 {
-    similitud_remota(spark).unwrap_or(0.0)
-}
-
-/// Tope del total de Sparks devueltos, por similitud descendente, conservando el agrupado por par y
-/// el orden de llegada (`#capResultsBySim` de Node). El orden es estable: a igual similitud gana el
-/// que llegó antes.
-fn limitar_por_similitud(entregas: &mut Vec<EntregaDePar>, tope: usize) {
-    let total: usize = entregas
-        .iter()
-        .map(|e| e.sparks.as_ref().map_or(0, Vec::len))
-        .sum();
-    if total <= tope {
-        return;
-    }
-    let mut planos: Vec<(usize, usize, f64)> = Vec::with_capacity(total);
-    for (g, e) in entregas.iter().enumerate() {
-        for (i, s) in e.sparks.iter().flatten().enumerate() {
-            planos.push((g, i, similitud(s)));
-        }
-    }
-    planos.sort_by(|a, b| b.2.total_cmp(&a.2));
-    let conservar: HashSet<(usize, usize)> =
-        planos.iter().take(tope).map(|(g, i, _)| (*g, *i)).collect();
-    for (g, e) in entregas.iter_mut().enumerate() {
-        if let Some(sparks) = e.sparks.take() {
-            e.sparks = Some(
-                sparks
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(i, _)| conservar.contains(&(g, *i)))
-                    .map(|(_, s)| s)
-                    .collect(),
-            );
-        }
-    }
-    entregas.retain(|e| e.sparks.as_ref().is_some_and(|s| !s.is_empty()));
 }
 
 /// Las preguntas propias vivas, en orden de creación.
@@ -229,7 +184,6 @@ impl NucleoNodo {
             vector,
             presupuesto,
             ventana,
-            top_n,
         } = consulta;
         let vector = vector.as_slice();
         if !self.conexion.esta_conectada() {
@@ -279,7 +233,6 @@ impl NucleoNodo {
             ranuras: Vec::new(),
             cierre: None,
             renovacion_forzada: false,
-            top_n,
         });
     }
 
@@ -508,12 +461,13 @@ impl NucleoNodo {
                     .buscar_mut(ask_id)
                     .and_then(|p| p.ranura_mut(ranura))
                 {
-                    r.estado = EstadoDeRanura::Entregada(EntregaDePar {
-                        dueno: Some(entrega.dueno),
-                        par: Some(entrega.par.como_texto().to_owned()),
-                        ask_id: Some(ask_id.to_owned()),
-                        sparks: Some(entrega.sparks),
-                    });
+                    r.estado = EstadoDeRanura::Entregada(EntregaDePar::del_cable(
+                        &entrega.nodo,
+                        Some(&entrega.dueno),
+                        Some(entrega.par.como_texto()),
+                        Some(ask_id),
+                        &entrega.sparks,
+                    ));
                 }
             }
             // El iniciador nunca recibe un acuse: el acuse lo manda él.
@@ -658,15 +612,15 @@ impl NucleoNodo {
         ctx: &mut ContextoDelNodo<'_>,
         fuera: &mut Vec<Salida>,
     ) {
-        let resultado = if self.conexion.esta_conectada() {
+        let (resultado, dueno) = if self.conexion.esta_conectada() {
             self.tratos.avalar(ask_id, owner, ctx.momento.monotono_ms)
         } else {
-            ResultadoDelAval::SinConexion
+            (ResultadoDelAval::SinConexion, None)
         };
         match resultado {
             ResultadoDelAval::Avalado { n } => fuera.push(Salida::enviar(&cable::consumo(
                 ask_id,
-                owner,
+                dueno.as_deref().unwrap_or(owner),
                 self.conexion.owner(),
                 n,
                 true,
@@ -692,10 +646,7 @@ fn resumen(r: &ResultadoDelAsker) -> (usize, usize) {
     let entregas = r.resultados.as_deref().unwrap_or(&[]);
     (
         entregas.len(),
-        entregas
-            .iter()
-            .map(|e| e.sparks.as_ref().map_or(0, Vec::len))
-            .sum(),
+        entregas.iter().map(|e| e.sparks.len()).sum(),
     )
 }
 
@@ -708,25 +659,5 @@ fn texto_del_fallo(f: &FalloDeSesion) -> String {
         }
         FalloDeSesion::CierreDelPar(c) => format!("cierre del par: {c:?}"),
         FalloDeSesion::Broker(c) => format!("el bróker no pudo: {}", c.como_texto()),
-    }
-}
-
-#[cfg(test)]
-mod pruebas_de_similitud {
-    use super::*;
-
-    /// El orden de las ofertas usa la regla única de `sim`: lo fuera de [-1, 1] o no finito cuenta 0
-    /// y no puede colarse arriba.
-    #[test]
-    fn la_similitud_hostil_cuenta_cero() {
-        let con = |n: f64| {
-            let mut o = crate::json::Objeto::new();
-            o.insertar("sim", Valor::Numero(n));
-            Valor::Objeto(o)
-        };
-        for malo in [f64::INFINITY, 999.0, -5.0, f64::NAN] {
-            assert_eq!(similitud(&con(malo)), 0.0);
-        }
-        assert_eq!(similitud(&con(0.8)), 0.8);
     }
 }

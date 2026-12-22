@@ -185,11 +185,13 @@ pub enum Etapa {
 /// Una entrega recibida y completa (iniciador).
 #[derive(Debug, Clone, PartialEq)]
 pub struct EntregaRecibida {
+    /// `node_id` del carnet VERIFICADO del par: distingue a un nodo de otro del mismo dueño.
+    pub nodo: String,
     /// Dueño VERIFICADO del carnet del par: el único al que se atribuye la entrega.
     pub dueno: String,
     /// `peer_id` del par.
     pub par: IdDePar,
-    /// Los Sparks tal como llegaron (los valida la sección del recall).
+    /// Los Sparks tal como llegaron (los sanea [`crate::colmena::ajeno`]).
     pub sparks: Vec<Valor>,
     /// Cuántos tienen forma válida (el `n` del acuse y del `usage`).
     pub sparks_validos: u32,
@@ -708,6 +710,7 @@ impl SesionRele {
                         self.plazos.fijar_carnet(ctx.momento, par.caduca_en_ms);
                         self.estado = Estado::Recibiendo(Recepcion::nueva(
                             Transporte::nuevo(canal),
+                            par.node_id,
                             par.owner,
                         ));
                         vec![SalidaDeSesion::Enviar(self.trama(CuerpoRele::Apreton {
@@ -779,9 +782,11 @@ impl SesionRele {
                 Ok(PasoDeLaRecepcion::Completa {
                     documento,
                     acuse,
+                    nodo,
                     dueno,
                 }) => {
                     let entrega = EntregaRecibida {
+                        nodo,
                         dueno,
                         par: self.par.clone(),
                         sparks: documento.sparks,

@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::almacen::estadisticas::Compartidas;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
 use crate::error::ErrorTuberia;
@@ -60,6 +61,8 @@ pub struct Mundo<'a> {
     pub dispositivo: Option<String>,
     /// El demonio.
     pub demonio: &'a dyn PuertaDelDemonio,
+    /// Recuento de los Sparks que se sirven a la Colmena; `Err` es el motivo, ya en texto.
+    pub compartidas: &'a dyn Fn() -> Result<Compartidas, String>,
 }
 
 /// La puerta real: un cliente de la tubería por llamada. Por qué uno por llamada: son órdenes de

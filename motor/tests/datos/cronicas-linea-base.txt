@@ -78,7 +78,6 @@ motor/src/colmena/recall.rs	4
 motor/src/colmena/reconexion.rs	3
 motor/src/colmena/rele/sesion/carga.rs	1
 motor/src/colmena/rele/sesion/mod.rs	1
-motor/src/colmena/seccion.rs	1
 motor/src/compat_js/fecha.rs	4
 motor/src/compat_js/hora_local.rs	1
 motor/src/consola/buscar.rs	3

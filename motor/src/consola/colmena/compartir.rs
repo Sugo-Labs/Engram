@@ -1,6 +1,6 @@
-//! `engram colmena compartir <id>…` y `engram colmena ocultar <id>…`: el acto EXPLÍCITO de marcar
-//! Sparks como compartibles con el círculo (`team`) o devolverlos a privados (`private`)
-//! (`share`/`unshare` de `bin/hive.js`). Cáscara sobre `admin.share`: el demonio es el único
+//! `engram colmena ocultar <id>…` y `engram colmena compartir <id>…`: retirar Sparks de la Colmena
+//! (`private`; nacen compartidos) o volver a ofrecerlos (`team`) (`unshare`/`share` de
+//! `bin/hive.js`). Cáscara sobre `admin.share`: el demonio es el único
 //! escritor del almacén y el dueño de la validación fail-closed de ids y destino.
 
 use std::io::Write;
@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use super::mundo::{FalloDelDemonio, Mundo};
 use crate::argumentos::{ids_de_argumentos, Gramatica, Leidos};
+use crate::colmena::{OCULTAR_NO_BORRA_COPIAS, QUIEN_PUEDE_LEERLOS};
 use crate::json::{objeto, Valor};
 
 /// Plazo de la llamada.
@@ -34,7 +35,7 @@ impl Destino {
 /// Declaración de `colmena compartir`: de aquí salen la lectura de argumentos y la ayuda.
 pub(super) static COMPARTIR: Gramatica = Gramatica::nueva(
     "colmena compartir",
-    "marca Sparks como compartibles con el círculo",
+    "vuelve a compartir con la Colmena Sparks que ocultaste",
 )
 .con_posicionales(
     "id",
@@ -45,12 +46,13 @@ pub(super) static COMPARTIR: Gramatica = Gramatica::nueva(
 
 /// Declaración de `colmena ocultar`: de aquí salen la lectura de argumentos y la ayuda.
 pub(super) static OCULTAR: Gramatica =
-    Gramatica::nueva("colmena ocultar", "devuelve Sparks a privados").con_posicionales(
-        "id",
-        1,
-        None,
-        "Identificadores de los Sparks (enteros positivos).",
-    );
+    Gramatica::nueva("colmena ocultar", "deja de compartir Sparks con la Colmena")
+        .con_posicionales(
+            "id",
+            1,
+            None,
+            "Identificadores de los Sparks (enteros positivos).",
+        );
 
 /// Ejecuta la orden con lo ya leído de `compartir` u `ocultar`.
 pub(super) fn ejecutar(
@@ -102,11 +104,11 @@ pub(super) fn ejecutar(
     let _ = match destino {
         Destino::Compartir => writeln!(
             out,
-            "{cambiados} Spark(s) marcados compartibles con el círculo (visibility='team')."
+            "{cambiados} Spark(s) compartidos con la Colmena (visibility='team'): {QUIEN_PUEDE_LEERLOS}."
         ),
         Destino::Ocultar => writeln!(
             out,
-            "{cambiados} Spark(s) devueltos a privado (visibility='private')."
+            "{cambiados} Spark(s) devueltos a privado (visibility='private'). {OCULTAR_NO_BORRA_COPIAS}"
         ),
     };
     if cambiados < ids.len() {

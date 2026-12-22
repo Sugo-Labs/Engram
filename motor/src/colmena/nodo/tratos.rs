@@ -6,6 +6,7 @@
 //! mucho un aval por trato, 4.4).
 
 use crate::colmena::protocolo::{milisegundos, MAX_TRATOS_DE_AVAL, VENTANA_DE_AVAL};
+use crate::saneado::sanear_origen;
 
 /// Qué pasó al pedir un aval.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,20 +75,38 @@ impl Tratos {
             .retain(|t| ahora_ms.saturating_sub(t.creado_ms) < milisegundos(VENTANA_DE_AVAL));
     }
 
-    /// Avala el trato (`ask_id`, `owner`) si vive. Devuelve el resultado y, si se avala, los
-    /// Sparks que acredita.
-    pub(super) fn avalar(&mut self, ask_id: &str, owner: &str, ahora_ms: u64) -> ResultadoDelAval {
+    /// Avala el trato (`ask_id`, `owner`) si vive. Devuelve el resultado y, si se avala, el dueño
+    /// tal como va en su carnet, que es el que conoce el bróker.
+    ///
+    /// `owner` llega como se enseñó, ya saneado: si no coincide tal cual, vale el trato cuyo dueño
+    /// se enseña así, y solo si es uno (con dos no se sabe a quién se quiere avalar).
+    pub(super) fn avalar(
+        &mut self,
+        ask_id: &str,
+        owner: &str,
+        ahora_ms: u64,
+    ) -> (ResultadoDelAval, Option<String>) {
         self.podar(ahora_ms);
-        match self
-            .lista
-            .iter_mut()
-            .find(|t| t.ask_id == ask_id && t.owner == owner)
-        {
-            None => ResultadoDelAval::FueraDeVentana,
-            Some(t) if t.avalado => ResultadoDelAval::YaAvalado,
+        let de_la_pregunta = || {
+            self.lista
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.ask_id == ask_id)
+        };
+        let puesto = de_la_pregunta()
+            .find(|(_, t)| t.owner == owner)
+            .or_else(|| {
+                let mut parecidos =
+                    de_la_pregunta().filter(|(_, t)| sanear_origen(&t.owner) == owner);
+                parecidos.next().filter(|_| parecidos.next().is_none())
+            })
+            .map(|(i, _)| i);
+        match puesto.and_then(|i| self.lista.get_mut(i)) {
+            None => (ResultadoDelAval::FueraDeVentana, None),
+            Some(t) if t.avalado => (ResultadoDelAval::YaAvalado, None),
             Some(t) => {
                 t.avalado = true;
-                ResultadoDelAval::Avalado { n: t.n }
+                (ResultadoDelAval::Avalado { n: t.n }, Some(t.owner.clone()))
             }
         }
     }

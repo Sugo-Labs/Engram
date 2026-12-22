@@ -105,9 +105,8 @@ fn dos_nodos_se_intercambian_una_pregunta_por_el_rele_y_el_usage_se_acepta() {
     assert_eq!(e.dueno.as_deref(), Some("b@cruce.test"));
     assert_eq!(e.par.as_deref(), Some(b.peer_id().as_str()));
     assert_eq!(recibidos(&r), 3);
-    // La evidencia de 20 000 caracteres obliga a dos TROZO: atraviesa el relé de Node entera.
-    let sparks = e.sparks.as_ref().unwrap();
-    assert!(sparks.iter().any(|s| texto(s, "evidence").len() == 20_000));
+    // La evidencia de 20 000 caracteres obliga a dos TROZO: atraviesa el relé de Node y se acota al admitirla.
+    assert!(e.sparks.iter().any(evidencia_acotada));
 
     // (c) El recibo de A: el bróker lo aceptó (hubo sesión con datos de B) y lo cobró.
     assert!(

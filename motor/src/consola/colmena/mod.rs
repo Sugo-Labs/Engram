@@ -5,7 +5,8 @@
 //! - `salir`: baja local (`leave`).
 //! - `quien`: identidad pública y estado del carnet (`whoami`).
 //! - `preguntar`: pregunta a la Colmena por el enlace del demonio (`ask`).
-//! - `compartir`: `compartir <id>…` y `ocultar <id>…` (`share`/`unshare`).
+//! - `compartir`: `compartir <id>…` y `ocultar <id>…` (`share`/`unshare`); las únicas que valen
+//!   con la Colmena apagada, para poder ocultar ANTES de entrar en una.
 //!
 //! Quién es dueño de qué: la identidad es de `colmena::identidad` y su alta/baja las ejecuta ESTE
 //! proceso (funcionan con el demonio parado y los secretos no cruzan la tubería); el nodo
@@ -32,6 +33,8 @@ use std::path::PathBuf;
 
 use self::compartir::Destino;
 pub use self::mundo::{ClienteDelDemonio, FalloDelDemonio, Mundo, PuertaDelDemonio};
+use crate::almacen::estadisticas::{conteo_de_compartidas, Compartidas};
+use crate::almacen::ModoAlmacen;
 use crate::argumentos::Gramatica;
 use crate::colmena::colmena_activada;
 use crate::compat_js::ZonaHoraria;
@@ -44,8 +47,9 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "la Colmena federada (alta del nodo, identidad, preguntas y compartir Sparks)",
 )
 .con_detalle(
-    "Sobre el enlace del demonio. Requiere ENGRAM_HIVE=1. La Colmena la sirve el demonio: tras `unir`
-o `salir` se le avisa solo si está en marcha.",
+    "Sobre el enlace del demonio. Requiere ENGRAM_HIVE=1, salvo `compartir` y `ocultar`. La Colmena la
+sirve el demonio: tras `unir` o `salir` se le avisa solo si está en marcha.
+Los Sparks nacen compartidos si estás en una Colmena: `ocultar` los retira y `compartir` los devuelve.",
 )
 .con_subordenes(&[
     &unir::GRAMATICA,
@@ -68,7 +72,15 @@ pub fn ejecutar(
         Ok(l) => l,
         Err(codigo) => return codigo,
     };
-    // Fail-safe apagado: sin ENGRAM_HIVE=1 no se activa nada, ni siquiera las órdenes locales.
+    // DIFERENCIA DELIBERADA CON NODE: marcar qué se comparte no toca la red y vale con la Colmena
+    // apagada. Si exigiera encenderla, solo se podría ocultar un Spark cuando ya se está sirviendo.
+    match l.suborden() {
+        Some("compartir") => {
+            return compartir::ejecutar(Destino::Compartir, &l, mundo, out, err);
+        }
+        Some("ocultar") => return compartir::ejecutar(Destino::Ocultar, &l, mundo, out, err),
+        _ => {}
+    }
     if !colmena_activada(mundo.config) {
         let _ = writeln!(
             err,
@@ -81,10 +93,36 @@ pub fn ejecutar(
         Some("salir") => salir::ejecutar(mundo, out, err),
         Some("quien") => quien::ejecutar(mundo, out, err),
         Some("preguntar") => preguntar::ejecutar(&l, mundo, out, err),
-        Some("compartir") => compartir::ejecutar(Destino::Compartir, &l, mundo, out, err),
-        Some("ocultar") => compartir::ejecutar(Destino::Ocultar, &l, mundo, out, err),
         otra => GRAMATICA.rechazar(err, &format!("suborden sin implementar: {otra:?}")),
     }
+}
+
+/// Cuántos Sparks se ofrecen, leído de la base en solo lectura: el alta tiene que poder decirlo con
+/// el demonio parado. Sin base todavía no hay nada que ofrecer.
+///
+/// # Errors
+/// El motivo, ya en texto, si la base no se puede leer.
+pub fn contar_compartidas(
+    ruta_bd: &std::path::Path,
+    config: &Config,
+) -> Result<Compartidas, String> {
+    if !ruta_bd.exists() {
+        return Ok(Compartidas {
+            total: 0,
+            team: 0,
+            private: 0,
+        });
+    }
+    let (mut almacen, _) = crate::almacen::consola::abrir_con(
+        ruta_bd,
+        ModoAlmacen::SoloLectura,
+        crate::compat_js::ahora_ms,
+        config,
+    )
+    .map_err(|e| e.to_string())?;
+    almacen
+        .leer(conteo_de_compartidas)
+        .map_err(|e| e.mensaje_cliente())
 }
 
 /// Punto de entrada del ejecutable: el mundo real y los flujos del proceso.
@@ -116,6 +154,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             .or_else(|| config.definida("HOSTNAME"))
             .map(str::to_owned),
         demonio: &demonio,
+        compartidas: &|| contar_compartidas(&ruta_bd, &config),
     };
     ejecutar(args, &mundo, &mut std::io::stdout(), &mut std::io::stderr())
 }

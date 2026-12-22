@@ -1,5 +1,5 @@
 //! El flujo normal de una pregunta: A pregunta, B responde y entrega, el aval, y todo lo que
-//! decide el que pregunta (ventana, audiencia, tope total, sin conexión, azar).
+//! decide el que pregunta (ventana, audiencia, sin conexión, azar).
 
 use super::*;
 
@@ -12,8 +12,8 @@ fn triggers(r: &ResultadoDelAsker) -> Vec<String> {
     r.resultados
         .iter()
         .flatten()
-        .flat_map(|e| e.sparks.iter().flatten())
-        .map(|s| texto_de(s, "trigger"))
+        .flat_map(|e| &e.sparks)
+        .map(|s| s.visible.trigger.clone())
         .collect()
 }
 
@@ -30,15 +30,13 @@ fn a_pregunta_b_entrega_y_se_registra_y_se_cobra() {
     assert_eq!(entregas[0].dueno.as_deref(), Some(B.owner));
     assert_eq!(entregas[0].par.as_deref(), Some(B.peer));
     assert_eq!(triggers(resp[0]), ["primero", "segundo", "tercero"]);
-    // La evidencia larga (dos TROZO) llegó íntegra.
-    let segundo = &entregas[0].sparks.as_ref().unwrap()[1];
+    // La evidencia larga viajó en dos TROZO y se acota al admitirla.
+    let segundo = &entregas[0].sparks[1].visible;
     assert_eq!(
-        segundo
-            .campo("evidence")
-            .and_then(Valor::como_texto)
-            .map(str::len),
-        Some("ñandú ".repeat(3_333).len() + 2)
+        segundo.evidencia.as_deref().map(|e| e.chars().count()),
+        Some(EVIDENCIA_MAXIMA)
     );
+    assert_eq!(entregas[0].nodo, B.sub);
 
     // B registra la entrega SOLO tras verificar el mensaje 3, con el dueño del carnet de A.
     assert_eq!(r.registros.len(), 1);
@@ -84,6 +82,38 @@ fn a_pregunta_b_entrega_y_se_registra_y_se_cobra() {
     }
     assert_eq!(r.eventos(0, "ask"), 1);
     assert_eq!(r.eventos(1, "delivered"), 1);
+}
+
+/// Un nodo con carnet válido y un nombre hostil: ni quien le sirve lo guarda sucio (va al Panel) ni
+/// quien recibe de él lo enseña así, y el aval le llega con su nombre de verdad.
+#[test]
+fn un_dueno_con_nombre_hostil_se_guarda_y_se_ensena_limpio_y_se_puede_avalar() {
+    static H: Nodo = Nodo {
+        semilla: 0xe5,
+        sub: "nodo-h",
+        owner: "eva\u{202e}\u{1b}[2J\n@ejemplo.test",
+        tenant: "7",
+        peer: "peer-h",
+    };
+    const LIMPIO: &str = "eva [2J @ejemplo.test";
+    let mut r = Red::conectada(&[&H, &B], Modo::Honesto, &[1]);
+    r.preguntar(0, 1, 2_000, 3_000);
+    assert_eq!(r.registros[0].1.to_owner, LIMPIO);
+
+    let mut r = Red::conectada(&[&A, &H], Modo::Honesto, &[1]);
+    r.preguntar(0, 1, 2_000, 3_000);
+    let e = r.respuestas_de(0)[0].resultados.clone().unwrap().remove(0);
+    assert_eq!(e.dueno.as_deref(), Some(LIMPIO));
+    r.dar(
+        0,
+        Entrada::Avalar {
+            respuesta: IdDeRespuesta(9),
+            ask_id: e.ask_id.unwrap(),
+            owner: LIMPIO.to_owned(),
+        },
+    );
+    assert_eq!(r.avales[0].2, ResultadoDelAval::Avalado { n: 3 });
+    assert_eq!(texto_de(&r.usos.last().unwrap().1.payload, "from"), H.owner);
 }
 
 #[test]
@@ -149,27 +179,6 @@ fn la_ventana_no_pasa_del_presupuesto() {
 }
 
 #[test]
-fn el_top_n_conserva_los_de_mayor_similitud() {
-    let mut r = ab();
-    r.dar(
-        0,
-        entrada_preguntar(1, VECTOR.to_vec(), 2_000, 3_000, Some(2)),
-    );
-    let resp = r.respuestas_de(0);
-    assert_eq!(triggers(resp[0]), ["primero", "segundo"]);
-}
-
-#[test]
-fn un_top_n_mayor_que_lo_recibido_no_recorta() {
-    let mut r = ab();
-    r.dar(
-        0,
-        entrada_preguntar(1, VECTOR.to_vec(), 2_000, 3_000, Some(10)),
-    );
-    assert_eq!(r.sparks_recibidos(0), 3);
-}
-
-#[test]
 fn preguntar_sin_conexion_resuelve_sin_resultado() {
     let mut r = Red::nueva(&[&A], Modo::Honesto);
     r.preguntar(0, 7, 2_000, 3_000);
@@ -189,7 +198,7 @@ fn un_vector_invalido_se_rechaza_y_se_cuenta() {
         vec![f32::INFINITY, 1.0],
         vec![0.0; 4097],
     ] {
-        r.dar(0, entrada_preguntar(1, v, 2_000, 3_000, None));
+        r.dar(0, entrada_preguntar(1, v, 2_000, 3_000));
     }
     assert_eq!(r.cuenta(0, Cuenta::PreguntasRechazadas), 4);
     assert!(r

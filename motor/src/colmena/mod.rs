@@ -17,6 +17,7 @@
 //! - [`carnet`]: carnet vigente con renovación y reintentos.
 //! - [`reconexion`]: máquina pura de conexión del demonio (sucesos a órdenes).
 //! - [`emparejar`]: `matchLocal`, los Sparks propios que se ofrecen a otro nodo.
+//! - [`ajeno`]: lo que llega de otros nodos, saneado una vez, y el reparto de huecos entre ellos.
 //! - [`seccion`]: `buildHiveSection`, la sección «Colmena» del recall.
 //! - [`recall`]: los diales del recall federado y cómo se resume cómo acabó la pregunta.
 //! - [`enlace`]: el HILO de la Colmena, que sí abre el WebSocket y une el núcleo puro con la red.
@@ -26,8 +27,10 @@
 //! La red solo entra por `enlace`, `panel` y `alta` (el canje único de la clave de alta); el resto
 //! sigue siendo puro.
 //!
-//! Puerta pública: los submódulos, [`colmena_activada`] y [`transporte_admitido`].
+//! Puerta pública: los submódulos, [`colmena_activada`], [`transporte_admitido`],
+//! [`QUIEN_PUEDE_LEERLOS`] y [`OCULTAR_NO_BORRA_COPIAS`].
 
+pub mod ajeno;
 pub mod alta;
 pub mod carnet;
 pub mod consulta;
@@ -47,6 +50,15 @@ pub mod seccion;
 
 use crate::config::Config;
 use crate::red::Url;
+
+/// Quién puede leer un Spark compartido, para todo texto que lo cuente. El nodo solo comprueba la
+/// empresa del que pregunta: los bloqueos entre grupos los aplica el bróker, así que prometer «solo
+/// tu grupo» sería falso.
+pub const QUIEN_PUEDE_LEERLOS: &str = "los puede leer cualquiera de tu empresa en la Colmena, salvo los bloqueos entre grupos que ponga su administrador";
+
+/// Lo que ocultar no puede hacer; se dice en cada sitio que propone ocultar.
+pub const OCULTAR_NO_BORRA_COPIAS: &str =
+    "Ocultar un Spark no borra las copias que otros ya hayan recibido.";
 
 /// ¿Puede la Colmena hablar con `url`? Solo cifrado (`wss://`, `https://`), salvo contra el bucle
 /// local, donde el tráfico no sale de la máquina y sirve para desarrollo y pruebas.
