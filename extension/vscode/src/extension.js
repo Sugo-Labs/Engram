@@ -18,7 +18,8 @@ const instalacion = require('./instalacion');
 const { abrirTerminal } = require('./terminal');
 const { textoOrden } = require('./terminalEntrada');
 const { buscarCheck, textoRemedioSinEfecto } = require('./saludPlan');
-const { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso: textoAvisoRaiz, ambitoDelAjuste } = require('./raizPlan');
+const { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso: textoAvisoRaiz } = require('./raizPlan');
+const { leerAjustes, guardarRaiz, esRutaLocal, clavesDelProyecto, textoAvisoProyecto } = require('./ajustes');
 const { EnvEditorPanel } = require('./envEditor');
 // La extensión no escribe el `.env`: ni la edición de ajustes ni el atajo de activar el panel REST.
 // Lo hace el motor por IPC (admin.envSet), que es quien valida contra el catálogo.
@@ -59,19 +60,19 @@ function log(msg) {
   if (out) out.appendLine(`[${new Date().toISOString()}] ${msg}`);
 }
 
-// Resuelve config del usuario. OJO: el workspace NO va como projectRoot explícito
-// (si no fuera el repo de Engram, el core lo rechazaría con install_invalido SIN
-// caer a las heurísticas); va como HINT de detectarInstalacion, que además mira
-// ENGRAM_HOME y los hooks de ~/.claude/settings.json (la marca del instalador).
+// Ajustes del usuario ya validados (los del proyecto abierto no cuentan: ver ajustes.js).
 function leerConfig() {
-  const cfg = vscode.workspace.getConfiguration('sugoEngram');
-  const ws = vscode.workspace.workspaceFolders;
-  return {
-    configuredRoot: cfg.get('projectRoot') || '',
-    workspaceHints: ws ? ws.map((f) => f.uri.fsPath) : [],
-    dbPath: cfg.get('dbPath') || undefined,
-    pollIntervalMs: cfg.get('pollIntervalMs') || 15000,
-  };
+  return leerAjustes(vscode.workspace.getConfiguration('sugoEngram'));
+}
+
+// Se llama una sola vez, al activar. Cada carpeta abierta puede traer sus propios ajustes.
+function avisarAjustesDelProyecto() {
+  const carpetas = vscode.workspace.workspaceFolders || [];
+  const claves = clavesDelProyecto([
+    vscode.workspace.getConfiguration('sugoEngram'),
+    ...carpetas.map((f) => vscode.workspace.getConfiguration('sugoEngram', f.uri)),
+  ]);
+  if (claves.length) vscode.window.showInformationMessage(textoAvisoProyecto(claves));
 }
 
 async function activate(context) {
@@ -79,6 +80,7 @@ async function activate(context) {
   _extensionPath = context.extensionPath;
   out = vscode.window.createOutputChannel('SUGO Engram');
   context.subscriptions.push(out);
+  avisarAjustesDelProyecto();
 
   // --- Trees registrados YA (activate no bloquea; se rellenan async) ---
   estadoProvider = new EstadoTreeProvider();
@@ -201,7 +203,7 @@ async function reinicializarCore(context) {
 // Aviso (UNA vez por activación) de que el ajuste `sugoEngram.projectRoot` no vale y se usa la
 // raíz detectada. PORQUÉ una sola vez: `reinicializarCore` repite la inicialización con cada cambio
 // de ajustes y el mismo aviso en bucle sería ruido. El ajuste NUNCA se escribe sin que el usuario
-// pulse «Actualizar ajuste»; se escribe en el ámbito donde estaba definido (`inspect`).
+// pulse «Actualizar ajuste».
 let _avisoRaizMostrado = false;
 function avisarRaizInvalida(configurada, detectada) {
   if (_avisoRaizMostrado) return;
@@ -209,15 +211,8 @@ function avisarRaizInvalida(configurada, detectada) {
   vscode.window.showInformationMessage(textoAvisoRaiz(configurada, detectada), OPCION_ACTUALIZAR, OPCION_AHORA_NO)
     .then(async (eleccion) => {
       if (eleccion !== OPCION_ACTUALIZAR) return;
-      const cfg = vscode.workspace.getConfiguration('sugoEngram');
-      const ambito = ambitoDelAjuste(cfg.inspect('projectRoot'));
-      const destino = {
-        workspaceFolder: vscode.ConfigurationTarget.WorkspaceFolder,
-        workspace: vscode.ConfigurationTarget.Workspace,
-        global: vscode.ConfigurationTarget.Global,
-      }[ambito];
-      await cfg.update('projectRoot', detectada, destino);
-      log(`ajuste projectRoot actualizado (${ambito}): ${detectada}`);
+      await guardarRaiz(vscode.workspace.getConfiguration('sugoEngram'), detectada);
+      log(`ajuste projectRoot actualizado: ${detectada}`);
     })
     .catch((e) => log(`no se pudo actualizar el ajuste projectRoot: ${e.message || e}`));
 }
@@ -226,12 +221,13 @@ async function inicializarCore(context) {
   try {
     const mod = await cargarCore(context.extensionPath);
     const cfg = leerConfig();
-    // Setting explícito y válido → manda. Sin setting, o con uno que no vale (típico: apunta a la
-    // carpeta 4.x tras el relevo) → detección: hints del workspace + ENGRAM_HOME + hooks de
-    // ~/.claude/settings.json. La decisión es pura (raizPlan.js); aquí solo se consulta al core.
-    const configuradaValida = !!cfg.configuredRoot && mod.esInstalacionValida(cfg.configuredRoot);
-    const detectada = configuradaValida ? null : await mod.detectarInstalacion(cfg.workspaceHints);
-    const decision = decidirRaiz({ configurada: cfg.configuredRoot, configuradaValida, detectada });
+    // Ajuste explícito y válido → manda. Sin ajuste, o con uno que no vale (típico: apunta a la
+    // carpeta 4.x tras el relevo) → detección: ENGRAM_HOME, los ganchos de ~/.claude/settings.json
+    // del perfil y el propio repositorio. La decisión es pura (raizPlan.js).
+    if (cfg.rechazadas.length) log(`ajustes ignorados por no ser rutas absolutas locales: ${cfg.rechazadas.join(', ')}`);
+    const configuradaValida = !!cfg.projectRoot && mod.esInstalacionValida(cfg.projectRoot);
+    const detectada = configuradaValida ? null : await mod.detectarInstalacion();
+    const decision = decidirRaiz({ configurada: cfg.projectRoot, configuradaValida, detectada });
     const root = decision.raiz;
     if (!root) {
       log('instalación no detectada por ninguna heurística');
@@ -240,7 +236,7 @@ async function inicializarCore(context) {
       return;
     }
     if (decision.origen === 'detectada') log(`instalación detectada en: ${root}`);
-    if (decision.avisar) avisarRaizInvalida(cfg.configuredRoot, root);
+    if (decision.avisar) avisarRaizInvalida(cfg.projectRoot, root);
     core = new mod.EngramCore({
       projectRoot: root,
       dbPath: cfg.dbPath,
@@ -529,18 +525,18 @@ function registrarComandos(context) {
     if (!pick || !pick.length) return;
     const carpeta = pick[0].fsPath;
     const mod = await cargarCore(_extensionPath);
-    const valida = await mod.detectarInstalacion([carpeta]);
-    // detectarInstalacion puede resolver OTRA raíz por heurísticas; solo aceptamos
-    // si validó exactamente la carpeta elegida (el usuario señaló ESTA).
-    if (valida !== carpeta && !fs.existsSync(mod.rutaEjecutable(carpeta))) {
+    if (!esRutaLocal(carpeta)) {
+      vscode.window.showErrorMessage(`"${carpeta}" no es una carpeta de este equipo: elige una ruta local.`);
+      return;
+    }
+    if (!mod.esInstalacionValida(carpeta)) {
       vscode.window.showErrorMessage(
         `"${carpeta}" no parece una instalación de SUGO Engram (falta bin/engram). ` +
         'Elige la carpeta de la instalación (la que contiene bin/ y data/), o usa "Engram: Instalar SUGO Engram…".'
       );
       return;
     }
-    await vscode.workspace.getConfiguration('sugoEngram')
-      .update('projectRoot', carpeta, vscode.ConfigurationTarget.Global);
+    await guardarRaiz(vscode.workspace.getConfiguration('sugoEngram'), carpeta);
     vscode.window.showInformationMessage(`SUGO Engram: instalación fijada en ${carpeta}.`);
     // El listener de configuración reinicializa el core solo.
   });

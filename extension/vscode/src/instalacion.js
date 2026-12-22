@@ -18,6 +18,7 @@ const fs = require('fs');
 const { abrirTerminal } = require('./terminal');
 const { textoOrden } = require('./terminalEntrada');
 const { modeloFalta } = require('./saludPlan');
+const { leerAjustes, guardarRaiz, esRutaLocal } = require('./ajustes');
 const {
   OPCION_TRASLADAR, OPCION_SIN_TRASLADAR, argumentosInstalar, elementosDelSelector, juzgarInstalacion, leerHallazgo,
   textoSinSemilla, textosConfirmacion, textosTraslado,
@@ -44,7 +45,13 @@ async function elegirCarpeta() {
     openLabel: 'Instalar SUGO Engram aquí',
     title: 'Elige la carpeta donde instalar SUGO Engram (contendrá el motor, la base y los modelos)',
   });
-  return pick && pick.length ? pick[0].fsPath : null;
+  const carpeta = pick && pick.length ? pick[0].fsPath : null;
+  // Una carpeta de red se instalaría y luego su ajuste se ignoraría.
+  if (carpeta && !esRutaLocal(carpeta)) {
+    vscode.window.showErrorMessage(`"${carpeta}" no es una carpeta de este equipo: elige una ruta local.`);
+    return null;
+  }
+  return carpeta;
 }
 
 /**
@@ -126,7 +133,7 @@ async function decidirTraslado(nucleo, semilla, log) {
 }
 
 /**
- * Guarda `sugoEngram.projectRoot` (Global) y asegura que el núcleo se reinicializa SIN recargar la
+ * Guarda `sugoEngram.projectRoot` (ajustes de usuario) y asegura que el núcleo se reinicializa SIN recargar la
  * ventana. El cambio de ajuste ya dispara la reinicialización por el oyente de configuración de
  * extension.js; si el valor YA era ese no hay evento y se reinicializa a mano. Hacer las dos cosas
  * siempre lanzaría dos reinicializaciones concurrentes (dos núcleos y dos sondeos, uno huérfano).
@@ -135,8 +142,8 @@ async function decidirTraslado(nucleo, semilla, log) {
  */
 async function fijarInstalacion(carpeta, reinicializar) {
   const cfg = vscode.workspace.getConfiguration('sugoEngram');
-  const yaEra = cfg.get('projectRoot') === carpeta;
-  await cfg.update('projectRoot', carpeta, vscode.ConfigurationTarget.Global);
+  const yaEra = leerAjustes(cfg).projectRoot === carpeta;
+  await guardarRaiz(cfg, carpeta);
   if (yaEra) await reinicializar();
 }
 

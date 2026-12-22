@@ -52,19 +52,4 @@ function textoAviso(configurada, detectada) {
   return 'La carpeta configurada (' + configurada + ') no es una instalación de Engram 5; se usa la detectada en ' + detectada + '.';
 }
 
-/**
- * Ámbito en el que escribir el ajuste: el MISMO donde estaba definido, para no crear un valor en
- * otro sitio que lo tape o lo deje a medias. De más a menos específico, como resuelve VS Code.
- * @param {?{workspaceFolderValue: *, workspaceValue: *, globalValue: *}} inspeccion Resultado de
- *   `configuration.inspect('projectRoot')`.
- * @returns {('workspaceFolder'|'workspace'|'global')}
- */
-function ambitoDelAjuste(inspeccion) {
-  const i = inspeccion || {};
-  const definido = (v) => v !== undefined && v !== null && v !== '';
-  if (definido(i.workspaceFolderValue)) return 'workspaceFolder';
-  if (definido(i.workspaceValue)) return 'workspace';
-  return 'global';
-}
-
-module.exports = { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso, ambitoDelAjuste };
+module.exports = { OPCION_ACTUALIZAR, OPCION_AHORA_NO, decidirRaiz, textoAviso };

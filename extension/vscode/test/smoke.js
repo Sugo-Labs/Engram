@@ -125,7 +125,11 @@ const vscodeStub = {
   workspace: {
     workspaceFolders: undefined,
     getConfiguration: () => ({
-      get: (k) => (k === 'pollIntervalMs' ? 15000 : (k === 'projectRoot' ? EMPTY_ROOT : '')),
+      get: () => '',
+      inspect: (k) => ({
+        globalValue: k === 'projectRoot' ? EMPTY_ROOT : undefined,
+        workspaceValue: k === 'dbPath' ? 'VALOR-DEL-PROYECTO' : undefined,
+      }),
       update: () => Promise.resolve(),
     }),
     onDidChangeConfiguration: () => ({ dispose() {} }),
@@ -205,6 +209,10 @@ async function esperarSmoke(cond, que, ms = 3000) {
     process.exit(1);
   }
 
+  const informados = [];
+  const origInformar = vscodeStub.window.showInformationMessage;
+  vscodeStub.window.showInformationMessage = (m) => { informados.push(m); return Promise.resolve(undefined); };
+
   try {
     await ext.activate(context);
   } catch (e) {
@@ -212,6 +220,10 @@ async function esperarSmoke(cond, que, ms = 3000) {
     process.exit(1);
   }
   assert(true, 'activate() no lanzó');
+  vscodeStub.window.showInformationMessage = origInformar;
+  const ignorados = informados.filter((m) => /se ignora sugoEngram\.dbPath/.test(m));
+  assert(ignorados.length === 1 && !ignorados[0].includes('VALOR-DEL-PROYECTO'),
+    'un ajuste de ruta puesto por el proyecto se avisa una vez, sin enseñar su valor');
 
   // Dar tiempo al init async del core (import dinámico + init).
   await new Promise((r) => setTimeout(r, 300));
@@ -1102,6 +1114,9 @@ export class EngramCore extends EventEmitter {
     const avisos = { info: [], error: [] };
     vscodeStub.window.showInformationMessage = (m) => { avisos.info.push(m); return Promise.resolve(undefined); };
     vscodeStub.window.showErrorMessage = (m) => { avisos.error.push(m); return Promise.resolve(undefined); };
+    // Qué es una instalación lo responde el núcleo (aquí, el falso).
+    const validasAntes = globalThis.__raicesValidas;
+    globalThis.__raicesValidas = [buena];
     vscodeStub.window.showOpenDialog = () => Promise.resolve([{ fsPath: mala }]);
     await cmd('sugoEngram.ubicarInstalacion')();
     assert(avisos.error.some((m) => m.includes('falta bin/engram')) && !avisos.info.some((m) => m.includes('fijada')),
@@ -1109,6 +1124,7 @@ export class EngramCore extends EventEmitter {
     vscodeStub.window.showOpenDialog = () => Promise.resolve([{ fsPath: buena }]);
     await cmd('sugoEngram.ubicarInstalacion')();
     assert(avisos.info.some((m) => m.includes('instalación fijada')), 'ubicar: una carpeta con bin/engram se acepta');
+    globalThis.__raicesValidas = validasAntes;
     vscodeStub.window.showOpenDialog = origDialog;
     vscodeStub.window.showInformationMessage = origInfo;
     vscodeStub.window.showErrorMessage = origErr;
@@ -1146,7 +1162,7 @@ export class EngramCore extends EventEmitter {
       vscodeStub.window.showErrorMessage = (m) => { env.errores.push(m); return Promise.resolve(env.respError.shift()); };
       vscodeStub.window.showOpenDialog = () => Promise.resolve(env.dialogo.shift());
       vscodeStub.workspace.getConfiguration = () => ({
-        get: (k) => (k === 'projectRoot' ? env.proyectoActual : ''),
+        inspect: (k) => ({ globalValue: k === 'projectRoot' ? env.proyectoActual : undefined }),
         update: (k, v, t) => { env.ajustes.push([k, v, t]); return Promise.resolve(); },
       });
       const esperar = async (cond, que) => {
@@ -1203,7 +1219,7 @@ export class EngramCore extends EventEmitter {
         await esperar(() => globalThis.__procesos.length === 1, 'segunda instalación: abre la terminal');
         await cerrar(0, 0);
         await p;
-        assert(env.ajustes.length === 1 && env.ajustes[0][0] === 'projectRoot' && env.ajustes[0][1] === defecto && env.ajustes[0][2] === 1,
+        assert(env.ajustes.length === 1 && env.ajustes[0][0] === 'projectRoot' && env.ajustes[0][1] === defecto && env.ajustes[0][2] === true,
           'éxito: guarda sugoEngram.projectRoot (Global) con la carpeta instalada');
         assert(env.notif.some((m) => m.includes('instalado en ' + defecto) && /Reinicia tu cliente MCP/.test(m)),
           'éxito: avisa de reiniciar el cliente MCP');

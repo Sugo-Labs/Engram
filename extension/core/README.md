@@ -27,8 +27,8 @@ La extensión se escribe contra la **API congelada** de abajo. El contrato solo 
 ```js
 import { EngramCore, ErrorInstalacion, detectarInstalacion } from '@sugo/engram-client-core';
 
-// Detección de un install válido (hints → ENGRAM_HOME → heurísticas).
-const root = await detectarInstalacion([posibleRuta]); // ?string
+// Detección de un install válido (ENGRAM_HOME → ganchos de ~/.claude → propio repositorio).
+const root = await detectarInstalacion(); // ?string
 
 const core = new EngramCore({ projectRoot, dbPath, env, pollIntervalMs = 15000 });
                                    // dbPath → MCP_MEMORY_DB del hijo; env = variables extra del hijo (aislamiento en pruebas).

@@ -168,8 +168,8 @@ calcula huellas: instala la ruta que Rust le entrega.
 1. Abre `extension/vscode/` en VS Code o VS Codium (esta extensión es JavaScript: para desarrollarla sí hace falta Node).
 2. Pulsa **F5** → arranca un *Extension Development Host* con la extensión cargada
    (usa `.vscode/launch.json`, `extensionDevelopmentPath`).
-3. En el EDH, abre la carpeta del proyecto SUGO Engram (o fija el ajuste
-   `sugoEngram.projectRoot`). La extensión autodetecta la instalación desde el core.
+3. La extensión detecta la instalación desde el core; si no la encuentra, fija el ajuste de usuario
+   `sugoEngram.projectRoot` (abrir la carpeta del proyecto no basta).
 
 En desarrollo el cliente core se carga desde `../core/index.js` (el monorepo).
 
@@ -229,11 +229,14 @@ trae en `./dist-core/index.js` (fallback automático). Instalación manual de un
 
 | Ajuste | Defecto | Descripción |
 |---|---|---|
-| `sugoEngram.projectRoot` | `""` | Raíz del proyecto. Vacío = autodetección desde el workspace. |
+| `sugoEngram.projectRoot` | `""` | Carpeta de la instalación (absoluta y local). Vacío = se detecta por `ENGRAM_HOME` y los ganchos de tu perfil. |
 | `sugoEngram.pollIntervalMs` | `15000` | Intervalo del polling de estado del demonio. |
-| `sugoEngram.dbPath` | `""` | Ruta explícita a la BD SQLite (opcional). |
+| `sugoEngram.dbPath` | `""` | Ruta absoluta y local a la BD SQLite (opcional). |
 | `sugoEngram.grafo.abrirAlEntrar` | `true` | Abre el mapa del corpus la primera vez, en cada ventana, que se muestra el panel de Engram. |
 | `sugoEngram.grafo.animacion` | `true` | Anima el mapa (impulsos de luz, latido y giro automático) cuando se pinta con la tarjeta gráfica y la pestaña está a la vista. |
+
+Por seguridad, `projectRoot`, `dbPath` y `pollIntervalMs` solo se leen de los ajustes de usuario: lo que
+defina un proyecto se ignora. La extensión no se activa en carpetas sin confianza.
 
 ## Límites de la v1
 

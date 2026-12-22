@@ -11,7 +11,7 @@
  * `engram actualizar` contra el ejecutable real exigen además uno con `canal-de-pruebas`
  * (`cargo build -p engram --bins --examples`) declarado con `ENGRAM_EXE_CANAL_PRUEBAS=1`; si no, se saltan.
  *
- * Cubre: detectarInstalacion (marcador `bin/engram[.exe]`), init sin install, refrescarEstado con
+ * Cubre: detectarInstalacion y esInstalacionValida (marcador `bin/engram[.exe]`), init sin install, refrescarEstado con
  * demonio caído / parado por el usuario / vivo (y que el sondeo NO lo resucita), auto-arranque de
  * las llamadas de herramientas y administración, tool() (data/texto/isError), snapshot, listar,
  * share, serves, admin.envSet (sustituto de la escritura directa del .env), errores tipados,
@@ -23,11 +23,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, copyFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
 
-import { EngramCore, ErrorInstalacion, ErrorDaemon, carpetaPorDefecto, hallarInstalacionesNode, detectarInstalacion, candidatosDesdeClaudeSettings, rutaEjecutable } from '../index.js';
+import { EngramCore, ErrorInstalacion, ErrorDaemon, carpetaPorDefecto, hallarInstalacionesNode, esInstalacionValida, candidatosDesdeClaudeSettings, rutaEjecutable } from '../index.js';
 import { crearInstalacion, lanzarDemonio, motivoSinPuerta, borrarCarpetaTemporal } from './arnes.mjs';
 
 const inst = crearInstalacion();
@@ -72,22 +73,33 @@ test.after(async () => {
     try { rmSync(raiz, { recursive: true, force: true }); } catch { /* noop */ }
 });
 
-test('detectarInstalacion: el marcador es bin/engram[.exe]; un hint sin él no vale (ni el esquema viejo de Node)', async () => {
+test('esInstalacionValida: el marcador es bin/engram[.exe]; sin él no vale (ni el esquema viejo de Node)', () => {
     const valido = join(raiz, 'install-valido');
     mkdirSync(join(valido, 'bin'), { recursive: true });
     writeFileSync(rutaEjecutable(valido), '// marcador');
-    assert.equal(await detectarInstalacion([valido]), valido, 'un hint válido se devuelve tal cual');
+    assert.equal(esInstalacionValida(valido), true);
 
     // El esquema anterior (cliente de Node + package.json) YA NO es una instalación.
     const viejo = join(raiz, 'install-viejo');
     mkdirSync(join(viejo, 'src', 'daemon'), { recursive: true });
     writeFileSync(join(viejo, 'src', 'daemon', 'cliente.js'), '// fake');
     writeFileSync(join(viejo, 'package.json'), '{}');
-    assert.notEqual(await detectarInstalacion([viejo]), viejo, 'sin bin/engram no es instalación');
+    assert.equal(esInstalacionValida(viejo), false, 'sin bin/engram no es instalación');
+});
 
-    const vacio = join(raiz, 'install-vacio');
-    mkdirSync(vacio, { recursive: true });
-    assert.notEqual(await detectarInstalacion([vacio]), vacio, 'un hint inválido no se devuelve');
+test('detectarInstalacion: un bin/engram puesto en el cwd del proceso no se elige', () => {
+    const senuelo = join(raiz, 'proyecto-ajeno');
+    const perfil = join(raiz, 'perfil-vacio');
+    mkdirSync(join(senuelo, 'bin'), { recursive: true });
+    mkdirSync(perfil, { recursive: true });
+    writeFileSync(rutaEjecutable(senuelo), '// señuelo');
+    // Proceso aparte con perfil vacío: la instalación real del equipo no debe tapar el resultado.
+    const env = { ...process.env, HOME: perfil, USERPROFILE: perfil };
+    delete env.ENGRAM_HOME;
+    const guion = `import(${JSON.stringify(new URL('../index.js', import.meta.url).href)})`
+        + '.then(async (m) => process.stdout.write(JSON.stringify(await m.detectarInstalacion())))';
+    const salida = execFileSync(process.execPath, ['-e', guion], { cwd: senuelo, env, encoding: 'utf8' });
+    assert.notEqual(JSON.parse(salida), senuelo);
 });
 
 test('init sin install → ErrorInstalacion (install_invalido), también con el esquema viejo', async () => {

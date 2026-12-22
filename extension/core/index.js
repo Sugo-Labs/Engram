@@ -88,7 +88,7 @@ const CORE_DIR = dirname(fileURLToPath(import.meta.url));
 /**
  * Error tipado de instalación: el core no encuentra un install de Engram usable.
  * `code` distingue las dos causas para que la UI elija el mensaje/acción:
- *   - `no_instalado`   : no se detectó ninguna instalación (ni hints, ni env, ni heurísticas).
+ *   - `no_instalado`   : no se detectó ninguna instalación (ni env, ni ganchos, ni el repositorio).
  *   - `install_invalido`: se dio un `projectRoot` explícito pero no es un install válido.
  */
 export class ErrorInstalacion extends Error {
@@ -120,29 +120,25 @@ function esInstalacionValida(root) {
  * Detecta la raíz de un install de Engram válido.
  *
  * Orden de búsqueda (el primero válido gana):
- *   1. `hints` (rutas candidatas que pasa el llamador, p. ej. la config de la extensión).
- *   2. `ENGRAM_HOME` (override explícito por entorno).
- *   3. Los hooks de `~/.claude/settings.json`: el instalador de Engram cablea ahí
+ *   1. `ENGRAM_HOME` (override explícito por entorno).
+ *   2. Los hooks de `~/.claude/settings.json`: el instalador de Engram cablea ahí
  *      comandos con la RUTA ABSOLUTA del install (`…/bin/engram hook …`) — es la marca
  *      global más fiable cuando el core corre empaquetado en una VSIX, lejos del repo.
- *   4. Heurísticas locales: el propio repo si el core corre dentro de él
- *      (extension/core → raíz) y el `cwd` del proceso.
+ *   3. El propio repo si el core corre dentro de él (extension/core → raíz).
+ *
+ * Ni la carpeta abierta en el editor ni el `cwd` del proceso son candidatas: lo que se encuentra
+ * aquí se EJECUTA, y un proyecto ajeno no puede aportar el ejecutable.
  *
  * Válido = existe `<root>/bin/engram[.exe]`.
  *
- * @param {string[]} [hints=[]] Rutas candidatas prioritarias.
  * @returns {Promise<?string>} La raíz válida encontrada, o `null` si no hay ninguna.
  */
-export async function detectarInstalacion(hints = []) {
+export async function detectarInstalacion() {
     const candidatas = [];
-    for (const h of Array.isArray(hints) ? hints : []) {
-        if (typeof h === 'string' && h) candidatas.push(resolve(h));
-    }
     if (process.env.ENGRAM_HOME) candidatas.push(resolve(process.env.ENGRAM_HOME));
     candidatas.push(...candidatosDesdeClaudeSettings());
     // El core vive en `<raíz>/extension/core/`: subir dos niveles da la raíz del repo.
     candidatas.push(resolve(CORE_DIR, '..', '..'));
-    candidatas.push(resolve(process.cwd()));
 
     for (const c of candidatas) {
         if (esInstalacionValida(c)) return c;
@@ -296,7 +292,7 @@ export class EngramCore extends EventEmitter {
         } else {
             root = await detectarInstalacion();
             if (!root) {
-                throw new ErrorInstalacion('no_instalado', 'no se detectó ninguna instalación de SUGO Engram (ni hints, ni ENGRAM_HOME, ni heurísticas)');
+                throw new ErrorInstalacion('no_instalado', 'no se detectó ninguna instalación de SUGO Engram (ni ENGRAM_HOME, ni ganchos, ni el repositorio)');
             }
         }
 

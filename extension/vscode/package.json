@@ -27,6 +27,12 @@
   "activationEvents": [
     "onStartupFinished"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "La extensión ejecuta el motor de Engram instalado en tu equipo: no se activa hasta que confíes en la carpeta."
+    }
+  },
   "contributes": {
     "viewsContainers": {
       "activitybar": [
@@ -316,8 +322,9 @@
       "properties": {
         "sugoEngram.projectRoot": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "Ruta raíz del proyecto SUGO Engram. Vacío = autodetección desde el workspace."
+          "description": "Carpeta de la instalación de SUGO Engram (ruta absoluta y local). Vacío = se detecta por ENGRAM_HOME y los ganchos de tu perfil."
         },
         "sugoEngram.grafo.abrirAlEntrar": {
           "type": "boolean",
@@ -331,13 +338,16 @@
         },
         "sugoEngram.pollIntervalMs": {
           "type": "number",
+          "scope": "machine",
+          "minimum": 1000,
           "default": 15000,
           "description": "Intervalo (ms) del polling de estado del daemon."
         },
         "sugoEngram.dbPath": {
           "type": "string",
+          "scope": "machine",
           "default": "",
-          "description": "Ruta explícita a la base de datos SQLite (opcional; vacío = por defecto del proyecto)."
+          "description": "Ruta absoluta y local a la base de datos SQLite (opcional; vacío = la de la instalación)."
         }
       }
     }
