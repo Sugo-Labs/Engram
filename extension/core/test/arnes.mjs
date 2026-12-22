@@ -56,11 +56,12 @@ export function borrarCarpetaTemporal(dir) {
 
 /**
  * Carpeta de ejecución del demonio en Unix (`TMPDIR` y `XDG_RUNTIME_DIR`): corta y privada. PORQUÉ no
- * cuelga de la raíz de la instalación: el motor deriva el socket de ahí
- * (`<carpeta>/sugo-engram/sugo-engram-<12 hex>.sock` como caso más largo) y bajo el `TMPDIR` de macOS
- * (`/var/folders/...`) más la raíz temporal se superaban los 103 bytes de `sun_path` ("path must be
- * shorter than SUN_LEN"). Y debe ser 0700: el motor rechaza un `XDG_RUNTIME_DIR` con permisos de grupo
- * u otros y cae a la reserva, más larga. `mkdtempSync` la crea 0700; el `chmod` lo deja explícito.
+ * cuelga de la raíz de la instalación: el motor pone ahí el socket
+ * (`<carpeta>/sugo-engram-<12 hex>.sock`; el de la 5.0 y la 5.1, con `sugo-engram/` en medio, es el
+ * más largo) y bajo el `TMPDIR` de macOS (`/var/folders/...`) más la raíz temporal se superaban los
+ * 103 bytes de `sun_path` ("path must be shorter than SUN_LEN"). Y debe ser 0700: el motor no usa un
+ * `XDG_RUNTIME_DIR` con permisos de grupo u otros y pone el socket junto a la base, en una ruta más
+ * larga. `mkdtempSync` la crea 0700; el `chmod` lo deja explícito.
  * @returns {string}
  * @throws {Error} Si la ruta previsible del socket pasaría de `LARGO_MAXIMO_SOCKET` bytes.
  */
