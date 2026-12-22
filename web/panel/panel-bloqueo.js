@@ -59,6 +59,31 @@
     var INTERVALO_GUARDADO_MS = 10 * 1000;
 
     /**
+     * Hora de la última actividad que dejó escrita la pestaña, o null si el plazo ya venció o no se puede
+     * demostrar que no.
+     *
+     * Decisión de seguridad: una marca ausente, ilegible o en el futuro cuenta como vencida. Con la sesión
+     * viva en la pestaña y sin poder probar cuánto lleva quieta, perdonar dejaría el panel abierto
+     * indefinidamente (justo el hueco que esto cierra); bloquear solo cuesta reabrirlo con «engram
+     * panel». Number() y no parseInt: «12abc» debe contar como ilegible. Sin almacén no hay nada
+     * restaurado, así que arranca limpia.
+     *
+     * @param {Window} ventana De donde sale la hora.
+     * @param {Storage|null} almacen sessionStorage de la pestaña, o null si el navegador lo bloquea.
+     * @returns {number|null}
+     */
+    function actividadVigente(ventana, almacen) {
+        var ahora = ventana.Date.now();
+        if (!almacen) return ahora;
+        var texto = null;
+        try { texto = almacen.getItem(CLAVE_ULTIMA_ACTIVIDAD); } catch (e) { return null; }
+        if (texto === null || texto === '') return null;
+        var marca = Number(texto);
+        if (!isFinite(marca) || marca > ahora || ahora - marca >= PLAZO_INACTIVIDAD_MS) return null;
+        return marca;
+    }
+
+    /**
      * Arma el bloqueo en la página.
      *
      * @param {Object} deps
@@ -104,28 +129,6 @@
                 almacen.setItem(CLAVE_ULTIMA_ACTIVIDAD, String(ahora));
                 ultimoGuardado = ahora;
             } catch (e) { /* cuota o almacén cerrado: queda el reloj en memoria */ }
-        }
-
-        /**
-         * Hora de la última actividad con la que arranca esta carga, o null si el plazo ya venció
-         * o no se puede demostrar que no.
-         *
-         * Decisión de seguridad: una marca ausente, ilegible o en el futuro BLOQUEA. Con la sesión
-         * viva en la pestaña y sin poder probar cuánto lleva quieta, perdonar dejaría el panel
-         * abierto indefinidamente (justo el hueco que esto cierra); bloquear solo cuesta reabrirlo
-         * con «engram panel». Number() y no parseInt: «12abc» debe contar como ilegible. Sin
-         * almacén no hay nada restaurado, así que arranca limpia.
-         */
-        function inicioDeLaCarga(ahora) {
-            if (deps.aperturaNueva) return ahora;
-            var almacen = almacenSeguro();
-            if (!almacen) return ahora;
-            var texto = null;
-            try { texto = almacen.getItem(CLAVE_ULTIMA_ACTIVIDAD); } catch (e) { return null; }
-            if (texto === null || texto === '') return null;
-            var marca = Number(texto);
-            if (!isFinite(marca) || marca > ahora || ahora - marca >= PLAZO_INACTIVIDAD_MS) return null;
-            return marca;
         }
 
         /**
@@ -206,7 +209,7 @@
         ventana.addEventListener('focus', comprobar);
         ventana.addEventListener('pageshow', comprobar);
         // Decisión inicial ANTES de que el llamador pinte datos.
-        var inicio = inicioDeLaCarga(ultimaActividad);
+        var inicio = deps.aperturaNueva ? ultimaActividad : actividadVigente(ventana, almacenSeguro());
         if (inicio === null) {
             bloquear();
         } else {
@@ -244,6 +247,7 @@
     var api = {
         PLAZO_INACTIVIDAD_MS: PLAZO_INACTIVIDAD_MS,
         EVENTOS_ACTIVIDAD: EVENTOS_ACTIVIDAD,
+        actividadVigente: actividadVigente,
         iniciar: iniciar
     };
     raiz.EngramPanelBloqueo = api;

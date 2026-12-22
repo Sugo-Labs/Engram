@@ -71,6 +71,7 @@ function $(id) { return document.getElementById(id); }
 
 function mostrarError(msg) {
     var b = $('banner-error');
+    if (!b) return; // el bloqueo ha vaciado la página: lo que falle después ya no tiene dónde salir
     b.textContent = 'Error: ' + msg;
     b.hidden = false;
 }
@@ -99,7 +100,11 @@ function mostrarOk(msg) {
 /** El vale con el que se abrió ESTA carga, o null (recarga, o dirección abierta a mano). */
 var valeDeApertura = recogerApertura();
 /** La sesión con el demonio (panel-sesion.js, su dueño). */
-var sesion = EngramPanelSesion.crear({ ventana: window, almacen: almacenSesion, vale: valeDeApertura });
+var sesion = EngramPanelSesion.crear({
+    ventana: window, almacen: almacenSesion, vale: valeDeApertura,
+    // Se mira ahora: al armar el bloqueo, una apertura nueva reescribe la marca.
+    anteriorVigente: EngramPanelBloqueo.actividadVigente(window, almacenSesion()) !== null
+});
 
 /** sessionStorage de esta pestaña, o null si el navegador lo bloquea (acceder ya puede lanzar). */
 function almacenSesion() {

@@ -13,6 +13,9 @@
  * El vale se presenta UNA sola vez, también si la petición falla: el demonio toma un segundo canje por
  * un robo y revoca la sesión que abrió el primero.
  *
+ * Una apertura nueva en una pestaña que ya tenía sesión la sustituye, pero solo cuando el vale ha abierto
+ * otra: con un enlace gastado se sigue con la que había.
+ *
  * La clave vive en sessionStorage: sobrevive a F5 en esta pestaña y muere al cerrarla. Si el almacén
  * está bloqueado (marco de terceros en el editor) se queda solo en memoria. No se cierra la sesión al
  * salir de la página porque el navegador no distingue ahí una recarga: de eso se ocupa la caducidad del
@@ -37,6 +40,8 @@
      * echaría a quien está moviendo el mapa; lo vigila una prueba.
      */
     var INTERVALO_LATIDO_MS = 5 * 60 * 1000;
+    /** Lo que se deja pasar tras un latido fallido: mover el puntero mandaría uno detrás de otro. */
+    var PAUSA_TRAS_FALLO_MS = 10 * 1000;
     var COMO_VOLVER = ' Vuelve a abrir el panel con engram panel o desde la extensión.';
     var SIN_SESION = 'El panel no tiene una sesión abierta o ha caducado.' + COMO_VOLVER;
 
@@ -49,20 +54,26 @@
      * @param {() => (Storage|null)} deps.almacen sessionStorage de la pestaña, o null si el navegador
      *        lo bloquea.
      * @param {string|null} deps.vale El vale que trae la dirección, si es una apertura nueva.
+     * @param {boolean} deps.anteriorVigente Si el plazo de inactividad (panel-bloqueo.js) dejaría seguir
+     *        con la sesión que ya tuviera la pestaña. Solo cuenta cuando viene un vale.
      * @returns {{abierta: Promise<void>, hay: () => boolean, pedir: Function, actividad: () => void,
      *          cerrar: () => void}} abierta se resuelve con la sesión lista, o se rechaza con lo que hay
-     *          que decirle al usuario si no la hay o el vale no la abrió.
+     *          que decirle al usuario si no la hay o se ha cerrado antes de estarlo.
      */
     function crear(deps) {
         var ventana = deps.ventana;
         var clave = leerGuardada();
-        var ultimoContacto = ventana.Date.now();
+        /** Hora a la que SALIÓ la última petición que el demonio atendió con esta sesión; null si no consta. */
+        var ultimoContacto = null;
+        var latiendo = false;
         var cerrada = false;
         var canjeando = Boolean(deps.vale);
 
-        // Una apertura nueva sustituye a la sesión que tuviera la pestaña.
-        if (canjeando && clave) cerrarEnElDemonio(clave);
-        if (canjeando) guardar('');
+        // Una sesión que el bloqueo no dejaría recuperar tampoco vuelve por presentar un vale que no sirve.
+        if (canjeando && clave && !deps.anteriorVigente) {
+            cerrarEnElDemonio(clave);
+            guardar('');
+        }
         var abierta;
         if (canjeando) abierta = canjear(deps.vale);
         else abierta = clave ? Promise.resolve() : Promise.reject(new Error(SIN_SESION));
@@ -88,7 +99,21 @@
             } catch (e) { /* solo en memoria */ }
         }
 
+        /**
+         * Olvida una clave que el demonio ya no admite, y solo esa: otra más reciente puede haber ocupado
+         * su sitio en el almacén mientras llegaba la respuesta.
+         */
+        function olvidar(rechazada) {
+            if (clave === rechazada) clave = '';
+            try {
+                var almacen = deps.almacen();
+                if (almacen && almacen.getItem(CLAVE_SESION) === rechazada) almacen.removeItem(CLAVE_SESION);
+            } catch (e) { /* solo en memoria */ }
+        }
+
         function canjear(vale) {
+            var anterior = clave;
+            var enviadoEn = ventana.Date.now();
             return ventana.fetch(RUTA_CANJE, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -99,14 +124,17 @@
                 canjeando = false;
                 if (!r || !r.sesion) throw new Error(SIN_SESION);
                 if (cerrada) {
-                    // El panel se bloqueó mientras tanto: la sesión recién abierta no debe quedar viva.
+                    // El panel se bloqueó mientras tanto: la sesión recién abierta no debe quedar viva. Por
+                    // esto no se aborta el canje al cerrar: sin la respuesta nadie sabría qué cerrar.
                     cerrarEnElDemonio(r.sesion);
-                    return;
+                    throw new Error(SIN_SESION);
                 }
                 guardar(r.sesion);
+                ultimoContacto = enviadoEn;
+                if (anterior) cerrarEnElDemonio(anterior);
             }).catch(function (e) {
                 canjeando = false;
-                throw e;
+                if (!clave) throw e; // con clave, la pestaña sigue con la sesión que ya tenía
             });
         }
 
@@ -123,36 +151,51 @@
         /**
          * fetch JSON a la API con la clave de la sesión. Espera al canje si está en marcha. Rechaza si
          * la respuesta no es OK o trae {isError:true}, y sin tocar la red si no hay sesión; ante un 401
-         * la olvida, para no insistir con una que ya no vale.
+         * olvida la que mandó, para no insistir con una que ya no vale.
          * @param {string} url
          * @param {Object} [opts] Las de fetch.
          * @returns {Promise<*>}
          */
         function pedir(url, opts) {
+            var enviada, enviadaEn;
             return abierta.then(function () {
                 if (!clave) throw new Error(SIN_SESION);
                 var base = opts || {};
-                var cabeceras = Object.assign({}, base.headers || {}, autorizacion(clave));
-                ultimoContacto = ventana.Date.now();
+                enviada = clave;
+                enviadaEn = ventana.Date.now();
+                var cabeceras = Object.assign({}, base.headers || {}, autorizacion(enviada));
                 return ventana.fetch(url, Object.assign({}, base, { headers: cabeceras }));
             }).then(function (res) {
                 if (res.status === 401) {
-                    guardar('');
+                    olvidar(enviada);
                     throw new Error(SIN_SESION);
                 }
+                // Cuenta desde que salió: el demonio renueva la sesión al recibirla, no al responder. Un
+                // error no demuestra que la petición llegara a la sesión.
+                if (res.ok) ultimoContacto = enviadaEn;
                 return leerRespuesta(res);
             });
         }
 
         /**
          * El usuario ha tocado algo. Si hace rato que no se pide nada (mover el mapa no pide datos), se
-         * le dice al demonio que la sesión sigue en uso.
+         * le dice al demonio que la sesión sigue en uso, con un solo latido en marcha a la vez.
          */
         function actividad() {
-            if (!clave || ventana.Date.now() - ultimoContacto < INTERVALO_LATIDO_MS) return;
-            pedir(RUTA_LATIDO, { method: 'POST' }).catch(function () { /* lo dirá la próxima petición */ });
-            // pedir espera un turno: sin esto, los eventos de este mismo turno mandarían uno cada uno.
-            ultimoContacto = ventana.Date.now();
+            if (!clave || latiendo || contactoReciente()) return;
+            latiendo = true;
+            pedir(RUTA_LATIDO, { method: 'POST' }).then(dejarDeLatir, function () {
+                ventana.setTimeout(dejarDeLatir, PAUSA_TRAS_FALLO_MS);
+            });
+        }
+
+        function dejarDeLatir() { latiendo = false; }
+
+        /** Un contacto en el futuro es un reloj que ha retrocedido: no dice cuánto hace, así que no vale. */
+        function contactoReciente() {
+            if (ultimoContacto === null) return false;
+            var hace = ventana.Date.now() - ultimoContacto;
+            return hace >= 0 && hace < INTERVALO_LATIDO_MS;
         }
 
         /** Olvida la sesión aquí y le pide al demonio que la olvide. Que falle la red no lo impide. */
@@ -171,7 +214,7 @@
 
         return {
             abierta: abierta,
-            hay: function () { return canjeando || Boolean(clave); },
+            hay: function () { return !cerrada && (canjeando || Boolean(clave)); },
             pedir: pedir,
             actividad: actividad,
             cerrar: cerrar
