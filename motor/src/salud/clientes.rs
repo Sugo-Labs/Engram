@@ -47,8 +47,8 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
         etiqueta: "Hook recall (UserPromptSubmit)",
         evento: "UserPromptSubmit",
         si_falta: Estado::Fallo,
-        cableado: "cableado → inyecta ADN + preferencias en el arranque (PUSH); el corpus es PULL on-demand vía recall()",
-        sin_cablear: "NO cableado → el ADN/preferencias no se inyectan en el arranque (el corpus sigue accesible PULL vía recall())",
+        cableado: "cableado → da la hora en cada turno y, cuando toca, los hábitos del ADN, las pendientes vencidas y el bloque de arranque que la sesión aún no tenga; el corpus es PULL on-demand vía recall()",
+        sin_cablear: "NO cableado → el agente no recibe la hora, los hábitos del ADN ni las pendientes vencidas, y sin SessionStart tampoco el bloque de arranque (el corpus sigue accesible PULL vía recall())",
         remedio: true,
     },
     HookClaude {
@@ -83,8 +83,8 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
         etiqueta: "Hook de arranque (SessionStart)",
         evento: "SessionStart",
         si_falta: Estado::Aviso,
-        cableado: "cableado → inyecta el ADN (referencia + reflejos + preferencias) al abrir la sesión (BOOT)",
-        sin_cablear: "no cableado → el ADN entra en el 1er mensaje (colapsa con FIRST_MSG): funcional, pero sin arranque real",
+        cableado: "cableado → al abrir la sesión carga los reflejos del ADN, las pendientes, el handoff y los avisos, y dice cómo llegar a las preferencias (BOOT)",
+        sin_cablear: "no cableado → los reflejos del ADN y el resto del arranque entran en el 1er mensaje (colapsa con FIRST_MSG): funcional, pero sin arranque real",
         remedio: true,
     },
     HookClaude {

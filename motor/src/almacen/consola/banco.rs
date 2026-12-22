@@ -13,6 +13,10 @@
 //! `mcp__engram__get_preferences` que Node no tenía (sin ellas Claude Code no lanzaría el hook para un
 //! `Write` y el freno no actuaría). Las ocho líneas afectadas de `consola_node.json` se editaron A
 //! PROPÓSITO; no se regenera desde Node, que perdería el cambio.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (qué carga cada gancho): la fila del coste de arranque con la
+//! referencia dice «bajo demanda», porque ningún gancho la carga. Las salidas afectadas de
+//! `consola_node.json` se editaron a propósito; NO se regeneran.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

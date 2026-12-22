@@ -13,9 +13,8 @@ tiene ambas, el adaptador correcto es un **hook nativo fino** (este), no el midd
 HTTP + extensión (`vscode-miura-bridge`), que se reserva para clientes SIN hooks nativos
 o con streams pasivos (p. ej. Antigravity).
 
-Este adaptador NO reimplementa nada: `engram hook vscode` despacha por `hookEventName` al
-mismo recall que usa el hook de Claude Code, servido por el demonio. Mismo cerebro que el
-hook de Claude Code y el middleware.
+Este adaptador NO reimplementa nada: `engram hook vscode` despacha por `hookEventName` a
+los mismos eventos que usan los hooks de Claude Code, servidos por el demonio.
 
 ## Instalación
 
@@ -26,8 +25,9 @@ hook de Claude Code y el middleware.
 2. Sustituye `<raíz de Engram>` en los dos comandos por la carpeta de tu instalación (la
    orden es `"<raíz de Engram>/bin/engram" hook vscode`; en Windows, `bin/engram.exe`): es
    exactamente la que escribe `engram instalar`.
-3. Reinicia / recarga el agente. En el primer turno verás el ADN inyectado (SessionStart)
-   y, en cada prompt, los Sparks relevantes (UserPromptSubmit).
+3. Reinicia / recarga el agente. En el primer turno verás los reflejos del ADN (SessionStart)
+   y, en cada prompt, la hora y, cuando toca, los hábitos y las pendientes vencidas
+   (UserPromptSubmit). El corpus no se inyecta: el agente lo consulta con `recall`.
 
 ## Contrato (referencia)
 

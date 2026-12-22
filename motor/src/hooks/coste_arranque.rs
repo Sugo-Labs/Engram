@@ -237,7 +237,7 @@ pub fn texto(a: &Arranque, p: &Paleta) -> String {
         a.por_sesion(),
     ));
     o.push(fila(
-        "Si además se tira la referencia (PULL, 1ª vez/día):                   ",
+        "Si además se tira la referencia (PULL, bajo demanda):                 ",
         a.con_referencia(),
     ));
     o.push(String::new());

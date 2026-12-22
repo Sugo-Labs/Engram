@@ -11,6 +11,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (qué carga cada gancho): los textos del genoma, de las preferencias, del gancho de turno y de `SessionStart` dicen lo que se carga hoy en cada sesión y lo que se pide por capas o bajo demanda. El oráculo se editó a propósito en esas frases; NO se regenera.
+//!
 //! Cada caso del oráculo trae una base, un hogar y una carpeta de trabajo sintéticos y la respuesta
 //! de Node. Aquí se reconstruye esa misma base desde su volcado y se restaura el mundo de ficheros
 //! (con la carpeta de la prueba y la raíz del repositorio en lugar de las marcas de ruta), se abre la base

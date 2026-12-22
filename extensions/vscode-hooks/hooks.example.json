@@ -1,7 +1,7 @@
 {
   "//": "SUGO Engram — hooks nativos de VS Code Agent (Preview 2026). Un mismo comando para",
   "//SessionStart": "ambos eventos; `engram hook vscode` discrimina por hookEventName y devuelve",
-  "//additionalContext": "el ADN (SessionStart) o los Sparks (UserPromptSubmit) para inyección determinista.",
+  "//additionalContext": "el arranque (SessionStart) o el bloque de turno (UserPromptSubmit) para inyección determinista.",
   "//ruta": "Sustituye <raíz de Engram> por la carpeta de tu instalación en los dos comandos (en Windows el ejecutable es bin/engram.exe). Es la misma orden que escribe `engram instalar`.",
   "hooks": {
     "SessionStart": [

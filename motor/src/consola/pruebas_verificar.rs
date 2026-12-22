@@ -10,6 +10,8 @@
 //! ser DOS como mucho (backend y modelo).
 //!
 //! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SessionEnd`, `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (qué carga cada gancho): los textos del genoma, de las preferencias, del gancho de turno y de `SessionStart` dicen lo que se carga hoy en cada sesión y lo que se pide por capas o bajo demanda. El oráculo se editó a propósito en esas frases; NO se regenera.
 
 use std::path::Path;
 use std::sync::Arc;

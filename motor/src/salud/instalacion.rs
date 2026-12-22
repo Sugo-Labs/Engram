@@ -130,7 +130,7 @@ pub(super) fn adn(mundo: &Mundo, informe: &mut Informe) {
                 &etiqueta,
                 if total > 0 { Estado::Ok } else { Estado::Fallo },
                 if total > 0 {
-                    format!("{total} Sparks-gen ({reflejos} reflejos en cada sesión + {referencia} referencia 1ª vez/día); los inyecta el hook SessionStart (PUSH)")
+                    format!("{total} Sparks-gen: {reflejos} reflejos que el hook SessionStart carga en cada sesión y {referencia} de referencia, bajo demanda con get_adn")
                 } else {
                     "SUGO_ENGRAM_ADN vacío en recursos/adn.json: el agente no recibirá el ADN".to_string()
                 },

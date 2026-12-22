@@ -22,6 +22,11 @@
 //! repaso; ya no se nombra `delete_preference`) y los punteros del arranque hablan de capas. Los
 //! vectores se regeneraron otra vez con motivo escrito, revisando que lo único que cambia son esos
 //! textos.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (qué carga cada gancho): el diagnóstico que imprime el instalador dice
+//! lo que se carga hoy en cada sesión (genoma, preferencias, gancho de turno y `SessionStart`). Los
+//! vectores se regeneraron con motivo escrito, comprobando que lo único que cambia son esas frases y
+//! el sello de cada salida.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

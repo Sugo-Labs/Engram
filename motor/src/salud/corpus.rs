@@ -296,13 +296,13 @@ impl HechosCorpus {
             "Preferencias del usuario",
             if n > 0 { Estado::Ok } else { Estado::Aviso },
             if n > 0 {
-                format!("{n} preferencias activas (se inyectan cada sesión + afloran por similitud)")
+                format!("{n} preferencias activas (las generales se cargan siempre; las demás, por capas)")
             } else {
                 concat!(
                     "aún SIN preferencias → captura alguna para que el agente te conozca y personalice. ",
                     "Ej.: dile \"recuerda que me llamo <tu nombre>\" (el agente lo guarda con set_preference), ",
                     "o set_preference(trigger:\"cómo dirigirse al usuario\", lesson:\"Llámame <tu nombre>\"). ",
-                    "Las preferencias se inyectan en CADA sesión."
+                    "Las preferencias generales se cargan en cada sesión; las demás, cuando hace falta su capa."
                 )
                 .to_string()
             },
