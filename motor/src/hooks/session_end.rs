@@ -1,27 +1,21 @@
-//! Hook `SessionEnd`: telemetría del cierre de sesión (porte de `bin/hook-session-end.js`) y
-//! despedida del oído de esa sesión.
+//! Hook `SessionEnd`: despedida del oído de la sesión que termina (porte de
+//! `bin/hook-session-end.js`).
 //!
-//! Observacional y sin salida: anota el fin de sesión en el registro del canary cuando se cierra
-//! la ventana, se hace `clear` o `logout`. No es fiable (el proceso puede morir sin dispararlo),
-//! así que es mejor esfuerzo y la red de seguridad real es la purga de sesiones inactivas del
-//! almacén. El handoff NO se guarda aquí (un hook no tiene modelo de lenguaje): lo dispara el
-//! hook `Stop` al ver que el usuario se despide.
-//!
-//! Tras la telemetría pide al demonio `oido.despedir` para el `session_id` del evento: el oído de
-//! esa sesión (el hook de larga vida del toque en el hombro) termina con ella en vez de quedarse
-//! dormido para siempre. Mejor esfuerzo con tope corto ([`TOPE_DESPEDIDA`]) y SIN arrancar el
-//! demonio: un fin de sesión jamás debe levantar uno, y sin demonio no hay oído que despedir. Si el
-//! cliente muere sin disparar este hook, el oído sale igual por su vigilancia de ancestros
-//! (`hooks::oido`).
+//! Sin salida: cuando se cierra la ventana, se hace `clear` o `logout`, pide al demonio
+//! `oido.despedir` para el `session_id` del evento, y así el oído de esa sesión (el hook de larga
+//! vida del toque en el hombro) termina con ella en vez de quedarse dormido para siempre. No es
+//! fiable (el proceso puede morir sin dispararlo), así que es mejor esfuerzo con tope corto
+//! ([`TOPE_DESPEDIDA`]) y SIN arrancar el demonio: un fin de sesión jamás debe levantar uno, y sin
+//! demonio no hay oído que despedir. Si el cliente muere sin disparar este hook, el oído sale igual
+//! por su vigilancia de ancestros (`hooks::oido`). El handoff no se guarda aquí (un hook no tiene
+//! modelo de lenguaje): lo dispara el hook `Stop` al ver que el usuario se despide.
 //!
 //! Puerta pública: [`ejecutar`], [`TOPE_DESPEDIDA`].
 
-use super::canario::{registrar, texto_o_nulo};
 use super::demonio::{con_limite, conectar_sin_arrancar, permitido};
 use super::esqueleto::evento_crudo;
 use super::oido::toque_encendido;
 use super::{Contexto, Resultado};
-use crate::compat_js::es_verdadero_js;
 use crate::json::{objeto, Valor};
 use std::time::Duration;
 
@@ -36,19 +30,6 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
         return Resultado::muda();
     }
     let evento = evento_crudo(crudo);
-    if es_verdadero_js(&evento) {
-        if let Some(ruta) = ctx.registro_canary() {
-            registrar(
-                &ruta,
-                "session_end",
-                vec![
-                    ("session_id", texto_o_nulo(&evento, "session_id")),
-                    // Claude Code manda `reason`: clear, logout, prompt_input_exit u other.
-                    ("reason", texto_o_nulo(&evento, "reason")),
-                ],
-            );
-        }
-    }
     if let Some(sesion) = evento
         .campo("session_id")
         .and_then(Valor::como_texto)
@@ -85,7 +66,7 @@ mod pruebas {
     use crate::rutas::Rutas;
 
     #[test]
-    fn registra_una_linea_y_siempre_sale_mudo() {
+    fn sale_mudo_sin_dejar_rastro_ni_levantar_el_demonio() {
         let dir = std::env::temp_dir().join(format!("engram-session-end-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let log = dir.join("canary.jsonl");
@@ -98,19 +79,18 @@ mod pruebas {
             ),
         ];
         let mut ctx = Contexto::nuevo(Config::desde_pares(pares), Rutas::desde_raiz(&dir));
-        let r = ejecutar(&mut ctx, "{\"session_id\":\"S\",\"reason\":\"clear\"}");
-        assert_eq!(r, Resultado::muda());
-        // Entradas que no son un evento verdadero no dejan rastro.
-        for entrada in ["", "0", "false", "null", "{bad"] {
+        for entrada in [
+            "{\"session_id\":\"S\",\"reason\":\"clear\"}",
+            "",
+            "0",
+            "false",
+            "null",
+            "{bad",
+        ] {
             assert_eq!(ejecutar(&mut ctx, entrada), Resultado::muda());
         }
-        let contenido = std::fs::read_to_string(&log).unwrap();
-        assert_eq!(contenido.lines().count(), 1);
-        assert!(contenido
-            .contains("\"type\":\"session_end\",\"session_id\":\"S\",\"reason\":\"clear\"}"));
-        // Ni el demonio ni su base aparecen: el fin de sesión no levanta nada.
+        assert!(!log.exists(), "el cierre no anota nada en el registro");
         assert!(!dir.join("memorias.db").exists());
-        let _ = std::fs::remove_file(&log);
         let _ = std::fs::remove_dir(&dir);
     }
 }

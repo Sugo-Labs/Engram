@@ -2,8 +2,9 @@
 //!
 //! Responde, sin ningún modelo de lenguaje, a «¿este turno contiene una lección que se
 //! perderá si nadie la anota?» con doce expresiones regulares ponderadas, cada una buscada solo
-//! en quien la pronuncia ([`Fuente`]), y a «¿el usuario se despide?» con una lista de marcadores. Es un proxy léxico, no verdad-terreno: el
-//! recordatorio de cierre se lo presenta al agente para que DECIDA, no lo captura por él.
+//! en quien la pronuncia ([`Fuente`]), y a «¿el usuario se despide?» con una lista de marcadores.
+//! Es un proxy léxico, no verdad-terreno: el recordatorio de cierre se lo presenta al agente para
+//! que DECIDA, no lo captura por él.
 //!
 //! Las doce expresiones usan el motor propio de `motor::regex` (semántica de JavaScript sin
 //! bandera `u`: `\b`, `\w` y las clases solo ASCII, plegado de mayúsculas de la bandera `i`),
@@ -88,7 +89,8 @@ const TABLA: [(&str, u32, &str, Fuente); 12] = [
         Fuente::Asistente,
     ),
     (
-        r"te\s+(?:has\s+)?equivoca|no\s+era\s+eso|eso\s+no\s+es\s+as[ií]|est[áa]s?\s+mal\b",
+        // Tras una negación («no está mal») no hay corrección.
+        r"te\s+(?:has\s+)?equivoca|no\s+era\s+eso|eso\s+no\s+es\s+as[ií]|(?<!\bno\s+)est[áa]s?\s+mal\b",
         2,
         "corrección-usuario",
         Fuente::Usuario,
@@ -263,6 +265,31 @@ mod pruebas {
         }
         for frase in ["la causa raíz era el cierre", "ojo, el antipatrón"] {
             assert_eq!(detectar_senales(frase, ""), Senales::default(), "{frase}");
+        }
+    }
+
+    #[test]
+    fn estar_mal_solo_es_correccion_sin_negacion() {
+        for negada in [
+            "no está mal",
+            "No estás mal encaminado",
+            "no estaría mal revisarlo",
+            "eso no  esta mal",
+        ] {
+            assert_eq!(detectar_senales(negada, ""), Senales::default(), "{negada}");
+        }
+        for correccion in [
+            "está mal",
+            "Estás mal, es otro fichero",
+            "eso está mal",
+            "no, está mal",
+            "el casino está mal pintado",
+        ] {
+            assert_eq!(
+                detectar_senales(correccion, "").etiquetas,
+                vec!["corrección-usuario"],
+                "{correccion}"
+            );
         }
     }
 

@@ -116,11 +116,11 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
     },
     HookClaude {
         id: "hook_session_end",
-        etiqueta: "Hook de cierre de sesión / telemetría (SessionEnd)",
+        etiqueta: "Hook de cierre de sesión (SessionEnd)",
         evento: "SessionEnd",
         si_falta: Estado::Aviso,
-        cableado: "cableado → registra el fin de sesión en el canary (telemetría observacional, cero-LLM, best-effort)",
-        sin_cablear: "no cableado → sin telemetría de cierre (best-effort; la purga por inactividad sigue siendo la red, #783)",
+        cableado: "cableado → al cerrar la sesión despide su oído (cero-LLM, best-effort)",
+        sin_cablear: "no cableado → el oído de una sesión cerrada no se despide al momento (sale por su vigilancia de ancestros)",
         remedio: false,
     },
     HookClaude {

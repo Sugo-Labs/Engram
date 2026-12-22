@@ -106,7 +106,7 @@ El instalador (`engram instalar --apply`) cabla **11 eventos** en `~/.claude/set
 | `StopFailure` (toque) | `engram hook stopfailure` | 10 s, matcher `rate_limit` | Anota la hora de reposición del límite de uso |
 | `SubagentStart` | `engram hook subagent-start` | 20 s | Petición de aprendizajes candidatos y preferencias si el agente no carga CLAUDE.md |
 | `SubagentStop` | `engram hook subagent-stop` | 10 s | Libera las marcas de capas del peón y anota el cierre (no inyecta) |
-| `SessionEnd` | `engram hook session-end` | 10 s | Telemetría de cierre |
+| `SessionEnd` | `engram hook session-end` | 10 s | Despedida del oído de la sesión |
 | `PreCompact` | `engram hook precompact` | 10 s | Telemetría de compactación e instrucciones al resumidor |
 | `PostModelSwitch` | `engram hook postmodelswitch` | 10 s | Modelo real de la sesión |
 

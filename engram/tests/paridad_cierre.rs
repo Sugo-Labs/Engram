@@ -21,6 +21,10 @@
 //! DIFERENCIA DELIBERADA CON NODE (`precompact`): la línea del registro no lleva el tamaño estimado
 //! del transcript, que nadie lee. Los vectores `precompact*.json` se editaron a propósito en esa
 //! línea; NO se regeneran.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`session-end`): el gancho ya no anota el cierre en el registro. Los vectores `session-end*.json` se editaron a propósito quitando esa línea; NO se regeneran.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (`stop`, negación): «no está mal» no es una corrección del usuario.
 
 mod paridad;
 
