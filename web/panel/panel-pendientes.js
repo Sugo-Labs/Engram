@@ -89,6 +89,13 @@
         cont.hidden = !texto;
     }
 
+    /** El rechazo del demonio, dicho a la persona: el de reabrir está escrito para el modelo. */
+    function enLlano(motivo) {
+        return /no está entre los cerrados/.test(motivo)
+            ? 'Ese pendiente ya no está entre los cerrados: puede que ya se haya reabierto. Actualiza la lista.'
+            : motivo;
+    }
+
     /** Lo que se cuenta tras una acción, nombrando a los que iban después. */
     function frase(cuerpo, r) {
         var cabeza = {
@@ -121,7 +128,7 @@
             posponiendo = null;
             aviso(frase(cuerpo, r));
         }, function (e) {
-            mostrarError(e.message);
+            mostrarError(enLlano(e.message));
         }).then(function () {
             ocupado = false;
             return cargar();

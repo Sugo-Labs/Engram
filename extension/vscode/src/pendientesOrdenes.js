@@ -4,7 +4,8 @@ const plan = require('./pendientesPlan');
 
 /**
  * Las órdenes de la vista «Pendientes». Todas acaban en `pending` por `tool.call`, y lo que responde
- * la herramienta (que nombra a los que esperaban por el que se cierra) se enseña tal cual.
+ * la herramienta (que nombra a los que esperaban por el que se cierra) se enseña tal cual; de un
+ * rechazo, solo el motivo.
  *
  * @param {Object} deps
  * @param {(id: string, fn: Function) => void} deps.reg Registra una orden.
@@ -20,7 +21,7 @@ function registrarOrdenes({ reg, pending, refrescar }) {
 
   const hacer = async (args) => {
     const r = await pending(args);
-    if (r.isError) vscode.window.showErrorMessage(r.text);
+    if (r.isError) vscode.window.showErrorMessage(plan.motivo(r.text));
     else vscode.window.showInformationMessage(r.text);
     refrescar();
   };

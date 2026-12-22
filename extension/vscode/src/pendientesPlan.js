@@ -52,6 +52,17 @@ const ficha = (p) => `#${p.id} · ${p.titulo}`;
 /** Quién firma, dicho a la persona que mira: «usuario» es ella. */
 const firma = (quien) => (quien === QUIEN ? 'ti' : quien);
 
+/**
+ * El motivo de un rechazo, dicho a la persona: sin la orden delante (`pending reopen: `), y el de
+ * reabrir uno que ya no está cerrado, que está escrito para el modelo, con sus palabras.
+ */
+function motivo(texto) {
+  const m = String(texto).replace(/^pending [a-z]+: /, '');
+  return /no está entre los cerrados/.test(m)
+    ? 'Ese pendiente ya no está entre los cerrados: puede que ya se haya reabierto. Actualiza la lista.'
+    : m;
+}
+
 /** Lo que se ve de un vistazo junto al título. */
 function etiquetas(p) {
   const e = [];
@@ -92,5 +103,5 @@ function lineasDeCerrado(c) {
 
 module.exports = {
   argsHecho, argsPosponer, argsDescartar, argsReabrir, plazos, dentroDe, diaElegido,
-  contar, ficha, etiquetas, lineas, comoSeCerro, lineasDeCerrado,
+  contar, ficha, motivo, etiquetas, lineas, comoSeCerro, lineasDeCerrado,
 };

@@ -122,7 +122,16 @@ test('la respuesta de la herramienta se enseña, también si falla', async () =>
   assert.equal(dicho.avisos.at(-1), 'Cerrada. Ahora toca: #2');
   const mal = await ordenes({ isError: true, text: 'pending done: no vale' });
   await mal.registradas['sugoEngram.pendHecho'](mal.item(1));
-  assert.equal(dicho.errores.at(-1), 'pending done: no vale');
+  assert.equal(dicho.errores.at(-1), 'no vale');
+});
+
+test('un rechazo llega en llano, sin el nombre de la herramienta', async () => {
+  const { motor, pantallas } = FRONTERA.reabrir_lo_ya_reabierto;
+  const o = await ordenes({ isError: true, text: `pending reopen: ${motor}` });
+  await o.registradas['sugoEngram.pendReabrir'](o.item(1));
+  assert.equal(dicho.errores.at(-1), pantallas);
+  assert.equal(o.repintados(), 1);
+  assert.equal(plan.motivo('sin demonio: pending list'), 'sin demonio: pending list');
 });
 
 test('con 20 o menos los proyectos salen abiertos; con más, plegados', async () => {

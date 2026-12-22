@@ -223,6 +223,28 @@ fn lo_que_no_vale_se_rechaza_sin_cambiar_nada() {
     assert_eq!(leer(&s), antes);
 }
 
+/// Las pantallas reconocen este rechazo por su texto para decirlo en llano: si cambia aquí, cambia allí.
+#[test]
+fn reabrir_lo_ya_reabierto_se_rechaza_con_el_texto_que_traducen_las_pantallas() {
+    let (a, mut c) = sembrado("pend-reabierto");
+    let s = servir(&a);
+    let fichero = frontera();
+    let rechazo = fichero
+        .campo("reabrir_lo_ya_reabierto")
+        .and_then(|r| r.campo("motor"))
+        .and_then(Valor::como_texto)
+        .unwrap();
+    let (estado, r) = mandar(&s, r#"{"accion":"reabrir","id":6}"#);
+    assert_eq!(estado, 200, "{r:?}");
+    let (estado, r) = mandar(&s, r#"{"accion":"reabrir","id":6}"#);
+    assert_eq!(estado, 400, "{r:?}");
+    assert_eq!(r.campo("error").and_then(Valor::como_texto), Some(rechazo));
+    let args = r#"{"op":"reopen","id":6,"generated_by_client":"usuario"}"#;
+    let (texto, error) = herramienta(&mut c, 100.0, "vscode", "pending", args);
+    assert!(error, "{texto}");
+    assert_eq!(texto, format!("pending reopen: {rechazo}"));
+}
+
 #[test]
 fn las_acciones_del_panel_hacen_lo_que_dicen_y_nombran_a_los_que_esperaban() {
     let (a, _c) = sembrado("pend-acciones");

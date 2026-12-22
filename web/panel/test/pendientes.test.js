@@ -155,6 +155,17 @@ test('un rechazo del demonio se enseña y no anuncia nada hecho', async () => {
   assert.equal(p.elemento('pend-aviso').hidden, true);
 });
 
+test('reabrir uno que ya se reabrió lo dice en llano y pide la lista otra vez', async () => {
+  const { motor, pantallas } = FRONTERA.reabrir_lo_ya_reabierto;
+  const { p } = await montar({ accion: { status: 400, json: { error: motor, isError: true } } });
+  const antes = p.peticionesA('/api/pendientes').length;
+  todos(p.elemento('pend-cerrados'), (n) => n.textContent === 'Reabrir')[0].disparar('click');
+  await p.reposo();
+  await p.reposo();
+  assert.equal(p.elemento('banner-error').textContent, 'Error: ' + pantallas);
+  assert.equal(p.peticionesA('/api/pendientes').length, antes + 2);
+});
+
 test('cargando, vacío y error', async () => {
   const vacio = await montar({ lista: { proyectos: [], cerrados: [] } });
   assert.equal(vacio.p.elemento('pend-estado').textContent, 'No hay nada pendiente.');
