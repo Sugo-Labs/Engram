@@ -7,6 +7,8 @@
 //! los textos que nombraban Node, `node_modules`, `sqlite-vec` o las órdenes `npm run …`, y los
 //! párrafos de ayuda y atajos del paso 6. El resto de la salida —pasos 3, 4, 5, 5.5 y 7, los
 //! bloques de configuración y las cifras— se compara BYTE A BYTE.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SessionEnd`, `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
 
 use super::{ejecutar, Opciones, Preparacion};
 use crate::almacen::consola::banco::{estado_de, Banco, Caso};

@@ -71,11 +71,11 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
     },
     HookClaude {
         id: "hook_subagent_stop",
-        etiqueta: "Hook cosecha de subagente (SubagentStop)",
+        etiqueta: "Hook de cierre de subagente (SubagentStop)",
         evento: "SubagentStop",
         si_falta: Estado::Aviso,
-        cableado: "cableado → al cerrar un subagente le pide volcar sus aprendizajes candidatos en el informe (la cabeza decide el remember)",
-        sin_cablear: "no cableado → lo que aprende un subagente muere con su contexto (el Stop del turno principal no lo cubre)",
+        cableado: "cableado → al cerrar un subagente libera sus marcas de capas de preferencias y anota el cierre en el canary (no inyecta nada)",
+        sin_cablear: "no cableado → las marcas de capas de un subagente no se liberan al cerrar y sus cierres no quedan anotados",
         remedio: true,
     },
     HookClaude {
@@ -125,11 +125,11 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
     },
     HookClaude {
         id: "hook_precompact",
-        etiqueta: "Hook de pre-compactación / higiene de sesión (PreCompact)",
+        etiqueta: "Hook de pre-compactación (PreCompact)",
         evento: "PreCompact",
         si_falta: Estado::Aviso,
-        cableado: "cableado → registra cada compactación en el canary (trigger + tokens estimados) e instruye al resumidor (best-effort)",
-        sin_cablear: "no cableado → sin telemetría de compactaciones (la higiene de sesión del turno sigue funcionando por UserPromptSubmit)",
+        cableado: "cableado → anota cada compactación en el canary (sesión y si fue manual o automática) e instruye al resumidor (best-effort)",
+        sin_cablear: "no cableado → las compactaciones no se anotan y el resumidor no recibe instrucciones",
         remedio: false,
     },
     HookClaude {
@@ -137,8 +137,8 @@ const HOOKS_CLAUDE: [HookClaude; 11] = [
         etiqueta: "Hook de cambio de modelo (PostModelSwitch)",
         evento: "PostModelSwitch",
         si_falta: Estado::Aviso,
-        cableado: "cableado → anota el modelo real de cada sesión (lo que permite ajustar los avisos de contexto a su ventana y separar la telemetría por modelo)",
-        sin_cablear: "no cableado → el modelo de la sesión queda sin registrar: los umbrales de higiene caen al valor por defecto y la telemetría no distingue modelos",
+        cableado: "cableado → al cambiar de modelo lo anota en la sesión y en el canary",
+        sin_cablear: "no cableado → los cambios de modelo no se anotan: de cada sesión solo consta, si el cliente lo manda, el modelo con el que arrancó",
         remedio: false,
     },
 ];
@@ -180,8 +180,8 @@ fn textos_antigravity(evento: &str) -> (String, String, String, String) {
         "Stop" => t(
             "hook_antigravity_stop",
             "Hook Antigravity Stop (cierre de turno)",
-            "cableado → recordatorio de termómetro (mark_useful) y captura al cerrar un turno normal",
-            "no cableado → el cierre de turno no se mecaniza",
+            "cableado → anota cada cierre de turno en el canary (conversación y razón); nunca lo bloquea ni añade recordatorios",
+            "no cableado → los cierres de turno no se anotan",
         ),
         otro => (
             format!("hook_antigravity_{}", a_minusculas(otro)),

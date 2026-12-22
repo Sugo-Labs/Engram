@@ -373,7 +373,7 @@ mod pruebas {
     fn el_cierre_no_habla_de_higiene_de_contexto() {
         // Un transcript enorme y el cerrojo de higiene que dejaba el aviso por tamaño: el cierre
         // solo lleva el recordatorio y la cosecha.
-        let e = Escenario::con_entorno("higiene", &[("ENGRAM_SESSION_HYGIENE", "1")]);
+        let e = Escenario::nuevo("higiene");
         let mut lineas = vec![
             humano(&"x".repeat(600_000)),
             asistente("La causa raíz era un typo"),

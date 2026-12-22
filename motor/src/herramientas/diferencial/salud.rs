@@ -9,6 +9,8 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE (despedida del oído): el texto de `hook_session_end` dice lo que hace hoy el gancho (ya no hay telemetría de cierre). El oráculo se editó a propósito; NO se regenera.
 //!
+//! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
+//!
 //! Cada caso del oráculo trae una base, un hogar y una carpeta de trabajo sintéticos y la respuesta
 //! de Node. Aquí se reconstruye esa misma base desde su volcado y se restaura el mundo de ficheros
 //! (con la carpeta de la prueba y la raíz del repositorio en lugar de las marcas de ruta), se abre la base

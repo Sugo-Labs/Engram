@@ -8,6 +8,8 @@
 //! detalle) que Node y Rust tienen con el MISMO rótulo, con la raíz del caso de Node sustituida por
 //! la de Rust; los que difieren son los catalogados (D-112: backend activo, D-113: modelo) y deben
 //! ser DOS como mucho (backend y modelo).
+//!
+//! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SessionEnd`, `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
 
 use std::path::Path;
 use std::sync::Arc;

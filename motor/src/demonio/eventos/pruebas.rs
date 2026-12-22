@@ -134,7 +134,6 @@ fn un_transcript_enorme_no_hace_que_el_turno_avise_de_higiene() {
     .unwrap();
     let pares = [
         ("ENGRAM_DISABLE_STARTUP_NOTICES", "1"),
-        ("ENGRAM_SESSION_HYGIENE", "1"),
         ("TEMP", d.as_str()),
         ("TMP", d.as_str()),
         ("TMPDIR", d.as_str()),

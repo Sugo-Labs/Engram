@@ -604,20 +604,6 @@
       "requiereReinicio": "daemon"
     },
     {
-      "_nota": "SEMBRADA ON (3.12.0): monitor cero-LLM del tamaño del contexto (estima por bytes del transcript, un statSync). Avisa 1×/sesión y por nivel. Los umbrales tienen default por ventana del modelo y NO se siembran: valen para el caso común. Fail-safe OFF sin la env.",
-      "key": "ENGRAM_SESSION_HYGIENE",
-      "edicion": "libre",
-      "group": "reflejos y sesión",
-      "type": "bool",
-      "default": false,
-      "label": "Higiene de sesión",
-      "descripcion": "Vigila cuánto ha crecido la conversación y avisa al agente a tiempo: primero para que compacte o guarde un handoff, después para que lo haga ya. No usa ningún modelo: estima por el tamaño del transcript.",
-      "recomendacion": "Déjala en ON: compactar tarde hace fallar la compactación.",
-      "requiereReinicio": "daemon",
-      "sembrar": true,
-      "sembrarValor": "1"
-    },
-    {
       "key": "ENGRAM_TAP_REARM_MIN",
       "edicion": "libre",
       "group": "reflejos y sesión",

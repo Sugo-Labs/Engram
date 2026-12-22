@@ -438,7 +438,8 @@ pub fn env() -> Vec<Estado> {
     ]
 }
 
-/// Un `.env` que ya trae todas las claves sembradas.
+/// Un `.env` que ya trae todas las claves sembradas y una retirada que conserva una instalación
+/// anterior.
 fn env_completo() -> String {
     [
         "ENGRAM_ORGANIC_THRESHOLDS",
