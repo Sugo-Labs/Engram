@@ -19,8 +19,8 @@
 //! Hoja a propósito: no depende del resto del instalador salvo los tipos del plan y las reglas de
 //! rutas de sus dueños (`estilo_ruta`, `ejecutables::es_absoluta` y `rutas::identidad`).
 //!
-//! Puerta pública: [`NOMBRE`], [`leer`], [`apuntar`], [`olvidar`], [`del_plan`],
-//! [`planificar_olvido`], [`aplicar_olvido`].
+//! Puerta pública: [`NOMBRE`], [`leer`], [`leer_con_ignoradas`], [`apuntar`], [`olvidar`],
+//! [`del_plan`], [`planificar_olvido`], [`aplicar_olvido`].
 
 use super::accion::{Accion, Efecto, Plan, Tipo};
 use super::ejecutables::es_absoluta;
@@ -57,10 +57,18 @@ pub(super) fn ruta(raiz: &Path) -> PathBuf {
 /// El motivo, con la ruta del fichero, si existe y no se puede leer o no tiene el formato del
 /// registro.
 pub fn leer(raiz: &Path) -> Result<Vec<PathBuf>, String> {
+    leer_con_ignoradas(raiz).map(|(carpetas, _)| carpetas)
+}
+
+/// [`leer`] más las entradas que descarta por no ser rutas absolutas, tal como están escritas.
+///
+/// # Errors
+/// Los de [`leer`].
+pub fn leer_con_ignoradas(raiz: &Path) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let ruta = ruta(raiz);
     let texto = match leer_texto_estricto(&ruta, TOPE_CONFIGURACION) {
         Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((Vec::new(), Vec::new())),
         Err(e) => return Err(format!("no se puede leer {}: {e}", ruta.display())),
     };
     let mal = || {
@@ -85,13 +93,15 @@ pub fn leer(raiz: &Path) -> Result<Vec<PathBuf>, String> {
     // carpeta de trabajo de quien lance la orden, retirando cosas de una carpeta nunca apuntada.
     // Se acepta la forma de la plataforma de este proceso y la de Windows (unidad o UNC), que es
     // la que escribe el instalador allí; el resto se descarta.
-    Ok(carpetas
-        .into_iter()
-        .filter(|c| {
-            let texto = c.to_string_lossy();
-            c.is_absolute() || es_absoluta(Plataforma::Windows, &texto)
-        })
-        .collect())
+    let (validas, ignoradas): (Vec<PathBuf>, Vec<PathBuf>) = carpetas.into_iter().partition(|c| {
+        let texto = c.to_string_lossy();
+        c.is_absolute() || es_absoluta(Plataforma::Windows, &texto)
+    });
+    let ignoradas = ignoradas
+        .iter()
+        .map(|c| c.to_string_lossy().into_owned())
+        .collect();
+    Ok((validas, ignoradas))
 }
 
 /// ¿Es `carpeta` la raíz de la instalación `raiz` o algo dentro de ella? La contención es la del
@@ -313,6 +323,14 @@ mod pruebas {
             .chain([absoluta.clone(), de_windows.clone()])
             .collect();
         escribir(&raiz, &todas).unwrap();
+        let ignoradas = ["relativa", "../x", ".", "", "\\sin\\unidad"].map(String::from);
+        assert_eq!(
+            leer_con_ignoradas(&raiz),
+            Ok((
+                vec![absoluta.clone(), de_windows.clone()],
+                ignoradas.to_vec()
+            ))
+        );
         assert_eq!(leer(&raiz), Ok(vec![absoluta, de_windows]));
     }
 

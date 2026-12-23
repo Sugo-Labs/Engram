@@ -210,6 +210,30 @@ fn un_registro_ilegible_se_avisa_y_no_bloquea_las_demas_fuentes() {
 /// falla, el plan se retiene y el registro queda para repetir la orden); con `--borrar-datos` se va
 /// con `data/` y no se planifica aparte.
 #[test]
+fn las_entradas_relativas_del_registro_se_dicen_con_cuantas_cuales_y_donde() {
+    let m = Maquina::nueva("ret-relativas", false);
+    let raiz = PathBuf::from(&m.entorno.raiz);
+    escribir_en(
+        &carpetas_cableadas::ruta(&raiz),
+        r#"{"formato":1,"carpetas":["proyecto-relativo","../otro"]}"#,
+    );
+    let plan = planificar(&m.entorno, None, false, true);
+    let registro: Vec<_> = plan
+        .acciones
+        .iter()
+        .filter(|a| a.titulo == "Registro de carpetas cableadas" && a.tipo == Tipo::Manual)
+        .collect();
+    assert_eq!(registro.len(), 1);
+    let texto = &registro[0].descripcion;
+    assert!(
+        texto.starts_with("2 entrada(s)")
+            && texto.contains("«proyecto-relativo», «../otro»")
+            && texto.contains(carpetas_cableadas::NOMBRE),
+        "{texto}"
+    );
+}
+
+#[test]
 fn el_registro_se_borra_al_final_y_con_borrar_datos_se_va_con_data() {
     let m = Maquina::nueva("ret-olvido", false);
     let a = m.proyecto("a");

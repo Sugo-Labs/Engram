@@ -62,18 +62,29 @@ pub fn planificar(
     a.extend(clientes_mcp::planificar_retirada(entorno));
     // Un registro ilegible NO bloquea la desinstalación: se enseña con su ruta para revisarlo a
     // mano y se sigue con las demás fuentes de carpetas (y no se borra: puede guardar carpetas).
-    let registro = carpetas_cableadas::leer(raiz);
-    if let Err(motivo) = &registro {
+    let registro = carpetas_cableadas::leer_con_ignoradas(raiz);
+    let fichero = carpetas_cableadas::ruta(raiz);
+    let fichero = fichero.to_string_lossy();
+    let aviso = match &registro {
+        Err(motivo) => Some(format!("{motivo}: no se retiran las carpetas que apuntó (solo las demás fuentes); revísalo o bórralo a mano")),
+        Ok((_, ignoradas)) if !ignoradas.is_empty() => Some(format!(
+            "{} entrada(s) de {fichero} ignorada(s) por no ser una ruta absoluta: «{}»; no se retira nada de ellas, revisa a mano esas carpetas",
+            ignoradas.len(),
+            ignoradas.join("», «")
+        )),
+        Ok(_) => None,
+    };
+    if let Some(aviso) = aviso {
         a.push(Accion::manual(
             "Registro de carpetas cableadas",
-            &carpetas_cableadas::ruta(raiz).to_string_lossy(),
-            &format!("{motivo}: no se retiran las carpetas que apuntó (solo las demás fuentes); revísalo o bórralo a mano"),
+            &fichero,
+            &aviso,
         ));
     }
     a.extend(otras_carpetas(
         entorno,
         workspace,
-        registro.as_deref().unwrap_or_default(),
+        registro.as_ref().map_or(&[], |(carpetas, _)| carpetas),
     ));
     a.extend(vscode::planificar_retirada(entorno));
     a.extend(extension_editor::planificar_retirada(entorno));
