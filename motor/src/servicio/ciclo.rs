@@ -21,7 +21,7 @@
 //! servicio registrado. El cauce con el que se PIDE el cierre o el arranque sigue siendo de cada
 //! sistema o de cada llamador; aquí solo vive la espera.
 //!
-//! Puerta pública: [`parar_de_verdad`], [`arrancar_comprobado`].
+//! Puerta pública: [`parar_de_verdad`], [`parar_por_tuberia`], [`arrancar_comprobado`].
 
 use super::mensaje::Mensaje;
 use super::sistema::{Espera, Sistema};
@@ -50,6 +50,24 @@ pub fn parar_de_verdad(
             segundos: espera.tope.as_secs(),
         })
     }
+}
+
+/// [`parar_de_verdad`] pidiendo el cierre limpio por la tubería (`admin.shutdown`, con `motivo` para
+/// el registro del demonio). Si ya no contesta al pedírselo, la espera lo confirma.
+///
+/// # Errors
+///
+/// [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer `espera`.
+pub fn parar_por_tuberia(
+    sistema: &dyn Sistema,
+    espera: Espera,
+    motivo: &str,
+) -> Result<(), ErrorServicio> {
+    parar_de_verdad(sistema, espera, &mut || {
+        sistema.apagar_demonio(motivo);
+        Ok(Mensaje::detalle("cierre pedido por la tubería"))
+    })
+    .map(|_| ())
 }
 
 /// Lanza con `lanzar` y espera a que el demonio nuevo RESPONDA. Devuelve el mensaje de `lanzar`

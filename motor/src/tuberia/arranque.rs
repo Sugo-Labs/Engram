@@ -16,9 +16,12 @@
 //! Puerta pública: [`PlanArranque`], [`lanzar_demonio`], [`permiso_de_arranque`],
 //! [`lanzar_desligado`], [`esperar_con_retroceso`].
 
-#![expect(
-    unsafe_code,
-    reason = "frontera con el sistema operativo: creación de procesos desacoplados"
+#![cfg_attr(
+    unix,
+    expect(
+        unsafe_code,
+        reason = "frontera con el sistema operativo: creación de procesos desacoplados"
+    )
 )]
 
 use crate::actualizador::cerrojo;
@@ -51,9 +54,9 @@ pub struct PlanArranque {
     pub ruta_bd: PathBuf,
     /// Variables adicionales del entorno del demonio (las pruebas apagan colmena, REST y precarga).
     pub entorno: Vec<(String, String)>,
-    /// El que lanza ES el actualizador y ya tiene el cerrojo de la instalación: no se consulta
+    /// El que lanza ES el actualizador o el instalador y ya tiene el cerrojo de la instalación: no se consulta
     /// (se vería a sí mismo como «actualización en curso» y no podría rearrancar el demonio que
-    /// acaba de parar). Solo lo fija el actualizador; todo lo demás deja `false`.
+    /// acaba de parar). Solo lo fijan ellos; todo lo demás deja `false`.
     pub bajo_cerrojo_del_actualizador: bool,
 }
 
@@ -114,49 +117,11 @@ pub fn lanzar_demonio(plan: &PlanArranque) -> Result<(), ErrorTuberia> {
 /// El del sistema si el programa no se puede ejecutar.
 pub fn lanzar_desligado(orden: &mut Command) -> std::io::Result<()> {
     desligar(orden);
-    aislar_manejadores_estandar();
+    crate::proceso::aislar_estandar();
     let hijo = orden.spawn()?;
     segar(hijo);
     Ok(())
 }
-
-/// Impide que el demonio herede las entradas/salidas del proceso que lo lanza (Windows).
-///
-/// CAUSA RAÍZ del cuelgue que destapó la paridad de los hooks con el demonio real: `CreateProcess`
-/// se llama con herencia de manejadores activada y hereda TODO manejador heredable del
-/// proceso, no solo los tres estándar que `Stdio::null()` sustituye por `NUL`. Un hook lanzado
-/// por Claude Code tiene como estándar los extremos de escritura de sus tuberías; el demonio
-/// los heredaba y los mantenía abiertos para siempre, así que el cliente, que espera el fin de
-/// fichero de la salida del hook, no lo daba por terminado hasta que el demonio muriera (o
-/// hasta el timeout del hook). Se marcan como no heredables antes de lanzar: el proceso sigue
-/// usando los suyos con normalidad. En Unix no hace falta: el hijo reemplaza los descriptores
-/// 0, 1 y 2 por `/dev/null` y el resto son CLOEXEC.
-#[cfg(windows)]
-fn aislar_manejadores_estandar() {
-    use std::ffi::c_void;
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetStdHandle(id: u32) -> *mut c_void;
-        fn SetHandleInformation(manejador: *mut c_void, mascara: u32, valores: u32) -> i32;
-    }
-    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
-    // STD_INPUT_HANDLE, STD_OUTPUT_HANDLE y STD_ERROR_HANDLE: -10, -11 y -12 como u32.
-    for id in [0xFFFF_FFF6_u32, 0xFFFF_FFF5, 0xFFFF_FFF4] {
-        // SAFETY: `GetStdHandle` solo lee el estado del proceso y devuelve un manejador (o nulo /
-        // INVALID_HANDLE_VALUE); `SetHandleInformation` con un manejador inválido falla sin
-        // efectos, y su resultado se ignora a propósito: no poder aislar uno no impide lanzar
-        // el demonio, solo conserva el comportamiento anterior.
-        unsafe {
-            let h = GetStdHandle(id);
-            if !h.is_null() && h as isize != -1 {
-                SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
-            }
-        }
-    }
-}
-
-#[cfg(unix)]
-fn aislar_manejadores_estandar() {}
 
 #[cfg(windows)]
 fn desligar(orden: &mut Command) {

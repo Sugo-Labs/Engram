@@ -115,6 +115,11 @@ pub enum ErrorServicio {
         /// Plazo esperado, en segundos.
         segundos: u64,
     },
+    /// El demonio no se pudo lanzar por la tubería (o murió al arrancar).
+    SinArrancar {
+        /// Motivo legible.
+        detalle: String,
+    },
     /// Se lanzó el demonio pero no responde por su tubería dentro del plazo.
     DemonioNoResponde {
         /// Plazo esperado, en segundos.
@@ -202,6 +207,9 @@ impl fmt::Display for ErrorServicio {
                 f,
                 "el daemon no ha terminado en {segundos} s tras pedirle el cierre: no se toca nada con él en marcha (no se mata, tiene la base abierta). Cierra los clientes que lo usan (Claude Code, tu editor) y repite la orden."
             ),
+            ErrorServicio::SinArrancar { detalle } => {
+                write!(f, "no se pudo arrancar el daemon: {detalle}")
+            }
             ErrorServicio::DemonioNoResponde { segundos } => write!(
                 f,
                 "el daemon se lanzó pero no responde tras {segundos} s: mira su registro con `engram servicio status`."

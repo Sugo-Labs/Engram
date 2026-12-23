@@ -53,7 +53,7 @@ tail -f data/daemon.log
 engram servicio restart
 ```
 
-(`engram actualizar` ya lo reinicia al terminar.)
+(`engram actualizar` y `engram instalar` ya lo reinician al terminar.)
 
 ---
 

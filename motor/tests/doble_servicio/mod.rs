@@ -183,6 +183,11 @@ impl Sistema for SistemaDoble {
         self.escenario.apagado_ok
     }
 
+    fn lanzar_demonio(&self) -> Result<(), ErrorServicio> {
+        self.anotar(vec!["lanzar_demonio".into()]);
+        Ok(())
+    }
+
     /// Sin anotar: Node no consulta el PID antes de pedir el cierre.
     fn pid_del_demonio(&self) -> Option<u32> {
         self.escenario.demonio.as_ref().and_then(pid_declarado)

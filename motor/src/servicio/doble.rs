@@ -45,6 +45,10 @@ pub(crate) struct SistemaFalso {
     wscript: Option<&'static str>,
     /// Programa con el que está escrita la entrada registrada.
     programa_registrado: &'static str,
+    /// Versión que declara el demonio vivo.
+    version: Cell<&'static str>,
+    /// Versión del que se lance por la tubería; `None` = lanzarlo falla.
+    al_lanzar: Option<&'static str>,
 }
 
 impl SistemaFalso {
@@ -67,6 +71,8 @@ impl SistemaFalso {
             cerrojo_a_vigilar: None,
             wscript: None,
             programa_registrado: "wscript.exe",
+            version: Cell::new("0.0.0"),
+            al_lanzar: None,
         }
     }
 
@@ -108,6 +114,13 @@ impl SistemaFalso {
     /// El demonio vivo dice tener `n` sesiones de clientes conectadas.
     pub(crate) fn con_sesiones(mut self, n: u64) -> Self {
         self.sesiones = n;
+        self
+    }
+
+    /// El demonio vivo declara `viva` y el que se lance por la tubería, `nueva` (`None`: no arranca).
+    pub(crate) fn con_versiones(mut self, viva: &'static str, nueva: Option<&'static str>) -> Self {
+        self.version = Cell::new(viva);
+        self.al_lanzar = nueva;
         self
     }
 
@@ -201,6 +214,7 @@ impl Sistema for SistemaFalso {
     fn consultar_demonio(&self) -> Option<Valor> {
         self.demonio_vivo.get().then(|| {
             let mut o = Objeto::new();
+            o.insertar("version", Valor::Texto(self.version.get().to_string()));
             if self.terco.get() {
                 o.insertar("pid", Valor::Numero(4242.0));
             }
@@ -226,6 +240,15 @@ impl Sistema for SistemaFalso {
             self.apagado.set(true);
         }
         true
+    }
+    fn lanzar_demonio(&self) -> Result<(), ErrorServicio> {
+        self.notas.borrow_mut().push("lanzar_demonio".to_string());
+        let version = self.al_lanzar.ok_or_else(|| ErrorServicio::SinArrancar {
+            detalle: "el demonio falso no arranca".to_string(),
+        })?;
+        self.version.set(version);
+        self.demonio_vivo.set(true);
+        Ok(())
     }
     fn terminar_proceso(&self, pid: u32) -> bool {
         self.notas

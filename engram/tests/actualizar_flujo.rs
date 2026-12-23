@@ -14,6 +14,9 @@
 //! La «versión nueva» es el mismo ejecutable con el texto de su versión parcheado
 //! (`comun::version`): arranca, migra y levanta el demonio como el de verdad y dice otra versión.
 //!
+//! También el otro camino por el que cambia el ejecutable con un demonio en marcha: `instalar --en`
+//! desde uno recién descargado, que tiene que dejar funcionando el nuevo.
+//!
 //! Aislamiento: entorno desde vacío (`demonio_proceso::entorno_aislado`: hogar, temporal y base
 //! del cajón, sin Colmena ni panel ni modelos); el demonio que el flujo arranca es SIEMPRE el de
 //! Rust de la propia instalación por `ENGRAM_DEMONIO_PRUEBAS` (jamás el servicio del usuario ni su
@@ -38,7 +41,8 @@ use engram_motor::almacen::{Almacen, Opciones as OpcionesAlmacen};
 use engram_motor::cifra::{hex_codificar, ClavePrivadaEd25519, Huella};
 use engram_motor::config::Config;
 use engram_motor::json::{leer, Valor};
-use engram_motor::servicio::{Sistema, SistemaReal};
+use engram_motor::servicio::mando::version_declarada;
+use engram_motor::servicio::{Mando, Sistema, SistemaReal};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -303,11 +307,31 @@ impl Banco {
 
     /// La versión con la que saluda el demonio en marcha (`None` si no hay).
     fn version_del_demonio(&self) -> Option<String> {
-        let estado = self.sistema().consultar_demonio()?;
-        estado
-            .campo("version")
-            .and_then(Valor::como_texto)
-            .map(str::to_string)
+        version_declarada(&self.sistema().consultar_demonio()?)
+    }
+
+    /// El proceso del demonio en marcha: cambia solo si se reinicia.
+    fn pid_del_demonio(&self) -> Option<u32> {
+        self.sistema().pid_del_demonio()
+    }
+
+    /// `engram instalar --en <raíz> <args>` desde un ejecutable suelto con esos bytes.
+    fn instalar_encima(&self, bytes: &[u8], args: &[&str]) -> Output {
+        let suelto = self
+            .cajon
+            .join("descargas")
+            .join(comun::proceso::nombre_exe());
+        std::fs::create_dir_all(suelto.parent().unwrap()).unwrap();
+        std::fs::write(&suelto, bytes).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&suelto, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let raiz = self.raiz.to_string_lossy();
+        let mut todos = vec!["instalar", "--en", &raiz, "--sin-modelo"];
+        todos.extend_from_slice(args);
+        self.lanzar(&suelto, &todos, &[])
     }
 
     /// Apaga el demonio que haya arrancado el flujo y espera a que su proceso termine.
@@ -551,4 +575,66 @@ fn release_emitida_actualiza_el_motor_y_baja_la_vsix_identica() {
         "VSIX idéntica a la servida"
     );
     assert!(ruta.starts_with(b.datos().join("extension")), "{ruta:?}");
+}
+
+/// Instalar encima con el demonio anterior en marcha deja funcionando el nuevo, sin que nadie lo
+/// reinicie a mano. Repetirlo no lo toca, y una recompilación con el mismo número de versión sí.
+/// Sin `--apply` y sin demonio en marcha no se mueve nada.
+#[test]
+fn instalar_encima_reinicia_el_demonio_anterior() {
+    let b = Banco::nuevo("instalar-reinicia");
+    let (nueva, bytes) = b.nueva();
+    let config = Config::desde_pares(b.entorno(&[]));
+    assert_eq!(
+        Mando::nuevo(&b.raiz, &b.base, &config).arrancar().unwrap(),
+        b.actual
+    );
+    let anterior = b.pid_del_demonio();
+    assert!(anterior.is_some());
+
+    let o = b.instalar_encima(&bytes, &[]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert_eq!(b.pid_del_demonio(), anterior, "{}", texto(&o));
+
+    let o = b.instalar_encima(&bytes, &["--apply"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert!(texto(&o).contains("Demonio reiniciado"), "{}", texto(&o));
+    assert_eq!(b.instalada(), nueva);
+    assert_eq!(b.version_del_demonio().as_deref(), Some(nueva.as_str()));
+    let reiniciado = b.pid_del_demonio();
+    assert_ne!(reiniciado, anterior);
+
+    let o = b.instalar_encima(&bytes, &["--apply"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert_eq!(b.pid_del_demonio(), reiniciado, "{}", texto(&o));
+
+    let recompilado = [bytes.as_slice(), b"\0"].concat();
+    let o = b.instalar_encima(&recompilado, &["--apply"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert_eq!(b.version_del_demonio().as_deref(), Some(nueva.as_str()));
+    assert_ne!(b.pid_del_demonio(), reiniciado, "{}", texto(&o));
+
+    b.apagar_demonio();
+    let o = b.instalar_encima(&bytes, &["--apply"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert_eq!(b.pid_del_demonio(), None, "{}", texto(&o));
+}
+
+/// Dos instalaciones con la misma base comparten demonio: instalar en una no para el de la otra, y
+/// lo dice.
+#[test]
+fn instalar_no_toca_el_demonio_de_otra_instalacion() {
+    let b = Banco::nuevo("instalar-ajeno");
+    let (_, bytes) = b.nueva();
+    let otra = b.cajon.join("otra");
+    comun::cajon::instalar_en(&otra, EXE);
+    let config = Config::desde_pares(b.entorno(&[]));
+    Mando::nuevo(&otra, &b.base, &config).arrancar().unwrap();
+    let ajeno = b.pid_del_demonio();
+    assert!(ajeno.is_some());
+
+    let o = b.instalar_encima(&bytes, &["--apply"]);
+    assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+    assert_eq!(b.pid_del_demonio(), ajeno, "{}", texto(&o));
+    assert!(texto(&o).contains("de otra instalación"), "{}", texto(&o));
 }

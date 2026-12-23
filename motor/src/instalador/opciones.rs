@@ -75,6 +75,10 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva(
         "carpeta",
         "Uso interno: directorio desde el que se lanzó `instalar --en`, para que la detección vea el proyecto del usuario.",
     ),
+    Opcion::bandera(
+        "recien-colocado",
+        "Uso interno: `instalar --en` acaba de poner este ejecutable, así que un demonio en marcha aún es el anterior.",
+    ),
 ])
 .con_excluyentes(&[
     &["apply", "dry-run"],
@@ -104,6 +108,8 @@ pub struct Opciones {
     pub dry_run: bool,
     /// `--agents-md` o `ENGRAM_AGENTS_MD=1`.
     pub agents_md: bool,
+    /// `--recien-colocado`: el ejecutable de `bin/` lo acaba de poner quien lanza esta orden.
+    pub recien_colocado: bool,
 }
 
 impl Opciones {
@@ -115,6 +121,7 @@ impl Opciones {
             apply: l.hay("apply"),
             dry_run: l.hay("dry-run"),
             agents_md: l.hay("agents-md") || entorno_agents_md == Some("1"),
+            recien_colocado: l.hay("recien-colocado"),
         }
     }
 
@@ -258,6 +265,7 @@ mod pruebas {
         );
         assert_eq!(o.para_el_relevo(), ["--apply", "--agents-md"]);
         assert_eq!(opciones(&["-y"], None).para_el_relevo(), ["--yes"]);
+        assert!(opciones(&[super::super::primera::OPCION_RECIEN_COLOCADO], None).recien_colocado);
     }
 
     #[test]

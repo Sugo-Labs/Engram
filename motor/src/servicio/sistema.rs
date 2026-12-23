@@ -186,6 +186,15 @@ pub trait Sistema {
     /// apagar; el llamador decide el respaldo).
     fn apagar_demonio(&self, motivo: &str) -> bool;
 
+    /// Lanza el demonio de la instalación como lo lanza un cliente de la tubería y espera a que
+    /// salude; si ya responde uno, no lanza otro. Es de quien tiene el cerrojo de la instalación: se
+    /// salta el aviso de «en mantenimiento» que frena a los demás clientes.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorServicio::SinArrancar`] con el motivo si no se pudo lanzar o no respondió a tiempo.
+    fn lanzar_demonio(&self) -> Result<(), ErrorServicio>;
+
     /// Termina el proceso `pid` (el demonio que no atendió el apagado limpio y declaró su PID) y
     /// confirma que ha muerto. `false` si no había tal proceso o no se pudo terminar. El dueño de
     /// cómo se termina un proceso es `crate::proceso::terminar`; aquí solo se cruza la frontera.

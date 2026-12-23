@@ -10,7 +10,7 @@
 use super::proceso::{lanzar, TOPE};
 #[cfg(windows)]
 use super::sistema::LecturaRegistro;
-use super::sistema::{Ejecucion, Sistema};
+use super::sistema::{Ejecucion, Espera, Sistema};
 use crate::config::Config;
 use crate::error::ErrorServicio;
 use crate::json::{Objeto, Valor};
@@ -37,14 +37,19 @@ impl SistemaReal {
         }
     }
 
-    /// Conecta como cliente de consola SIN arrancar el demonio: informar del estado o pararlo no
-    /// debe resucitarlo. `None` si nadie escucha o el saludo falla.
-    fn conectar(&self) -> Option<Cliente> {
+    /// Cómo conecta un cliente de consola SIN arrancar el demonio: informar del estado o pararlo no
+    /// debe resucitarlo.
+    fn opciones(&self) -> Opciones {
         let mut opciones = Opciones::nuevas(self.ruta_bd.clone(), TipoCliente::Cli);
         opciones.arrancar_demonio = false;
         opciones.raiz = Some(self.raiz.clone());
         opciones.config = self.config.clone();
-        Cliente::conectar(opciones).ok()
+        opciones
+    }
+
+    /// `None` si nadie escucha o el saludo falla.
+    fn conectar(&self) -> Option<Cliente> {
+        Cliente::conectar(self.opciones()).ok()
     }
 }
 
@@ -166,6 +171,19 @@ impl Sistema for SistemaReal {
             .is_ok();
         cliente.cerrar();
         ok
+    }
+
+    fn lanzar_demonio(&self) -> Result<(), ErrorServicio> {
+        let mut opciones = self.opciones();
+        opciones.arrancar_demonio = true;
+        // El presupuesto de un hook (3 s) no basta: aquí arranca en frío, quizá tras una migración.
+        opciones.presupuesto_arranque = Espera::ARRANQUE.tope;
+        opciones.bajo_cerrojo_del_actualizador = true;
+        let cliente = Cliente::conectar(opciones).map_err(|e| ErrorServicio::SinArrancar {
+            detalle: e.to_string(),
+        })?;
+        cliente.cerrar();
+        Ok(())
     }
 
     fn terminar_proceso(&self, pid: u32) -> bool {

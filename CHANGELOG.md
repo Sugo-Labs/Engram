@@ -9,6 +9,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - `get_preferences` entrega en partes lo que no cabe en una respuesta, sin repetir ni saltar ninguna preferencia, y cada parte dice cómo pedir la siguiente. Los clientes que cargan así tus preferencias al arrancar ya pueden leerlas todas.
 - Si falta una parte por leer, `set_preference` dice cuál.
 - Una capa casi llena ya no se queda sin poder cambiarse por el espacio que ocupan las instrucciones del repaso.
+- **`engram instalar` reinicia solo el demonio si había uno en marcha con el ejecutable anterior.** Antes la versión nueva quedaba instalada, pero seguía funcionando la vieja hasta que lo reiniciabas a mano. Si no puede reiniciarlo, no lo mata: te avisa y te dice qué orden repetir.
 
 ## [5.2.0] — 2026-12-23
 

@@ -101,6 +101,10 @@ pub fn escribir_ruta_por_defecto(consola: &mut Consola) -> i32 {
 /// que se lanzó (la declara `opciones::GRAMATICA`, su dueño).
 const OPCION_DESDE: &str = "--desde";
 
+/// Opción interna con la que `instalar --en` dice al `instalar` relanzado que el ejecutable de `bin/`
+/// es nuevo: el hijo ya lo ve colocado y no podría saberlo (la declara `opciones::GRAMATICA`).
+pub(super) const OPCION_RECIEN_COLOCADO: &str = "--recien-colocado";
+
 /// Qué hay en la carpeta destino.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Destino {
@@ -493,6 +497,7 @@ fn recorrer(
         &bin.ejecutable().to_string_lossy(),
         std::iter::once("instalar".to_string())
             .chain(opciones.para_el_relevo())
+            .chain(copiar.then(|| OPCION_RECIEN_COLOCADO.to_string()))
             .chain(con_origen),
         Some(&carpeta),
         TOPE_INSTALAR,

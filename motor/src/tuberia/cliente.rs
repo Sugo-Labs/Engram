@@ -84,7 +84,7 @@ pub struct Opciones {
     pub demonio_forzado: Option<(OsString, Vec<OsString>)>,
     /// Entorno del que salen `XDG_RUNTIME_DIR` y el directorio temporal (solo Unix).
     pub config: Config,
-    /// Quien conecta ES el actualizador y ya tiene el cerrojo de la instalación: su arranque del
+    /// Quien conecta (el actualizador o el instalador) ya tiene el cerrojo de la instalación: su arranque del
     /// demonio se salta la consulta de «actualización en curso» (ver
     /// `arranque::permiso_de_arranque`). Todo lo demás (hooks, oído, puente, consola) lo deja a
     /// `false`: es la vía explícita, no un valor por defecto cómodo.

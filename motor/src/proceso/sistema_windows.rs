@@ -114,6 +114,25 @@ extern "system" {
         nombre: *const u16,
     ) -> Handle;
     fn SetEvent(h: Handle) -> i32;
+    fn GetStdHandle(id: u32) -> Handle;
+    fn SetHandleInformation(h: Handle, mascara: u32, valores: u32) -> i32;
+}
+
+/// Ver [`super::aislar_estandar`].
+pub(super) fn aislar_estandar() {
+    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+    // STD_INPUT_HANDLE, STD_OUTPUT_HANDLE y STD_ERROR_HANDLE: -10, -11 y -12 como u32.
+    for id in [0xFFFF_FFF6_u32, 0xFFFF_FFF5, 0xFFFF_FFF4] {
+        // SAFETY: `GetStdHandle` solo lee el estado del proceso y devuelve un manejador (o nulo /
+        // INVALID_HANDLE_VALUE); `SetHandleInformation` con un manejador inválido falla sin efectos,
+        // y su resultado se ignora a propósito: no poder aislar uno no impide lanzar al hijo.
+        unsafe {
+            let h = GetStdHandle(id);
+            if !h.is_null() && h as isize != INVALID_HANDLE_VALUE {
+                SetHandleInformation(h, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
 }
 
 /// Manejador propio (de proceso, de evento o de instantánea) que se cierra al soltarlo.

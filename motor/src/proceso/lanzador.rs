@@ -288,6 +288,7 @@ fn arrancar(orden: &mut Command, directorio: Option<&Path>) -> Result<Child, Res
     if let Some(d) = directorio {
         orden.current_dir(d);
     }
+    super::aislar_estandar();
     orden.spawn().map_err(|e| {
         let desenlace = if e.kind() == std::io::ErrorKind::NotFound {
             Desenlace::NoEncontrado

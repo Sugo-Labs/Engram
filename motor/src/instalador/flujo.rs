@@ -34,8 +34,10 @@ use super::presentacion::{cableado_manual, imprimir_plan, verificar, Veredicto};
 use super::resultado::{self, Resultado};
 use crate::carpeta_privada::{self, Esfuerzo};
 use crate::compat_js::recortar_js;
+use crate::config::Config;
 use crate::consola::respuesta::{interpretar, Respuesta};
-use crate::rutas::instalacion;
+use crate::rutas::{instalacion, Rutas};
+use crate::servicio::Mando;
 use std::io::BufRead;
 use std::path::Path;
 
@@ -332,7 +334,18 @@ fn recorrer(
     consola.seccion("Paso 3 · Aplicando");
     let resumen = {
         let mut cx = Contexto { entorno, consola };
-        aplicar_plan(&mut cx, &plan)
+        let resumen = aplicar_plan(&mut cx, &plan);
+        if !resumen.detenido {
+            let config = Config::desde_pares(&entorno.variables);
+            let base = Rutas::desde_raiz(raiz).base_con_env(&config);
+            let colocado = opciones.recien_colocado || coloca_ejecutable(&plan);
+            arranque::reiniciar_demonio_anterior(
+                &Mando::nuevo(raiz, &base, &config),
+                colocado,
+                &mut cx,
+            );
+        }
+        resumen
     };
     // Mejor esfuerzo: el servicio es quien sabe si hay una entrada de arranque rota.
     arranque::sanear_entrada_huerfana(raiz, consola);
@@ -424,6 +437,19 @@ fn recorrer(
     // Un cliente que aún arranca la 4.x trasladada guarda en la base vieja: no es un éxito, aunque
     // todo lo demás lo sea. Mismo código que «falló un paso».
     Ok(i32::from(veredicto == Veredicto::QuedaNode))
+}
+
+/// ¿El plan sustituye el ejecutable de `bin/`? (Si fallara, el plan se detiene.)
+fn coloca_ejecutable(plan: &Plan) -> bool {
+    plan.acciones.iter().any(|a| {
+        matches!(
+            a.efecto,
+            Efecto::Ejecutable {
+                origen: Some(_),
+                ..
+            }
+        )
+    })
 }
 
 /// El cierre de lo que se ha pasado de la 4.x a la 5.0 (lo aplicado sin fallo) y de lo que queda.

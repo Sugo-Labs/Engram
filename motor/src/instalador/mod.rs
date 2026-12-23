@@ -24,7 +24,7 @@
 //! - La orden inversa, `engram desinstalar`: [`desinstalar`] (opciones, textos y códigos),
 //!   [`plan_retirada`] (recorre la operación inversa que cada módulo anterior tiene junto a la
 //!   directa: `planificar_retirada`/`aplicar_retirada`), [`arranque`] (demonio y arranque
-//!   automático) y [`borrado`] (borrar lo propio sin seguir enlaces). [`carpetas_cableadas`] es el
+//!   automático; también el reinicio del demonio al instalar) y [`borrado`] (borrar lo propio sin seguir enlaces). [`carpetas_cableadas`] es el
 //!   registro de las carpetas de proyecto donde `instalar` cableó algo: la desinstalación las limpia
 //!   aunque se lance desde otra carpeta.
 //!

@@ -19,6 +19,7 @@
 //!
 //! - [`definicion`]: qué es un servicio (orden, rutas) y `path.join` de Node.
 //! - [`ciclo`]: dueño de parar de verdad (esperar a que el demonio salga) y de arrancar comprobado.
+//! - [`mando`]: por qué camino (supervisor o tubería) se para y arranca el demonio de una instalación.
 //! - [`contrato`]: el trait [`Servicio`], el estado y el único despacho por sistema ([`crear`]).
 //! - [`windows`], [`linux`], [`macos`]: artefactos y operaciones de cada sistema.
 //! - [`sistema`] y [`sistema_real`]: la frontera y su implementación de producción.
@@ -44,6 +45,7 @@ pub mod entorno;
 pub mod informe;
 pub mod linux;
 pub mod macos;
+pub mod mando;
 pub mod mensaje;
 pub mod proceso;
 #[cfg(windows)]
@@ -55,6 +57,7 @@ pub mod windows;
 pub use consola::{ejecutar_con, ejecutar_proceso};
 pub use contrato::{crear, Estado, PlataformaServicio, Registro, Servicio};
 pub use definicion::{Definicion, OrdenLanzada};
+pub use mando::Mando;
 pub use mensaje::{Emisor, Mensaje, Nivel};
 pub use sistema::{demonio_sigue_vivo, pid_declarado, Ejecucion, Espera, LecturaRegistro, Sistema};
 pub use sistema_real::SistemaReal;

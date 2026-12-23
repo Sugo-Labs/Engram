@@ -80,7 +80,7 @@ En la práctica: aunque no tengas el servicio instalado, o el demonio se haya ca
 
 **Sesiones abiertas tras una actualización.** El proceso MCP de cada sesión de IDE sobrevive al reinicio del demonio y reconecta solo. Como el IDE conserva la lista de herramientas que leyó al abrir, tras cada caída no voluntaria de la conexión el servidor MCP avisa al IDE (`notifications/tools/list_changed`, una vez por caída) para que la relea cuando vuelva a haber demonio.
 
-No hay recarga en caliente: para que el demonio use un ejecutable nuevo hay que reiniciarlo. `engram actualizar` lo hace por ti al terminar; si cambias el ejecutable a mano, `engram servicio restart`.
+No hay recarga en caliente: para que el demonio use un ejecutable nuevo hay que reiniciarlo. `engram actualizar` y `engram instalar` lo hacen por ti si había uno en marcha; si cambias el ejecutable a mano, `engram servicio restart`.
 
 ---
 
@@ -116,7 +116,7 @@ No hay systemd de usuario (típico en WSL sin systemd o en contenedores). Actív
 Si el proceso murió sin limpiar su `.sock`, el siguiente arranque detecta que el fichero existe pero nadie contesta, lo borra y reintenta el enlace una vez. No hay que tocar nada a mano.
 
 **El demonio corre con un ejecutable viejo.**
-`engram actualizar` ya lo reinicia al terminar. Si cambiaste el ejecutable a mano: `engram servicio restart`.
+`engram actualizar` y `engram instalar` ya lo reinician; si no pueden, lo avisan y dicen qué orden repetir. Si cambiaste el ejecutable a mano: `engram servicio restart`.
 
 **¿Está vivo? ¿Qué versión?**
 `engram servicio status` dice si el servicio está registrado y, si el demonio responde, su versión, tiempo en marcha, sesiones y estado del embebedor, de la Colmena y del panel. Cierra siempre con la ficha del **registro** (ruta, tamaño y última línea), que es lo primero que hace falta cuando el demonio NO responde (ver §6).

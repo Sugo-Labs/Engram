@@ -44,3 +44,17 @@ pub(crate) use listado::procesos_de_ps;
 pub use terminar::terminar;
 pub use vida::{identificar, sigue_vivo, Proceso};
 pub use vigia::Vigia;
+
+/// Impide que los hijos que lance este proceso hereden, además de lo que se les dé, sus propias
+/// entradas y salidas estándar. Se llama antes de lanzar cualquiera, no solo los residentes.
+///
+/// En Windows `CreateProcess` pasa al hijo TODO manejador heredable, no solo los tres estándar que se
+/// le asignan, y este se lo pasa a los suyos: un demonio lanzado por un nieto retendría la salida del
+/// abuelo y quien la lea esperaría su fin de fichero hasta que el demonio muriera. El hijo que hereda
+/// a propósito (`Stdio::inherit`) no lo nota: la biblioteca estándar le da un duplicado.
+///
+/// En Unix no hace falta: el hijo reemplaza los descriptores 0, 1 y 2 y el resto son CLOEXEC.
+pub(crate) fn aislar_estandar() {
+    #[cfg(windows)]
+    sistema_windows::aislar_estandar();
+}
