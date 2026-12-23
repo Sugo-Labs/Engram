@@ -119,12 +119,11 @@ impl Objeto {
         }
         let privado = Permissions::from_mode(abierto.mode() & 0o7700);
         if let Err(e) = f.set_permissions(privado) {
-            // EPERM siendo el dueño, ENOTSUP o EINVAL: el disco no guarda permisos.
+            // EPERM siendo el dueño, «no admitido» o EINVAL: el disco no guarda permisos.
             let propio = abierto.uid() == uid_efectivo();
-            let sin_permisos = matches!(
-                e.kind(),
-                io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput
-            ) || (propio && e.kind() == io::ErrorKind::PermissionDenied);
+            let sin_permisos = no_admitido(&e)
+                || e.kind() == io::ErrorKind::InvalidInput
+                || (propio && e.kind() == io::ErrorKind::PermissionDenied);
             return if sin_permisos {
                 Ok(Cierre::SinEfecto)
             } else {
@@ -156,6 +155,14 @@ pub(crate) fn abrir_sin_seguir(ruta: &Path) -> io::Result<File> {
         .read(true)
         .custom_flags(banderas::O_DIRECTORY | banderas::O_NOFOLLOW)
         .open(ruta)
+}
+
+/// ¿Dice `e` que ese disco no admite la operación? La biblioteca estándar no conoce el `ENOTSUP` de
+/// macOS, que allí es otro número que `EOPNOTSUPP`.
+pub(crate) fn no_admitido(e: &io::Error) -> bool {
+    const ENOTSUP_DE_MACOS: i32 = 45;
+    e.kind() == io::ErrorKind::Unsupported
+        || (cfg!(target_os = "macos") && e.raw_os_error() == Some(ENOTSUP_DE_MACOS))
 }
 
 /// La orden que hace al usuario dueño de `ruta` y de lo que contiene. También lo cierra: a un

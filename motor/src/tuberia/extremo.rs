@@ -377,9 +377,10 @@ mod pruebas {
         assert_eq!(raiz.ruta_token, PathBuf::from(r"C:\daemon.token"));
     }
 
-    /// Carpeta de prueba con el modo dado (en Windows no hay modos y no se toca).
+    /// Carpeta de prueba con el modo dado (en Windows no hay modos y no se toca). Corta: si el socket
+    /// no cabe en ella, su sitio es otro.
     fn carpeta_con_modo(modo: u32) -> crate::almacen::pruebas_comunes::Carpeta {
-        let c = crate::almacen::pruebas_comunes::Carpeta::nueva();
+        let c = crate::almacen::pruebas_comunes::Carpeta::corta("extremo");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

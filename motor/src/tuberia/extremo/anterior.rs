@@ -299,9 +299,10 @@ mod pruebas {
             fs::write(s.anterior(), "ajeno").unwrap();
             assert!(s.poner().unwrap_err().contains("no se toca"));
             assert_eq!(fs::read_to_string(s.anterior()).unwrap(), "ajeno");
-            // De otra cuenta (si la prueba no corre como root).
+            // De otra cuenta (si la prueba no corre como root). En macOS `/etc` es un enlace.
             if super::super::super::uid_del_proceso() != 0 {
-                let e = EnlaceAnterior::poner("/etc/s.sock", "/run/s.sock").unwrap_err();
+                let ajena = fs::canonicalize("/etc").unwrap().join("s.sock");
+                let e = EnlaceAnterior::poner(ajena.to_str().unwrap(), "/run/s.sock").unwrap_err();
                 assert!(e.contains("otra cuenta"), "{e}");
             }
         }

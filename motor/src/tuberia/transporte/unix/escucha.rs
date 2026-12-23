@@ -19,6 +19,7 @@
 //! Puerta pública: [`Escucha`], [`ErrorEscucha`], [`nadie_escucha`].
 
 use super::Conexion;
+use crate::carpeta_privada::unix::no_admitido;
 use crate::error::ErrorTuberia;
 use crate::tuberia::extremo::{crear_carpeta_del_socket, en_otro_disco};
 use std::io::ErrorKind;
@@ -143,7 +144,7 @@ impl Escucha {
 /// `EPERM` y no `EACCES`, que es un permiso denegado de verdad; otros, «no soportado».
 fn disco_sin_sockets(e: &std::io::Error) -> bool {
     const EPERM: i32 = 1;
-    e.raw_os_error() == Some(EPERM) || e.kind() == ErrorKind::Unsupported
+    e.raw_os_error() == Some(EPERM) || no_admitido(e)
 }
 
 /// ¿Está el socket huérfano de verdad? Solo `ConnectionRefused` (el fichero está pero nadie
