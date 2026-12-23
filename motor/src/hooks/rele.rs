@@ -130,16 +130,15 @@ fn contexto_de_arranque(texto: String) -> Option<String> {
     .ok()
 }
 
-/// Entrada de VS Code hacia el contrato del demonio: solo lo que el handler de Node leía
-/// (`prompt` o `source`) más el id de sesión, que VS Code manda en camelCase.
-///
-/// Por qué no se reenvía el evento entero: VS Code añade `cwd` y otros campos comunes que el
-/// handler heredado ignoraba; pasarlos haría que el demonio acotara el arranque por proyecto, un
-/// comportamiento que el cliente nunca tuvo.
+/// Entrada de VS Code hacia el contrato del demonio: `prompt` o `source`, la carpeta (sin ella el
+/// demonio no sabe de qué proyecto son el traspaso y los pendientes) y el id de sesión, que VS Code
+/// manda en camelCase. Los demás campos comunes no se reenvían: el demonio no los lee.
 fn vscode_con(evento: &Valor, campo: &str) -> Valor {
     let mut o = Objeto::new();
-    if let Some(v) = evento.campo(campo) {
-        o.insertar(campo, v.clone());
+    for campo in [campo, "cwd"] {
+        if let Some(v) = evento.campo(campo) {
+            o.insertar(campo, v.clone());
+        }
     }
     if let Some(s) = evento.campo("sessionId") {
         o.insertar("session_id", s.clone());

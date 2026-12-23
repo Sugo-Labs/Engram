@@ -278,6 +278,24 @@ fn del_primer_mensaje_al_cierre_por_los_hooks_de_claude_code() {
     );
 }
 
+/// Los agentes propios de VS Code mandan la carpeta: con ella salen los pendientes de su proyecto.
+#[test]
+fn los_agentes_de_vs_code_reciben_los_del_proyecto() {
+    let e = Escena::montar("pend-vscode", &[PIE], &[]);
+    let entrada = format!(
+        r#"{{"hookEventName":"UserPromptSubmit","sessionId":"{SESION}","cwd":{},"prompt":"hola"}}"#,
+        texto(&e.web.to_string_lossy())
+    );
+    let primero = dicho(&e.hook_con("vscode", &entrada, &[]));
+    assert!(
+        primero.contains(&format!(
+            "Pendientes de web (1 de 1){}#{} · {PIE}",
+            '\n', e.ids[0]
+        )),
+        "{primero}"
+    );
+}
+
 /// Un traspaso de tamaño máximo no cabe en el arranque: se anuncia y llega entero con el mensaje.
 #[test]
 fn el_traspaso_que_no_cabe_en_el_arranque_llega_con_el_primer_mensaje() {
