@@ -17,7 +17,7 @@
 
 pub mod conexion;
 pub mod descarga;
-mod espera;
+pub(crate) mod espera;
 mod flujo;
 pub(crate) mod freno;
 pub mod http;

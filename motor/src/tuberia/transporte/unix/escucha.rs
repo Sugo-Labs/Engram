@@ -12,17 +12,21 @@
 //!   permisos de socket (carpetas `drw-------` en las pruebas de `demonio_rest` en paralelo). Nada
 //!   de este módulo toca estado global del proceso.
 //!
-//! Parada: `accept` de la biblioteca estándar es bloqueante y no se puede despertar desde otro
-//! hilo de forma portable (`shutdown` sobre un socket en escucha funciona en Linux y no en
-//! macOS). Se despierta conectándose uno mismo al socket: la conexión sobrante se descarta.
+//! Parada: se espera a la vez al socket y a un par de sockets sin nombre ([`Escucha::detener`] cierra
+//! su extremo). Un `accept` bloqueante no se puede despertar desde otro hilo en todos los sistemas
+//! (`shutdown` sobre un socket en escucha no vale en macOS) y conectarse a uno mismo depende de que la
+//! ruta siga ahí: con la carpeta borrada, el demonio no terminaba nunca.
 //!
 //! Puerta pública: [`Escucha`], [`ErrorEscucha`], [`nadie_escucha`].
 
 use super::Conexion;
 use crate::carpeta_privada::unix::no_admitido;
 use crate::error::ErrorTuberia;
+use crate::red::espera::esperar_a_alguno;
 use crate::tuberia::extremo::{crear_carpeta_del_socket, en_otro_disco};
 use std::io::ErrorKind;
+use std::net::Shutdown;
+use std::os::fd::AsFd;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,6 +48,9 @@ pub struct Escucha {
     /// (dispositivo, inodo) del socket que creamos: lo que permite no borrar el de otro demonio.
     identidad: Option<(u64, u64)>,
     parada: AtomicBool,
+    /// Lo que se vigila junto al socket: queda listo para leer cuando se cierra `despertador`.
+    aviso: UnixStream,
+    despertador: UnixStream,
 }
 
 impl Escucha {
@@ -58,15 +65,22 @@ impl Escucha {
         crear_carpeta_del_socket(extremo).map_err(|e| ErrorEscucha::Otro(e.to_string()))?;
         match UnixListener::bind(extremo) {
             Ok(listener) => {
-                // Sin `umask`: es del proceso entero y afectaría a lo que creen los demás hilos.
-                if let Err(e) =
-                    std::fs::set_permissions(extremo, std::fs::Permissions::from_mode(0o600))
-                {
+                let retirar = |motivo: String| {
                     let _ = std::fs::remove_file(extremo);
-                    return Err(ErrorEscucha::Otro(format!(
-                        "{extremo}: no se pudieron fijar los permisos 0600 del socket: {e}"
-                    )));
-                }
+                    ErrorEscucha::Otro(format!("{extremo}: {motivo}"))
+                };
+                // Sin `umask`: es del proceso entero y afectaría a lo que creen los demás hilos.
+                std::fs::set_permissions(extremo, std::fs::Permissions::from_mode(0o600)).map_err(
+                    |e| {
+                        retirar(format!(
+                            "no se pudieron fijar los permisos 0600 del socket: {e}"
+                        ))
+                    },
+                )?;
+                let (aviso, despertador) = listener
+                    .set_nonblocking(true)
+                    .and_then(|()| UnixStream::pair())
+                    .map_err(|e| retirar(format!("no se pudo preparar la escucha: {e}")))?;
                 let identidad = std::fs::symlink_metadata(extremo)
                     .ok()
                     .map(|m| (m.dev(), m.ino()));
@@ -75,6 +89,8 @@ impl Escucha {
                     extremo: extremo.to_string(),
                     identidad,
                     parada: AtomicBool::new(false),
+                    aviso,
+                    despertador,
                 })
             }
             Err(e) if disco_sin_sockets(&e) => {
@@ -95,24 +111,29 @@ impl Escucha {
     ///
     /// # Errors
     ///
-    /// [`ErrorTuberia::Internal`] ante un fallo de `accept` (por ejemplo, sin descriptores libres):
-    /// el llamador espera un poco y reintenta.
+    /// [`ErrorTuberia::Internal`] ante un fallo de `accept` (por ejemplo, sin descriptores libres) o de
+    /// la espera: el llamador espera un poco y reintenta.
     pub fn aceptar(&self) -> Result<Option<Conexion>, ErrorTuberia> {
+        let fallo =
+            |que: &str, e: std::io::Error| ErrorTuberia::Internal(format!("{que} falló: {e}"));
         loop {
             if self.parada.load(Ordering::SeqCst) {
                 return Ok(None);
             }
             match self.listener.accept() {
                 Ok((flujo, _)) => {
-                    if self.parada.load(Ordering::SeqCst) {
-                        return Ok(None);
-                    }
+                    // En macOS la conexión hereda el «sin bloqueo» de la escucha.
+                    flujo
+                        .set_nonblocking(false)
+                        .map_err(|e| fallo("preparar la conexión", e))?;
                     return Conexion::desde_flujo(flujo).map(Some);
                 }
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-                Err(e) => {
-                    return Err(ErrorTuberia::Internal(format!("accept falló: {e}")));
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {
+                    esperar_a_alguno(self.listener.as_fd(), self.aviso.as_fd())
+                        .map_err(|e| fallo("la espera de conexiones", e))?;
                 }
+                Err(e) => return Err(fallo("accept", e)),
             }
         }
     }
@@ -135,8 +156,7 @@ impl Escucha {
     /// Despierta y detiene [`Escucha::aceptar`] desde cualquier hilo.
     pub fn detener(&self) {
         self.parada.store(true, Ordering::SeqCst);
-        // La conexión de despertar la recibe `accept` y se descarta al ver `parada`.
-        let _ = UnixStream::connect(&self.extremo);
+        let _ = self.despertador.shutdown(Shutdown::Both);
     }
 }
 
@@ -190,6 +210,37 @@ mod pruebas {
         assert_eq!(modo(&socket), 0o600);
         escucha.retirar_socket();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Se para también cuando su carpeta ya no existe, con el aceptador ya dormido, y sigue
+    /// entregando conexiones que leen con bloqueo.
+    #[test]
+    fn se_detiene_aunque_le_hayan_borrado_la_carpeta() {
+        let dir = carpeta_privada("borrada");
+        let socket = dir.join("s.sock");
+        let escucha = Arc::new(Escucha::abrir(socket.to_str().unwrap()).unwrap());
+        let (avisa, espera) = std::sync::mpsc::channel();
+        let para_hilo = Arc::clone(&escucha);
+        std::thread::spawn(move || loop {
+            let vuelta = para_hilo.aceptar().unwrap();
+            let fin = vuelta.is_none();
+            avisa.send(vuelta).unwrap();
+            if fin {
+                return;
+            }
+        });
+        let plazo = std::time::Duration::from_secs(10);
+        let _cliente = UnixStream::connect(&socket).unwrap();
+        let conexion = espera.recv_timeout(plazo).unwrap().unwrap();
+        // Sin datos, leer espera al plazo: una conexión «sin bloqueo» volvería en el acto.
+        let pausa = std::time::Duration::from_millis(50);
+        conexion.lectura.set_read_timeout(Some(pausa)).unwrap();
+        let inicio = std::time::Instant::now();
+        assert!(std::io::Read::read(&mut &conexion.lectura, &mut [0]).is_err());
+        assert!(inicio.elapsed() >= pausa / 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+        escucha.detener();
+        assert!(espera.recv_timeout(plazo).unwrap().is_none());
     }
 
     #[test]

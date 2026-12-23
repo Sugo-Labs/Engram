@@ -7,7 +7,8 @@
 //! conexión; esperar «hasta el siguiente latido» sin romper nada se hace aquí, preguntando al
 //! sistema si hay datos sin leerlos. Unix usa `poll(2)` y Windows `WSAPoll`, con la misma forma.
 //!
-//! Puerta (del módulo `red`): [`esperar`], [`Interes`].
+//! Puerta (del módulo `red`): [`esperar`], [`Interes`]; y, en Unix, `esperar_a_alguno` (para la escucha
+//! del demonio).
 
 #![expect(
     unsafe_code,
@@ -16,6 +17,8 @@
 
 use std::io;
 use std::net::TcpStream;
+#[cfg(unix)]
+use std::os::fd::BorrowedFd;
 use std::time::Instant;
 
 /// Qué se espera del socket.
@@ -56,13 +59,30 @@ fn restante_ms(limite: Instant) -> i32 {
     i32::try_from(ms).unwrap_or(i32::MAX)
 }
 
+/// Duerme, sin plazo, hasta que uno de los dos descriptores tenga algo que leer (una conexión en
+/// espera, datos o el cierre del otro extremo). Cuál es lo dice la operación siguiente, que debe ser
+/// sin bloqueo.
+///
+/// # Errors
+///
+/// El error del sistema si la espera misma falla; una interrupción por señal se reintenta.
+#[cfg(unix)]
+pub(crate) fn esperar_a_alguno(a: BorrowedFd<'_>, b: BorrowedFd<'_>) -> io::Result<()> {
+    loop {
+        match plataforma::poll_de_dos(a, b) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            r => return r,
+        }
+    }
+}
+
 #[cfg(unix)]
 mod plataforma {
     use super::Interes;
     use std::ffi::{c_int, c_short};
     use std::io;
     use std::net::TcpStream;
-    use std::os::fd::AsRawFd;
+    use std::os::fd::{AsRawFd, BorrowedFd};
 
     #[repr(C)]
     struct PollFd {
@@ -108,6 +128,21 @@ mod plataforma {
             return Err(io::Error::last_os_error());
         }
         Ok(r > 0 && fd.revents & (eventos | POLLERR | POLLHUP | POLLNVAL) != 0)
+    }
+
+    pub(super) fn poll_de_dos(a: BorrowedFd<'_>, b: BorrowedFd<'_>) -> io::Result<()> {
+        const SIN_PLAZO: c_int = -1;
+        let mut fds = [a, b].map(|d| PollFd {
+            fd: d.as_raw_fd(),
+            events: POLLIN,
+            revents: 0,
+        });
+        // SAFETY: `fds` son dos `pollfd` válidos y exclusivos durante la llamada; los descriptores
+        // siguen abiertos (prestados) hasta que `poll` vuelve.
+        if unsafe { poll_sistema(fds.as_mut_ptr(), 2, SIN_PLAZO) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 }
 

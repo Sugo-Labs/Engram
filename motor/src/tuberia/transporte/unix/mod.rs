@@ -1,7 +1,6 @@
 //! Transporte de Unix (Linux y macOS): socket de dominio Unix de la biblioteca estándar.
 //!
-//! Verificado en ejecución en Linux (batería completa en Debian 12 sobre WSL, 11/12/2026); en
-//! macOS sigue sin ejecutarse. Se compila solo en Unix y sigue el contrato del módulo de Windows.
+//! Se compila solo en Unix y sigue el contrato del módulo de Windows.
 //!
 //! Leer y escribir no necesita FFI: `UnixStream` permite hacerlo
 //! desde hilos distintos sin serializarse si cada uno usa su propio descriptor, por
