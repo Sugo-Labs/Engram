@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use super::demonio::{con_limite, pedir_hook_sin_arrancar, Desenlace, Peticion};
 use super::orden_git::{mensaje_de_commit, mensaje_guardado, CONSOLAS};
-use super::rele::{superficie_de, tope_bajo_el_host};
+use super::rele::{superficie_de, tope_bajo_el_host, CLAUDE_CODE};
 use super::Contexto;
 use crate::compat_js::recortar_js;
 use crate::instalador::hooks_claude::timeout_de;
@@ -19,9 +19,6 @@ use crate::pendientes::activos;
 use crate::pendientes::avisos::{
     payload, CommitGuardado, TurnoAcabado, EVENTO_CIERRE_TURNO, EVENTO_TRAS_COMMIT,
 };
-
-/// Cliente que declara el adaptador de Claude Code.
-const CLIENTE: &str = "claude-code";
 
 /// Pregunta al demonio y devuelve lo que haya que decirle al modelo.
 fn pedir(
@@ -95,7 +92,7 @@ fn commit_de(entrada: &Valor) -> Option<CommitGuardado> {
 pub fn tras_herramienta(ctx: &Contexto, entrada: &Valor) -> Option<String> {
     tras_commit(
         ctx,
-        CLIENTE,
+        CLAUDE_CODE,
         entrada.campo("session_id"),
         entrada.campo("cwd").and_then(Valor::como_texto),
         &commit_de(entrada)?,
@@ -132,7 +129,7 @@ pub fn al_acabar_turno(
     let sesion = Valor::Texto(sesion.filter(|s| !s.is_empty())?.to_string());
     let enviado = payload(Some(&sesion), carpeta, turno.campos());
     let limite = tope_bajo_el_host(timeout_de("hook-stop.js"));
-    pedir(ctx, EVENTO_CIERRE_TURNO, CLIENTE, enviado, limite)
+    pedir(ctx, EVENTO_CIERRE_TURNO, CLAUDE_CODE, enviado, limite)
 }
 
 #[cfg(test)]

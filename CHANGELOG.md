@@ -50,6 +50,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Colmena: `engram colmena ocultar` y `compartir` funcionan también con la Colmena apagada, así que puedes elegir qué ocultas antes de entrar. Al unirte se te dice cuántos Sparks ofreces, quién puede leerlos y cómo ocultarlos.
 
 ### Corregido
+- Con `claude -p` y los SDK, Engram ya no interrumpe el cierre: la evaluación interna podía sustituir la respuesta que esperaba tu programa.
+- Los agentes propios de VS Code reciben el traspaso del proyecto abierto; antes no sabían en qué carpeta estaban.
 - Un agente «Explore» o «Plan» redefinido por ti ya no recibe el aviso falso de que le faltan tus preferencias.
 - Los recordatorios de hábitos de un subagente ya no le quitan el suyo al agente principal.
 - El instalador y `engram verificar` dejan de pedir la extensión en una carpeta de Antigravity que ya sustituye la de Antigravity IDE.

@@ -34,6 +34,7 @@ use crate::almacen::IdMemoria;
 use crate::error::ErrorAlmacen;
 use crate::herramientas::contexto::Base;
 use crate::hooks::antigravity::CONVERSACION_DESCONOCIDA;
+use crate::hooks::rele::la_lanza_un_programa;
 use crate::json::Valor;
 use crate::pendientes::avisos::CAMPO_SIN_PERSONA;
 use crate::pendientes::cercania::{DiscoReal, Lugar};
@@ -46,15 +47,9 @@ use crate::rutas::ajena::carpeta_ajena;
 /// Un pendiente por el que se acaba de preguntar no se repite antes de esto.
 const SIN_REPETIR_MS: i64 = 10 * 60 * 1000;
 
-/// Superficies de Claude Code que lanza un programa: `sdk-cli`, `sdk-ts`, `sdk-py`.
-const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
-
-/// ¿La sesión la lanzó un programa? Entonces no hay nadie a quien decirle nada, y pedir otra respuesta
-/// al cerrar sustituiría a la que el programa está esperando.
+/// ¿La sesión la lanzó un programa, según su cliente o su adaptador?
 fn de_un_programa(entrada: &Entrada<'_>) -> bool {
-    entrada
-        .client_surface
-        .is_some_and(|s| s.starts_with(SUPERFICIE_DE_PROGRAMA))
+    la_lanza_un_programa(entrada.client_surface)
         || entrada.campo(CAMPO_SIN_PERSONA) == Some(&Valor::Booleano(true))
 }
 

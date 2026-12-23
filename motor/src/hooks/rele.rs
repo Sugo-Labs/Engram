@@ -88,7 +88,7 @@ struct Perfil {
 }
 
 /// Cliente de los relés de Claude Code.
-const CLAUDE_CODE: &str = "claude-code";
+pub(super) const CLAUDE_CODE: &str = "claude-code";
 
 /// Evento sin tocar.
 fn tal_cual(evento: &Valor) -> Valor {
@@ -342,6 +342,15 @@ pub(super) fn superficie_de<'a>(ctx: &'a Contexto, cliente: Option<&str>) -> Opt
     (cliente == Some(CLAUDE_CODE))
         .then(|| ctx.config.texto(VARIABLE_DE_SUPERFICIE))
         .flatten()
+}
+
+/// Superficies de Claude Code que lanza un programa: `sdk-cli`, `sdk-ts`, `sdk-py`.
+const SUPERFICIE_DE_PROGRAMA: &str = "sdk-";
+
+/// ¿La sesión la lanzó un programa? Entonces no hay nadie a quien decirle nada, y pedir otra respuesta
+/// al cerrar sustituiría a la que el programa está esperando.
+pub(crate) fn la_lanza_un_programa(superficie: Option<&str>) -> bool {
+    superficie.is_some_and(|s| s.starts_with(SUPERFICIE_DE_PROGRAMA))
 }
 
 fn servir(ctx: &Contexto, crudo: &str, perfil: &Perfil) -> Resultado {

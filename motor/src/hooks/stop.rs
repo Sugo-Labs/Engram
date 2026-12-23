@@ -14,6 +14,8 @@
 //! Saltan el límite de frecuencia, pero no el anti-bucle.
 //!
 //! Garantías y trampas que conviene tener presentes:
+//! - A UN PROGRAMA NO SE LE INTERRUMPE: con `claude -p` y los SDK, la respuesta a un bloqueo sustituye
+//!   a la que el programa espera. En esas sesiones el cierre es siempre libre.
 //! - ANTI-BUCLE: Claude Code manda `stop_hook_active: true` en la continuación forzada; solo
 //!   el booleano exacto `true` cuenta, y entonces el cierre es libre.
 //! - FAIL-SAFE: sin transcript analizable se asume que hay materia (mejor pecar de seguro);
@@ -35,6 +37,7 @@ use super::cerrojo::{
 };
 use super::esqueleto::evento_recortado;
 use super::pendientes::al_acabar_turno;
+use super::rele::{la_lanza_un_programa, superficie_de, CLAUDE_CODE};
 use super::sonda::UMBRAL_MOMENTO;
 use super::textos_cierre::{recordatorio_claude_code, HANDOFF_NUDGE};
 use super::turno::{analizar_ultimo_turno, UltimoTurno};
@@ -68,6 +71,9 @@ fn texto_de<'a>(evento: &'a Valor, campo: &str) -> Option<&'a str> {
 /// Lógica del hook.
 pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
     if ctx.config.texto("ENGRAM_STOP_HOOK_DISABLE") == Some("1") {
+        return Resultado::muda();
+    }
+    if la_lanza_un_programa(superficie_de(ctx, Some(CLAUDE_CODE))) {
         return Resultado::muda();
     }
     let evento = evento_recortado(crudo);
@@ -270,6 +276,19 @@ mod pruebas {
     fn el_interruptor_calla_antes_de_mirar_nada() {
         let mut ctx = contexto(&[("ENGRAM_STOP_HOOK_DISABLE", "1")]);
         assert_eq!(ejecutar(&mut ctx, ""), Resultado::muda());
+    }
+
+    #[test]
+    fn a_un_programa_no_se_le_pide_otra_respuesta() {
+        for (superficie, calla) in [("sdk-cli", true), ("sdk-ts", true), ("cli", false)] {
+            // Sin ventana: con el cerrojo de la máquina vigente callaría también una persona.
+            let mut ctx = contexto(&[
+                ("CLAUDE_CODE_ENTRYPOINT", superficie),
+                ("ENGRAM_STOP_HOOK_INTERVAL_SECS", "0"),
+            ]);
+            let r = ejecutar(&mut ctx, "");
+            assert_eq!(r == Resultado::muda(), calla, "{superficie}");
+        }
     }
 
     /// Carpeta temporal propia de una prueba, con su transcript y el contexto que la usa de raíz

@@ -140,7 +140,7 @@ El arranque ya no los lleva: se dicen con el primer mensaje, que es cuando hay u
 | Al acabar el turno | Los que le faltan por decir, si no consta que dijera al menos la mitad; o la pregunta por hasta 2 que lo hecho puede haber cumplido |
 
 - El motor nunca cierra un pendiente: señala y pregunta.
-- No se dicen a un subagente ni en una sesión lanzada por un programa (`claude -p` y los SDK, que se declaran `sdk-*` en `CLAUDE_CODE_ENTRYPOINT`). Tampoco se le pide nada de los pendientes al acabar el turno: esa segunda respuesta sustituiría a la que espera el programa.
+- No se dicen a un subagente ni en una sesión lanzada por un programa (`claude -p` y los SDK, que se declaran `sdk-*` en `CLAUDE_CODE_ENTRYPOINT`). Al acabar el turno no se le pide nada, ni de los pendientes ni la evaluación interna: esa segunda respuesta sustituiría a la que espera el programa.
 - Un commit no cuenta si la salida de la orden dice que no se guardó (`nothing to commit`, `fatal:`...), aunque el código de salida sea 0. Antigravity no da la salida: allí solo se descarta si el evento trae `error`.
 - El repaso de los atrasados se ofrece como mucho cada 30 días en cada proyecto, y `pending review` empieza por ellos.
 - El parecido solo se mide con el modelo ya cargado; el hook no espera a que cargue.
