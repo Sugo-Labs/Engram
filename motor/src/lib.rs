@@ -68,6 +68,7 @@
 //! - [`preparacion`]: `engram preparar`, orquestador del corpus en una máquina nueva.
 //! - [`proceso`]: lanzar programas con tope de tiempo y conocer, vigilar y terminar procesos.
 //! - `programas_sistema`: ruta completa de los programas que trae Windows (nunca por su nombre).
+//! - `rotacion`: tope de tamaño de los registros de solo añadir, con una generación anterior.
 //! - [`salud`]: autodiagnóstico de integración (`health`).
 //! - [`saneado`]: neutralización del texto ajeno antes de enseñarlo.
 
@@ -126,6 +127,7 @@ pub mod regex;
 pub mod reintento;
 pub mod relevo;
 pub mod reranker;
+mod rotacion;
 pub mod rutas;
 pub mod salud;
 pub mod saneado;

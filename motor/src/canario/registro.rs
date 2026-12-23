@@ -12,10 +12,10 @@ use crate::compat_js::{es_verdadero_js, ms_desde_iso, recortar_js};
 use crate::hooks::canario::{CAMPO_FUENTE, CAMPO_TS};
 use crate::json::{leer, Valor};
 use crate::lectura_acotada::leer_texto_laxo;
+use crate::rotacion::generacion_anterior;
 
-/// Tope de lectura del registro del canario (único dueño): crece con el uso a razón de unas decenas
-/// de bytes por evento; 256 MiB son años de uso y cortan un fichero patológico antes de agotar la
-/// memoria.
+/// Tope de lectura de cada generación del registro: muy por encima de donde rota quien escribe, corta
+/// un fichero patológico antes de agotar la memoria.
 const TOPE_REGISTRO: u64 = 256 * 1024 * 1024;
 
 /// Eventos válidos del registro más las líneas descartadas.
@@ -44,14 +44,21 @@ pub fn leer_texto(texto: &str) -> Registro {
     registro
 }
 
-/// Lee un fichero de registro (UTF-8; los bytes inválidos se sustituyen como hace Node).
+/// Lee el registro entero, en orden: la generación anterior, si la hay, y el fichero vigente (UTF-8;
+/// los bytes inválidos se sustituyen como hace Node).
 ///
 /// # Errors
-/// El fallo de E/S al leer el fichero, o `FileTooLarge` si supera el tope del registro.
+/// El fallo de E/S al leer cualquiera de los dos, o `FileTooLarge` si uno supera el tope.
 pub fn leer_archivo(ruta: &Path) -> std::io::Result<Registro> {
-    // Se carga entero con un tope generoso, no por líneas: pasar a `BufRead` cambiaría la API
-    // pública de `Registro` (decisión de diseño aparte). Pasado el tope, error de E/S legible.
-    Ok(leer_texto(&leer_texto_laxo(ruta, TOPE_REGISTRO)?))
+    let mut registro = match leer_texto_laxo(generacion_anterior(ruta), TOPE_REGISTRO) {
+        Ok(texto) => leer_texto(&texto),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Registro::default(),
+        Err(e) => return Err(e),
+    };
+    let vigente = leer_texto(&leer_texto_laxo(ruta, TOPE_REGISTRO)?);
+    registro.eventos.extend(vigente.eventos);
+    registro.omitidas = registro.omitidas.saturating_add(vigente.omitidas);
+    Ok(registro)
 }
 
 /// Instante de un evento (`Date.parse(ev.ts)`) en ms, o `NaN` si falta o no es ISO-8601.

@@ -11,10 +11,8 @@
 //!   anotar una línea. Un error «estructural» (carpeta ausente, sin permisos, sistema de ficheros
 //!   de solo lectura...) apaga el fichero para el resto de la vida del proceso y se sigue por
 //!   stderr; cualquier otro error pierde solo esa línea.
-//! - Rotación por tamaño (5 MiB), con UNA generación (`daemon.log.1`, que se sobrescribe): un
-//!   log sin tope llenaría el disco de una máquina que lleva meses encendida. El contador de bytes
-//!   se calcula una vez con el tamaño real y luego se lleva en memoria. Si el `rename` falla
-//!   (carrera con un antivirus) se sigue en el fichero vigente.
+//! - Rotación por tamaño (5 MiB) con una generación anterior ([`crate::rotacion`]). El contador de
+//!   bytes se calcula una vez con el tamaño real y luego se lleva en memoria: hay un solo escritor.
 //!
 //! Lo que mejora: el mensaje es una línea. Un texto con saltos intermedios se escribe tal cual
 //! (como Node con los `Error`), pero los saltos finales se recortan y nunca se escribe un
@@ -26,9 +24,10 @@
 
 use crate::compat_js::{ahora_ms, iso_desde_ms};
 use crate::escritura_atomica::abrir_para_anadir;
+use crate::rotacion::rotar;
 use crate::sincro::bloquear;
 use std::io::{ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Mutex, TryLockError};
 
 /// Umbral de rotación del fichero: 5 MiB.
@@ -130,8 +129,8 @@ impl Registro {
         };
         d.bytes = Some(actuales);
         if actuales.saturating_add(ancho) > self.umbral {
-            // Rotar ANTES de escribir; si falla (carrera con el antivirus), se sigue en el vigente.
-            if std::fs::rename(&d.ruta, rotado(&d.ruta)).is_ok() {
+            // Antes de escribir: así la línea nueva estrena el vigente.
+            if rotar(&d.ruta) {
                 d.bytes = Some(0);
             }
         }
@@ -150,13 +149,6 @@ impl Registro {
             }
         }
     }
-}
-
-/// `daemon.log` -> `daemon.log.1`.
-fn rotado(ruta: &Path) -> PathBuf {
-    let mut nombre = ruta.as_os_str().to_os_string();
-    nombre.push(".1");
-    PathBuf::from(nombre)
 }
 
 /// Errores que no se arreglan reintentando (el fichero nunca se podrá escribir).

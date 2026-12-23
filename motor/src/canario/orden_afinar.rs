@@ -92,7 +92,8 @@ pub fn ejecutar(
             return 1;
         }
     };
-    // Sobre el registro ENTERO (sondas incluidas): el agregado solo mira `auto_depth` e `injected`.
+    // Sobre todo lo que conserva el registro (sondas incluidas): el agregado solo mira `auto_depth` e
+    // `injected`.
     let todos: Vec<&Valor> = registro.eventos.iter().collect();
     let ad = analizar_profundidad(&todos);
     let modo = if seco {

@@ -1,0 +1,96 @@
+//! Rotación por tamaño de un registro de solo añadir, con UNA generación anterior (`<registro>.1`,
+//! que se sobrescribe): sin tope, un registro crece hasta llenar el disco de un equipo que lleva
+//! años en marcha. Dueño único del nombre de esa generación y de cómo se rota.
+//!
+//! Rotar es mejor esfuerzo: si no se puede, quien escribe sigue en el fichero vigente.
+//!
+//! Puerta pública: [`generacion_anterior`], [`rotar`] (registro de un solo escritor) y
+//! [`rotar_si_pasa`] (registro en el que escriben varios procesos).
+
+use std::fs::{metadata, rename, File};
+use std::path::{Path, PathBuf};
+
+/// `registro.log` -> `registro.log.1`.
+pub(crate) fn generacion_anterior(ruta: &Path) -> PathBuf {
+    let mut nombre = ruta.as_os_str().to_os_string();
+    nombre.push(".1");
+    PathBuf::from(nombre)
+}
+
+/// Pasa el fichero vigente a generación anterior. `false` si no se pudo (un antivirus lo retiene).
+/// Con varios escritores se usa [`rotar_si_pasa`].
+pub(crate) fn rotar(ruta: &Path) -> bool {
+    rename(ruta, generacion_anterior(ruta)).is_ok()
+}
+
+/// Rota `ruta` si con `ancho` bytes más pasaría de `umbral`.
+///
+/// Se vuelve a medir con el cerrojo tomado: quien midió justo antes de que otro proceso rotara
+/// pondría el fichero recién estrenado encima de la generación anterior y la perdería entera. El que
+/// no consigue el cerrojo no espera: otro ya está rotando.
+pub(crate) fn rotar_si_pasa(ruta: &Path, ancho: u64, umbral: u64) {
+    let pasa = || metadata(ruta).is_ok_and(|m| m.len().saturating_add(ancho) > umbral);
+    if !pasa() {
+        return;
+    }
+    let Ok(vigente) = File::open(ruta) else {
+        return;
+    };
+    if vigente.try_lock().is_ok() && pasa() {
+        rotar(ruta);
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::almacen::pruebas_comunes::Carpeta;
+    use std::sync::Barrier;
+
+    /// Varios escritores a la vez sobre un registro que ya pasa del tope: rota UNO, y lo que había
+    /// queda entero en la generación anterior.
+    #[test]
+    fn varios_a_la_vez_no_pisan_la_generacion_anterior() {
+        const HILOS: usize = 8;
+        let c = Carpeta::nueva();
+        for vuelta in 0..100 {
+            let ruta = c.ruta().join(format!("r{vuelta}.log"));
+            let viejo = format!("{vuelta}-").repeat(200);
+            std::fs::write(&ruta, &viejo).unwrap();
+            let salida = Barrier::new(HILOS);
+            std::thread::scope(|s| {
+                for _ in 0..HILOS {
+                    s.spawn(|| {
+                        salida.wait();
+                        rotar_si_pasa(&ruta, 10, 100);
+                        // El que rota estrena el vigente; los demás ya lo ven pequeño.
+                        let _ = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(&ruta)
+                            .and_then(|mut f| std::io::Write::write_all(&mut f, b"x\n"));
+                    });
+                }
+            });
+            assert_eq!(
+                std::fs::read_to_string(generacion_anterior(&ruta)).unwrap(),
+                viejo,
+                "vuelta {vuelta}"
+            );
+        }
+    }
+
+    /// Justo en el tope no se rota; un fichero que aún no existe tampoco crea nada.
+    #[test]
+    fn solo_rota_al_pasar_del_tope() {
+        let c = Carpeta::nueva();
+        let ruta = c.ruta().join("r.log");
+        rotar_si_pasa(&ruta, 10, 5);
+        assert!(!generacion_anterior(&ruta).exists());
+        std::fs::write(&ruta, [b'x'; 90]).unwrap();
+        rotar_si_pasa(&ruta, 10, 100);
+        assert!(ruta.exists() && !generacion_anterior(&ruta).exists());
+        rotar_si_pasa(&ruta, 11, 100);
+        assert!(!ruta.exists() && generacion_anterior(&ruta).exists());
+    }
+}
