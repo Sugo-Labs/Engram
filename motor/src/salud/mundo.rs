@@ -17,6 +17,7 @@ use crate::actualizador::version::Version;
 use crate::config::Config;
 use crate::espejo_preferencias::corpus_del_proceso;
 use crate::instalador::entorno::nombre_ejecutable;
+use crate::rutas::disco_windows::en_disco_de_windows;
 use crate::rutas::{directorio_personal, Rutas};
 use crate::tuberia::Plataforma;
 use std::fmt;
@@ -95,6 +96,8 @@ pub struct Mundo {
     /// Quien mira si otras cuentas del equipo pueden entrar en la carpeta. El oráculo de Node no
     /// tiene esta comprobación y la diferencial inyecta «nada que decir».
     pub permisos: LectorDePermisos,
+    /// La base, si está en un disco de Windows y esto corre en Linux.
+    pub base_en_disco_de_windows: Option<PathBuf>,
 }
 
 impl fmt::Debug for Mundo {
@@ -144,6 +147,7 @@ impl Mundo {
             },
             medicion: Arc::new(|| None),
             permisos: super::privacidad::lector_del_proceso(&raiz, ruta_bd),
+            base_en_disco_de_windows: en_disco_de_windows(ruta_bd).then(|| ruta_bd.to_path_buf()),
             config,
             raiz,
         }
@@ -169,6 +173,7 @@ impl Mundo {
             arranque: Arc::new(|| super::arranque::Arranque::SinProblema),
             medicion: Arc::new(|| None),
             permisos: Arc::new(Vec::new),
+            base_en_disco_de_windows: None,
         }
     }
 

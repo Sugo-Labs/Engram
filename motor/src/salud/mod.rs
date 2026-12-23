@@ -23,6 +23,7 @@
 //! - `arranque`: el programa que ejecuta el lanzador del arranque automático (solo Windows).
 //! - `skills_enlazadas`: skills de un proyecto enlazadas para todos (solo si las hay).
 //! - `privacidad`: si otras cuentas del equipo pueden entrar en la carpeta.
+//! - `disco`: la base en un disco de Windows usada desde Linux (solo si es así).
 //! - `medicion`: los turnos que el demonio dejó sin medir (solo en `engram verificar`).
 //!
 //! Uso: leer [`HechosCorpus`] dentro de la lectura del almacén y llamar a [`diagnosticar`] FUERA
@@ -41,6 +42,7 @@ pub mod arranque;
 mod cableado;
 mod clientes;
 pub mod corpus;
+mod disco;
 pub mod informe;
 mod instalacion;
 pub mod medicion;
@@ -92,6 +94,7 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     instalacion::canario(mundo, ahora, &mut informe);
     instalacion::actualizador(mundo, &mut informe);
     privacidad::privacidad(mundo, &mut informe);
+    disco::disco(mundo, &mut informe);
     motor::contadores(&mut informe);
     informe
 }

@@ -615,6 +615,7 @@ mod pruebas {
             arranque: std::sync::Arc::new(|| super::super::arranque::Arranque::SinProblema),
             medicion: std::sync::Arc::new(|| None),
             permisos: std::sync::Arc::new(Vec::new),
+            base_en_disco_de_windows: None,
         }
     }
 

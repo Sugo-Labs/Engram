@@ -10,6 +10,9 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - Si falta una parte por leer, `set_preference` dice cuál.
 - Una capa casi llena ya no se queda sin poder cambiarse por el espacio que ocupan las instrucciones del repaso.
 - **`engram instalar` reinicia solo el demonio si había uno en marcha con el ejecutable anterior.** Antes la versión nueva quedaba instalada, pero seguía funcionando la vieja hasta que lo reiniciabas a mano. Si no puede reiniciarlo, no lo mata: te avisa y te dice qué orden repetir.
+- **Una misma base abierta a la vez desde Windows y desde WSL ya no pierde memorias.** Los dos demonios no se veían y uno borraba lo que guardaba el otro sin ningún error. Ahora el segundo se niega a abrirla y dice por qué, y `engram verificar` avisa si usas desde Linux una base que está en un disco de Windows.
+- En Linux y macOS, el demonio se cierra también si le han borrado la carpeta de su conexión. Antes se quedaba colgado hasta que el sistema lo mataba.
+- El registro del canario ya no crece sin fin: al llegar a 32 MB se guarda al lado con `.1` y empieza uno nuevo. `engram canario` y `engram afinar` leen los dos.
 
 ## [5.2.0] — 2026-12-23
 

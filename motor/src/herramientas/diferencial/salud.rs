@@ -260,6 +260,7 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
         medicion: Arc::new(|| None),
         // Ni los permisos de la carpeta (comprobación nueva de Rust).
         permisos: Arc::new(Vec::new),
+        base_en_disco_de_windows: None,
         // El doble de `ejecutable_sintetico.mjs`: el contenido hace de salida de `--version`.
         version_de: Arc::new(|r: &Path| {
             std::fs::read(r)

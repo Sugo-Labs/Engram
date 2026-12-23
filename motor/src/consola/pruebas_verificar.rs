@@ -67,6 +67,7 @@ fn mundo_de(base: &Path, raiz: &Path, genoma: &str) -> Mundo {
         arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
         medicion: Arc::new(|| None),
         permisos: Arc::new(Vec::new),
+        base_en_disco_de_windows: None,
     }
 }
 

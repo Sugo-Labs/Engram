@@ -112,6 +112,9 @@ Es la instancia única: el propio enlace a la tubería es el candado. Ya hay un 
 **Linux/WSL: «Failed to connect to bus» o no existe `systemctl`.**
 No hay systemd de usuario (típico en WSL sin systemd o en contenedores). Actívalo (`/etc/wsl.conf` con `[boot]` y `systemd=true`, y reinicia la distribución) o arranca el demonio a mano con `engram demonio` (o deja que lo levante el arranque desde el cliente).
 
+**«Esta base ya la sirve otro demonio de Engram».**
+Un corpus lo sirve un solo demonio. Otro lo tiene abierto: con otro usuario, por otra ruta o desde el otro sistema, si usas Engram a la vez en Windows y en WSL con la misma base. Windows y Linux no ven los cerrojos el uno del otro y escribir desde los dos pierde memorias, así que el segundo se niega. Usa la base desde uno solo, o dale a WSL la suya, dentro de Linux, con `MCP_MEMORY_DB`.
+
 **Socket huérfano tras un cierre sucio (macOS y Linux).**
 Si el proceso murió sin limpiar su `.sock`, el siguiente arranque detecta que el fichero existe pero nadie contesta, lo borra y reintenta el enlace una vez. No hay que tocar nada a mano.
 

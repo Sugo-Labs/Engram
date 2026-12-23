@@ -26,9 +26,9 @@
 //! sitio sabe dónde vive cada GGUF por defecto y qué variable lo mueve.
 //!
 //! Y, en [`ajena`], de las rutas que manda otro proceso; y, en [`identidad`], de la identidad de una ruta (misma carpeta, contención) para el relevo y el
-//! instalador.
+//! instalador; y, en [`disco_windows`], de si una ruta está en un disco de Windows visto desde WSL.
 //!
-//! Puerta pública: [`Rutas`], [`VARIABLE_BD`], [`NOMBRE_PAQUETE`], [`paquete_json`], [`instalacion`], [`identidad`], [`ajena`], [`BASENAME_ESPEJO`], [`MODELO_EMBEBEDOR`],
+//! Puerta pública: [`Rutas`], [`VARIABLE_BD`], [`NOMBRE_PAQUETE`], [`paquete_json`], [`instalacion`], [`identidad`], [`ajena`], [`disco_windows`], [`BASENAME_ESPEJO`], [`MODELO_EMBEBEDOR`],
 //! [`MODELO_RERANKER`], [`directorio_personal`], [`directorio_personal_de`], [`ruta_espejo_preferencias`].
 
 use crate::compat_js::recortar_js;
@@ -40,6 +40,7 @@ use std::path::{Path, PathBuf};
 
 pub mod ajena;
 pub mod demonio;
+pub mod disco_windows;
 pub mod identidad;
 pub mod instalacion;
 

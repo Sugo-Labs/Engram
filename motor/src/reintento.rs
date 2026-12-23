@@ -10,7 +10,7 @@
 //! rechazos transitorios en 150 ciclos, así que el reintento cubre el caso raro sin convertirse en una
 //! espera larga cuando el fallo es real. Un error que no es de esta clase no se reintenta nunca.
 //!
-//! Puerta pública: [`con_reintento`], [`transitorio`], [`INTENTOS`].
+//! Puerta pública: [`con_reintento`], [`transitorio`], [`uso_compartido`], [`INTENTOS`].
 
 use std::io;
 use std::time::Duration;
@@ -51,8 +51,12 @@ pub fn con_reintento<T>(op: impl Fn() -> io::Result<T>) -> io::Result<T> {
 /// Acceso denegado o (en Windows) uso compartido: lo que da un fichero retenido un instante por
 /// otro proceso. El código 32 solo significa eso en Windows (en POSIX es otra cosa).
 pub fn transitorio(e: &io::Error) -> bool {
-    e.kind() == io::ErrorKind::PermissionDenied
-        || (cfg!(windows) && e.raw_os_error() == Some(ERROR_USO_COMPARTIDO))
+    e.kind() == io::ErrorKind::PermissionDenied || uso_compartido(e)
+}
+
+/// En Windows, el fichero lo tiene abierto otro proceso de un modo incompatible con el pedido.
+pub fn uso_compartido(e: &io::Error) -> bool {
+    cfg!(windows) && e.raw_os_error() == Some(ERROR_USO_COMPARTIDO)
 }
 
 #[cfg(test)]
