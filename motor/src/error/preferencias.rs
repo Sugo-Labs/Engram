@@ -8,11 +8,36 @@
 //! Convención: `operacion` es la POSICIÓN de la operación en el plan contando desde 1 (como la ve
 //! quien escribió el plan); los textos que vienen de fuera llegan ya recortados por su dueño.
 //!
-//! Puerta pública: [`MotivoPreferencias`].
+//! Puerta pública: [`MotivoPreferencias`] y [`CapaSinRepasar`].
 
 use std::fmt;
 
 use super::MotivoCapas;
+
+/// Una capa que falta por leer, entera o en parte, en modo repaso.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapaSinRepasar {
+    /// Nombre visible (`base` incluida).
+    pub capa: String,
+    /// Partes que faltan; vacío si no se ha leído nada de la capa.
+    pub partes: Vec<usize>,
+}
+
+impl fmt::Display for CapaSinRepasar {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "«{}»", self.capa)?;
+        if self.partes.is_empty() {
+            return Ok(());
+        }
+        let numeros: Vec<String> = self.partes.iter().map(ToString::to_string).collect();
+        let nombre = if numeros.len() == 1 {
+            "parte"
+        } else {
+            "partes"
+        };
+        write!(f, " ({nombre} {})", numeros.join(", "))
+    }
+}
 
 /// Por qué falla una operación del conjunto de preferencias.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,7 +251,7 @@ pub enum MotivoPreferencias {
         /// Revisión vigente sobre la que había que repasar.
         revision: i64,
         /// Capas que faltan (`base` incluida), en el orden del conjunto.
-        faltan: Vec<String>,
+        faltan: Vec<CapaSinRepasar>,
     },
     /// El token de confirmación no corresponde a ninguna propuesta viva: nunca existió, ya se
     /// confirmó o otra propuesta de la misma sesión la sustituyó.
@@ -399,14 +424,19 @@ impl fmt::Display for MotivoPreferencias {
             MotivoPreferencias::CapasSinRepasar { revision, faltan } => {
                 let lista = faltan
                     .iter()
-                    .map(|c| format!("«{c}»"))
+                    .map(ToString::to_string)
                     .collect::<Vec<_>>()
                     .join(", ");
+                let a_medias = if faltan.iter().any(|c| !c.partes.is_empty()) {
+                    " (una parte concreta, añadiendo parte: <número>)"
+                } else {
+                    ""
+                };
                 write!(
                     f,
                     "antes de proponer hay que repasar TODAS las capas en la revisión vigente \
                      ({revision}); faltan por leer en modo repaso: {lista}. Léelas con \
-                     get_preferences(capa: \"<nombre>\", repaso: true) y vuelve a proponer"
+                     get_preferences(capa: \"<nombre>\", repaso: true){a_medias} y vuelve a proponer"
                 )
             }
             MotivoPreferencias::PropuestaNoExiste => write!(

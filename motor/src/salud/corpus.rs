@@ -358,7 +358,7 @@ impl HechosCorpus {
 
     /// Avisa de cada capa (la base incluida) que llega al [`AVISO_DE_TOPE_PORCENTAJE`] % del tope o
     /// lo pasa: por encima, Claude Code desvía la respuesta de `get_preferences` a un fichero y el
-    /// modelo no la lee, y la base además viaja entera en cada arranque. Sin aviso por debajo.
+    /// modelo no la lee (por eso se entrega en partes), y la base además viaja entera en cada arranque. Sin aviso por debajo.
     fn tope_de_capas(&self, informe: &mut Informe) {
         let Ok(c) = &self.conjunto else {
             return;
@@ -390,7 +390,7 @@ impl HechosCorpus {
                 "Tamaño de las capas de preferencias",
                 Estado::Aviso,
                 format!(
-                    "{}; reparte reglas entre capas o recórtalas antes de llegar al tope (por encima, el modelo no puede leer la capa entera)",
+                    "{}; reparte reglas entre capas o recórtalas antes de llegar al tope (por encima, la capa no puede crecer y leerla exige varias llamadas)",
                     avisos.join("; ")
                 ),
                 None,

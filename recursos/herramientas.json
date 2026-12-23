@@ -502,7 +502,7 @@
     },
     {
       "name": "get_preferences",
-      "description": "Lee las preferencias del usuario en MARKDOWN (cada una con su id #NN). Las preferencias están repartidas en CAPAS: la capa `base` (cómo quiere el usuario que se trabaje, se carga siempre) y capas por tema (un lenguaje, una familia de proyecto, una actividad) que se piden por su nombre cuando vas a trabajar en ese tema. Sin parámetros: la capa base más el índice de las demás capas (CARRIL PULL: en clientes sin inyección automática, cárgalas AL ARRANCAR la sesión; con hook o espejo ya llegan, no la llames de rutina). `capa: \"<nombre>\"`: esa capa entera (`base` incluida). `capa` con `repaso: true`: modo REPASO, que antepone la revisión vigente, la lista de capas con su tamaño y las instrucciones de cómo guardar o cambiar una preferencia; es el paso previo obligatorio de set_preference. `historial: true`: las últimas revisiones del conjunto (número, fecha, origen y resumen). Devuelve markdown, no JSON.",
+      "description": "Lee las preferencias del usuario en MARKDOWN (cada una con su id #NN). Las preferencias están repartidas en CAPAS: la capa `base` (cómo quiere el usuario que se trabaje, se carga siempre) y capas por tema (un lenguaje, una familia de proyecto, una actividad) que se piden por su nombre cuando vas a trabajar en ese tema. Sin parámetros: la capa base más el índice de las demás capas (CARRIL PULL: en clientes sin inyección automática, cárgalas AL ARRANCAR la sesión; con hook o espejo ya llegan, no la llames de rutina). `capa: \"<nombre>\"`: esa capa entera (`base` incluida). `capa` con `repaso: true`: modo REPASO, que antepone la revisión vigente, la lista de capas con su tamaño y las instrucciones de cómo guardar o cambiar una preferencia; es el paso previo obligatorio de set_preference. `historial: true`: las últimas revisiones del conjunto (número, fecha, origen y resumen). Si una lectura no cabe en una respuesta llega en partes: cada una dice cómo pedir la siguiente con `parte`. Devuelve markdown, no JSON.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -517,6 +517,11 @@
           "historial": {
             "type": "boolean",
             "description": "Lista las últimas revisiones del conjunto de preferencias. No se combina con `capa` ni con `repaso`."
+          },
+          "parte": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Número de la parte a leer (desde 1) cuando la lectura llega en varias. Sin ella, la primera."
           }
         }
       }

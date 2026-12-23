@@ -31,7 +31,7 @@
 //! [`Leccion`], [`Motivo`], [`Resumen`], [`simular`], [`Simulacion`], [`Tocada`], [`Cuenta`], [`Destino`],
 //! [`Instantanea`], [`revision_vigente`], [`listar_revisiones`], [`leer_revision`],
 //! [`ResumenDeRevision`], [`RevisionGuardada`], [`preparar`], [`aplicar`], [`aplicar_en_persona`],
-//! [`Aplicado`], [`Propuesta`] y [`Repaso`]; `guardar_preferencia` solo con `cargo test`).
+//! [`Aplicado`], [`Propuesta`], [`Repaso`] y [`Parte`]; `guardar_preferencia` solo con `cargo test`).
 
 pub mod aplicacion;
 pub mod cuentas;
@@ -55,7 +55,7 @@ pub use historial::{
 pub use instantanea::Instantanea;
 pub use plan::{NuevaEntrada, Operacion, Plan};
 pub use propuestas::{Propuesta, Propuesto};
-pub use repaso::Repaso;
+pub use repaso::{Parte, Repaso};
 pub use simulacion::{simular, Simulacion, Tocada};
 pub use textos::{
     medida_del_cuerpo, palabras, Leccion, Motivo, Resumen, Trigger, CUANDO_PALABRAS_AVISO,
@@ -73,8 +73,9 @@ use super::modelo::{tipo_preferencia, CampoFila};
 use super::transaccion::Lectura;
 use crate::error::{ErrorAlmacen, MotivoPreferencias};
 
-/// Tope de una capa (base incluida), en caracteres según [`medida_de_capa`]. Por encima, Claude
-/// Code desvía la respuesta de una herramienta a un fichero y el modelo no la lee (spec §2).
+/// Tope de una capa (base incluida), en caracteres según [`medida_de_capa`], y de cualquier respuesta
+/// de las herramientas de preferencias. Por encima, Claude Code desvía la respuesta a un fichero y el
+/// modelo no la lee (spec §2): lo que no cabe se entrega en partes.
 pub const TOPE_DE_CAPA: usize = 40_000;
 
 /// Caracteres que se suman por entrada a su `trigger` y su `lesson` al medir una capa: acotan la

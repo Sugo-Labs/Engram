@@ -16,18 +16,21 @@
 //! - aquí: una capa ([`render_capa`]) y «base más índice» ([`render_base_e_indice`]), que es lo
 //!   que cargan el arranque, el espejo, el carril en línea, los subagentes y `get_preferences()`;
 //! - [`indice`]: el bloque «Capas bajo demanda»;
+//! - [`partes`]: el reparto de una lectura que no cabe en una sola respuesta;
 //! - [`antes_y_despues`]: lo que se enseña al usuario antes de confirmar un plan;
 //! - [`frases`]: el corte en frases y su comparación.
 //!
 //! Puerta pública: [`render_capa`], [`render_base_e_indice`], [`render_indice_de_capas`],
-//! [`render_antes_y_despues`] y [`acotar_respuesta`].
+//! [`render_antes_y_despues`] y [`render_lectura`] con su [`Lectura`].
 
 mod antes_y_despues;
 mod frases;
 mod indice;
+mod partes;
 
 pub use antes_y_despues::render_antes_y_despues;
 pub use indice::render_indice_de_capas;
+pub use partes::{render_lectura, Lectura};
 
 use crate::almacen::capas::NombreDeCapa;
 use crate::almacen::preferencias::{nombre_visible, Conjunto, Entrada};
@@ -40,56 +43,45 @@ use crate::almacen::preferencias::{nombre_visible, Conjunto, Entrada};
 /// nombre. Una capa que no está en el registro tampoco tiene entradas y da el mismo texto de capa
 /// vacía: pedir una inexistente es asunto de quien llama, que lo valida antes.
 pub fn render_capa(conjunto: &Conjunto, capa: Option<&NombreDeCapa>) -> String {
-    let cuerpo = cuerpo_de_capa(conjunto, capa);
-    let n = entradas_de(conjunto, capa).count();
+    bloques_de_capa(conjunto, capa).concat()
+}
+
+/// [`render_capa`] en trozos, uno por entrada: unidos son el render entero. El título va con la
+/// primera entrada para que un reparto en partes no lo deje solo.
+fn bloques_de_capa(conjunto: &Conjunto, capa: Option<&NombreDeCapa>) -> Vec<String> {
     let titulo = titulo_de_capa(capa);
-    if n == 0 {
-        return match capa {
+    let mut bloques = entradas_en_bloques(conjunto, capa);
+    let n = bloques.len();
+    match bloques.first_mut() {
+        Some(primero) => primero.insert_str(0, &format!("**{titulo} ({n})**\n\n")),
+        None => bloques.push(match capa {
             None => format!("**{titulo}**\n\n(no hay preferencias guardadas)"),
             Some(_) => format!("**{titulo}**\n\n(la capa no tiene entradas)"),
-        };
+        }),
     }
-    format!("**{titulo} ({n})**\n\n{cuerpo}")
+    bloques
 }
 
 /// La capa base más el índice de las demás: lo que carga todo canal de arranque. Sin capas en el
 /// registro es exactamente el render de la base (el índice vacío no aparece, ni su título).
 pub fn render_base_e_indice(conjunto: &Conjunto) -> String {
-    let mut texto = render_capa(conjunto, None);
+    bloques_de_base_e_indice(conjunto).concat()
+}
+
+/// [`render_base_e_indice`] en trozos, como [`bloques_de_capa`]; el índice es el último.
+fn bloques_de_base_e_indice(conjunto: &Conjunto) -> Vec<String> {
+    let mut bloques = bloques_de_capa(conjunto, None);
     let indice = render_indice_de_capas(conjunto);
     if !indice.is_empty() {
         // La base acaba en salto de línea salvo cuando está vacía (mensaje de una línea): se
         // normaliza para que el índice siempre quede separado por UNA línea en blanco.
-        if !texto.ends_with('\n') {
-            texto.push('\n');
-        }
-        texto.push('\n');
-        texto.push_str(&indice);
+        let acaba_en_salto = bloques.last().is_some_and(|b| b.ends_with('\n'));
+        bloques.push(format!(
+            "{}{indice}",
+            if acaba_en_salto { "\n" } else { "\n\n" }
+        ));
     }
-    texto
-}
-
-/// Recorta `texto` a `tope` caracteres para que ninguna respuesta pase del tope de capa (por encima,
-/// Claude Code desvía la respuesta a un fichero y el modelo no la lee). Corta en un salto de línea
-/// y añade el aviso; devuelve también si recortó, porque una lectura recortada NO cuenta como
-/// repaso (el modelo no ha visto la capa entera).
-///
-/// Solo actúa con una capa que YA estaba por encima del tope (el tope se impone al crecer, no a lo
-/// que existía antes); con el motor en uso normal no recorta nunca.
-pub fn acotar_respuesta(texto: String, tope: usize) -> (String, bool) {
-    if texto.chars().count() <= tope {
-        return (texto, false);
-    }
-    let aviso = format!(
-        "\n\n[Respuesta recortada: supera el tope de {tope} caracteres. Pide al usuario que reduzca la capa desde el panel o la extensión.]"
-    );
-    let cabida = tope.saturating_sub(aviso.chars().count());
-    let corte = texto
-        .char_indices()
-        .nth(cabida)
-        .map_or(texto.len(), |(i, _)| i);
-    let hasta = texto[..corte].rfind('\n').unwrap_or(corte);
-    (format!("{}{aviso}", &texto[..hasta]), true)
+    bloques
 }
 
 /// Entradas del conjunto que pertenecen a `capa`, en orden canónico.
@@ -114,18 +106,17 @@ fn titulo_de_capa(capa: Option<&NombreDeCapa>) -> String {
     }
 }
 
-/// Las entradas de la capa, una tras otra. Es la parte cuya longitud acota
+/// Las entradas de la capa, una por bloque. Es la parte cuya longitud acota
 /// [`crate::almacen::preferencias::medida_de_capa`]: la decoración de cada entrada (cabecera con
-/// `#id`, separador y saltos) cabe en `SOBRECOSTE_POR_ENTRADA`, y por eso una capa que pasa el tope
-/// al medirla no puede pasarlo al renderizarla.
-fn cuerpo_de_capa(conjunto: &Conjunto, capa: Option<&NombreDeCapa>) -> String {
-    let mut lineas: Vec<String> = Vec::new();
-    for e in entradas_de(conjunto, capa) {
-        lineas.push(format!("**#{} · {}**", e.id, e.trigger));
-        lineas.push(e.lesson.clone());
-        lineas.push(String::new());
-    }
-    lineas.join("\n")
+/// `#id`, separador y saltos) cabe en `SOBRECOSTE_POR_ENTRADA`.
+fn entradas_en_bloques(conjunto: &Conjunto, capa: Option<&NombreDeCapa>) -> Vec<String> {
+    entradas_de(conjunto, capa)
+        .enumerate()
+        .map(|(i, e)| {
+            let separador = if i == 0 { "" } else { "\n" };
+            format!("{separador}**#{} · {}**\n{}\n", e.id, e.trigger, e.lesson)
+        })
+        .collect()
 }
 
 #[cfg(test)]

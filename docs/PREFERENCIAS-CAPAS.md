@@ -9,7 +9,7 @@ Las preferencias son filas de `memories` con `type='preference'` y viven en la b
 - **Capa base** (implícita, `capa` NULL): cómo se quiere que se trabaje. Se carga siempre.
 - **Capas por tema**: un registro cerrado en la tabla `capas`. Nombre `[a-z0-9-]` de 1 a 32 caracteres y distinto de `base`; `cuando` es una línea de hasta 200 caracteres que dice cuándo cargarla; `ficheros` es una lista de hasta 32 patrones (`*`, `**`, `?`, sin distinguir mayúsculas, sobre la ruta con `/`). Con `ficheros` vacío la capa no tiene freno. Crear una capa es una operación explícita del plan.
 - **Orden**: dentro de cada capa, por `orden` ascendente con los NULL al final y, a igualdad, por `id`. Tocar una preferencia sin cambiarla no altera ningún render.
-- **Tope**: 40.000 caracteres por capa (más 48 por entrada de sobrecoste de formato). Por encima, Claude Code desvía la respuesta de una herramienta a un fichero y el modelo no la lee. Un plan que dejaría una capa por encima se rechaza diciendo cuál; `engram verificar` avisa de una capa al 90 % del tope.
+- **Tope**: 40.000 caracteres por capa (más 48 por entrada de sobrecoste de formato). Por encima, Claude Code desvía la respuesta de una herramienta a un fichero y el modelo no la lee; una capa que ya estaba por encima se lee en partes y se puede reducir, pero no ampliar. Un plan que dejaría una capa por encima se rechaza diciendo cuál; `engram verificar` avisa de una capa al 90 % del tope.
 
 ## Esquema 3 y copia previa
 
@@ -47,14 +47,14 @@ Una preferencia solo puede desaparecer por `fundir`, `partir` o `retirar`, y las
 
 **Modelo: `set_preference`, en dos pasos.**
 
-1. Proponer: `{ plan, revision, resumen? }`. El motor rechaza si `revision` no es la vigente (otra sesión guardó: hay que volver a leer) o si la sesión no ha leído en modo repaso TODAS las capas en esa revisión (nombra las que faltan). Si pasa, valida y simula el plan sin aplicarlo, guarda la propuesta y devuelve el «antes y después» compuesto por el motor (de una entrada que cambia, solo las frases quitadas y añadidas; las nuevas y las retiradas, enteras; de las fundidas o partidas, las frases que no pasan literales a ningún destino; avisa sin rechazar de un «Cuándo» de más de 25 palabras o un cuerpo de más de 900 caracteres), más un `token` y la orden de enseñarlo literal al usuario y esperar.
+1. Proponer: `{ plan, revision, resumen? }`. El motor rechaza si `revision` no es la vigente (otra sesión guardó: hay que volver a leer) o si la sesión no ha leído en modo repaso TODAS las capas en esa revisión (nombra las que faltan y, de una capa leída a medias, qué partes). Si pasa, valida y simula el plan sin aplicarlo, guarda la propuesta y devuelve el «antes y después» compuesto por el motor (de una entrada que cambia, solo las frases quitadas y añadidas; las nuevas y las retiradas, enteras; de las fundidas o partidas, las frases que no pasan literales a ningún destino; avisa sin rechazar de un «Cuándo» de más de 25 palabras o un cuerpo de más de 900 caracteres), más un `token` y la orden de enseñarlo literal al usuario y esperar.
 2. Confirmar: `{ confirmar: "<token>" }`. Aplica si la propuesta existe, no ha caducado y la revisión sigue siendo la suya; devuelve la revisión nueva y regenera el espejo.
 
 La llamada antigua `{ trigger, lesson }` no escribe nada: responde con el procedimiento. `edit_preference` y `delete_preference` ya no existen; retocar y retirar son operaciones del plan. El catálogo es de 17 herramientas.
 
 **Propuestas.** Hay una viva por sesión MCP (una nueva sustituye a la anterior), caduca a las 24 horas y confirmar la consume. Dos propuestas sobre la misma revisión: la segunda en confirmar se rechaza y pide volver a leer.
 
-**Repaso obligatorio.** `get_preferences(capa: "<nombre>", repaso: true)` antepone la revisión vigente, la lista de capas con su número de entradas y tamaño, y las instrucciones del repaso (`recursos/repaso-preferencias.md`, el mismo texto para cualquier cliente). Anota en memoria, por sesión MCP, qué capas se han leído y en qué revisión; si otra sesión guarda un cambio, las anotaciones anteriores dejan de valer. Vive en el lado de las herramientas y no en `marcas_de_hook` porque el manejador MCP solo conoce el identificador de su proceso, no el `session_id` de los hooks.
+**Repaso obligatorio.** `get_preferences(capa: "<nombre>", repaso: true)` antepone la revisión vigente, la lista de capas con su número de entradas y tamaño, y las instrucciones del repaso (`recursos/repaso-preferencias.md`, el mismo texto para cualquier cliente). Anota en memoria, por sesión MCP, qué capas (y qué partes de cada una) se han leído y en qué revisión; una capa cuenta como leída cuando se han leído todas sus partes; si otra sesión guarda un cambio, las anotaciones anteriores dejan de valer. Vive en el lado de las herramientas y no en `marcas_de_hook` porque el manejador MCP solo conoce el identificador de su proceso, no el `session_id` de los hooks.
 
 **Humana: `admin.preferenciasAplicar`.** Método del demonio para el panel y la extensión de VS Code (ver [daemon-ipc.md](daemon-ipc.md)). Acepta el mismo plan, pasa por el mismo dueño (validación, cuentas, instantánea) y no exige repaso ni propuesta: quien pulsa «borrar» sobre una fila que está viendo ya ha decidido. La revisión queda con origen `panel` o `extension`. Las rutas REST de preferencias del panel (`POST /mcp/set_preference`, `/mcp/edit_preference` y `/mcp/delete_preference`) siguen existiendo como adaptadores finos de esa puerta: cada una construye un plan de una operación.
 
@@ -66,6 +66,7 @@ La llamada antigua `{ trigger, lesson }` no escribe nada: responde con el proced
 - `capa`: esa capa entera (`base` incluida).
 - `capa` con `repaso: true`: modo repaso, descrito arriba.
 - `historial: true`: últimas revisiones (número, fecha, origen y resumen). No se combina con `capa`.
+- `parte: <n>`: la parte `n` de una lectura que no cabe en una respuesta. Ninguna respuesta pasa de 40.000 caracteres, cabecera del repaso incluida: lo que no cabe se corta entre preferencias completas y cada parte dice la llamada exacta que pide la siguiente. Una lectura que cabe sale entera, sin nada añadido.
 
 El espejo (`~/.claude/engram-preferences.md`), el carril en línea del hook de prompt y el arranque de subagentes usan el mismo render: capa base más el bloque «Capas bajo demanda», una línea por capa con su nombre, número de entradas, cuándo cargarla, la llamada exacta y, si tiene patrones, el aviso de que tiene freno. Con el registro de capas vacío el bloque no aparece.
 

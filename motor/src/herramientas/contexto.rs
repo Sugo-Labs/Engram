@@ -31,7 +31,7 @@
 //! [`Efectos`], [`EventoCanario`].
 
 use super::entorno::EntornoHerramientas;
-use crate::almacen::preferencias::{Conjunto, Repaso, Revision};
+use crate::almacen::preferencias::{Conjunto, Parte, Repaso, Revision};
 use crate::almacen::{Almacen, IdMemoria};
 use crate::demonio::sesiones::{Ambito, Origen};
 use crate::embeddings::proveedor::ProveedorEmbebedor;
@@ -126,8 +126,8 @@ pub trait SesionDeRender {
 pub trait SesionDePreferencias {
     /// Identificador de la sesión MCP (el que la tubería manda en cada `tool.call`).
     fn identificador(&self) -> &str;
-    /// Anota que `capa` se ha leído en modo repaso en `revision`.
-    fn anotar_repaso(&self, capa: &str, revision: Revision);
+    /// Anota que la `parte` de `capa` se ha leído en modo repaso en `revision`.
+    fn anotar_repaso(&self, capa: &str, revision: Revision, parte: Parte);
     /// ¿Ha repasado la sesión todas las capas de `conjunto` en su revisión vigente?
     ///
     /// # Errors
@@ -157,8 +157,8 @@ impl SesionDePreferencias for RepasoEnMemoria {
     fn identificador(&self) -> &str {
         self.id
     }
-    fn anotar_repaso(&self, capa: &str, revision: Revision) {
-        bloquear(&self.repaso).anotar(capa, revision);
+    fn anotar_repaso(&self, capa: &str, revision: Revision, parte: Parte) {
+        bloquear(&self.repaso).anotar(capa, revision, parte);
     }
     fn exigir_repaso(&self, conjunto: &Conjunto) -> Result<(), ErrorAlmacen> {
         bloquear(&self.repaso).exigir(conjunto)

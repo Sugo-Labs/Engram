@@ -40,7 +40,7 @@ use super::admin::{no_implementado, respuesta_reload};
 use super::texto_recortado;
 use crate::adn::compositor::{render_bloque, Seleccion};
 use crate::adn::Adn;
-use crate::almacen::preferencias::{Conjunto, Revision};
+use crate::almacen::preferencias::{Conjunto, Parte, Revision};
 use crate::almacen::IdMemoria;
 use crate::compat_js::ahora_ms;
 use crate::demonio::estado::Estado;
@@ -225,9 +225,9 @@ impl SesionDePreferencias for PreferenciasDeSesion<'_> {
     fn identificador(&self) -> &str {
         self.id
     }
-    fn anotar_repaso(&self, capa: &str, revision: Revision) {
+    fn anotar_repaso(&self, capa: &str, revision: Revision, parte: Parte) {
         self.sesiones
-            .resolver(self.id, |s| s.repaso.anotar(capa, revision));
+            .resolver(self.id, |s| s.repaso.anotar(capa, revision, parte));
     }
     fn exigir_repaso(&self, conjunto: &Conjunto) -> Result<(), ErrorAlmacen> {
         self.sesiones

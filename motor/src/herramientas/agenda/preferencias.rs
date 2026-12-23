@@ -13,8 +13,9 @@
 //!   revisión (lo que `set_preference` exige después, ver [`super::propuesta`]);
 //! - `historial: true`: las últimas revisiones (número, fecha, origen y resumen).
 //!
-//! Ninguna respuesta pasa del tope de capa ([`acotar_respuesta`]); una lectura en repaso que hubo
-//! que recortar NO se anota como repasada, porque el modelo no vio la capa entera.
+//! Ninguna respuesta pasa del tope de capa: lo que no cabe se entrega en partes ([`render_lectura`]),
+//! que se piden con `parte`. En repaso se anota solo la parte entregada, porque el modelo no ha visto
+//! las demás.
 //!
 //! Puerta pública: [`get_preferences`].
 
@@ -23,11 +24,11 @@ use super::super::respuesta::Respuesta;
 use crate::almacen::capas::NombreDeCapa;
 use crate::almacen::preferencias::{
     capa_desde_texto, leer_conjunto, listar_revisiones, medida_de_capa, nombre_visible, Conjunto,
-    TOPE_DE_CAPA,
+    Parte, TOPE_DE_CAPA,
 };
-use crate::compat_js::iso_desde_ms;
+use crate::compat_js::{es_entero_js, iso_desde_ms};
 use crate::error::ErrorAlmacen;
-use crate::formato::preferencias::{acotar_respuesta, render_base_e_indice, render_capa};
+use crate::formato::preferencias::{render_lectura, Lectura};
 use crate::json::Valor;
 use crate::recursos::instrucciones_de_repaso;
 
@@ -39,8 +40,8 @@ const REVISIONES_EN_HISTORIAL: usize = 30;
 enum Pedido {
     /// `historial: true`.
     Historial,
-    /// Una lectura del conjunto.
-    Conjunto(Forma),
+    /// Una lectura del conjunto y qué parte de ella (desde 1).
+    Conjunto(Forma, usize),
 }
 
 /// Qué parte del conjunto se lee.
@@ -60,6 +61,17 @@ fn booleano(args: &Valor, campo: &str) -> Result<bool, String> {
     }
 }
 
+/// La parte pedida: entero desde 1; ausente es la primera.
+fn numero_de_parte(args: &Valor) -> Result<Option<usize>, String> {
+    match args.campo("parte") {
+        None | Some(Valor::Nulo) => Ok(None),
+        Some(Valor::Numero(n)) if es_entero_js(*n) && *n >= 1.0 && *n <= f64::from(u32::MAX) => {
+            Ok(Some(*n as usize))
+        }
+        Some(_) => Err("parte debe ser un entero a partir de 1".to_owned()),
+    }
+}
+
 /// Interpreta los argumentos. Las combinaciones que no tienen sentido se rechazan con su razón en
 /// vez de ignorar en silencio un parámetro (el modelo creería haber pedido otra cosa).
 fn pedido_de(args: &Valor) -> Result<Pedido, String> {
@@ -70,9 +82,14 @@ fn pedido_de(args: &Valor) -> Result<Pedido, String> {
     };
     let repaso = booleano(args, "repaso")?;
     let historial = booleano(args, "historial")?;
+    let pedida = numero_de_parte(args)?;
+    if historial && pedida.is_some() {
+        return Err("historial: true no se combina con parte".to_owned());
+    }
+    let parte = pedida.unwrap_or(1);
     match (capa, repaso, historial) {
-        (None, false, false) => Ok(Pedido::Conjunto(Forma::BaseEIndice)),
-        (Some(capa), repaso, false) => Ok(Pedido::Conjunto(Forma::Capa { capa, repaso })),
+        (None, false, false) => Ok(Pedido::Conjunto(Forma::BaseEIndice, parte)),
+        (Some(capa), repaso, false) => Ok(Pedido::Conjunto(Forma::Capa { capa, repaso }, parte)),
         (None, true, false) => {
             Err("repaso: true exige indicar la capa (capa: \"<nombre>\")".to_owned())
         }
@@ -172,39 +189,46 @@ pub fn get_preferences<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respu
         Ok(p) => p,
         Err(m) => return fallo(m),
     };
-    let forma = match pedido {
+    let (forma, numero) = match pedido {
         Pedido::Historial => {
             return match render_historial(cx.base) {
-                Ok(t) => Respuesta::Texto(acotar_respuesta(t, TOPE_DE_CAPA).0),
+                Ok(t) => Respuesta::Texto(t),
                 Err(e) => fallo(e.mensaje_cliente()),
             }
         }
-        Pedido::Conjunto(forma) => forma,
+        Pedido::Conjunto(forma, numero) => (forma, numero),
     };
     let conjunto = match cx.base.con(|a| a.leer(leer_conjunto)) {
         Ok(c) => c,
         Err(e) => return fallo(e.mensaje_cliente()),
     };
-    let (texto, repaso_de) = match forma {
-        Forma::BaseEIndice => (render_base_e_indice(&conjunto), None),
+    let (capa, repaso) = match forma {
+        Forma::BaseEIndice => (None, None),
         Forma::Capa { capa, repaso } => match capa_existente(&conjunto, &capa) {
             Err(e) => return fallo(e.mensaje_cliente()),
-            Ok(c) if repaso => {
-                let texto = format!(
-                    "{}{}",
-                    cabecera_de_repaso(&conjunto),
-                    render_capa(&conjunto, c.as_ref())
-                );
-                (texto, Some(nombre_visible(c.as_ref()).to_owned()))
-            }
-            Ok(c) => (render_capa(&conjunto, c.as_ref()), None),
+            Ok(c) => (Some(c), repaso.then(|| cabecera_de_repaso(&conjunto))),
         },
     };
-    let (texto, recortada) = acotar_respuesta(texto, TOPE_DE_CAPA);
-    // Anotar SOLO lo que el modelo vio entero: un repaso recortado no puede habilitar una propuesta
-    // sobre una capa que no leyó.
-    if let (Some(capa), false) = (repaso_de, recortada) {
-        cx.preferencias.anotar_repaso(&capa, conjunto.revision);
+    let lectura = match (&capa, &repaso) {
+        (None, _) => Lectura::BaseEIndice,
+        (Some(c), None) => Lectura::Capa(c.as_ref()),
+        (Some(c), Some(cabecera)) => Lectura::Repaso {
+            capa: c.as_ref(),
+            cabecera,
+        },
+    };
+    let mut partes = render_lectura(&conjunto, lectura, TOPE_DE_CAPA);
+    let total = partes.len();
+    let Some(parte) = Parte::nueva(numero, total) else {
+        return fallo(format!(
+            "no existe la parte {numero}: esta lectura tiene {total} en la revisión {}",
+            conjunto.revision
+        ));
+    };
+    // Anotar SOLO lo que el modelo recibe: una parte no puede habilitar una propuesta sobre el resto.
+    if let Lectura::Repaso { capa, .. } = lectura {
+        cx.preferencias
+            .anotar_repaso(nombre_visible(capa), conjunto.revision, parte);
     }
-    Respuesta::Texto(texto)
+    Respuesta::Texto(partes.swap_remove(numero - 1))
 }

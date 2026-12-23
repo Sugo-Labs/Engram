@@ -26,6 +26,8 @@
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.30): el genoma suma el reflejo adn-041 y adn-038 se acorta. El oráculo se editó a propósito en esos textos; NO se regenera.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros; también el aviso de operación desconocida y el final de un alta. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (lectura por partes): la descripción de `get_preferences` y su parámetro `parte` son nuevos. `mcp-reales.json` se editó a propósito en esos textos; NO se regenera.
 
 mod paridad;
 

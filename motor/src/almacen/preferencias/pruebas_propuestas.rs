@@ -323,7 +323,7 @@ fn proponer_con_el_repaso_completo_pasa() {
     let (mut a, ids) = con_reloj(&dir);
     let c = conjunto(&mut a);
     let mut repaso = Repaso::nuevo();
-    repaso.anotar("base", c.revision);
+    repaso.anotar("base", c.revision, Parte::nueva(1, 1).unwrap());
     let p = plan(&format!(
         r#"[{{"op":"retirar","id":{},"motivo":"m"}}]"#,
         ids[0]

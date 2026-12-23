@@ -201,7 +201,7 @@ fn la_decoracion_de_cada_entrada_cabe_en_el_sobrecoste_de_la_medida() {
         .collect();
     let c = conjunto_en_capas(vec![capa_de("rust", "c", &[])], &entradas);
     for capa in [None, Some(NombreDeCapa::nuevo("rust").unwrap())] {
-        let cuerpo = cuerpo_de_capa(&c, capa.as_ref());
+        let cuerpo = entradas_en_bloques(&c, capa.as_ref()).concat();
         let medida = medida_de_capa(&c.entradas, capa.as_ref());
         assert!(
             cuerpo.chars().count() <= medida,
@@ -212,7 +212,7 @@ fn la_decoracion_de_cada_entrada_cabe_en_el_sobrecoste_de_la_medida() {
     // Por entrada, con el peor id: la decoración es la cabecera `**#id · `, el cierre `**`, y
     // tres saltos de línea; cabe de sobra en el sobrecoste.
     let peor = conjunto_en_capas(vec![], &[(i64::MAX, None, None, "", "")]);
-    let decoracion = cuerpo_de_capa(&peor, None).chars().count();
+    let decoracion = entradas_en_bloques(&peor, None).concat().chars().count();
     assert!(
         decoracion <= SOBRECOSTE_POR_ENTRADA,
         "decoración real de {decoracion} caracteres frente a {SOBRECOSTE_POR_ENTRADA}"
@@ -351,24 +351,6 @@ fn restaurar_cita_la_revision_en_lo_que_retira() {
     .unwrap();
     let texto = render_antes_y_despues(&antes, &s);
     assert!(texto.contains("retirada al restaurar la revisión 3"));
-}
-
-#[test]
-fn una_respuesta_dentro_del_tope_no_se_toca_y_una_pasada_se_recorta_en_un_salto_de_linea() {
-    let corta = "una linea\notra".to_string();
-    assert_eq!(super::acotar_respuesta(corta.clone(), 100), (corta, false));
-    let larga = "línea de relleno con tildes ñ\n".repeat(200);
-    let (recortada, recorto) = super::acotar_respuesta(larga, 1_000);
-    assert!(recorto);
-    assert!(
-        recortada.chars().count() <= 1_000,
-        "{}",
-        recortada.chars().count()
-    );
-    assert!(recortada.contains("[Respuesta recortada: supera el tope de 1000 caracteres."));
-    // Corta en un salto de línea: ninguna línea de relleno queda a medias.
-    let cuerpo = recortada.split("\n\n[Respuesta recortada").next().unwrap();
-    assert!(cuerpo.lines().all(|l| l == "línea de relleno con tildes ñ"));
 }
 
 #[test]

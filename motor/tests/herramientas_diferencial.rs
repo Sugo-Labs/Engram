@@ -21,6 +21,8 @@
 //! DIFERENCIA DELIBERADA CON NODE (guía de preferencias): la descripción de `set_preference` remite a la guía del genoma. El oráculo se editó a propósito en esa frase; NO se regenera.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (vida de los pendientes): la descripción y los parámetros de `pending` son otros. El oráculo se editó a propósito en esos textos; NO se regenera.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (lectura por partes): la descripción de `get_preferences` y su parámetro `parte` son nuevos. El oráculo se editó a propósito en esos textos; NO se regenera.
 
 mod comun;
 

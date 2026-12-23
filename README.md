@@ -232,7 +232,7 @@ Tus preferencias (cómo quieres que trabaje el asistente) no entran todas siempr
 - **Freno**: una capa puede declarar qué ficheros la delatan (por ejemplo `*.rs`). Si el asistente va a escribir uno de ellos con Claude Code sin haber cargado esa capa, el motor deniega la escritura y le ordena cargarla; cada peón carga las suyas, y tras compactar la conversación se vuelve a exigir. Funciona solo en clientes cuyo hook de antes de usar una herramienta puede denegar. Si el freno falla por un error interno, deja pasar la escritura y lo cuenta en `engram verificar`. `ENGRAM_FRENO_CAPAS=0` lo apaga.
 - **Guardar es proponer**: `set_preference` ya no guarda de golpe. El asistente repasa todas las capas, propone un plan (crear, retocar, mover, fundir, partir, retirar, ordenar capas), el motor enseña el antes y el después, y no se aplica nada hasta que dices que sí. La propuesta caduca a las 24 horas. Una preferencia solo desaparece dejando constancia de en qué se fundió o por qué se retiró.
 - **Historial**: cada cambio guarda una versión completa del conjunto y se puede volver a cualquiera (es una versión nueva, no borra nada). Lo que haces a mano desde el panel o la extensión de VS Code también queda en el historial, sin repaso ni propuesta.
-- **Tope**: 40.000 caracteres por capa; `engram verificar` avisa cuando una se acerca.
+- **Tope**: 40.000 caracteres por capa; `engram verificar` avisa cuando una se acerca. Si la tuya ya lo pasa, el asistente la lee en varias partes y puede reducirla o repartirla en capas; lo que no puede es ampliarla.
 
 Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFERENCIAS-CAPAS.md](docs/PREFERENCIAS-CAPAS.md).
 

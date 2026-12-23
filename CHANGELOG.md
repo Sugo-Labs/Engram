@@ -2,6 +2,14 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
+## [Sin publicar]
+
+### Corregido
+- **Con más de 40.000 caracteres en una capa de preferencias, el asistente ya puede cambiarlas.** Antes la lectura se cortaba, no contaba como repaso y se rechazaba cualquier cambio, incluso para reducir la capa.
+- `get_preferences` entrega en partes lo que no cabe en una respuesta, sin repetir ni saltar ninguna preferencia, y cada parte dice cómo pedir la siguiente. Los clientes que cargan así tus preferencias al arrancar ya pueden leerlas todas.
+- Si falta una parte por leer, `set_preference` dice cuál.
+- Una capa casi llena ya no se queda sin poder cambiarse por el espacio que ocupan las instrucciones del repaso.
+
 ## [5.2.0] — 2026-12-23
 
 ### Pendientes: ahora se dicen, se cierran y no se acumulan

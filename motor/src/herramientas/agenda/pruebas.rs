@@ -8,7 +8,9 @@ use super::super::{
     ejecutar, Contexto, EntornoHerramientas, Herramienta, PresupuestoAuto, RepasoEnMemoria,
     Respuesta, SesionDeRender, SinColmena,
 };
-use crate::almacen::preferencias::{guardar_preferencia, leer_conjunto, Conjunto, TOPE_DE_CAPA};
+use crate::almacen::preferencias::{
+    guardar_preferencia, leer_conjunto, medida_de_capa, Conjunto, TOPE_DE_CAPA,
+};
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::almacen::{Almacen, IdMemoria, Opciones};
 use crate::config::Config;
@@ -228,6 +230,17 @@ fn los_parametros_mal_puestos_se_rechazan_diciendo_por_que() {
             "historial: true no se combina",
         ),
         (r#"{"historial":1}"#, "historial debe ser booleano"),
+        (
+            r#"{"historial":true,"parte":1}"#,
+            "historial: true no se combina con parte",
+        ),
+        (r#"{"parte":0}"#, "parte debe ser un entero a partir de 1"),
+        (r#"{"parte":1.5}"#, "parte debe ser un entero a partir de 1"),
+        (r#"{"parte":"2"}"#, "parte debe ser un entero a partir de 1"),
+        (
+            r#"{"capa":"rust","parte":2}"#,
+            "no existe la parte 2: esta lectura tiene 1 en la revisión 1",
+        ),
     ] {
         let r = b.get(&s, args);
         assert!(r.error, "{args}");
@@ -496,27 +509,139 @@ fn un_antes_y_despues_que_no_cabe_entero_no_se_acepta_ni_deja_propuesta() {
     assert!(c.texto.contains("no hay ninguna propuesta viva"));
 }
 
-#[test]
-fn una_capa_por_encima_del_tope_se_lee_recortada_y_no_cuenta_como_repasada() {
+/// Banco con una base por encima del tope, como la de quien ya tenía muchas preferencias antes de
+/// las capas (el tope solo se impone al crecer): 94 entradas y unos 73.000 caracteres.
+fn con_base_pasada() -> (Banco, Vec<IdMemoria>) {
     let b = Banco::nuevo();
-    // Preexistente (sembrada por fuera del plan): el tope solo se impone al crecer.
-    b.sembrar(&[
-        ("grande uno", &"x".repeat(25_000)),
-        ("grande dos", &"y".repeat(25_000)),
-    ]);
+    let filas: Vec<(String, String)> = (0..94)
+        .map(|i| {
+            (
+                format!("situación {i}"),
+                format!("regla {i} {}", "ñ".repeat(715)),
+            )
+        })
+        .collect();
+    let textos: Vec<(&str, &str)> = filas.iter().map(|(t, l)| (&**t, &**l)).collect();
+    let ids = b.sembrar(&textos);
+    assert!(medida_de_capa(&b.conjunto().entradas, None) > 72_000);
+    (b, ids)
+}
+
+/// Lee la base siguiendo lo que dice cada respuesta, como haría el modelo, y devuelve las partes.
+fn leer_siguiendo(b: &Banco, s: &RepasoEnMemoria, args: &str) -> Vec<String> {
+    let mut partes = vec![b.get(s, &format!("{{{args}}}")).texto];
+    while partes.last().unwrap().contains("NO está completa") {
+        let n = partes.len() + 1;
+        assert!(partes.last().unwrap().contains(&format!("parte: {n})")));
+        let coma = if args.is_empty() { "" } else { "," };
+        let r = b.get(s, &format!(r#"{{{args}{coma}"parte":{n}}}"#));
+        assert!(!r.error, "{}", r.texto);
+        partes.push(r.texto);
+    }
+    partes
+}
+
+#[test]
+fn una_capa_por_encima_del_tope_se_lee_entera_por_partes_y_se_puede_reducir() {
+    let (b, ids) = con_base_pasada();
     let s = RepasoEnMemoria::nueva("S1");
-    let r = b.get(&s, r#"{"capa":"base"}"#);
+    let plan = format!(
+        r#"{{"revision":0,"plan":[{{"op":"retirar","id":{},"motivo":"sobra"}}]}}"#,
+        ids[0]
+    );
+    for args in ["", r#""capa":"base""#, r#""capa":"base","repaso":true"#] {
+        let e = b.set(&s, &plan);
+        assert!(e.error && e.texto.contains("«base»"), "{}", e.texto);
+        let partes = leer_siguiendo(&b, &s, args);
+        assert!(partes.len() > 1);
+        assert!(partes.iter().all(|p| p.chars().count() <= TOPE_DE_CAPA));
+        for id in &ids {
+            let cabecera = format!("**#{id} · ");
+            let veces: usize = partes.iter().map(|p| p.matches(&cabecera).count()).sum();
+            assert_eq!(veces, 1, "#{id}");
+        }
+    }
+    let p = b.set(&s, &plan);
+    assert!(!p.error, "{}", p.texto);
+    let c = b.set(&s, &format!(r#"{{"confirmar":"{}"}}"#, token_de(&p.texto)));
+    assert!(!c.error, "{}", c.texto);
+    assert_eq!(b.conjunto().entradas.len(), 93);
+}
+
+#[test]
+fn con_una_parte_sin_leer_se_rechaza_nombrandola() {
+    let (b, ids) = con_base_pasada();
+    let s = RepasoEnMemoria::nueva("S1");
+    let plan = format!(
+        r#"{{"revision":0,"plan":[{{"op":"retirar","id":{},"motivo":"sobra"}}]}}"#,
+        ids[0]
+    );
+    b.get(&s, r#"{"capa":"base","repaso":true}"#);
+    let e = b.set(&s, &plan);
     assert!(
-        r.texto.chars().count() <= TOPE_DE_CAPA,
+        e.error && e.texto.contains("«base» (parte 2)"),
         "{}",
-        r.texto.chars().count()
+        e.texto
     );
-    assert!(r.texto.contains("[Respuesta recortada"), "...");
-    let r = b.get(&s, r#"{"capa":"base","repaso":true}"#);
-    assert!(r.texto.chars().count() <= TOPE_DE_CAPA);
-    let e = b.set(
-        &s,
-        r#"{"revision":0,"plan":[{"op":"retirar","id":1,"motivo":"m"}]}"#,
+    // Leerla sin `repaso` no la da por repasada.
+    b.get(&s, r#"{"capa":"base","parte":2}"#);
+    assert!(b.set(&s, &plan).error);
+    b.get(&s, r#"{"capa":"base","repaso":true,"parte":2}"#);
+    assert!(!b.set(&s, &plan).error);
+}
+
+#[test]
+fn si_otra_sesion_guarda_a_mitad_del_repaso_hay_que_empezar_de_nuevo() {
+    let (b, ids) = con_base_pasada();
+    let (s, otra) = (RepasoEnMemoria::nueva("S1"), RepasoEnMemoria::nueva("S2"));
+    b.get(&s, r#"{"capa":"base","repaso":true}"#);
+    leer_siguiendo(&b, &otra, r#""capa":"base","repaso":true"#);
+    let p = b.set(
+        &otra,
+        &format!(
+            r#"{{"revision":0,"plan":[{{"op":"retirar","id":{},"motivo":"m"}}]}}"#,
+            ids[1]
+        ),
     );
-    assert!(e.error && e.texto.contains("«base»"), "{}", e.texto);
+    assert!(
+        !b.set(
+            &otra,
+            &format!(r#"{{"confirmar":"{}"}}"#, token_de(&p.texto))
+        )
+        .error
+    );
+    b.get(&s, r#"{"capa":"base","repaso":true,"parte":2}"#);
+    let plan = format!(
+        r#"{{"revision":1,"plan":[{{"op":"retirar","id":{},"motivo":"m"}}]}}"#,
+        ids[0]
+    );
+    let e = b.set(&s, &plan);
+    assert!(
+        e.error && e.texto.contains("«base» (parte 1)"),
+        "{}",
+        e.texto
+    );
+    b.get(&s, r#"{"capa":"base","repaso":true}"#);
+    assert!(!b.set(&s, &plan).error);
+}
+
+#[test]
+fn una_capa_casi_llena_se_puede_repasar_aunque_la_cabecera_no_quepa_con_ella() {
+    let b = Banco::nuevo();
+    let ids = b.sembrar(&[
+        ("grande uno", &"x".repeat(19_800)),
+        ("grande dos", &"y".repeat(19_800)),
+    ]);
+    assert!(medida_de_capa(&b.conjunto().entradas, None) <= TOPE_DE_CAPA);
+    let s = RepasoEnMemoria::nueva("S1");
+    assert_eq!(leer_siguiendo(&b, &s, r#""capa":"base""#).len(), 1);
+    let partes = leer_siguiendo(&b, &s, r#""capa":"base","repaso":true"#);
+    assert_eq!(partes.len(), 2);
+    let plan = format!(
+        r#"{{"revision":0,"plan":[{{"op":"mover","id":{},"capa":"x"}}]}}"#,
+        ids[0]
+    );
+    // Pasa del repaso y llega a la validación del plan.
+    let e = b.set(&s, &plan);
+    assert!(e.error && !e.texto.contains("repasar"), "{}", e.texto);
 }
