@@ -24,19 +24,24 @@ pub(crate) fn rotar(ruta: &Path) -> bool {
 }
 
 /// Rota `ruta` si con `ancho` bytes más pasaría de `umbral`.
-///
+pub(crate) fn rotar_si_pasa(ruta: &Path, ancho: u64, umbral: u64) {
+    if pasa(ruta, ancho, umbral) {
+        rotar_si_sigue_pasando(ruta, ancho, umbral);
+    }
+}
+
+fn pasa(ruta: &Path, ancho: u64, umbral: u64) -> bool {
+    metadata(ruta).is_ok_and(|m| m.len().saturating_add(ancho) > umbral)
+}
+
 /// Se vuelve a medir con el cerrojo tomado: quien midió justo antes de que otro proceso rotara
 /// pondría el fichero recién estrenado encima de la generación anterior y la perdería entera. El que
 /// no consigue el cerrojo no espera: otro ya está rotando.
-pub(crate) fn rotar_si_pasa(ruta: &Path, ancho: u64, umbral: u64) {
-    let pasa = || metadata(ruta).is_ok_and(|m| m.len().saturating_add(ancho) > umbral);
-    if !pasa() {
-        return;
-    }
+fn rotar_si_sigue_pasando(ruta: &Path, ancho: u64, umbral: u64) {
     let Ok(vigente) = File::open(ruta) else {
         return;
     };
-    if vigente.try_lock().is_ok() && pasa() {
+    if vigente.try_lock().is_ok() && pasa(ruta, ancho, umbral) {
         rotar(ruta);
     }
 }
@@ -78,6 +83,20 @@ mod pruebas {
                 "vuelta {vuelta}"
             );
         }
+    }
+
+    /// Quien midió antes de que otro rotara llega aquí con el vigente recién estrenado.
+    #[test]
+    fn quien_midio_antes_de_que_otro_rotara_no_pisa_la_generacion_anterior() {
+        let c = Carpeta::nueva();
+        let ruta = c.ruta().join("r.log");
+        std::fs::write(generacion_anterior(&ruta), "lo de antes").unwrap();
+        std::fs::write(&ruta, "x\n").unwrap();
+        rotar_si_sigue_pasando(&ruta, 10, 100);
+        assert_eq!(
+            std::fs::read_to_string(generacion_anterior(&ruta)).unwrap(),
+            "lo de antes"
+        );
     }
 
     /// Justo en el tope no se rota; un fichero que aún no existe tampoco crea nada.
