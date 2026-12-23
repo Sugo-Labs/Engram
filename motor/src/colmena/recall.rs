@@ -60,7 +60,7 @@ pub struct DialesDelRecall {
     pub ventana_de_consola: Duration,
 }
 
-/// Un diál numérico en milisegundos por el lector único ([`Config::numero`], D-731): lo que el
+/// Un diál numérico en milisegundos por el lector único ([`Config::numero`]): lo que el
 /// catálogo no admite (no es un entero, o queda fuera de su rango) vale el de por defecto del
 /// catálogo, con aviso. Un plazo de 0 o negativo no puede acabar en un plazo mínimo; y el techo
 /// importa: un valor disparatado acabaría en una suma de `Instant` con desbordamiento (pánico)
@@ -373,7 +373,7 @@ mod pruebas {
 
     #[test]
     fn un_dial_que_el_catalogo_no_admite_cae_al_defecto() {
-        // D-731: lo que no es un entero del rango del catálogo vale el de por defecto, con aviso.
+        // Lo que no es un entero del rango del catálogo vale el de por defecto, con aviso.
         for malo in [
             "",
             "abc",
@@ -419,7 +419,7 @@ mod pruebas {
         // 200 - 150 = 50 < ventana (min(100, 120) = 100): sube a la ventana.
         assert_eq!(d.ventana_efectiva(), Duration::from_millis(100));
         assert_eq!(d.presupuesto_del_asker(), Duration::from_millis(100));
-        // Un presupuesto por debajo del mínimo del catálogo vale el de por defecto (D-731).
+        // Un presupuesto por debajo del mínimo del catálogo vale el de por defecto.
         let d = con(&[("ENGRAM_HIVE_RECALL_TIMEOUT_MS", "1")]);
         assert_eq!(d.ventana_efectiva(), Duration::from_millis(600));
     }

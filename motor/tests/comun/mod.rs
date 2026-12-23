@@ -4,7 +4,7 @@
 )]
 //! Andamiaje común de las pruebas de `motor/tests` y de `engram/tests` (que lo montan con `#[path]`).
 //!
-//! Ninguna lanza `node` (D-369: en la 5.0 Node sale del repositorio): las diferenciales leen
+//! Ninguna lanza `node`: las diferenciales leen
 //! oráculos CONGELADOS (`congelado.rs`: la respuesta que Node dio, grabada en `tests/datos/*_node.json`)
 //! y los procesos auxiliares que eran de Node se sustituyeron por Rust (el demonio falso de
 //! `falso.rs`, el demonio real `engram demonio` y el bróker de prueba de la Colmena, que vive en

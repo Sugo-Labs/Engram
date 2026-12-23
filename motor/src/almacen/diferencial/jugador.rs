@@ -200,7 +200,7 @@ pub(super) fn reproducir(caso: &Caso, registro: &Registro) -> Result<Informe, Er
     let mut comparador = Comparador::nuevo();
     // Similitudes de hermanas donde Node difiere de Rust por el redondeo de `vec_to_json` (DA-2).
     let mut libro_da2 = Libro::default();
-    // Las altas del guion quedan por encima de este id (D-728).
+    // Las altas del guion quedan por encima de este id.
     let id_inicial = ultimo_id(&montaje.almacen)?;
     let inicial = comparar_base_migrada(&caso.base, &montaje.almacen, &mut comparador)?;
     let mut node = caso.estado_inicial()?;

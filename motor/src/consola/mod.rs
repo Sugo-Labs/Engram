@@ -8,7 +8,7 @@
 //! Cada orden es una cáscara fina sobre un dueño del motor (recall, captura, salud, dispositivo);
 //! aquí solo hay análisis de argumentos, el flujo y la presentación.
 //!
-//! Códigos de salida comunes (los de las órdenes de consola, D-133): 0 hecho, 1 fallo de la
+//! Códigos de salida comunes (los de las órdenes de consola): 0 hecho, 1 fallo de la
 //! operación, 2 error de uso, 3 la base no existe (ninguna orden crea el fichero: un `--db` mal
 //! escrito crearía una base vacía y daría por buena la orden).
 //!

@@ -4,7 +4,7 @@
 )]
 //! Vectores congelados del instalador: estado inicial, plan impreso y árbol final.
 //!
-//! ORIGEN Y DUEÑO: estos ficheros son el ORÁCULO ÚNICO del instalador (D-369). Nacieron de la salida
+//! ORIGEN Y DUEÑO: estos ficheros son el ORÁCULO ÚNICO del instalador. Nacieron de la salida
 //! de Node (el diferencial dio 0 diferencias con Rust salvo desviaciones anotadas) y desde entonces
 //! los gobierna Rust: puede divergir de Node a propósito. Un cambio de comportamiento a propósito
 //! se regenera con [`regenerar`] (`ENGRAM_REGENERAR_VECTORES="<motivo escrito>" cargo test -p engram

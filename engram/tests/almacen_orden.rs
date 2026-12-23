@@ -93,7 +93,7 @@ fn uso_ayuda_y_orden_desconocida_dan_los_codigos_de_servicio() {
     let dir = cajon_temporal("almacen-uso");
     let sin = almacen(&dir.0, &[]);
     assert_eq!(codigo(&sin), 2);
-    // D-671: el uso erróneo va por stderr; la ayuda, por stdout con las subórdenes.
+    // El uso erróneo va por stderr; la ayuda, por stdout con las subórdenes.
     assert!(stdout_de(&sin).is_empty() && stderr_de(&sin).contains("falta la suborden"));
     let ayuda = almacen(&dir.0, &["--help"]);
     assert_eq!(codigo(&ayuda), 0);

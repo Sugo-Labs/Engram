@@ -6,11 +6,11 @@
 //! Prueba DIFERENCIAL del REST local contra el `RestServer` REAL de Node (`src/http-server.js`,
 //! solo ejecutado: `tests/datos/gen_rest.mjs`).
 //!
-//! Oráculo CONGELADO: `tests/datos/rest_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/rest_diferencial_node.json`, grabado con
 //! `congelar_bases.mjs` (Node 24): la `referencia.json` que escribía el generador (cada petición con su
 //! texto exacto y lo que respondió Node) y la base inicial como volcado que Rust reconstruye; la carpeta
 //! de trabajo de la grabación viaja como `{{RAIZ}}`. Ya no lanza `node`; tras borrarlo el JSON se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, apartado 2): las preferencias salen en orden estable (por «orden» y, a igualdad, por id ascendente), cada una lleva el campo nuevo «capa» y el JS del panel que sirve la ruta lo muestra; Node no tiene nada de eso. El oráculo se
 //! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que
@@ -120,7 +120,7 @@ fn enmascarar(v: &Valor) -> Valor {
 mod textos;
 
 /// [`normalizar`] del cuerpo de NODE llevado antes a la forma de Rust donde hay divergencia
-/// declarada (D-732: el catálogo sin las claves retiradas y los textos de la tabla única).
+/// declarada (el catálogo sin las claves retiradas y los textos de la tabla única).
 fn normalizar_de_node(cuerpo: &str) -> String {
     match leer(cuerpo) {
         Ok(mut v) => {
@@ -200,7 +200,7 @@ fn doctor_con_cache(r: &Recibida, esperada: bool) -> bool {
         && v.campo("cached") == Some(&Valor::Booleano(esperada))
 }
 
-/// Catálogo de divergencias. Cada una lleva su decisión D (rango D-350..D-369).
+/// Catálogo de divergencias deliberadas, cada una con su motivo.
 const DIVERGENCIAS: &[Divergencia] = &[
     Divergencia {
         nombre: "daemon",

@@ -95,7 +95,7 @@ pub(super) fn desenlace_de(
 /// De cómo acabó una pregunta explícita a lo que se le cuenta a la consola: la misma traducción de
 /// estados que el recall (`desenlace_de`), con la deduplicación contra el corpus propio y SIN la
 /// vista corta de la sección (aquí se enseña todo lo nuevo, agrupado por nodo). Si el corpus no se
-/// puede leer el fallo queda dicho en el estado (D-427): una respuesta ajena no se da por buena sin
+/// puede leer el fallo queda dicho en el estado: una respuesta ajena no se da por buena sin
 /// saber si ya era mía.
 pub(super) fn resolver_consulta(
     desenlace: DesenlaceDeLaPregunta,

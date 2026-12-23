@@ -12,9 +12,9 @@
 //! 2.000 ficheros al azar (semilla fija). Además se contrastan `booleano` con
 //! `interpretarBool` de `src/env-catalog.js` y `entero` con `parseInt(x, 10)`.
 //!
-//! Oráculo CONGELADO: `tests/datos/config_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/config_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija). Ya no
-//! lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a
+//! lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador: se edita a
 //! propósito revisando el diff. Plataforma: independiente.
 //!
 //! Calibración: el analizador nativo de `.env` cambió entre versiones de Node (22.12 conserva tabuladores
@@ -371,7 +371,7 @@ const { pathToFileURL } = require('url'); const path = require('path');
             i += 1;
         }
     }
-    // D-731: los enteros ya no se leen con `parseInt` (se retiró `Config::entero`, sin lectores);
+    // Los enteros no se leen con `parseInt`:
     // los números del `.env` van por `Config::numero` con la regla del catálogo, que prueba
     // `config::pruebas`. Lo que Node respondió para ellos sigue en el oráculo y se salta entero.
     assert_eq!(i + enteros.len(), esperados.len());

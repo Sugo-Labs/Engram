@@ -5,7 +5,7 @@
 //! Forma aceptada: `X.Y.Z` con un prefijo `v` opcional (los tags de release son `vX.Y.Z`), tres
 //! componentes decimales sin signo, sin ceros a la izquierda, cada uno cabe en `u32`; sin
 //! pre-releases ni metadatos de construcción, sin espacios (`parseSemver` de
-//! `src/update-check.js` aceptaba además ceros a la izquierda y recortaba espacios; ver D-483).
+//! `src/update-check.js` aceptaba además ceros a la izquierda y recortaba espacios).
 //!
 //! Por qué estricto y por qué ceros fuera: `1.02.3` y `1.2.3` compararían iguales y serían textos
 //! distintos, y un manifiesto firmado con la forma ambigua burlaría una comparación por texto.

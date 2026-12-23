@@ -8,7 +8,7 @@
 //! implementación parametrizada por `Perfil` evita tres copias que divergirían justo en lo
 //! que el cliente ve: qué sale por stdout, por stderr y con qué código.
 //!
-//! Decisiones del traspaso (D-2, D-3, D-5): sin demonio, con `ENGRAM_DAEMON=0` o con el
+//! Reglas del traspaso: sin demonio, con `ENGRAM_DAEMON=0` o con el
 //! demonio caído el hook calla y sale con 0 (en `postmodelswitch` con `{}`); no existe el modo
 //! directo de Node; y donde Node escribía un texto de V8 (`null` en la entrada) se escribe un
 //! mensaje propio con el mismo prefijo.
@@ -238,8 +238,8 @@ const POST_MODEL_SWITCH: Perfil = Perfil {
     envolver: texto_plano,
 };
 
-/// `SessionStart` (`bin/hook-session-start.js`): sin demonio no existe el modo directo de Node
-/// (D-2), así que va por `hook.event`. Cualquier fallo da `{}` (el arranque nunca bloquea al
+/// `SessionStart` (`bin/hook-session-start.js`): sin demonio no existe el modo directo de Node,
+/// así que va por `hook.event`. Cualquier fallo da `{}` (el arranque nunca bloquea al
 /// agente) y el código de salida es siempre 0.
 const SESSION_START: Perfil = Perfil {
     hook: "session-start",
@@ -255,7 +255,7 @@ const SESSION_START: Perfil = Perfil {
 };
 
 /// Hook de VS Code (`bin/hook-vscode.js`) en su perfil de `UserPromptSubmit`. Sin demonio no hay
-/// modo directo (D-2): cualquier fallo da `{}` y el código es siempre 0.
+/// modo directo: cualquier fallo da `{}` y el código es siempre 0.
 const VSCODE_PROMPT: Perfil = Perfil {
     hook: "user-prompt",
     cliente_id: Some("vscode"),
@@ -363,7 +363,8 @@ fn servir(ctx: &Contexto, crudo: &str, perfil: &Perfil) -> Resultado {
         return perfil.con_aviso(perfil.aviso_no_json);
     };
     if evento.es_nulo() {
-        // Node lanzaba aquí un `TypeError` de V8 al leer `event.session_id` (decisión D-5).
+        // Node lanzaba aquí un `TypeError` de V8 al leer `event.session_id`; aquí,
+        // un mensaje propio.
         return perfil.error(
             &ErrorHook::EntradaNula {
                 campo: "session_id",

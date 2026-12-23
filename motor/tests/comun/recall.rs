@@ -35,7 +35,7 @@ pub fn entorno_de(caso: &Valor) -> EntornoRecall {
     entorno_en(caso, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../data"))
 }
 
-/// Carpeta (dentro de `destino`) con el semilla del repositorio sin los anclajes CORTOS de D-580
+/// Carpeta (dentro de `destino`) con el semilla del repositorio sin los anclajes CORTOS
 /// (`*_corto`, `*_corta`): lo único que Node no conoce. Con ella el recall de Rust deriva su umbral
 /// de A1/A2 como Node y la comparación es en igualdad.
 pub fn anclajes_como_node(destino: &Path) -> std::path::PathBuf {
@@ -78,7 +78,7 @@ fn pares_de_node(caso: &Valor) -> Vec<(String, String)> {
     pares
 }
 
-/// ¿Tiene equivalente en Rust todo el entorno de Node del caso? (D-731: un `NaN` que Node
+/// ¿Tiene equivalente en Rust todo el entorno de Node del caso? (un `NaN` que Node
 /// arrastraba o un valor fuera del rango del catálogo no lo tienen, y el caso no se compara.)
 pub fn entorno_comparable(caso: &Valor) -> bool {
     pares_de_node(caso)
@@ -87,10 +87,10 @@ pub fn entorno_comparable(caso: &Valor) -> bool {
 }
 
 /// [`entorno_de`] leyendo los anclajes de `anclajes`: permite comparar con Node en igualdad (una
-/// carpeta con el semilla sin los anclajes cortos de D-580, que Node no conoce) y, aparte, medir la
+/// carpeta con el semilla sin los anclajes cortos, que Node no conoce) y, aparte, medir la
 /// divergencia con el semilla real.
 pub fn entorno_en(caso: &Valor, anclajes: &Path) -> EntornoRecall {
-    // Con el texto de mismo efecto en Rust (D-731); quien compara salta antes los casos que no lo
+    // Con el texto de mismo efecto en Rust; quien compara salta antes los casos que no lo
     // tienen ([`entorno_comparable`]).
     let pares: Vec<(String, String)> = pares_de_node(caso)
         .into_iter()
@@ -147,7 +147,7 @@ pub fn intentar_recall_con(
         entorno,
         ahora,
     )?;
-    // D-730: el motor ya no cuenta la exposición; la cuenta quien sirve. Node la contaba dentro de
+    // El motor no cuenta la exposición; la cuenta quien sirve. Node la contaba dentro de
     // `Retrieval.recall` sobre todas las primarias devueltas, que es exactamente servirlo todo.
     refrescar_servidas(almacen, &mut r.filas, &opciones, entorno, ahora)?;
     Ok(r)
@@ -191,7 +191,7 @@ pub fn similitud_como_node(
     (Some(como_node), d)
 }
 
-/// Cota de la divergencia DA-13 (D-88, aceptada por el dueño): la z-sigmoide usa `exp_f64` y no
+/// Cota de la divergencia DA-13 (aceptada por el dueño): la z-sigmoide usa `exp_f64` y no
 /// la exponencial de V8, y su puntuación puede separarse de Node como mucho estos ulp (medido:
 /// 150 de 784 no salen al bit, con un máximo de 4). Todo lo demás se exige al bit y el orden
 /// final, idéntico.

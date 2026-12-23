@@ -3,14 +3,14 @@
 //! del ejecutable de Rust contra un demonio, con la salida esperada guardada.
 //!
 //! Cada caso corre contra su demonio en su cajón: el real de Rust (que arranca el propio hook desde
-//! una instalación fabricada en el cajón, D-1) o el falso de `paridad/demonio_falso.rs`, que además
-//! registra qué le envía cada hook (los dos eran de Node hasta D-369). Por hook:
+//! una instalación fabricada en el cajón) o el falso de `paridad/demonio_falso.rs`, que además
+//! registra qué le envía cada hook (ninguno es de Node). Por hook:
 //! - los vectores FIJOS (`<hook>.json`) y los AL AZAR de semilla fija (`<hook>-azar.json`), cuya salida
 //!   esperada fue la de los guiones de Node antes de borrarlos (0 diferencias en la última pasada);
 //! - los LENTOS (`-lentos`: temporizadores de 5 a 30 s, reconexión del oído) y los REALES (`-reales`:
 //!   demonio de verdad), también con salida de Node;
-//! - los PROPIOS (`-propios`): D-2 y D-3, sin oráculo (Node los resolvía con un modo directo que ya no
-//!   existe), con la salida que fijan esas decisiones del traspaso.
+//! - los PROPIOS (`-propios`): sin demonio y con `ENGRAM_DAEMON=0`, sin oráculo (Node los resolvía
+//!   con un modo directo que no existe aquí), con la salida fijada a mano.
 //!
 //! Las pruebas se SERIALIZAN: cada caso arranca procesos y, en los reales, un demonio que abre su
 //! base; varias a la vez comerían el presupuesto de arranque de 3 s del contrato.
@@ -97,7 +97,7 @@ fn vectores_lentos_y_reales() {
     }
 }
 
-/// D-2 y D-3: sin demonio (o con `ENGRAM_DAEMON=0`) el hook calla y sale con 0.
+/// Sin demonio (o con `ENGRAM_DAEMON=0`) el hook calla y sale con 0.
 #[test]
 fn vectores_propios() {
     for (hook, archivo, minimo) in [

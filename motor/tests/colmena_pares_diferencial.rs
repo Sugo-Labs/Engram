@@ -94,7 +94,7 @@ fn resultado_de_node(esperado: &Valor) -> Resultado {
     match texto(esperado, "res") {
         "ok" => Resultado::Ok {
             node_id: texto(esperado, "node_id").to_string(),
-            // Node acepta un carnet sin `owner` (D-316) y lo guarda como `null`.
+            // Node acepta un carnet sin `owner` y lo guarda como `null`.
             owner: campo(esperado, "owner")
                 .como_texto()
                 .unwrap_or("")
@@ -102,7 +102,7 @@ fn resultado_de_node(esperado: &Valor) -> Resultado {
             tenant: texto(esperado, "tenant").to_string(),
             grupos: lista(esperado, "grupos")
                 .iter()
-                // Node deja pasar grupos que no son números (D-317): un centinela que no iguala a ninguno.
+                // Node deja pasar grupos que no son números: un centinela que no iguala a ninguno.
                 .map(|g| g.como_numero().map_or(i64::MIN, |n| n as i64))
                 .collect(),
             clave_hex: texto(esperado, "pubkey").to_string(),

@@ -6,9 +6,9 @@
 //! el comparador único [`Version`] (nunca se comparan textos). La frescura de la caché no cuenta:
 //! es mejor avisar con el dato de ayer que callar (solo gobierna cuándo se vuelve a consultar). Un
 //! `error` anotado no calla un `latest` previo: la caché conserva la última versión conocida
-//! precisamente para eso (corrección de R-1, D-450). Frente a Node, que callaba con cualquier
+//! precisamente para eso. Frente a Node, que callaba con cualquier
 //! error, es la única diferencia de decisión; el texto cambia la orden (`engram actualizar` en
-//! lugar de `npm run upgrade`, D-452).
+//! lugar de `npm run upgrade`).
 //!
 //! Puerta pública: [`aviso_de_version`].
 

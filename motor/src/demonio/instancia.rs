@@ -14,7 +14,7 @@
 //!   (la tubería desaparece con su dueño), así que un «ocupado» sin nadie al otro lado es una
 //!   carrera y se trata como `YaCorriendo` (conservador, como Node).
 //!
-//! Mejora sobre Node (rareza R-11, decisión D-53): allí cualquier fallo antes de conectar contaba
+//! Mejora sobre Node (rareza R-11): allí cualquier fallo antes de conectar contaba
 //! como huérfano, incluso un tiempo agotado; con un demonio vivo muy ocupado (cola de conexiones
 //! llena) el segundo demonio borraba el socket del primero y levantaba otro. Aquí solo se
 //! recicla un socket cuando conectar da «rechazado» o «no existe» (ver `nadie_escucha`).

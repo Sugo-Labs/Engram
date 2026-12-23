@@ -13,9 +13,9 @@
 //! mayusculas, separadores mezclados, espacios, no ASCII, UNC, unidades) y de azar con
 //! semilla fija (reproducibles).
 //!
-//! Oraculo CONGELADO: `tests/datos/tuberia_diferencial_node.json`, grabado el 2026-12-10 en Windows
+//! Oraculo CONGELADO: `tests/datos/tuberia_diferencial_node.json`, grabado en Windows
 //! con `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba. Ya no lanza
-//! `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a
+//! `node`; tras borrarlo el JSON se mantiene como los vectores del instalador: se edita a
 //! proposito revisando el diff. Para que lo grabado no dependa de la maquina, Node corrio con un
 //! contexto FIJO que Rust reproduce en [`contexto_fijo`]: `process.cwd()` y el usuario de
 //! `os.userInfo()` sustituidos por [`CWD_WIN`] y [`USUARIO`], y sin variables `=X:` (antes eran el

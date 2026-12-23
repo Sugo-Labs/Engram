@@ -99,7 +99,7 @@ pub fn ejecutar(ctx: &mut Contexto, crudo: &str) -> Resultado {
 /// Ventana del cerrojo en milisegundos, de `ENGRAM_STOP_HOOK_INTERVAL_SECS` por el lector único
 /// ([`Config::numero`]): un entero desde 0 (rango del catálogo; 0 = sin ventana, el cerrojo nunca
 /// está vigente) o, ausente o no válido, 600 s con aviso. Node leía `parseInt(x, 10) || 600`: el 0
-/// valía 600, un negativo era la forma de desactivar el cerrojo y `"12abc"` valía 12 (D-731).
+/// valía 600, un negativo era la forma de desactivar el cerrojo y `"12abc"` valía 12.
 fn ventana_ms(ctx: &Contexto) -> f64 {
     ctx.config
         .numero("ENGRAM_STOP_HOOK_INTERVAL_SECS")

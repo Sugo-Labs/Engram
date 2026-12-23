@@ -11,18 +11,17 @@
 //! los ficheros que escribe tras un éxito y tras un fallo. Reloj fijo, carpeta temporal propia.
 //!
 //! Lo que difiere A PROPÓSITO no se esconde: se clasifica, se cuenta y se exige que cada categoría
-//! tenga casos (si no, la prueba no vale). Divergencias (sección «Actualizador de
-//! la 5.0»):
-//! - D-450: un fallo conserva `latest` (Node lo borraba) y por eso un `error` no calla un `latest`
+//! tenga casos (si no, la prueba no vale). Divergencias:
+//! - un fallo conserva `latest` (Node lo borraba) y por eso un `error` no calla un `latest`
 //!   previo en el aviso;
-//! - D-451: escritura atómica y tope de 64 KiB al leer;
-//! - D-740: el error se recorta a `TOPE_ERROR` (500) y no a los 200 de Node, para que el aviso de versión
+//! - escritura atómica y tope de 64 KiB al leer;
+//! - el error se recorta a `TOPE_ERROR` (500) y no a los 200 de Node, para que el aviso de versión
 //!   no verificada conserve la dirección de descarga;
-//! - D-452: el texto del aviso cita `engram actualizar` (sin npm) y escribe SIEMPRE `v` delante de
+//! - el texto del aviso cita `engram actualizar` (sin npm) y escribe SIEMPRE `v` delante de
 //!   la versión nueva;
-//! - D-711: una caché con `checked_at` FUTURO está rancia (Node la daba por vigente hasta que el reloj
+//! - una caché con `checked_at` FUTURO está rancia (Node la daba por vigente hasta que el reloj
 //!   la alcanzara, que con un valor absurdo era nunca);
-//! - D-483 (ya existente): el comparador es estricto, así que un `latest` o una instalada con
+//! - el comparador es estricto, así que un `latest` o una instalada con
 //!   blancos o ceros a la izquierda, que Node acepta, aquí no se comparan.
 //!
 //! Puente temporal: al salir Node el JSON queda como vector congelado.
@@ -91,7 +90,7 @@ fn la_lectura_y_la_vigencia_coinciden_con_node() {
         std::fs::write(&fichero, hex_decodificar(texto(caso, "hex")).unwrap()).unwrap();
         let rust = leer(&fichero);
         let rancia = caso.campo("rancia").and_then(Valor::como_booleano).unwrap();
-        // La vigencia es idéntica siempre, también sin caché, salvo la fecha futura (D-711).
+        // La vigencia es idéntica siempre, también sin caché, salvo la fecha futura.
         let del_futuro = caso
             .campo("nodo")
             .filter(|n| !n.es_nulo())
@@ -134,7 +133,7 @@ fn la_lectura_y_la_vigencia_coinciden_con_node() {
         assert_eq!(c.error.is_some(), veraz, "{nombre}: veracidad del error");
         if let (Some(e), Some(t)) = (&c.error, opcional(nodo, "error_texto")) {
             if t.chars().count() > 200 {
-                // D-740: Node cortaba a 200; Rust corta en `TOPE_ERROR` (su dueño) y conserva el
+                // Node cortaba a 200; Rust corta en `TOPE_ERROR` (su dueño) y conserva el
                 // texto de Node como prefijo.
                 assert_eq!(
                     *e,
@@ -209,7 +208,7 @@ fn la_decision_de_avisar_coincide_con_node_salvo_las_divergencias_declaradas() {
                 if linea == t.split('\n').nth(2).unwrap() {
                     igual_con += 1;
                 } else {
-                    // D-452: Rust escribe siempre `vX.Y.Z` (Node, el texto de la caché tal cual).
+                    // Rust escribe siempre `vX.Y.Z` (Node, el texto de la caché tal cual).
                     assert!(latest_txt.is_some_and(|l| !l.starts_with('v')), "{id}");
                     sin_v += 1;
                 }
@@ -289,7 +288,7 @@ fn un_fallo_tras_un_exito_conserva_latest_con_el_formato_de_node() {
             texto(caso, "node"),
             "caso {n}"
         );
-        // Y lo que se lee de vuelta es esa versión con el error anotado (D-450).
+        // Y lo que se lee de vuelta es esa versión con el error anotado.
         let c = leer(&fichero).unwrap();
         assert_eq!(c.ultima, Some(latest));
         assert_eq!(c.error.as_deref(), Some(texto(caso, "error")));

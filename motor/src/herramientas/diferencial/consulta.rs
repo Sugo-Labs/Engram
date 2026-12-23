@@ -2,9 +2,9 @@
 //! sembrado con las propias herramientas de escritura) contra
 //! `tests/datos/gen_herramientas_consulta.mjs`.
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_consulta_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_consulta_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_consulta.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 
 use super::{correr, Herramienta};
 

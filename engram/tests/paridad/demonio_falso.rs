@@ -5,8 +5,8 @@
 //! `comun::falso`) y APUNTA cada petición que recibe tras el saludo, para que la prueba compare QUÉ
 //! envía cada cliente al demonio y no solo lo que imprime.
 //!
-//! Era `demonio_falso.mjs`, un proceso de Node (D-369: en la 5.0 Node sale del repositorio); esta es
-//! la misma conducta en el proceso de la prueba. Los vectores guardados la fijan byte a byte (la
+//! Reproduce en el proceso de la prueba la conducta de `demonio_falso.mjs`, un guion de Node que no
+//! está en el repositorio. Los vectores guardados la fijan byte a byte (la
 //! respuesta a cada petición y el registro `peticiones.jsonl`), así que cualquier desvío lo delatan.
 //!
 //! Configuración (JSON): `{ "hook_event": Modo | [Modo...], "oido": Oido | [Oido...], "tool_call":

@@ -17,7 +17,7 @@ use crate::recall::anclajes::{anclaje_en_uso, fichero_medido, organico_activo};
 
 /// Presencia del modelo del backend `activo`, sin cargarlo.
 ///
-/// Divergencia D-113: la ruta del GGUF es la del dueño ([`crate::rutas::Rutas::modelo_embebedor`]:
+/// Divergencia con Node: la ruta del GGUF es la del dueño ([`crate::rutas::Rutas::modelo_embebedor`]:
 /// `ENGRAM_QWEN_GGUF` o `<raíz>/data/models/…`). Node leía la variable tal cual y, sin ella, decía
 /// «sin GGUF» aunque el fichero por defecto estuviera; pero su propio embebedor la rellenaba con
 /// ese mismo defecto en el primer uso, así que el veredicto dependía de si el proceso ya había
@@ -76,7 +76,7 @@ pub(super) fn modelo(mundo: &Mundo, activo: &str, informe: &mut Informe) {
 /// Anclajes orgánicos: solo se exigen con el modo ENCENDIDO (sin él la escala es fija); encendido
 /// y sin anclaje utilizable, el modo es un no-op silencioso.
 ///
-/// Divergencia D-366: «utilizable» es lo que el recall USA de verdad (el medido o, si no hay, el
+/// Divergencia con Node: «utilizable» es lo que el recall USA de verdad (el medido o, si no hay, el
 /// semilla que el instalador materializa), y lo dice su dueño ([`anclaje_en_uso`]). Node solo
 /// miraba el medido y avisaba de «NO-OP» en una instalación limpia donde el semilla sí rige.
 pub(super) fn anclajes(mundo: &Mundo, activo: &str, informe: &mut Informe) {
@@ -102,7 +102,7 @@ pub(super) fn anclajes(mundo: &Mundo, activo: &str, informe: &mut Informe) {
 
 /// El genoma que inyecta el hook de arranque: la MISMA fuente que lee el hook, no una copia.
 ///
-/// Divergencia D-114: en Node un genoma ilegible tumbaba la importación del módulo y `health` ni
+/// Divergencia con Node: allí un genoma ilegible tumbaba la importación del módulo y `health` ni
 /// arrancaba; aquí es un fallo más del informe, con el motivo.
 pub(super) fn adn(mundo: &Mundo, informe: &mut Informe) {
     match Adn::de_raiz(&mundo.raiz) {

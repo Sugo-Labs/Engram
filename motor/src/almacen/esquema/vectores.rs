@@ -134,7 +134,7 @@ impl PerfilEmbebedor {
     /// vacía (`path.basename`). Es el que sellan y comparan los corpus; si el ejecutable usara
     /// siempre el por defecto, quien configura otro GGUF recibiría un aviso (o, con `STRICT`, un
     /// rechazo) contra un corpus sellado con ese mismo nombre. El backend es siempre `qwen-gguf`:
-    /// el embebedor es uno solo (D-161, D-574).
+    /// el embebedor es uno solo.
     pub fn desde_config(config: &crate::config::Config) -> PerfilEmbebedor {
         let nombre = config
             .texto("ENGRAM_QWEN_GGUF")
@@ -664,14 +664,13 @@ fn retirables(
 /// sustituido. Lo pide quien vuelve a sellar el perfil del embebedor tras reembeber el corpus
 /// ([`crate::almacen::meta::sellar_perfil`]), en la MISMA transacción del sello.
 ///
-/// CAUSA RAÍZ (D-734): la migración conserva intactas las `vec0` que no puede copiar (M4-03), entre
-/// ellas las de otro embebedor, y decide si son copiables comparando el perfil SELLADO en la base
-/// con el activo. Al reindexar, el sello pasa a ser el activo y la siguiente apertura en escritura
-/// las veía compatibles y las ABSORBÍA, pisando los vectores recién reembebidos con los del
-/// embebedor viejo (pasó con el banco de `evaluar`: similitudes de 0,03). Retirarlas al sellar es
-/// correcto porque, con todo el corpus reembebido, ya no guardan nada que no esté en las tablas
-/// nuevas; y hacerlo en el mismo acto impide que un sello sin retirada quede a la vista de otro
-/// proceso.
+/// La retirada es obligada: la migración conserva intactas las `vec0` que no puede copiar (M4-03),
+/// entre ellas las de otro embebedor, y decide si son copiables comparando el perfil SELLADO en la
+/// base con el activo. Tras reindexar, el sello es el activo y la siguiente apertura en escritura
+/// las vería compatibles y las ABSORBERÍA, pisando los vectores recién reembebidos con los del
+/// embebedor viejo. Retirarlas al sellar es correcto porque, con todo el corpus reembebido, ya no
+/// guardan nada que no esté en las tablas nuevas; y hacerlo en el mismo acto impide que un sello
+/// sin retirada quede a la vista de otro proceso.
 ///
 /// # Errors
 ///

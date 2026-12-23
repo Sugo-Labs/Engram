@@ -4,7 +4,7 @@
 //! errores concretos).
 //!
 //! Por qué en el proceso y no como proceso aparte: los falsos eran guiones de Node con el saludo
-//! de `handshake.js` (D-369: en la 5.0 Node sale del repositorio). Aquí usan el transporte
+//! de `handshake.js`. Aquí usan el transporte
 //! (`Escucha`) y las pruebas del saludo REALES del motor, así que el cliente bajo prueba habla con
 //! él exactamente como con un demonio: mismo extremo, mismo testigo y mismo saludo.
 //!

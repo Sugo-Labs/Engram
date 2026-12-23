@@ -8,11 +8,11 @@
 //! transcripts de una ventana temporal, sobre árboles reales en carpetas temporales con horas
 //! de modificación fijadas. Casos fijos de cada rama y cientos al azar de semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/transcripts_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/transcripts_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! El árbol viaja con las fechas de sus ficheros (las lee Node), las rutas como `{{RAIZ}}` y la
 //! carpeta personal de `defaultProjectsRoot` como `{{HOME}}`. Ya no lanza `node`; tras borrarlo el
-//! JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el
+//! JSON se mantiene como los vectores del instalador: se edita a propósito revisando el
 //! diff. Plataforma: independiente.
 
 mod comun;
@@ -52,7 +52,7 @@ fn la_raiz_por_defecto_es_la_de_node() {
 /// entrada, que incluye el árbol generado: allí las dos capitalizaciones de una carpeta por slug son
 /// la misma (sistema de ficheros sin mayúsculas) y `read_dir` da orden alfabético, así que en Unix el
 /// árbol y la carpeta elegida salen distintos y no hay llamada grabada que case. Su oráculo de Linux y
-/// macOS no llegó a grabarse y ya no se puede sin Node (D-721): fuera de Windows no se compila.
+/// macOS no llegó a grabarse y ya no se puede sin Node: fuera de Windows no se compila.
 #[cfg(windows)]
 mod descubrimiento {
     use super::{lista, ruta, t, ORACULO};
@@ -83,7 +83,7 @@ mod descubrimiento {
         "relativa/sin/raiz",
     ];
 
-    /// Slug de Claude Code, escrito aquí a propósito de forma independiente del motor (D-719): todo
+    /// Slug de Claude Code, escrito aquí a propósito de forma independiente del motor: todo
     /// carácter fuera de `[A-Za-z0-9-]` pasa a `-`, uno por unidad UTF-16.
     fn slug(c: &str) -> String {
         c.chars()
@@ -100,7 +100,7 @@ mod descubrimiento {
     }
 
     /// Slug de Node (`src/transcripts.js`): solo `\`, `/`, `:` y `.`. Es la regla antigua que Rust
-    /// corrige (D-719); donde ambas dan distinto, la comparación con Node no vale para el campo `slug`.
+    /// corrige; donde ambas dan distinto, la comparación con Node no vale para el campo `slug`.
     fn slug_de_node(c: &str) -> String {
         c.chars()
             .map(|x| {
@@ -235,7 +235,7 @@ mod descubrimiento {
             if slug_dir.is_some() {
                 con_slug += 1;
             }
-            // Donde la regla de Node difiere (D-719) el campo `slug` no es comparable con Node: se
+            // Donde la regla de Node difiere, el campo `slug` no es comparable con Node: se
             // comprueba contra la expectativa propia (la primera de las dos capitalizaciones que
             // exista) y se le pasa a la comparación el valor de Node para ese campo.
             let slug_propio = slug_dir.map_or(Valor::Nulo, |p| ruta(&p));

@@ -1,5 +1,4 @@
-//! Cerrojo del `package.json` guardián de la raíz (D-725): sustituye al viejo
-//! `tests/cargo-version.test.js`, que ataba la versión de Node a la de Cargo.
+//! Cerrojo del `package.json` guardián de la raíz.
 //!
 //! El guardián existe para quien, desde una 4.x, lance su `npm run upgrade` de siempre: salta al
 //! último tag y ejecuta `npm install`, cuyo `preinstall` (`guardian.cjs`) escribe el camino correcto
@@ -8,8 +7,8 @@
 //!
 //! - el texto que enseña (cuyo dueño es `guardian.cjs`) dice lo esencial y no manda a ninguna
 //!   versión intermedia de Node;
-//! - su `version` es la del ejecutable (`Cargo.toml`, única fuente desde D-723);
-//! - su `name` es el que reconoce `rutas::es_raiz` como clon de desarrollo (D-68).
+//! - su `version` es la del ejecutable (`Cargo.toml`, única fuente);
+//! - su `name` es el que reconoce `rutas::es_raiz` como clon de desarrollo.
 //!
 //! Y que sea mínimo: sin dependencias ni más guion que el `preinstall`, para que `npm install` no
 //! descargue nada antes de fallar.

@@ -2,9 +2,9 @@
 //! las tres ramas (simple, reranker, experimento), el render escalonado con la sesión, los
 //! puentes, la tarjeta del MISS, el canario y la exposición que escribe el motor.
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_recall_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_recall_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_recall.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 
 use super::{correr, Herramienta};
 
@@ -19,9 +19,9 @@ fn recall_como_el_de_node() {
         .unwrap_or(0);
     assert!(n >= 90 && cob.errores >= 10 && cob.dh >= 5, "{cob:?}");
     assert!(cob.canario >= 70 && cob.registro >= 1, "{cob:?}");
-    // D-730 ejercido: hay pasos (reranker, juez) donde Node contaba exposición de más.
+    // Cobertura: hay pasos (reranker, juez) donde Node contaba exposición de más.
     assert!(cob.exposicion_de_node >= 1, "{cob:?}");
-    // D-731 ejercido: el paso sin equivalente se recorre (su estado se compara).
+    // Cobertura: el paso sin equivalente se recorre (su estado se compara).
     assert!(cob.respuesta_sin_equivalente >= 1, "{cob:?}");
     eprintln!("diferencial de la herramienta recall: {cob:?}");
 }

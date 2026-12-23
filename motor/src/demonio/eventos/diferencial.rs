@@ -1,9 +1,9 @@
 //! Prueba DIFERENCIAL de los eventos de hook contra los runners REALES de Node
 //! (`tests/datos/gen_hooks_motor.mjs`).
 //!
-//! Oráculo CONGELADO: `tests/datos/hooks_motor_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/hooks_motor_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_hooks_motor.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, apartado 2): las preferencias que inyectan los hooks y el espejo salen en orden estable (por «orden» y, a igualdad, por id ascendente), no con la última tocada primero como en Node. El oráculo se
 //! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que
@@ -30,7 +30,7 @@
 //! Lo que NO se compara y por qué:
 //! - Los avisos de arranque (consultan la red y el estado del equipo): el oráculo los apaga con
 //!   `ENGRAM_DISABLE_STARTUP_NOTICES=1`; su texto se cubre en `avisos`.
-//! - El `client_id` sin declarar: Node lo deduce del entorno del demonio (D-115); el oráculo siempre
+//! - El `client_id` sin declarar: Node lo deduce del entorno del demonio; el oráculo siempre
 //!   lo declara salvo en `post-model-switch`, donde el valor por defecto es el mismo en los dos lados.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. El bloque de reflejos y la versión se editaron a propósito en el oráculo; NO se regenera.
@@ -323,7 +323,7 @@ fn reproducir(caso: &Valor, dir: &Path, raiz: &Path, datos: &Path, cob: &mut Cob
             .len();
         assert_eq!(lanzados.get(), lanzados_node, "afinador en {lugar}");
         node.aplicar_delta(paso.campo("estado").unwrap()).unwrap();
-        // D-730: el recall de sombra del canario ya no cuenta exposición (no sirve nada); la que
+        // El recall de sombra del canario no cuenta exposición (no sirve nada); la que
         // Node contaba se aplica a la base antes de comparar.
         crate::almacen::diferencial::emulacion::aplicar_exposicion_de_node(&mut bloquear(&base))
             .unwrap();

@@ -211,7 +211,7 @@ impl Sistema for SistemaDoble {
     }
 
     /// Node terminaba el proceso con `taskkill` y sus escenarios declaran ese fallo como el de ese
-    /// programa: un `taskkill` que falla en el escenario es una terminación que falla (D-741).
+    /// programa: un `taskkill` que falla en el escenario es una terminación que falla.
     fn terminar_proceso(&self, pid: u32) -> bool {
         self.anotar(vec!["terminar_proceso".into(), pid.to_string()]);
         !self

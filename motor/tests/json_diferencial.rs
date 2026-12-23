@@ -10,9 +10,9 @@
 //! Más 2.000 mutantes (casi todos inválidos): Rust y Node deben coincidir en aceptar
 //! o rechazar, y ningún documento válido puede ser rechazado por Rust.
 //!
-//! Oráculo CONGELADO: `tests/datos/json_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/json_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija). Ya no
-//! lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a
+//! lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador: se edita a
 //! propósito revisando el diff. Plataforma: independiente.
 
 mod comun;

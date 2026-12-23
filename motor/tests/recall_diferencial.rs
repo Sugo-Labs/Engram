@@ -7,9 +7,9 @@
 //! `src/organic-thresholds.js` y `src/effort.js` de Node (importados en solo lectura). Cada
 //! función recibe casos fijos de cada rama y miles al azar con semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/recall_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/recall_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
@@ -232,7 +232,7 @@ fn derivacion_de_umbrales_y_bandas_como_node() {
     );
     let mut con_descarte = 0;
     for ((a1, a2, a3), e) in casos.iter().zip(esperado.como_lista().unwrap()) {
-        // Sin anclajes cortos (D-580 es solo de Rust): el bloque `recall` sale de las fórmulas de
+        // Sin anclajes cortos (son solo de Rust): el bloque `recall` sale de las fórmulas de
         // Node y todos los campos coinciden.
         let u = derivar_umbrales(a1, a2, a3.as_ref(), None);
         let tn = e.campo("t").unwrap();
@@ -565,7 +565,7 @@ fn config_de_profundidad_como_node() {
     let mut con_nan = 0;
     let mut no_comparables = 0;
     for (c, e) in casos.iter().zip(esperado.como_lista().unwrap()) {
-        // D-731: el entorno de Node con el texto de mismo efecto en Rust; sin equivalente (un
+        // El entorno de Node con el texto de mismo efecto en Rust; sin equivalente (un
         // `NaN` que Node arrastraba) el caso no se compara.
         let pares: Option<Vec<(String, String)>> = CLAVES
             .iter()
@@ -599,7 +599,7 @@ fn config_de_profundidad_como_node() {
             con_nan += usize::from(esperado == "NaN");
         }
     }
-    // La basura del entorno que Node arrastraba como `NaN` ya no se compara (D-731): la muestra
+    // La basura del entorno que Node arrastraba como `NaN` ya no se compara: la muestra
     // debe seguir llevándola para que el salto quede ejercido.
     assert!(
         no_comparables + con_nan > 100,

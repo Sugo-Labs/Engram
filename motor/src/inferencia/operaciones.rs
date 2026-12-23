@@ -29,8 +29,8 @@ pub fn rms_norm(x: &mut [f32], peso: &[f32], eps: f32) {
 /// SiLU(g) · u, el SwiGLU de la red de avance (`ggml_swiglu`).
 ///
 /// Usa `exp_f32` propia, no la de `std`: la `libm` de cada sistema redondea distinto en el
-/// último bit y esa diferencia se amplificaba capa a capa hasta dar vectores distintos en
-/// Windows y Linux (decisión D-43).
+/// último bit y esa diferencia se amplifica capa a capa hasta dar vectores distintos en
+/// Windows y Linux.
 #[inline]
 pub fn silu_por(g: f32, u: f32) -> f32 {
     g / (1.0 + exp_f32(-g)) * u
@@ -100,8 +100,8 @@ pub(crate) fn residuo_y_layer_norm(
 /// GELU exacta, es lo que acerca las puntuaciones a las de llama.cpp: el redondeo a f16
 /// de cada activación de la red de avance es del orden de 1e-3 relativo y se acumula
 /// capa a capa. Se guarda ya en f32 para no reconvertir en el bucle interno. La `tanh` es la
-/// propia (`tanh_f32`): con la de `std` la tabla difería entre sistemas en el 9,7 % de las
-/// entradas (medido con `examples/sonda_libm.rs`, decisión D-43).
+/// propia (`tanh_f32`): con la de `std` la tabla difiere entre sistemas en el 9,7 % de las
+/// entradas (medido con `examples/sonda_libm.rs`).
 ///
 /// `pub(crate)` porque la gráfica no la recalcula: sube ESTA tabla (`gpu/tablas.rs`) y la consulta
 /// con el mismo índice, de modo que solo existe una.

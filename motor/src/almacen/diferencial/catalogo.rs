@@ -36,9 +36,9 @@ pub(super) enum Divergencia {
     /// vector de trigger; Node tomaba todas las activas y fallaba con las que no lo tienen
     /// (`Lifecycle.js:316-350`).
     Da12,
-    /// Aceptada por el dueño el 05/12/2026 (D-88): la z-sigmoide dual del recall
-    /// usa la exponencial propia (`exp_f64`, D-43) y no la de V8, porque D-82 no adopta más
-    /// funciones de JavaScript.
+    /// Aceptada por el dueño: la z-sigmoide dual del recall usa la exponencial propia
+    /// (`exp_f64`, determinista) y no la de V8, porque no se adoptan más funciones de
+    /// JavaScript.
     Da13,
     /// Firmada por el dueño el 20/12/2026: las pendientes (`type = 'prospective'`) no llevan vector
     /// de lesson. Node (`reembedAll`) se lo da al reindexar y la migración desde `vec0` lo copia;

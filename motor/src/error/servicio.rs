@@ -8,7 +8,7 @@ use std::fmt;
 /// Fallo de una orden del servicio de arranque (`engram servicio`).
 ///
 /// El texto de cada variante es el que veía el usuario con `bin/service.js` (salvo los de V8 y
-/// los comandos que ya no existen, D-5 y D-76): la consola lo imprime tal cual tras
+/// los comandos que ya no existen): la consola lo imprime tal cual tras
 /// `✗ <orden> falló:`. Guarda texto y no `io::Error` para poder compararse en pruebas.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorServicio {

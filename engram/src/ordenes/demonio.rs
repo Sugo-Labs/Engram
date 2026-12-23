@@ -6,7 +6,7 @@
 //!
 //! Es el demonio del producto: abre el almacén, enchufa los modelos reales y sirve el contrato
 //! completo (herramientas, eventos de hook, REST local y puente con la Colmena). Es el único
-//! demonio: lo lanzan el cliente y el servicio de arranque (`rutas::demonio`, D-722).
+//! demonio: lo lanzan el cliente y el servicio de arranque (`rutas::demonio`).
 
 use engram_motor::demonio;
 

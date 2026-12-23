@@ -12,7 +12,7 @@
 //!
 //! Se NIEGA a guardar una medición con menos de [`MUESTRA_MINIMA`] memorias (pedidas o realmente
 //! medidas) salvo `--forzar`: unos percentiles de 3 memorias son ruido y pisaban en silencio un
-//! calibrado de 400 (D-581, divergencia con Node, que no tiene mínimo).
+//! calibrado de 400 (divergencia con Node, que no tiene mínimo).
 //!
 //! Códigos de salida: 0 hecho (también con el corpus vacío, que no escribe nada), 1 falló la
 //! medición o la escritura (o la muestra medida es menor que el mínimo), 2 error de uso (incluida

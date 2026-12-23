@@ -10,7 +10,7 @@
 //! con la MISMA función de decisión que corre en producción (una segunda copia de la regla podría
 //! divergir del pulso real).
 //!
-//! La exportación de telemetría federada que Node hacía aquí está retirada (D-134): no hay campo
+//! La exportación de telemetría federada que Node hacía aquí está retirada: no hay campo
 //! `telemetry` ni línea «Telemetría:».
 //!
 //! Códigos de salida: 0 hecho, 1 falló una lectura o escritura, 2 error de uso, 3 la base no existe.
@@ -400,7 +400,7 @@ fn crear_experimento(
 
 /// `--dry-run`: el veredicto que daría la regla AHORA MISMO, sin escribir nada.
 ///
-/// El rótulo impreso conserva el nombre antiguo: la salida es contrato con la de Node (D-670).
+/// El rótulo impreso conserva el nombre antiguo: la salida es contrato con la de Node.
 fn simulacro(filas: &[Experimento], eventos: &[Valor], out: &mut dyn Write) {
     let _ = writeln!(out, "── Pulso --simulacro (simulacro, NO escribe nada) ──");
     if filas.is_empty() {

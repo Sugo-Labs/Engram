@@ -69,7 +69,7 @@ pub struct Mundo {
     pub corpus: Option<String>,
     /// Ejecutable instalado (`rutaInstalada()`), exista o no.
     pub ejecutable: PathBuf,
-    /// Versión que debe tener el ejecutable instalado: la del ejecutable que corre (D-723). `None`
+    /// Versión que debe tener el ejecutable instalado: la del ejecutable que corre. `None`
     /// solo en pruebas que no la fijan.
     pub version_esperada: Option<String>,
     /// Quien interroga al ejecutable.
@@ -127,7 +127,7 @@ impl Mundo {
             ejecutable: raiz
                 .join("bin")
                 .join(nombre_ejecutable(Plataforma::actual())),
-            // La versión del producto es la del ejecutable que corre (D-723): `health` compara
+            // La versión del producto es la del ejecutable que corre: `health` compara
             // con ella la del `bin/engram` instalado.
             version_esperada: Some(Version::texto_del_ejecutable().to_string()),
             version_de: Arc::new(version_del_ejecutable),

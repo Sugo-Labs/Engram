@@ -6,13 +6,13 @@
 //! el demonio), el embebedor llega por el [`Entorno`] y el almacén por su puerta. Como en Node
 //! (`search.js` llama a `Retrieval.recall` con su refresco por defecto), una búsqueda CUENTA como
 //! exposición: sube `recall_count` y fija `last_recalled_at` de lo que imprime, que es todo lo que
-//! devuelve el motor (`recall::refrescar_servidas`, D-730). Por eso la base se
+//! devuelve el motor (`recall::refrescar_servidas`). Por eso la base se
 //! abre en modo mantenimiento, como el resto de órdenes que escriben.
 //!
 //! No usa el reranker: `search.js` tampoco (es la vista del ranking denso, para depurar el recall).
 //!
 //! Códigos de salida: 0 hecho (también corpus vacío), 1 falló la búsqueda, 2 error de uso (también
-//! la consulta que falta: antes 1, D-670), 3 la base no existe.
+//! la consulta que falta, que en Node es 1), 3 la base no existe.
 //!
 //! Puerta pública: [`ejecutar`] y [`ejecutar_proceso`].
 
@@ -408,7 +408,7 @@ pub fn ejecutar(
         Ok(r) => r,
         Err(e) => return fallo(&a, &e.to_string(), p, out, err),
     };
-    // Una búsqueda imprime todo lo que devuelve el motor: todo es servido y cuenta (D-730).
+    // Una búsqueda imprime todo lo que devuelve el motor: todo es servido y cuenta.
     if let Err(e) = refrescar_servidas(
         &mut almacen,
         &mut respuesta.filas,

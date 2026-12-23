@@ -98,7 +98,7 @@ fn opcional_texto(x: Option<f64>) -> String {
 
 /// Tasa del canal primario que sirve de base para comparar bandas: solo si es finita y positiva.
 ///
-/// D-690, divergencia deliberada con Node: con base 0 (corpus sin ningún `mark_useful`) Node
+/// Divergencia deliberada con Node: con base 0 (corpus sin ningún `mark_useful`) Node
 /// anunciaba «UMBRAL CANDIDATO» con `×NaN` o `×Infinity`, una recomendación de producto sobre
 /// datos vacíos. Sin base utilizable la lectura cae en «muestra insuficiente».
 fn base_de_referencia(tasa: f64) -> Option<f64> {

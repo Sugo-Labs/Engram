@@ -16,8 +16,8 @@
 //! - La tubería del demonio sale del hash de usuario + ruta de la base: con una base dentro del
 //!   cajón (comprobada por [`comprobar_confinado`]) el extremo es único y no puede ser el real.
 //!
-//! - Servidor de modelos SIN RED ([`ENDPOINT_SIN_RED`]): desde que el demonio baja el GGUF del
-//!   reranker en segundo plano (D-570), cualquier demonio de pruebas con `ENGRAM_RERANKER` activo y
+//! - Servidor de modelos SIN RED ([`ENDPOINT_SIN_RED`]): el demonio baja el GGUF del
+//!   reranker en segundo plano, así que cualquier demonio de pruebas con `ENGRAM_RERANKER` activo y
 //!   el fichero ausente descargaría 600 MiB reales de la URI por defecto. Todas las URI `hf:` se
 //!   resuelven contra `HF_ENDPOINT` (variable de producto que ya existía), así que apuntarla a un
 //!   puerto donde no escucha nadie hace que la descarga falle al instante, sin red. Una prueba que

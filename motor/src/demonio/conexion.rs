@@ -1,6 +1,6 @@
 //! El hilo de UNA conexión: saludo mutuo, lectura de líneas, reparto de métodos y respuesta.
 //!
-//! MODELO (decisión D-51): un hilo por conexión, con lecturas bloqueantes, y cada petición se
+//! MODELO: un hilo por conexión, con lecturas bloqueantes, y cada petición se
 //! atiende EN LÍNEA en ese hilo. Es lo más plano posible (de la línea recibida a la respuesta no
 //! hay más saltos que el reparto por tabla) y los 64 hilos del tope de conexiones son un coste
 //! acotado. Node atendía las peticiones de una conexión concurrentemente y las respuestas podían
@@ -13,7 +13,7 @@
 //!
 //! - El servidor saluda PRIMERO con `server_hello`.
 //! - Una línea que no es JSON, o que no es un objeto con `id` y `method` de texto, se contesta
-//!   `bad_request` y se cierra la conexión. Rareza R-1 de Node NO replicada (decisión D-50): allí
+//!   `bad_request` y se cierra la conexión. Rareza R-1 de Node NO replicada: allí
 //!   una línea JSON que fuera un número, una cadena no vacía o `true` lanzaba una excepción sin
 //!   capturar y TUMBABA el demonio entero, incluso sin autenticar; aquí es un `bad_request` con
 //!   `id: null`. Un proceso local con acceso a la tubería no puede matar el demonio con `5\n`.

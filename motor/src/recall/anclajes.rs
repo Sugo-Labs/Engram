@@ -642,7 +642,7 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// D-580: el hook y las bandas del canario NO se mueven con los anclajes cortos. Los valores
+    /// El hook y las bandas del canario NO se mueven con los anclajes cortos. Los valores
     /// son los que dan las fórmulas de siempre sobre A1/A2 (base = A1.p95, fuerte = A2.p90,
     /// ruido = A2.p50); si alguien reconecta el hook al bloque del `recall`, esta prueba cae.
     #[test]

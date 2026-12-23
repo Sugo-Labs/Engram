@@ -17,11 +17,10 @@
 //!   `buildHiveSection` + `renderHive` con cientos de casos de entregas de varios nodos (sparks
 //!   malformados, evidencias y similitudes raras, empates, ya locales, topes raros).
 //!
-//! Oráculo CONGELADO: `tests/datos/colmena_ya_local_node.json` y `colmena_emparejado_node.json`, grabado el 2026-12-10 con `congelar_bases.mjs` a partir de
-//! `gen_colmena_ya_local.mjs` y `gen_colmena_emparejado.mjs` (Node 24): la referencia que escribía el generador y sus bases como volcados que
-//! `comun::congelado::cargar_bases` reconstruye en la carpeta de la prueba. Ya no lanza `node`; tras
-//! borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando
-//! el diff. Plataforma: independiente.
+//! Oráculo CONGELADO: `tests/datos/colmena_ya_local_node.json` y `colmena_emparejado_node.json`, grabado con `congelar_bases.mjs` a partir de
+//! `gen_colmena_ya_local.mjs` y `gen_colmena_emparejado.mjs`: la referencia que escribía el generador y sus bases como volcados que
+//! `comun::congelado::cargar_bases` reconstruye en la carpeta de la prueba. No lanza `node`; el JSON
+//! se mantiene como los vectores del instalador: se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
 
@@ -104,7 +103,7 @@ fn entorno_de(e: &Valor) -> Config {
         .iter()
         .map(|(k, v)| {
             let clave = nombre(k);
-            // D-731: el valor de Node llega con el texto que da a Rust su mismo efecto (`"8x"` era
+            // El valor de Node llega con el texto que da a Rust su mismo efecto (`"8x"` es
             // 8 para `parseInt`). Los diales de la Colmena recortan: siempre hay equivalente.
             match traducir(clave, v.como_texto().unwrap()) {
                 Traduccion::Texto(t) => (clave.to_string(), t),

@@ -14,8 +14,8 @@
 //! - Modelo ausente: un fallo de carga que no queda memorizado (cada petición lo reintenta) y que
 //!   la herramienta antepone con su nombre (`recall: …`); el recall degrada al orden denso. Node
 //!   bajaba el GGUF DENTRO de la petición que lo necesitaba; aquí ninguna petición espera a una
-//!   descarga (D-107). El embebedor lo baja el instalador; el reranker, además, el hilo del
-//!   precalentamiento en segundo plano (`bajar_reranker_ausente`, D-570).
+//!   descarga. El embebedor lo baja el instalador; el reranker, además, el hilo del
+//!   precalentamiento en segundo plano (`bajar_reranker_ausente`).
 //!
 //! Embeber y reordenar van fuera del cerrojo del almacén (lo garantizan las herramientas) y fuera
 //! del cerrojo de la ranura del modelo (lo garantiza la carga única): nada de esto retiene el

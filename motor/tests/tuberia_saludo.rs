@@ -3,9 +3,9 @@
 //! tokens y nonces de azar con semilla fija (y tokens no ASCII), y la verificacion del
 //! resultado del `auth` con una `proof_s` fabricada por Node.
 //!
-//! Oraculo CONGELADO: `tests/datos/tuberia_saludo_node.json`, grabado el 2026-12-10 con
+//! Oraculo CONGELADO: `tests/datos/tuberia_saludo_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de los casos de esta misma prueba. Ya no lanza `node`;
-//! tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a proposito
+//! tras borrarlo el JSON se mantiene como los vectores del instalador: se edita a proposito
 //! revisando el diff. Los nonces salen del azar con semilla (antes, de `nuevo_nonce`): un caso al azar
 //! de verdad no se puede congelar. La forma de un nonce real (64 hex) se sigue comprobando aparte.
 

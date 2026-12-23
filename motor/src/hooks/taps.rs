@@ -161,7 +161,7 @@ mod pruebas {
         assert_eq!(ventana_ms(&cfg(Some("2"))), 120_000.0);
         assert_eq!(ventana_ms(&cfg(Some("0"))), 0.0, "0 desactiva el cerrojo");
         assert_eq!(ventana_ms(&cfg(Some("1440"))), 86_400_000.0);
-        // Lo que el catálogo no admite cae al defecto (D-731): Node leía `Number()`, con lo que
+        // Lo que el catálogo no admite cae al defecto: Node leía `Number()`, con lo que
         // un espacio valía 0, `0x10` valía 16 y `1e305` desbordaba la ventana.
         for malo in [" ", "-1", "abc", "Infinity", "0x10", "1e305", "1441", "1.5"] {
             assert_eq!(ventana_ms(&cfg(Some(malo))), 1_800_000.0, "{malo:?}");

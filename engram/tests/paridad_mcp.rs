@@ -4,12 +4,12 @@
 //!   versión, esquemas, descartes, ids, mensajes grandes, concurrencia, cancelación, prompts y la
 //!   caída y vuelta del demonio. Cada vector guarda la salida de `node src/server.js` (última pasada
 //!   en vivo, 0 diferencias) y lo que cada servidor envía al demonio.
-//! - VECTORES REALES contra el demonio real (el de Rust desde D-369; se grabaron con el de Node)
+//! - VECTORES REALES contra el demonio real (el de Rust; se grabaron con el de Node)
 //!   con herramientas baratas.
 //!   Desde la 5.1.0 el bloque del ADN de `mcp-reales.json` se editó a propósito: «v1.27» pasó a «v1.28» y las lecciones adn-013 y adn-021 son las nuevas (cada edición de una lección sube la versión del genoma). Las tres diferencias que quedan en este vector son de entorno (`pending add` embebe y sin el modelo no puede); regrabarlo desde Node perdería el cambio.
 //! - VECTORES LENTOS (`#[ignore]`): `remember` + `recall`, que cargan el modelo de embeddings.
 //! - PROPIAS: sin demonio y con `ENGRAM_DAEMON=0`, donde Node tenía un modo directo que no se
-//!   porta (D-2 y D-3): valores esperados a mano.
+//!   porta: valores esperados a mano.
 //!
 //! El servidor de Node ya no existe, así que los vectores no se regeneran: son el acta congelada.
 //! Las pruebas se SERIALIZAN: cada sesión arranca procesos y, en las reales, un demonio que abre
@@ -73,8 +73,8 @@ fn vectores_lentos_remember_recall() {
     exigir_vectores("mcp-lentos.json");
 }
 
-/// Sin demonio no hay modo directo (D-2): el servidor sigue vivo, contesta con un error claro
-/// y se cierra limpio con la entrada. Con `ENGRAM_DAEMON=0` (D-3) ni siquiera contacta.
+/// Sin demonio no hay modo directo: el servidor sigue vivo, contesta con un error claro
+/// y se cierra limpio con la entrada. Con `ENGRAM_DAEMON=0` ni siquiera contacta.
 #[test]
 fn propios_sin_demonio() {
     let _g = serie();
@@ -150,7 +150,7 @@ fn propios_kill_switch_no_contacta() {
     assert!(o.lineas[0].contains("ENGRAM_DAEMON=0"), "{:?}", o.lineas);
 }
 
-/// Al cerrarse la entrada el servidor sale con 0 (D-15), también con un demonio vivo.
+/// Al cerrarse la entrada el servidor sale con 0, también con un demonio vivo.
 #[test]
 fn cierre_de_entrada_es_limpio_con_demonio() {
     let _g = serie();

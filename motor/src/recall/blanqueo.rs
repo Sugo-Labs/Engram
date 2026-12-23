@@ -66,8 +66,8 @@ fn quitar_componente(v: &mut [f32], c: &[f32]) {
 
 /// Componentes que se quitan: la opción finita manda (`for (c = 0; c < k; c++)`: las enteras
 /// desde 0 menores que `k`, con tope en la dimensión, que es cuantas direcciones hay); si no,
-/// `ENGRAM_WHITEN_K` por el lector único (entero de 1 a 64 del catálogo, D-731); si falta o el
-/// catálogo no lo admite, 2 (D-94; Node quitaba 0 componentes y solo centraba).
+/// `ENGRAM_WHITEN_K` por el lector único (entero de 1 a 64 del catálogo); si falta o el
+/// catálogo no lo admite, 2 (Node quitaba 0 componentes y solo centraba).
 pub fn resolver_componentes(opcion: Option<f64>, config: &Config, dimension: usize) -> usize {
     match opcion.filter(|k| k.is_finite()) {
         Some(k) => (k.ceil().max(0.0) as usize).min(dimension),
@@ -190,7 +190,7 @@ mod pruebas {
         assert_eq!(resolver_componentes(None, &vacia, 1024), 2);
         let con = |v: &str| Config::desde_pares([("ENGRAM_WHITEN_K", v)]);
         assert_eq!(resolver_componentes(None, &con("3"), 1024), 3);
-        // D-731: `"3x"` ya no vale 3 (catálogo: entero de 1 a 64).
+        // `"3x"` no vale 3 (catálogo: entero de 1 a 64).
         assert_eq!(resolver_componentes(None, &con("3x"), 1024), 2);
         assert_eq!(resolver_componentes(None, &con("65"), 1024), 2);
         assert_eq!(resolver_componentes(None, &con("0"), 1024), 2);

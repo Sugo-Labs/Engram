@@ -2,9 +2,9 @@
 //! etiquetadas, grafo y corpus vacío, con y sin `dry_run`) contra
 //! `tests/datos/gen_herramientas_reparacion.mjs`.
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_reparacion_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_reparacion_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de ese generador y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 
 use super::{correr, Herramienta};
 

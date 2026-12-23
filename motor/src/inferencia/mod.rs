@@ -23,7 +23,7 @@
 //!   la vez, repartida en hilos.
 //! - [`operaciones`]: operaciones elementales (RMSNorm, LayerNorm, SiLU, GELU).
 //! - [`matematicas`]: `exp`, `tanh`, `sin`, `cos`, `powf` y `ln` propios y deterministas (los
-//!   mismos bits en cualquier sistema, a diferencia de los de `std`; decisión D-43).
+//!   mismos bits en cualquier sistema, a diferencia de los de `std`).
 //!
 //! `unsafe`: solo en `nucleos/x86.rs` (cargas y almacenes de registros vectoriales) y en la
 //! frontera de `nucleos/mod.rs` que llama a esas variantes tras detectar el procesador, en

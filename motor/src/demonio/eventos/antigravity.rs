@@ -1,6 +1,6 @@
 //! Los eventos de Antigravity que NECESITAN la base: la regla de «¿esta conversación ya se
 //! sembró?», que en Node vivía dentro del proceso de cada hook (`Sessions.lookup` sobre una
-//! conexión propia). Con el demonio como único dueño de la base (D-2) las cáscaras de
+//! conexión propia). Con el demonio como único dueño de la base las cáscaras de
 //! `motor::hooks` piden esa respuesta por `hook.event`.
 //!
 //! No hay lógica de arranque propia: componer el bloque es de [`super::arranque`], anotar un cambio

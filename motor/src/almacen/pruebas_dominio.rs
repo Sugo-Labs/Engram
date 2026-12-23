@@ -171,7 +171,7 @@ fn borrar_quita_los_dos_vectores_del_indice_y_de_las_tablas() {
     assert!(!a.escribir(|t| borrar(t, id)).unwrap());
 }
 
-/// D-728: el alta escribe `type = 'memory'`, el mismo valor que la migración deja en las filas
+/// El alta escribe `type = 'memory'`, el mismo valor que la migración deja en las filas
 /// heredadas; ninguna memoria del alta nace con el tipo NULL.
 #[test]
 fn el_alta_escribe_el_tipo_memory() {

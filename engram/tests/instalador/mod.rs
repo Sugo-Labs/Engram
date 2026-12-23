@@ -1,8 +1,8 @@
 //! Arnés de pruebas del instalador de Rust frente a vectores guardados.
 //!
-//! Oráculo único (D-369): los vectores guardados (`engram/tests/vectores-instalador/`:
-//! estado inicial, plan impreso y árbol final), cuyo dueño es `vectores.rs`. La parte diferencial
-//! (`node bin/init-engram.js` en vivo) se retiró al sacar Node del repositorio.
+//! Oráculo único: los vectores guardados (`engram/tests/vectores-instalador/`:
+//! estado inicial, plan impreso y árbol final), cuyo dueño es `vectores.rs`. No hay parte diferencial
+//! (`node bin/init-engram.js` en vivo): Node no está en el repositorio.
 // Cada binario de pruebas usa un subconjunto del arnés compartido.
 #![expect(
     clippy::unwrap_used,

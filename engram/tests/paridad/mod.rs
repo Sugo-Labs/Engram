@@ -17,13 +17,13 @@
 //! Desde entonces el vector ES la especificación: un cambio de comportamiento a propósito se hace
 //! editando el JSON, no regenerándolo.
 //!
-//! DIVERGENCIAS ACEPTADAS con Node (decisiones D-5 y D-6): ya no se normalizan aquí; los
-//! vectores donde Node y Rust diferían solo por D-6 guardan la salida de Rust.
+//! DIVERGENCIAS ACEPTADAS con Node (textos de error de V8 y cortes que parten un emoji): los
+//! vectores donde Node y Rust difieren solo por el corte guardan la salida de Rust.
 //!
-//! DEMONIOS (sin Node desde el 2026-12-10, D-369): eran DECORADO, no oráculo. El falso es
+//! DEMONIOS (ninguno es de Node): son DECORADO, no oráculo. El falso es
 //! [`demonio_falso`], en el proceso de la prueba y con la conducta del guion de Node que sustituye.
 //! El real es el de Rust: el caso corre el ejecutable desde una instalación 5.0 fabricada en su cajón
-//! ([`orden_bajo_prueba`]) y el propio cliente lo autoarranca desde ella, como en producción (D-1).
+//! ([`orden_bajo_prueba`]) y el propio cliente lo autoarranca desde ella, como en producción.
 #![expect(
     clippy::unwrap_used,
     reason = "código de pruebas: un pánico es el fallo de la prueba (clippy.toml solo exime a las `#[test]`, no a sus ayudantes)"
@@ -90,7 +90,7 @@ pub enum Previo {
 pub enum ModoStderr {
     /// Idéntico. Es el modo por defecto: el texto es nuestro.
     Exacto,
-    /// Node escribe un texto de V8 que no se reproduce (decisión D-5): se exige solo que
+    /// Node escribe un texto de V8 que no se reproduce: se exige solo que
     /// ambos avisen (o ambos callen).
     Aviso,
 }
@@ -292,7 +292,7 @@ impl DemonioVivo {
         }
     }
 
-    /// Prepara el demonio del caso. El real NO se arranca: lo arranca el hook (D-1).
+    /// Prepara el demonio del caso. El real NO se arranca: lo arranca el hook.
     fn preparar(caso: &Caso, cajon: &Path) -> Self {
         let bd = ruta_bd(caso, cajon);
         if bd == base_imposible(cajon) {
@@ -348,7 +348,7 @@ impl Drop for DemonioVivo {
 /// [`Demonio::Ninguno`], cuyo arranque debe fallar), el ejecutable corre desde una instalación 5.0
 /// fabricada en `<cajón>/raiz` (copia del ejecutable, marcador y datos del producto, por sus dueños),
 /// y por eso lanza su demonio (`<raíz>/bin/engram demonio`): desde el ejecutable del `target/` la raíz
-/// sería el clon de desarrollo, cuyo `bin/` no lleva el ejecutable (`Demonio::de_la_raiz`, D-722).
+/// sería el clon de desarrollo, cuyo `bin/` no lleva el ejecutable (`Demonio::de_la_raiz`).
 /// Con el falso ya escucha alguien y con `Sin` no se contacta: basta el ejecutable del `target/`,
 /// sin copiarlo. Los modelos se leen del repositorio (`ENGRAM_QWEN_GGUF` y `ENGRAM_RERANKER_GGUF` a
 /// sus rutas por defecto): son los que veía el demonio de Node, y la instalación del cajón no los
@@ -553,7 +553,7 @@ fn lanzar(caso: &Caso, llamada: &Llamada, tmp: &Path, canary: &Path, cajon: &Pat
 /// cambia cada segundo; sus dígitos pasan a `#`, el nombre del día de la semana a `<día>` (un
 /// vector guardado un sábado fallaba el domingo), la zona a `<zona>` y el resto de la línea se
 /// conserva. La zona es configuración de la máquina, no del hook: el demonio de Node la nombraba
-/// por IANA (`Europe/Madrid`) y el de Rust, sin base de zonas, por su desfase (`UTC+01:00`, D-115).
+/// por IANA (`Europe/Madrid`) y el de Rust, sin base de zonas, por su desfase (`UTC+01:00`).
 /// Es idempotente: se aplica también a lo esperado que viene de un vector, que ya la traía a medias.
 fn normalizar_stdout(texto: &str) -> String {
     texto
@@ -685,7 +685,7 @@ pub fn vectores_en(hook: &str, archivo: &str, minimo: usize) {
         total >= minimo,
         "{archivo}: solo {total} vectores guardados"
     );
-    // Los casos sin equivalente en Rust (D-731) se saltan, pero no pueden vaciar la prueba: como
+    // Los casos sin equivalente en Rust se saltan, pero no pueden vaciar la prueba: como
     // mucho una cuarta parte.
     assert!(
         no_comparables * 4 <= total,
@@ -803,8 +803,8 @@ fn valor_a_caso(hook: &str, v: &Valor) -> (Caso, Observado) {
 }
 
 /// Reproduce los vectores de `<archivo>.json` y devuelve los fallos, cuántos casos hay y cuántos
-/// se saltaron por llevar un valor del `.env` sin equivalente en Rust (D-731,
-/// `catalogo::entorno_de_node`); los demás llegan con el valor equivalente.
+/// se saltaron por llevar un valor del `.env` sin equivalente en Rust
+/// (`catalogo::entorno_de_node`); los demás llegan con el valor equivalente.
 pub fn comprobar_vectores_en(hook: &str, archivo: &str) -> (Vec<String>, usize, usize) {
     let ruta = dir_vectores().join(format!("{archivo}.json"));
     let contenido = std::fs::read_to_string(&ruta)

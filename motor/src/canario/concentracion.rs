@@ -47,10 +47,10 @@ impl Default for Calibracion {
 }
 
 impl Calibracion {
-    /// Lee las calibraciones del entorno por el lector único ([`Config::numero`], D-731): las de
+    /// Lee las calibraciones del entorno por el lector único ([`Config::numero`]): las de
     /// la puntuación (`ENGRAM_GAMMA`, `ENGRAM_BETA`) y los umbrales del informe
-    /// (`ENGRAM_HOOKSTATS_*`, catalogados por la decisión 27). Ausente, vacía o fuera del tipo o del
-    /// rango del catálogo vale el de por defecto; Node arrastraba `NaN`.
+    /// (`ENGRAM_HOOKSTATS_*`). Ausente, vacía o fuera del tipo o del rango del catálogo vale el de
+    /// por defecto; Node arrastraba `NaN`.
     pub fn desde_config(c: &Config) -> Calibracion {
         let d = Calibracion::default();
         let f = |clave: &str, defecto: f64| c.numero(clave).unwrap_or(defecto);

@@ -29,8 +29,8 @@
 //! Uso: leer [`HechosCorpus`] dentro de la lectura del almacén y llamar a [`diagnosticar`] FUERA
 //! (lee ficheros y puede interrogar al ejecutable con tope de 10 s: no debe retener el cerrojo).
 //!
-//! Divergencias con Node: D-112 (backend activo del dueño), D-113 (ruta del GGUF del dueño), D-114
-//! (genoma ilegible como fallo del informe) y D-366 (anclaje semilla en uso). Desde la 5.1.0,
+//! Divergencias con Node: backend activo del dueño, ruta del GGUF del dueño, genoma ilegible como
+//! fallo del informe y anclaje semilla en uso. Desde la 5.1.0,
 //! `hooks_migrar` (y `clientes_en_node`, que Node no tiene) es FALLO y no aviso: una orden que aún
 //! lanza la 4.x guarda en su base vieja y parte la memoria; la diferencial la traduce sin tocar el
 //! oráculo.
@@ -64,7 +64,7 @@ use crate::recall::anclajes::backend_activo;
 
 /// El diagnóstico completo, en el orden de Node. `ahora` es el instante en ms (edad del canario).
 ///
-/// Divergencia D-112: el backend activo es el del dueño ([`backend_activo`], `qwen-gguf` por
+/// Divergencia con Node: el backend activo es el del dueño ([`backend_activo`], `qwen-gguf` por
 /// defecto). Node lo recalculaba aquí con otro defecto (`e5`, el de antes del cambio de modelo),
 /// y sin la variable daba «corpus sellado en qwen-gguf pero env activo e5 → recall BASURA» en una
 /// instalación sana: justo la bifurcación de una regla con dos dueños.

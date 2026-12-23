@@ -9,9 +9,9 @@
 //! ASCII con las letras donde el pliegue de `i` de JavaScript tiene excepciones
 //! (`ß`, `ſ`, signo Kelvin, sigmas, digrafos, `İ`, `ı`...) y terminadores de linea.
 //!
-//! Oráculo CONGELADO: `tests/datos/regex_azar_diferencial_node.json`, grabado el 2026-12-10 con `congelar_llamadas.mjs`
+//! Oráculo CONGELADO: `tests/datos/regex_azar_diferencial_node.json`, grabado con `congelar_llamadas.mjs`
 //! (Node 24) a partir de las entradas de esta misma prueba (semilla fija `0x5EED_2026_1128`, la misma en cada pasada). Ya no lanza `node`; tras borrarlo el
-//! JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! JSON se mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //! Plataforma: independiente.
 
 mod comun;

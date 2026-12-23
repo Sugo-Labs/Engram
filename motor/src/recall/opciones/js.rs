@@ -10,7 +10,7 @@
 //! como «sin fijar»: Node lo coaccionaba de formas que no se replican (la herramienta rechaza antes
 //! los que importan; ver `herramientas::recall`).
 //!
-//! `top_k` (D-90): solo un entero de 1 o más; cero, negativo, fraccionario o no finito cuenta como
+//! `top_k`: solo un entero de 1 o más; cero, negativo, fraccionario o no finito cuenta como
 //! sin fijar (Node devolvía una lista vacía, truncada o el pool entero).
 
 use super::{OpcionesDuales, OpcionesRecall, PesosParciales, PeticionRefuerzo};

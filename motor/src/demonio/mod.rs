@@ -6,7 +6,7 @@
 //! ([`crate::error::ErrorTuberia::NotImplemented`]) queda solo para una herramienta cuyo nombre el
 //! demonio no conoce, un código que Node jamás emite y que por tanto no se confunde con una avería.
 //! Es el único demonio del producto: lo lanzan el cliente y el servicio en cualquier raíz
-//! (`rutas::demonio`, D-722).
+//! (`rutas::demonio`).
 //!
 //! Un módulo por cometido, con el cliente de [`crate::tuberia`] como contraparte y compartiendo con
 //! él el marco de líneas, el saludo, el extremo, el usuario y el transporte (cada lado usa la misma

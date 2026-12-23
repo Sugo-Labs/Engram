@@ -4,7 +4,7 @@
 //! la longitud de los bloques de un transcript se miden en Node con `length`/`slice`, y un
 //! emoji cuenta 2. Medir de otro modo movería el corte o la cifra mostrada.
 //!
-//! DECISIÓN D-6: se cuenta como JavaScript, pero JAMÁS se parte una pareja de sustitutos.
+//! Se cuenta como JavaScript, pero JAMÁS se parte una pareja de sustitutos.
 //! Node puede cortar entre las dos mitades de un emoji y dejar un sustituto suelto, que
 //! `JSON.stringify` escribe como `\ud83d`; un `String` de Rust no puede contenerlo. Cuando
 //! un límite cae en medio de una pareja, aquí se corta UNA UNIDAD ANTES: el límite retrocede
@@ -29,7 +29,7 @@ pub fn utf16_hasta_byte(texto: &str, byte: usize) -> usize {
 }
 
 /// Desplazamiento en bytes de la unidad UTF-16 `unidades`, retrocediendo al inicio del
-/// carácter si cae en medio de una pareja de sustitutos (D-6); `texto.len()` si se pasa.
+/// carácter si cae en medio de una pareja de sustitutos; `texto.len()` si se pasa.
 fn byte_de_unidad(texto: &str, unidades: usize) -> usize {
     let mut pos = 0usize;
     for (byte, c) in texto.char_indices() {
@@ -42,7 +42,8 @@ fn byte_de_unidad(texto: &str, unidades: usize) -> usize {
     texto.len()
 }
 
-/// Rango en bytes de `texto.slice(inicio, fin)` con unidades UTF-16 y la regla D-6.
+/// Rango en bytes de `texto.slice(inicio, fin)` con unidades UTF-16, sin partir parejas
+/// de sustitutos.
 ///
 /// Como `slice`, un `inicio` no menor que `fin` da el rango vacío. Los límites que pasan
 /// del final se recortan al final.
@@ -55,7 +56,7 @@ pub fn rango_utf16(texto: &str, inicio: usize, fin: usize) -> Range<usize> {
     a..b.max(a)
 }
 
-/// `texto.slice(inicio, fin)` en unidades UTF-16, sin partir parejas de sustitutos (D-6).
+/// `texto.slice(inicio, fin)` en unidades UTF-16, sin partir parejas de sustitutos.
 pub fn cortar_utf16(texto: &str, inicio: usize, fin: usize) -> &str {
     &texto[rango_utf16(texto, inicio, fin)]
 }
@@ -88,9 +89,9 @@ mod pruebas {
         assert_eq!(cortar_utf16(t, 0, 2), "ab");
         assert_eq!(cortar_utf16(t, 2, 4), "😀");
         assert_eq!(cortar_utf16(t, 4, 99), "cd");
-        // D-6: el final en medio de la pareja (unidad 3) retrocede y deja el emoji fuera.
+        // El final en medio de la pareja (unidad 3) retrocede y deja el emoji fuera.
         assert_eq!(cortar_utf16(t, 0, 3), "ab");
-        // D-6: el inicio en medio de la pareja retrocede y mete el emoji entero.
+        // El inicio en medio de la pareja retrocede y mete el emoji entero.
         assert_eq!(cortar_utf16(t, 3, 5), "😀c");
         // Como `slice`: inicio >= fin o todo fuera, vacío.
         assert_eq!(cortar_utf16(t, 3, 3), "");

@@ -76,7 +76,7 @@ pub fn lanzar(estado: &Arc<Estado>) -> Option<ServidorHttp> {
     let puerto = config
         .numero("ENGRAM_HTTP_PORT")
         .unwrap_or(PUERTO_POR_DEFECTO);
-    // El catálogo acota el puerto a 0..=65535 (D-731): la conversión no pierde nada.
+    // El catálogo acota el puerto a 0..=65535: la conversión no pierde nada.
     let manejador = Arc::new(ManejadorRest::nuevo(Arc::clone(estado)));
     let resultado = ServidorHttp::iniciar(puerto as u16, LimitesServidor::default(), manejador)
         .map_err(|e| e.to_string());

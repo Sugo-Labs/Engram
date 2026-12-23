@@ -1,9 +1,9 @@
 //! Dueño de los ORÁCULOS CONGELADOS de Node: lo que las pruebas diferenciales del motor leen en
 //! lugar de lanzar `node`. Cada `tests/datos/<x>_node.json` lo grabó `congelar_oraculo.mjs` (retirado
-//! con Node, D-724, como los generadores; ejecutaba el generador `gen_<x>.mjs` una vez y empaquetaba
+//! con Node, como los generadores; ejecutaba el generador `gen_<x>.mjs` una vez y empaquetaba
 //! su `referencia.json`, las bases iniciales
 //! como volcados y, si hace falta, el árbol de ficheros del caso); desde entonces el JSON ES el
-//! oráculo y se mantiene como los vectores del instalador (D-369): se edita a propósito revisando
+//! oráculo y se mantiene como los vectores del instalador: se edita a propósito revisando
 //! el diff, ya sin Node.
 //!
 //! [`cargar`] deja en una carpeta de la prueba lo mismo que dejaba el generador en vivo

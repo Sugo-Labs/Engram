@@ -1,9 +1,9 @@
 //! Diferencial de `health` (P8) contra `tests/datos/gen_herramientas_salud.mjs`. Solo en Windows: el
 //! oráculo se grabó allí (ver `mod.rs`).
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_salud_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_salud_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_salud.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
@@ -19,8 +19,8 @@
 //! con el almacén de Rust y se arma el MISMO mundo (hogar,
 //! carpeta de trabajo, raíz del repositorio, entorno, ejecutable del caso con el doble que lee su
 //! contenido como salida de `--version`), así que se compara la respuesta MCP ENTERA sin traducir
-//! rutas. Los casos con divergencia catalogada (D-112, D-113) exigen igualdad en todo menos en la
-//! comprobación que diverge, y en esa la forma de Rust.
+//! rutas. Los casos con divergencia catalogada (backend activo y ruta del modelo) exigen igualdad
+//! en todo menos en la comprobación que diverge, y en esa la forma de Rust.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (genoma 1.29): el genoma suma el reflejo adn-039 y las referencias adn-024, adn-025, adn-026 y adn-040. La versión y el recuento de `health` se editaron a propósito en el oráculo; NO se regenera.
 //!
@@ -152,12 +152,12 @@ fn sin(informe: &Valor, fuera: &str) -> Vec<Valor> {
         .collect()
 }
 
-/// Caso del oráculo en el que diverge D-366: con el modo orgánico encendido y solo el anclaje
-/// semilla en `data/`, Node avisa de que no hay anclajes y Rust, que mira lo que el recall usa,
+/// Caso del oráculo que diverge por el anclaje en uso: con el modo orgánico encendido y solo el
+/// anclaje semilla en `data/`, Node avisa de que no hay anclajes y Rust, que mira lo que el recall usa,
 /// dice que sí. El oráculo no lo marca (su guion no se regenera), así que se reconoce por nombre.
 const CASO_D366: &str = "organico-qwen";
 
-/// Divergencia D-579: el remedio ejecutable. Node manda `{"kind":"script","value":"npm run …"}`
+/// Divergencia con Node: el remedio ejecutable. Node manda `{"kind":"script","value":"npm run …"}`
 /// (un texto que la extensión tecleaba en un shell); Rust manda la orden de `engram` como
 /// argumentos (`{"kind":"orden","args":[…]}`), porque sin repositorio de Node no existe `npm`. Cada
 /// texto de Node tiene su orden de Rust fija en esta tabla (texto, argumentos); los textos van ya
@@ -178,8 +178,8 @@ const REMEDIOS_D579: [(&str, &[&str]); 4] = [
 /// Quita de los dos informes el `fix` de cada comprobación cuyo remedio es un `script` en Node,
 /// tras exigir que el de Rust sea la orden que fija [`REMEDIOS_D579`]. Todo lo demás (incluidos
 /// los remedios de tipo `tool`) se sigue comparando tal cual. `ajenas` son las comprobaciones que
-/// ya divergen por otra razón catalogada (D-112, D-113) y se cotejan aparte. Un remedio de más o de menos en
-/// Rust deja la diferencia en pie y la prueba cae.
+/// ya divergen por otra razón catalogada (backend activo y ruta del modelo) y se cotejan aparte.
+/// Un remedio de más o de menos en Rust deja la diferencia en pie y la prueba cae.
 fn sin_remedios_de_d579(node: &Valor, rust: &Valor, ajenas: &[&str]) -> (Valor, Valor) {
     let comprobaciones = |i: &Valor| {
         i.campo("checks")
@@ -298,7 +298,7 @@ fn health_como_el_de_node() {
         fijar_reloj(ahora);
         let ruta_bd = PathBuf::from(texto(caso, "ruta_bd"));
         // El oráculo llama a `health` sobre un fichero que NO pasó por `openDatabase`; Rust sella el
-        // perfil al abrir (D-574) y borraría el estado «sin sello» que el caso quiere comparar. Se
+        // perfil al abrir y borraría el estado «sin sello» que el caso quiere comparar. Se
         // anota antes y se restaura después para que ambos lados diagnostiquen el mismo fichero.
         let sin_sello = leer_sello(&ruta_bd).is_none();
         let (mut almacen, _) = Almacen::abrir(Opciones {
@@ -382,7 +382,7 @@ fn health_como_el_de_node() {
             sin_remedios_de_d579(&con_migracion_en_fallo(de_node), &informe(&rust), ajenas);
         match divergencia {
             None if nombre != CASO_D366 => {
-                // La respuesta entera salvo el texto del informe (D-579 ya cotejado arriba): el
+                // La respuesta entera salvo el texto del informe (los remedios ya van cotejados arriba): el
                 // sobre MCP, sin más campos que `content` de un solo bloque de texto.
                 assert_eq!(i_rust, i_node, "informe de «{nombre}»");
                 for r in [&rust, node] {

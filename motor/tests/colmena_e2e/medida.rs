@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use super::*;
 
 /// Preguntas de la tanda. Cada una cuesta un `probe` al respondedor, que admite como mucho
-/// `MAX_PROBES_POR_VENTANA` (64) por `VENTANA_DE_PROBES` (10 s, D-705) y contesta `tengo:false` al que
+/// `MAX_PROBES_POR_VENTANA` (64) por `VENTANA_DE_PROBES` (10 s) y contesta `tengo:false` al que
 /// sobra: con más de 64 en la misma ventana la medida dejaría de recibir Sparks y fallaría.
 const VUELTAS: usize = 60;
 
@@ -42,8 +42,8 @@ fn medida_de_apretones_y_entregas() {
     let broker = Broker::lanzar();
     let a = Nodo::conectado(&broker, "a@e2e.test", "7", false);
     let mut pared = Vec::with_capacity(VUELTAS);
-    // Un solo respondedor para todas las preguntas: el lote se suelta al terminar su entrega (D-407),
-    // así que el tope de preparados (256) ya no limita las preguntas por minuto.
+    // Un solo respondedor para todas las preguntas: el lote se suelta al terminar su entrega,
+    // así que el tope de preparados (256) no limita las preguntas por minuto.
     let b = Nodo::conectado(&broker, "b@e2e.test", "7", true);
     for _ in 0..VUELTAS {
         let t = Instant::now();

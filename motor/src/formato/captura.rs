@@ -3,7 +3,7 @@
 //!
 //! Por qué aquí: la herramienta decide QUÉ pasó y este módulo es el único dueño de CÓMO se cuenta.
 //! Los números van con el `toFixed(2)` de JavaScript y el trigger se recorta a 57 unidades UTF-16
-//! más `…` cuando pasa de 60 (sin partir parejas de sustitutos, D-6).
+//! más `…` cuando pasa de 60 (sin partir parejas de sustitutos).
 //!
 //! Puerta pública: [`lint_rechazado`], [`casi_duplicadas`], [`ya_existia`], [`guardada`],
 //! [`Guardada`], [`Destino`], [`olfato`], [`linea_fuga_saneada`], [`corregida`], [`sin_cambios`],

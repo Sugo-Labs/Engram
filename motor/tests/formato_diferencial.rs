@@ -11,12 +11,12 @@
 //! cargar el módulo se prueban con cuatro entornos distintos (por defecto, ajustado, con basura
 //! y con valores límite). El reloj se falsea en Node (`Date.now`) y se pasa a Rust.
 //!
-//! Oráculo CONGELADO: `tests/datos/formato_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/formato_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! Los bloques de Sparks (cuatro entornos de 700 casos, 14 MB enteros) se guardan como una huella
 //! por caso de `{tiers, bloque, completo, indice}`: ante una diferencia la prueba muestra lo propio,
 //! no lo de Node. Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del
-//! instalador (D-369): se edita a propósito revisando el diff. Plataforma: independiente.
+//! instalador: se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
 
@@ -341,7 +341,7 @@ fn entornos() -> Vec<Vec<(&'static str, &'static str)>> {
 }
 
 /// Los parámetros de Rust para el entorno de Node `env`, llevado al texto con el mismo efecto
-/// (D-731, `catalogo::entorno_de_node`); `None` si algún valor no tiene equivalente en Rust (un
+/// (`catalogo::entorno_de_node`); `None` si algún valor no tiene equivalente en Rust (un
 /// `NaN` que Node arrastraba, un valor fuera del rango del catálogo) y el entorno no se compara.
 fn parametros(env: &[(&str, &str)]) -> Option<ParametrosFormato> {
     let mut pares = Vec::new();
@@ -438,11 +438,11 @@ fn bloques_de_sparks_como_node() {
             }
         }
     }
-    // D-731 ejercido: algún entorno de Node no tiene equivalente en Rust y se salta.
+    // El salto queda ejercido: algún entorno de Node no tiene equivalente en Rust y se salta.
     assert!(no_comparables >= 1, "ningún entorno sin equivalente");
     // El entorno con `MCP_MEMORY_HOOK_TARGET_BYTES=700` (por debajo del mínimo de 1000 del
-    // catálogo) era el que daba el nivel índice; sin equivalente en Rust ya no se compara aquí
-    // (D-731), y con él la mitad de la muestra. El nivel índice lo siguen cubriendo las pruebas
+    // catálogo) era el que daba el nivel índice; sin equivalente en Rust ya no se compara aquí,
+    // y con él la mitad de la muestra. El nivel índice lo siguen cubriendo las pruebas
     // propias del render.
     assert!(completos > 500, "completos {completos}, índices {indices}");
     assert!(

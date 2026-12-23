@@ -3,9 +3,9 @@
 //! catalogados (perfil PULL puro) y los eventos que el perfil no menciona. Como los datos son un
 //! fichero común a los dos lados, esta prueba fija que los dos lectores lo interpretan igual.
 //!
-//! Oráculo CONGELADO: `tests/datos/perfiles_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/perfiles_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;

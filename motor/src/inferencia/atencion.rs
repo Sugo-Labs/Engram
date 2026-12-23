@@ -334,8 +334,8 @@ fn cabeza(
                 let qi = &q[(i0 + c) * dq + h * d..(i0 + c) * dq + (h + 1) * d];
                 let o = &mut bloque[c * d..(c + 1) * d];
                 let s = nucleos.punto_f32(qi, kj) * escala;
-                // `exp_f32` propia y no `f32::exp`: la de `std` sale de la `libm` del sistema y daba
-                // bits distintos en Windows y Linux (decisión D-43); esta es la misma en todos.
+                // `exp_f32` propia y no `f32::exp`: la de `std` sale de la `libm` del sistema y da
+                // bits distintos en Windows y Linux; esta es la misma en todos.
                 // El primer paso (`m[c] = -inf`) da `exp(-inf) = 0`, como la norma.
                 let (mut ms, mut vs) = (1f32, 1f32);
                 if s > m[c] {

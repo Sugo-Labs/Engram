@@ -5,7 +5,7 @@
 //! - BAJO EL CERROJO (`Pasada::correr`): de «recuperar» a «confirmar» o a una vuelta. Termina en
 //!   `Salida::Fin` o en `Salida::Instalar`.
 //! - SIN EL CERROJO (`recorrer`): con `Salida::Instalar`, se suelta el cerrojo y se lanza
-//!   `instalar --apply` con el ejecutable nuevo, que toma el cerrojo él mismo (D-500): lanzarlo
+//!   `instalar --apply` con el ejecutable nuevo, que toma el cerrojo él mismo: lanzarlo
 //!   con el cerrojo tomado lo haría fallar siempre.
 //!
 //! Regla de los cortes: cada efecto persistido va seguido de [`Puertos::hito`]; si el puerto corta,

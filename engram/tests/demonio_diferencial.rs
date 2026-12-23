@@ -19,16 +19,16 @@
 //! de Node (`node bin/engramd.js`) a las mismas sesiones CRUDAS sobre la tubería, comparando tras
 //! normalizar lo que es variable por naturaleza (nonces, pruebas, hora, PID, rutas, versión).
 //!
-//! Oráculo CONGELADO (D-369: en la 5.0 Node sale del repositorio): la transcripción normalizada de
-//! cada escenario contra Node, grabada en la última pasada en vivo (2026-12-10, Node 24, 0
-//! diferencias), en `engram/tests/datos/demonio_diferencial_node.json`, y la respuesta del registro de
-//! oídos de Node en `registro_oidos_node.json`. Desde entonces se mantienen a mano revisando el diff.
+//! Oráculo CONGELADO (Node no está en el repositorio): la transcripción normalizada de cada
+//! escenario contra Node, grabada en la última pasada en vivo, en
+//! `engram/tests/datos/demonio_diferencial_node.json`, y la respuesta del registro de oídos de Node
+//! en `registro_oidos_node.json`. Se mantienen a mano revisando el diff.
 //! La normalización es parte del oráculo: si cambia, cambia lo congelado. Las rutas que eran del
 //! sistema (separadores) y la presencia del socket en Unix quedan fuera de lo comparado.
 //!
-//! QUÉ SE COMPARA (0 diferencias salvo las decisiones declaradas, D-50 en
-//! adelante): saludo correcto, HMAC incorrecto, auth repetido, líneas mal formadas (antes y
-//! después de autenticar), método desconocido y vacío, parámetros inválidos de cada método,
+//! QUÉ SE COMPARA (0 diferencias salvo las divergencias declaradas): saludo correcto,
+//! HMAC incorrecto, auth repetido, líneas mal formadas (antes y después
+//! de autenticar), método desconocido y vacío, parámetros inválidos de cada método,
 //! peticiones sin esperar, cliente que se va a media respuesta, los métodos sin base de datos
 //! (`admin.ping/version/status/tools/reload/env/envSet`, `oido.registrar`, `tool.call get_adn` y
 //! `engram_reload`, `hook.event` en sus ramas que no abren la base), segundo demonio sobre el mismo punto de
@@ -38,8 +38,8 @@
 //! QUÉ NO SE COMPARA, y por qué: lo que en Node pasa por la base de datos o los modelos (el resto
 //! de herramientas y los hooks con base): el demonio de Rust ya despacha las 17 herramientas y esa
 //! superficie la cubren las pruebas de interoperabilidad y las del motor; y las
-//! líneas JSON escalares verdaderas (`5`, `"x"`, `true`) que en Node TUMBAN el demonio (rareza R-1,
-//! decisión D-50): se prueban solo contra Rust (`motor/tests/demonio_protocolo.rs`).
+//! líneas JSON escalares verdaderas (`5`, `"x"`, `true`) que en Node TUMBAN el demonio (rareza R-1):
+//! se prueban solo contra Rust (`motor/tests/demonio_protocolo.rs`).
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec 7.5): las lecciones adn-013 y adn-021 de `recursos/adn.json` nombran ahora las capas de preferencias (`get_preferences(capa)`). El oráculo se editó a propósito sustituyendo esas dos lecciones, tanto en el genoma que viaja como argumento como en lo que Node respondió; regenerarlo desde Node perdería el cambio, así que NO se regenera. Además la versión del genoma pasó de 1.27 a 1.28 (adn-013 y adn-021 llevan la nota v1.28 en su evidencia, convención del genoma: cada edición de una lección sube la versión): se editó a propósito esa cifra en el oráculo, y regenerarlo desde Node la perdería.
 //!
@@ -92,9 +92,9 @@ fn normalizar(v: &Valor, dir: &str) -> Valor {
                     {
                         Valor::Texto("<VERSION>".into())
                     }
-                    // `node` de admin.version: `v24.x` frente a `rust-<versión>` (D-52).
+                    // `node` de admin.version: `v24.x` frente a `rust-<versión>`.
                     "node" => Valor::Texto("<runtime>".into()),
-                    // Ficha del embebedor: lo que depende del runtime de inferencia (D-52).
+                    // Ficha del embebedor: lo que depende del runtime de inferencia.
                     "runtime" | "device_status" => Valor::Texto("<dependiente-del-runtime>".into()),
                     // Tamaño del GGUF: `null` si el modelo no está descargado en esta máquina. Es
                     // estado de la máquina, no del demonio, y lo congelado no puede depender de él.
@@ -195,7 +195,7 @@ const ORACULO: &str = "demonio_diferencial_node.json";
 mod textos;
 
 /// La transcripción que dio Node en `escenario`, con la forma de Rust donde hay divergencia
-/// declarada (D-732: catálogo sin las claves retiradas y textos de la tabla única). Una línea es
+/// declarada (catálogo sin las claves retiradas y textos de la tabla única). Una línea es
 /// `método parámetros -> respuesta`; solo se reescribe la respuesta, y solo si cambia.
 fn de_node(escenario: &str) -> Vec<String> {
     congelado::escenario(ORACULO, escenario)

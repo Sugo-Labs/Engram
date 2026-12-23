@@ -49,8 +49,8 @@ pub(super) fn lanzar(
 }
 
 /// Bucle del hilo. Cada vuelta va dentro de [`panico::capturar`]: un pánico en `admitir` o en
-/// `aceptar` mataba el hilo y dejaba al demonio vivo pero sordo (D-710). Ahora se registra y se
-/// sigue aceptando; si se repite sin pausa, el [`Freno`] impide girar en vacío.
+/// `aceptar` mataría el hilo y dejaría al demonio vivo pero sordo. Se registra y se sigue
+/// aceptando; si se repite sin pausa, el [`Freno`] impide girar en vacío.
 fn bucle(estado: &Arc<Estado>, escucha: &Escucha) {
     let mut freno = Freno::nuevo();
     loop {

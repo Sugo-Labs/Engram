@@ -7,7 +7,7 @@
 //! marca→recall es análisis a posteriori, así el camino caliente no paga nada y la lógica del join
 //! puede evolucionar sin tocar el servidor. Lo que sirve SOLO a la exportación federada
 //! (`mergeCells`, los campos `knobs`, `marks_sum` y `marks_by_tier`) no se porta: la telemetría
-//! federada está retirada (D-134).
+//! federada está retirada.
 //!
 //! Puerta pública: [`unir_tuplas`], [`agregar_celdas`], [`detectar_cadenas`], [`recalls_manuales`].
 

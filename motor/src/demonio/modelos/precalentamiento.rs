@@ -6,11 +6,11 @@
 //! necesite el modelo lo reintentará (la carga única no memoriza fallos). Las líneas son las de
 //! Node.
 //!
-//! Novedad frente a Node (D-570): antes de precargar el reranker se baja su GGUF si falta (Node lo
+//! Novedad frente a Node: antes de precargar el reranker se baja su GGUF si falta (Node lo
 //! bajaba dentro del primer recall; aquí ese recall no espera y degrada al orden denso). Va en
 //! este hilo, y no en uno nuevo, porque ya es el hilo de vida corta de «preparar los modelos».
 //!
-//! Novedad frente a Node (D-108): si la política G-1 sabe sin el modelo que el reranker no
+//! Novedad frente a Node: si la política G-1 sabe sin el modelo que el reranker no
 //! reordenará nunca (procesador sin GPU y `ENGRAM_RERANK_CPU_MS=0`), no se carga: serían 650 MB
 //! para nada. Lo decide el dueño (`ProveedorReranker::precalentar`), no este módulo.
 //!
@@ -83,7 +83,7 @@ impl Precalentamiento {
                         return;
                     }
                     if let Some(p) = reranker {
-                        // Antes de cargar: si el GGUF falta se baja aquí, en segundo plano (D-570).
+                        // Antes de cargar: si el GGUF falta se baja aquí, en segundo plano.
                         bajar_reranker_ausente(&p, presupuesto, &config, &raiz, &OpcionesRed::default(), &log);
                         if parar.load(Ordering::SeqCst) {
                             return;

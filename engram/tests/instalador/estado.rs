@@ -44,7 +44,7 @@ pub struct Estado {
     pub exe_target: bool,
     /// Estado del ejecutable instalado.
     pub exe_bin: Option<ExeBin>,
-    /// ¿Falta `raiz/docs/universal-agent-rules.md` (instalación por paquete)? Desde D-603 el
+    /// ¿Falta `raiz/docs/universal-agent-rules.md` (instalación por paquete)? El
     /// ejecutable lleva las reglas incrustadas: el resultado no debe cambiar.
     pub sin_reglas: bool,
     /// Ficheros (ruta lógica y contenido).

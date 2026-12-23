@@ -699,7 +699,7 @@ impl SesionRele {
         mensaje: &DatosRele,
         ctx: &mut ContextoDeSesion<'_>,
     ) -> Vec<SalidaDeSesion> {
-        // La lista de suites solo viaja en el primer mensaje (2.8, D-307).
+        // La lista de suites solo viaja en el primer mensaje (2.8).
         if suites.is_some() {
             return self.fallar(ErrorRele::Formato("lista de suites fuera del mensaje 1"));
         }

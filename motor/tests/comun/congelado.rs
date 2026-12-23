@@ -5,7 +5,7 @@
 //! Node, sus argumentos (los ficheros de entrada viajan como su CONTENIDO, nunca como una ruta de
 //! esta máquina) y el stdout que dio. [`salida`] busca la llamada igual a la que haría la prueba y
 //! devuelve su salida; si no hay ninguna igual, falla diciendo qué cambió (la prueba generó otra
-//! entrada que la grabada: el JSON ES el oráculo y se edita a propósito, D-369, no se regenera solo).
+//! entrada que la grabada: el JSON ES el oráculo y se edita a propósito, no se regenera solo).
 //!
 //! Las pruebas que aplican una función de un módulo de Node a una lista de casos usan [`evaluar_modulo`]
 //! y hermanas (el guion lo arma este módulo); si los casos apuntan a ficheros de una carpeta montada, la
@@ -18,10 +18,10 @@
 //! por la tubería, un hook paso a paso) guardan lo que Node respondió en cada ESCENARIO y lo leen con
 //! [`escenario`]: la forma de cada escenario la decide la prueba, que es su único dueño.
 //!
-//! Cómo se grabaron: con Node 24, por última vez el 10/12/2026, con un generador de Node que ejecutaba
-//! las llamadas que las pruebas apuntaban y las añadía a los `*_node.json` (`congelar_llamadas.mjs` y
-//! `congelar_bases.mjs`, retirados con Node en la 5.0, D-721 y D-724; siguen en el historial de git).
-//! Ya no se pueden regrabar: una llamada que falte es un fallo de la prueba, y el JSON se edita a mano
+//! Cómo se grabaron: con un generador de Node que ejecutaba las llamadas que las pruebas apuntaban
+//! y las añadía a los `*_node.json` (`congelar_llamadas.mjs` y `congelar_bases.mjs`, que siguen en
+//! el historial de git).
+//! No se pueden regrabar: una llamada que falte es un fallo de la prueba, y el JSON se edita a mano
 //! revisando el diff. Este lector es el dueño del formato ([`Arg`]).
 
 use engram_motor::cifra::{hex_codificar, sha256};
@@ -534,8 +534,8 @@ pub fn evaluar_js(oraculo: &str, cuerpo: &str, casos: &Valor) -> Valor {
 
 /// Lo que Node dio en el escenario `nombre` de `oraculo` (fichero de `tests/datos/` con la forma
 /// `{origen, escenarios: {<nombre>: <valor>}}`): la transcripción, ya normalizada por la propia prueba,
-/// de una conversación con un proceso de Node en vivo. Se grabó en la última pasada en vivo, antes de
-/// sacar Node del repositorio, y desde entonces se mantiene a mano revisando el diff (D-369).
+/// de una conversación con un proceso de Node en vivo. Se grabó en la última pasada en vivo y se
+/// mantiene a mano revisando el diff.
 ///
 /// # Panics
 /// Si el fichero falta, está mal formado o no tiene el escenario: es el fallo de la prueba.

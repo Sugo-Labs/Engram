@@ -10,7 +10,7 @@
 //! dirá con su línea); el JSON (salida y línea base) se compara por estructura con tolerancia de
 //! un redondeo.
 //!
-//! Divergencias deliberadas (D-270 a D-279) que la prueba fija aparte: un golden
+//! Divergencias deliberadas que la prueba fija aparte: un golden
 //! con un caso sin `query` de texto o con ids no enteros es un error de uso (Node seguía con
 //! basura: embebía el texto `undefined` o puntuaba cero); y los fallos que en Node son una
 //! excepción con traza (JSON roto en el golden o en la línea base, `--db` inexistente) salen con
@@ -181,7 +181,7 @@ fn es_fallo_de_node(c: &Caso) -> bool {
 }
 
 /// Errores de uso que Node cuenta con un mensaje propio: Rust dice el mismo motivo, dentro de la
-/// forma uniforme de `crate::argumentos` (D-670: `engram evaluar: <motivo>` más la línea que
+/// forma uniforme de `crate::argumentos` (`engram evaluar: <motivo>` más la línea que
 /// remite a la ayuda).
 const USO_CON_EL_MENSAJE_DE_NODE: [&str; 9] = [
     "evaluar-barrido-con-hook",
@@ -200,13 +200,13 @@ const USO_CON_EL_MENSAJE_DE_NODE: [&str; 9] = [
 const USO_CON_OTRO_MOTIVO: [&str; 2] = ["evaluar-barrido-objetivo-malo", "evaluar-banco-sin-valor"];
 
 /// Casos que Rust trata a propósito de otra forma, con el código que dan (ver la cabecera): el
-/// golden con basura es un error de uso (2), lo desconocido y el valor ausente también (D-670) y la base inexistente sale con el 3 de la casa en vez
-/// de la excepción de Node.
+/// golden con basura es un error de uso (2), lo desconocido y el valor ausente también y la base
+/// inexistente sale con el 3 de la casa en vez de la excepción de Node.
 fn divergencia_deliberada(nombre: &str) -> Option<i32> {
     match nombre {
         "evaluar-golden-sin-query" | "evaluar-golden-ids-no-enteros" => Some(1),
         "evaluar-db-inexistente" => Some(3),
-        // D-670: lo desconocido y el valor ausente son errores de uso (2) en todas las órdenes;
+        // Lo desconocido y el valor ausente son errores de uso (2) en todas las órdenes;
         // Node ignoraba la opción y seguía con el defecto.
         "evaluar-argumento-desconocido-se-ignora" | "evaluar-modo-sin-valor" => Some(2),
         _ => None,
@@ -468,10 +468,9 @@ fn foto_de(carpeta: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 /// `engram evaluar` sobre el banco versionado del repositorio (sintético): se mide sobre una copia de sus bytes y
-/// `tests/fixtures/` queda igual byte a byte (o sea, `git status` del banco no cambia). Antes lo
-/// abría en sitio: dejaba `-wal`/`-shm` junto al fichero versionado y, con el corpus de la 0.6.5
-/// de entonces, fallaba con «no such column: type» (D-727). El embebedor es el sintético: aquí no se
-/// juzgan las cifras, sino que la medición termina y no toca el banco.
+/// `tests/fixtures/` queda igual byte a byte (o sea, `git status` del banco no cambia): abrirlo en
+/// sitio dejaría `-wal`/`-shm` junto al fichero versionado. El embebedor es el sintético: aquí no
+/// se juzgan las cifras, sino que la medición termina y no toca el banco.
 #[test]
 fn evaluar_sobre_el_banco_versionado_no_toca_tests_fixtures() {
     let raiz = Path::new(env!("CARGO_MANIFEST_DIR"))

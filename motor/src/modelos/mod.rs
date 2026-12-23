@@ -11,8 +11,8 @@
 //!
 //! Nada se carga aquí: los proveedores son perezosos y cargan en la primera petición. Un modelo
 //! ausente o ilegible es un fallo de carga que no queda memorizado: la petición jamás espera a una
-//! descarga (D-107). El embebedor lo baja el instalador y el reranker, además, el demonio en
-//! segundo plano (D-570).
+//! descarga. El embebedor lo baja el instalador y el reranker, además, el demonio en
+//! segundo plano.
 //!
 //! Puerta pública: [`Proveedores`] y, en [`descarga`], la descarga de los GGUF ([`descarga::Modelo`]).
 

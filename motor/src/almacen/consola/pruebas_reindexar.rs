@@ -48,7 +48,7 @@ fn reindexar_da_lo_mismo_que_reindex_js() {
             igual(&format!("{}: stderr", c.nombre), &err, &c.stderr);
         }
         let node = Estado::de_json(c.estado.as_ref().unwrap()).unwrap();
-        // D-729: Node reescribía `updated_at` y `content_hash` de lo reindexado; Rust no toca la
+        // Node reescribía `updated_at` y `content_hash` de lo reindexado; Rust no toca la
         // fila. Se acepta solo esa diferencia, emulada sobre las memorias que la orden reembebió.
         let rust = estado_tras_reindexar(&ruta, &node, reindexadas_en(&out), c.reloj);
         let d = diferencias(&node, &rust);
@@ -56,7 +56,7 @@ fn reindexar_da_lo_mismo_que_reindex_js() {
     }
 }
 
-/// D-729: reindexar sustituye los vectores y NO toca la fila de ninguna memoria (ni `updated_at`
+/// Reindexar sustituye los vectores y NO toca la fila de ninguna memoria (ni `updated_at`
 /// ni `content_hash` ni contadores): la tabla `memories` queda idéntica byte a byte.
 #[test]
 fn reindexar_no_toca_las_filas_de_las_memorias() {

@@ -6,10 +6,10 @@
 )]
 #![expect(
     clippy::disallowed_methods,
-    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia (D-43)"
+    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia"
 )]
 
-//! Precisión de las funciones matemáticas propias (`inferencia::matematicas`, decisión D-43)
+//! Precisión de las funciones matemáticas propias (`inferencia::matematicas`)
 //! frente a una referencia de mayor precisión.
 //!
 //! Referencia: la función de `f64` del sistema. Su error es de ~1e-16 en relativo, o sea

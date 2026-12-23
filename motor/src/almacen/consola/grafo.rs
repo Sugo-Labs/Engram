@@ -9,7 +9,7 @@
 //! - `semantico`: reconstruye las aristas trigger-trigger. El umbral por defecto es el del
 //!   backend SELLADO en el corpus (los vectores guardados), no el del entorno activo: es de
 //!   corrección (un corte de otro backend colapsa el grafo).
-//! - `--dry-run`: calcula y deshace. La simulación de Node NO simulaba (ver D-125): aquí el
+//! - `--dry-run`: calcula y deshace. La simulación de Node NO simulaba: aquí el
 //!   cálculo corre dentro de la transacción y se fuerza el rollback, de modo que lo informado es
 //!   lo que se habría escrito y la base queda intacta.
 
@@ -183,7 +183,7 @@ pub(super) fn ejecutar(
     match trabajar(&a, &ruta, entorno, out) {
         Ok(()) => 0,
         Err(e) => {
-            // Node salía con 0 incluso al fallar (D-125): un lote fallido no puede parecer bueno.
+            // Node salía con 0 incluso al fallar: un lote fallido no puede parecer bueno.
             let _ = writeln!(err, "{}✗{} {e}", p.red, p.reset);
             1
         }

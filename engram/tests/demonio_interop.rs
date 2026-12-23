@@ -6,8 +6,8 @@
 
 //! Interoperabilidad del demonio de Rust (`engram demonio`, el ejecutable REAL) con todos sus
 //! clientes: el cliente de la tubería (`motor::tuberia::Cliente`), los hooks de Rust (`engram hook
-//! ...`) y el servidor MCP de Rust (`engram mcp`). El cliente de Node (`src/daemon/cliente.js`) salió
-//! con D-369 y su prueba la hace ahora el cliente de la tubería, con las mismas comprobaciones.
+//! ...`) y el servidor MCP de Rust (`engram mcp`). Las comprobaciones del cliente de
+//! Node (`src/daemon/cliente.js`) las hace el cliente de la tubería.
 //!
 //! Cada prueba levanta su propio demonio sobre una base y una carpeta temporales (ver
 //! `demonio_proceso`): el demonio en marcha del dueño no se toca. Las pruebas se SERIALIZAN: arrancan

@@ -125,7 +125,7 @@ fn texto_de<'a>(o: &'a Objeto, campo: &str) -> Result<&'a str, ErrorRele> {
 }
 
 /// El secreto de la pregunta: base64url de exactamente 32 bytes. La copia decodificada se borra
-/// en cuanto se pasa al tipo que la guarda (lo mejor posible sin `unsafe`, D-243).
+/// en cuanto se pasa al tipo que la guarda (lo mejor posible sin `unsafe`).
 fn secreto_de(texto: &str) -> Result<SecretoDePregunta, ErrorRele> {
     let mut crudo = base64url_decodificar(texto)
         .map_err(|_| ErrorRele::Formato("secreto_ask que no es base64url"))?;

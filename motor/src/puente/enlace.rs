@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 pub struct Enlace {
     /// Base, raíz y entorno del contexto; `tipo` = `Cli`. El arranque se fija por modo.
     opciones: Opciones,
-    /// `false` con `ENGRAM_DAEMON=0` (D-3): no se contacta con el demonio jamás.
+    /// `false` con `ENGRAM_DAEMON=0`: no se contacta con el demonio jamás.
     habilitado: bool,
     /// Conexión persistente del modo con arranque. El cerrojo cubre la conexión entera.
     persistente: Mutex<Option<Arc<Cliente>>>,

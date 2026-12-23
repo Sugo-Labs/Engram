@@ -1,4 +1,4 @@
-//! Reloj de toques (D-57, «toque en el hombro», fase 2): la LÓGICA de qué vence y cuándo toca
+//! Reloj de toques («toque en el hombro»): la LÓGICA de qué vence y cuándo toca
 //! despertar. Porte de `src/daemon/reloj-toques.js` (`rearmar`, `#disparar`, `#entregar`).
 //!
 //! Despierta a una sesión de IDE a una hora dada. Dos orígenes comparten el mecanismo (una

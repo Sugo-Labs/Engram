@@ -2,7 +2,7 @@
 //! del cliente (`tuberia::cliente`) y el servicio del sistema (`servicio::entorno`); ninguno decide
 //! por su cuenta, así que no pueden discrepar.
 //!
-//! Regla (D-722): el demonio de una raíz es SIEMPRE el ejecutable de Rust de su `bin/`
+//! Regla: el demonio de una raíz es SIEMPRE el ejecutable de Rust de su `bin/`
 //! (`<raíz>/bin/engram[.exe] demonio`), sea una instalación 5.0 o un clon de desarrollo. No hay
 //! variable de entorno ni forma de la raíz que elija otro: el demonio de Node salió del producto
 //! con la 5.0. Un clon que quiera auto-arranque necesita su `bin/engram` (lo deja `engram instalar`

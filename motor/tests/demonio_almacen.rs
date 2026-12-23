@@ -146,7 +146,7 @@ fn un_segundo_demonio_se_niega_sin_abrir_ni_tocar_el_fichero() {
 /// Dos instalaciones (dos raíces) sobre el MISMO fichero de base no se soportan, y no hace falta
 /// un cerrojo aparte: el extremo y el testigo salen de usuario + ruta de la base, NUNCA de la raíz,
 /// así que la segunda instalación cae en el mismo extremo, prueba el testigo compartido junto a la
-/// base y se niega como `YaCorriendo` sin abrir el fichero (D-701).
+/// base y se niega como `YaCorriendo` sin abrir el fichero.
 #[test]
 fn dos_instalaciones_de_raices_distintas_sobre_la_misma_base_no_conviven() {
     let _x = serie();
@@ -191,7 +191,7 @@ fn enlazar_directorio(destino: &Path, enlace: &Path) -> bool {
 /// La misma base por OTRA ruta (enlace de directorio) da otro extremo y otro testigo: el enlace ya
 /// no la protege y es el cerrojo del sistema sobre el fichero canonizado el que se niega, con
 /// error propio y sin tocar el fichero. Al caer el primero, un tercero arranca (el cerrojo no queda
-/// rancio) (D-701).
+/// rancio).
 #[test]
 fn la_misma_base_por_otra_ruta_la_protege_el_cerrojo_y_se_libera_al_caer() {
     let _x = serie();

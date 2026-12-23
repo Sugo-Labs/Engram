@@ -1,4 +1,4 @@
-//! Huellas FIJAS: las mismas constantes en Windows, Linux y macOS (decisión D-43).
+//! Huellas FIJAS: las mismas constantes en Windows, Linux y macOS.
 //!
 //! Por qué existen: el motor promete que el mismo modelo da exactamente los mismos bits en
 //! cualquier sistema y con cualquier número de hilos o juego de instrucciones. Una prueba que solo

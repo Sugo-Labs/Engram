@@ -277,7 +277,7 @@ mod pruebas {
         assert_eq!(texto_documento("t", "ab  cd", 3), "t\nab");
         // Sin trigger pero con lesson: empieza por salto de línea, como en Node.
         assert_eq!(texto_documento("", "l", 900), "\nl");
-        // Un emoji partido por el corte queda fuera (D-6).
+        // Un emoji partido por el corte queda fuera.
         assert_eq!(texto_documento("t", "a😀", 2), "t\na");
     }
 }

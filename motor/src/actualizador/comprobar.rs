@@ -6,7 +6,7 @@
 //!
 //! Qué hace con la caché ([`super::cache`], su dueño): una consulta con éxito anota la versión
 //! publicada y borra el error; una fallida SOLO anota el error y renueva la hora, y conserva la
-//! última versión conocida (R-1, D-450: un fallo de red de hoy no debe borrar un aviso que ya era
+//! última versión conocida (un fallo de red de hoy no debe borrar un aviso que ya era
 //! cierto). Un fallo de ESCRITURA de la caché no cambia el veredicto: la caché es una optimización
 //! de cuándo volver a consultar, la siguiente comprobación lo reintentará.
 //!

@@ -535,7 +535,7 @@ fn la_entrega_se_atribuye_al_owner_del_carnet() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Vida del lote preparado (D-407): se suelta al terminar su entrega y no antes
+// Vida del lote preparado: se suelta al terminar su entrega y no antes
 // ---------------------------------------------------------------------------------------------
 
 #[test]

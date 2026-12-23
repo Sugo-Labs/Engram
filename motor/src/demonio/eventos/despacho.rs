@@ -5,8 +5,8 @@
 //! (que arma el entorno desde su estado) y la prueba diferencial (que lo arma desde un almacén
 //! suelto): los dos corren exactamente el mismo código.
 //!
-//! Los cinco primeros son los de Node; los dos de Antigravity son propios de Rust (divergencia
-//! D-184): en Node esa lógica vivía dentro del proceso de cada hook. El de las guardas de las capas
+//! Los cinco primeros son los de Node; los dos de Antigravity son propios de Rust: en Node esa
+//! lógica vivía dentro del proceso de cada hook. El de las guardas de las capas
 //! es el octavo y también propio de Rust, como los dos de los pendientes: tras un commit y al acabar un
 //! turno.
 //!

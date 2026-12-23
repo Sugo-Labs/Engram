@@ -4,8 +4,8 @@
 )]
 //! El demonio de Rust como PROCESO (`engram demonio`, el ejecutable real) para las pruebas de
 //! interoperabilidad, el diferencial de protocolo y las cáscaras de hook, cada uno sobre una base y
-//! una carpeta temporales propias. (El de Node, `node bin/engramd.js`, salió con D-369: lo que
-//! respondía está congelado en los oráculos de cada prueba.)
+//! una carpeta temporales propias. (El de Node, `node bin/engramd.js`, no está en el repositorio:
+//! lo que respondía está congelado en los oráculos de cada prueba.)
 //!
 //! Aislamiento (el demonio EN MARCHA del dueño no se toca jamás): el extremo es un hash de
 //! (usuario, ruta de la base) y la base de cada demonio vive en una carpeta única, así que ni el

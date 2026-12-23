@@ -8,11 +8,11 @@
 //! `localeCompare` se contrasta con miles de pares ASCII al azar (puntuación, dígitos,
 //! caja, ignorables); lo que no es ASCII es divergencia aceptada y no se contrasta.
 //!
-//! Oráculo CONGELADO: `tests/datos/compat_js_texto_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/compat_js_texto_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! El recorrido de todos los puntos de código se guarda como una huella por bloque de 0x1000 (la
 //! respuesta entera pesa 10 MB). Ya no lanza `node`; tras borrarlo el JSON se mantiene como los
-//! vectores del instalador (D-369): se edita a propósito revisando el diff. Plataforma:
+//! vectores del instalador: se edita a propósito revisando el diff. Plataforma:
 //! independiente.
 
 mod comun;

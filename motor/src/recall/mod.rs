@@ -33,7 +33,7 @@
 //!   `SCORING_STAGES`), con sus entradas en [`opciones`], su resolución en [`llamada`] y su salida en
 //!   [`respuesta`]; se verifica en `motor/tests/recall_orquestador_diferencial.rs`.
 //! - Después del ranking: [`refresco`] (`stageRefresh`, que llama quien SIRVE el resultado y no
-//!   el motor, D-730), [`expansion`] (por entidad y semántica,
+//!   el motor), [`expansion`] (por entidad y semántica,
 //!   con su configuración) y [`cadenas`] (`stageSupersedeChain`); las consultas son del almacén.
 //!   Se verifican en `motor/tests/recall_expansiones_diferencial.rs`.
 //!

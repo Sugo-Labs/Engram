@@ -34,8 +34,8 @@ impl Armado {
     /// Carpeta y entorno nuevos, sin arrancar.
     pub fn nuevo(nombre: &str) -> Self {
         let dir = dir_temporal(nombre);
-        // `HF_ENDPOINT` sin red: el demonio de pruebas no puede bajar modelos de la red real
-        // (D-570); ver `entorno::ENDPOINT_SIN_RED`.
+        // `HF_ENDPOINT` sin red: el demonio de pruebas no puede bajar modelos de la red real;
+        // ver `entorno::ENDPOINT_SIN_RED`.
         // Sin `ENGRAM_HOOK_LOG`, el registro del canario sería el de la raíz, que aquí es el repositorio.
         let config = Config::desde_pares([
             ("HF_ENDPOINT", ENDPOINT_SIN_RED.to_string()),

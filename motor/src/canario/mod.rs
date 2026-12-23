@@ -22,7 +22,7 @@
 //! 3 la base no existe (ninguna orden la crea: un `--db` mal escrito daría por buena la orden).
 //!
 //! La telemetría FEDERADA (exportar, fusionar, consentir) está retirada por decisión del dueño y
-//! no se porta (D-134): de `src/telemetry.js` solo se trae la LECTURA local del canario.
+//! no se porta: de `src/telemetry.js` solo se trae la LECTURA local del canario.
 //!
 //! Puerta pública: [`Entorno`], [`Orden`], [`ejecutar_proceso`] y los módulos de las órdenes.
 

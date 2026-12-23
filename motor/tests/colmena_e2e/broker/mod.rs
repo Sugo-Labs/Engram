@@ -1,6 +1,5 @@
 //! El bróker de prueba LOCAL de la Colmena (especificación del relé, 7.3) con su panel falso,
-//! dentro del proceso de las pruebas: el sustituto en Rust de `tests/datos/broker_de_prueba.mjs`
-//! (D-369: en la 5.0 Node sale del repositorio).
+//! dentro del proceso de las pruebas: el sustituto en Rust de `tests/datos/broker_de_prueba.mjs`.
 //!
 //! Es un DECORADO, no un oráculo: no se compara nada con él; da al nodo de Rust con quién hablar.
 //! Dos servidores en 127.0.0.1 con puerto 0 (el sistema elige):

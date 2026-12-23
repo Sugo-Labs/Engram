@@ -7,7 +7,7 @@
 //! La zona se resuelve como Node con `ENGRAM_TZ`: `std` no trae base de datos de zonas, así que
 //! solo se entienden los nombres que se calculan sin ella (`UTC`, `Etc/UTC`, `GMT`, `Z`,
 //! `Etc/GMT±N`); cualquier otra cosa usa la zona del sistema, con su horario de verano, y su nombre
-//! sale de `TZ` o, en su defecto, del desfase (divergencia D-115).
+//! sale de `TZ` o, en su defecto, del desfase.
 //!
 //! Puerta pública: [`zona_del_usuario`], [`linea_de_hora`].
 

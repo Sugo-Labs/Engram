@@ -10,7 +10,7 @@
 
 #![expect(
     clippy::disallowed_methods,
-    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia (D-43)"
+    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia"
 )]
 
 use engram_motor::inferencia::matematicas::{

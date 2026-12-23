@@ -21,7 +21,7 @@ workspace = true
 [features]
 canal-de-pruebas = []
 # Solo pruebas: expone lo que reconstruye desde lo congelado de Node, `almacen::volcado` (una base desde
-# su volcado) y `catalogo::retiradas` (su catálogo de variables, D-732), a las pruebas de integración de
+# su volcado) y `catalogo::retiradas` (su catálogo de variables), a las pruebas de integración de
 # `motor/tests` y `engram/tests`, que lo activan con su dev-dependencia.
 volcados-de-pruebas = []
 # Solo pruebas: expone el lado SERVIDOR de `red::websocket` (`WebSocket::aceptar`) al bróker de prueba de

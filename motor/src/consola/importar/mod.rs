@@ -16,8 +16,8 @@
 //!
 //! Códigos de salida (los de Node): 0 hecho o nada que hacer, 1 simulación con candidatas nuevas
 //! (la señal para un CI de que hay trabajo), 2 error de uso, 3 error de ejecución (base, embebedor
-//! o lectura, o una inserción de `--apply` que falla: D-620). Con una base que no existe sale con
-//! 3 sin crearla (D-133).
+//! o lectura, o una inserción de `--apply` que falla). Con una base que no existe sale con
+//! 3 sin crearla.
 
 pub mod fuentes;
 mod informe;
@@ -103,7 +103,7 @@ fn argumentos(l: &Leidos) -> Argumentos {
     }
 }
 
-/// ¿Es un texto no vacío? (`!c.trigger` de Node, restringido a texto: ver D-166).
+/// ¿Es un texto no vacío? (`!c.trigger` de Node, restringido a texto: lo demás no cuenta).
 fn texto_valido<'a>(c: &'a Objeto, clave: &str) -> Option<&'a str> {
     match c.obtener(clave) {
         Some(Valor::Texto(t)) if !t.is_empty() => Some(t),

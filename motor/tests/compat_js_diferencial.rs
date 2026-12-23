@@ -477,7 +477,8 @@ fn longitud_y_cortes_utf16_como_javascript() {
     let mut partidos = 0;
     for (((s, a, b), llano), d6) in casos.iter().zip(&llano).zip(&d6) {
         let propio = cortar_utf16(s, *a, *b);
-        // La regla D-6 se reproduce exacta (Node la calcula aparte con la misma definición)...
+        // El recorte sin partir parejas de sustitutos se reproduce exacto (Node lo calcula aparte
+        // con la misma definición)...
         assert_eq!(propio, d6, "D-6 de {s:?}[{a}..{b}]");
         // ... y cuando `slice` no parte ninguna pareja el resultado es el de JavaScript.
         if llano == "PARTIDO" {

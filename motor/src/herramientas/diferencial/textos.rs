@@ -9,8 +9,8 @@
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya
 /// sustituido no debe volver a casar con una fila posterior.
 pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
-    // D-732: los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las
-    // filas sueltas de D-585 dicen lo mismo, pero quien aplica solo las de D-732 las necesita).
+    // Los dos textos del catálogo de variables que mandaban a `npm`, con su contexto (las filas
+    // sueltas de las órdenes dicen lo mismo, pero quien aplica solo las del catálogo las necesita).
     (
         "D-732",
         "(npm run use-qwen)",
@@ -21,7 +21,7 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "(npm run migrate) que silenciar",
         "(engram instalar --apply) que silenciar",
     ),
-    // D-597: el aviso de traspaso de Node manda a `npm run migrate` o `npm run upgrade`; Rust tiene
+    // El aviso de traspaso de Node manda a `npm run migrate` o `npm run upgrade`; Rust tiene
     // UNA orden para las dos cosas (`instalar --apply` migra y reinstala). Va antes de la fila
     // suelta de `npm run migrate`, que partiría el texto en dos órdenes de `engram`.
     (
@@ -29,13 +29,13 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "`npm run migrate` (o `npm run upgrade`)",
         "`engram instalar --apply`",
     ),
-    // D-597: renovación del carnet de la colmena; el alta la hace `engram colmena unir`.
+    // Renovación del carnet de la colmena; el alta la hace `engram colmena unir`.
     (
         "D-597",
         "node bin/hive.js join <clave>",
         "`engram colmena unir <clave>`",
     ),
-    // D-597: órdenes de mantenimiento que las pruebas de consola traducían cada una por su cuenta.
+    // Órdenes de mantenimiento que las pruebas de consola traducían cada una por su cuenta.
     // Las más largas antes que su prefijo (`pulse -- --create-aa` antes que `pulse`).
     (
         "D-597",
@@ -73,7 +73,7 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
     ("D-585", "npm run repair", "engram almacen reparar"),
     ("D-585", "npm run migrate", "engram instalar --apply"),
     ("D-585", "src/adn.js", "recursos/adn.json"),
-    // D-588: las órdenes de reinstalación y los avisos con scripts de Node dicen las de `engram`.
+    // Las órdenes de reinstalación y los avisos con scripts de Node dicen las de `engram`.
     (
         "D-588",
         "node bin/init-engram.js --apply",
@@ -85,9 +85,8 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "engram actualizar --recuperar",
         "engram actualizar --recuperar",
     ),
-    // D-76 y D-588: servicio. El comentario del VBS (artefacto) y los mensajes de Node mandan
-    // ejecutar `npm run service`; Rust dice `engram servicio` (D-588 retiró el último nombre de
-    // Node de los artefactos, que antes se comparaban byte a byte con él).
+    // Servicio. El comentario del VBS (artefacto) y los mensajes de Node mandan ejecutar
+    // `npm run service`; Rust dice `engram servicio`.
     ("D-76", "npm run service -- ", "engram servicio "),
     ("D-76", "npm run service ", "engram servicio "),
     ("D-76", "npm run daemon", "engram demonio"),
@@ -97,14 +96,14 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "Windows=clave Run de HKCU",
     ),
     ("D-76", "engram service", "engram servicio"),
-    // D-741: el demonio que no atiende el apagado limpio ya no se termina con `taskkill` sino por el
+    // El demonio que no atiende el apagado limpio ya no se termina con `taskkill` sino por el
     // dueño único de los procesos; el aviso deja de nombrar la herramienta.
     (
         "D-741",
         "(taskkill; no respondió al apagado limpio)",
         "(no respondió al apagado limpio)",
     ),
-    // D-726: el aviso de higiene de contexto manda guardar el estado de la sesión con `handoff
+    // El aviso de higiene de contexto manda guardar el estado de la sesión con `handoff
     // set` (Node decía `remember()`, que lo guardaba como lección).
     (
         "D-726",
@@ -116,7 +115,7 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "cierra la sesión con un destello de handoff (`remember()`)",
         "cierra la sesión guardando el handoff con `handoff set`",
     ),
-    // D-732: el diagnóstico de `instalar --detectar` mandaba copiar una plantilla PULL que no
+    // El diagnóstico de `instalar --detectar` mandaba copiar una plantilla PULL que no
     // existe (la genera el instalador) y la citaba entre los recursos; y el catálogo mandaba a los
     // informes de `npm run hook-stats`, que en Rust son `engram canario`.
     (
@@ -130,13 +129,13 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         "",
     ),
     ("D-732", "npm run hook-stats", "engram canario"),
-    // D-732: la descripción de la herramienta `stats` (la lee el modelo) mandaba a `npm run stats`.
+    // La descripción de la herramienta `stats` (la lee el modelo) mandaba a `npm run stats`.
     (
         "D-732",
         "o en CLI\n(npm run stats).",
         "o en la\nterminal (`engram almacen estadisticas`).",
     ),
-    // D-733: el catálogo prometía aceleración que esta versión no tiene (Vulkan, Metal, GPU
+    // El catálogo de Node prometía aceleración que esta versión no tiene (Vulkan, Metal, GPU
     // integrada, NPU): se aceptan y se quedan en el procesador (`inferencia::dispositivo::eleccion`).
     (
         "D-733",
@@ -221,7 +220,7 @@ pub(crate) const TEXTOS_DIVERGENTES: [(&str, &str, &str); 48] = [
         r#"Solo se pueden gestionar acciones pendientes (type=\"prospective\")"#,
         "No hay ningún pendiente abierto con ese id; si ya se cerró, se ve entre los cerrados",
     ),
-    // D-701: la unidad systemd no reinicia al demonio que sale por «base ocupada» (código 3).
+    // La unidad systemd no reinicia al demonio que sale por «base ocupada» (código 3).
     (
         "D-701",
         "RestartSec=5

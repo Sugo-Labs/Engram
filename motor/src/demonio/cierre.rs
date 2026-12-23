@@ -158,7 +158,7 @@ mod pruebas {
         assert_eq!(con_ttl(None), 14 * 86_400_000);
         assert_eq!(con_ttl(Some("7")), 7 * 86_400_000);
         assert_eq!(con_ttl(Some("2.5")), 216_000_000);
-        // Lo que el catálogo no admite cae al defecto (D-731), nunca a un cero que borraría
+        // Lo que el catálogo no admite cae al defecto, nunca a un cero que borraría
         // todos los handoffs: basura detrás, sin número, vacío o por debajo de 1 día.
         for malo in ["2.5abc", "x", "", "0", "-3"] {
             assert_eq!(con_ttl(Some(malo)), 14 * 86_400_000, "{malo:?}");

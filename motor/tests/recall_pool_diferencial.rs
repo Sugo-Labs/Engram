@@ -9,10 +9,10 @@
 //! casos piden `refresh: false`) y compara cada resultado: cuántos, cuáles y en qué orden, con similitud, puntuación, RRF y rango
 //! léxico al bit, y el metadato de la profundidad automática.
 //!
-//! Oráculo CONGELADO: `tests/datos/recall_pool_node.json`, grabado el 2026-12-10 con `congelar_bases.mjs` a partir de
+//! Oráculo CONGELADO: `tests/datos/recall_pool_node.json`, grabado con `congelar_bases.mjs` a partir de
 //! `gen_recall_pool.mjs` (Node 24): la referencia que escribía el generador y sus bases como volcados que
 //! `comun::congelado::cargar_bases` reconstruye en la carpeta de la prueba. Ya no lanza `node`; tras
-//! borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando
+//! borrarlo el JSON se mantiene como los vectores del instalador: se edita a propósito revisando
 //! el diff. Plataforma: independiente.
 
 mod comun;
@@ -98,8 +98,8 @@ fn pool_como_el_recall_de_node() {
         "{} recalls, {filas} filas, {tope} con el pool en el tope, {disparos} disparos de profundidad",
         recalls.len()
     );
-    // Con los recalls sin equivalente en Rust saltados (D-731) quedan unas 8.800 filas.
+    // Con los recalls sin equivalente en Rust saltados quedan unas 8.800 filas.
     assert!(recalls.len() >= 40 && filas >= 8_000 && tope >= 5 && disparos >= 8);
-    // D-731 ejercido: algún entorno de Node sin equivalente en Rust se salta.
+    // El salto queda ejercido: algún entorno de Node sin equivalente en Rust se salta.
     assert!(no_comparables >= 1, "D-731 sin ejercer");
 }

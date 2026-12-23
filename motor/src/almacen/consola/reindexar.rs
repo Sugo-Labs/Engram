@@ -4,7 +4,7 @@
 //! de trigger y de lesson (este, solo donde el tipo lo lleva) y vuelve a sellar el perfil del embebedor, porque el corpus acaba de pasar
 //! al espacio del modelo activo. Node reescribía `updated_at` y `content_hash` de cada memoria (su
 //! `updateMemory`) y el orden por `updated_at` de los listados dejaba de reflejar la última edición
-//! real; aquí no (D-729).
+//! real; aquí no.
 //!
 //! Cáscara fina sobre [`reindexar_corpus`] (que también usa el cambio de embebedor): la escritura
 //! de vectores es del almacén (`memorias::reembeber`) y el embebedor llega por el [`Entorno`]. Los

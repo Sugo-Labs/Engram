@@ -6,10 +6,9 @@
 
 //! Prueba DIFERENCIAL de `engram colmena` contra el `bin/hive.js` REAL de Node.
 //!
-//! Oráculo CONGELADO: `tests/datos/colmena_consola_node.json` (lo graba `gen_colmena_consola.mjs`; ya era
-//! un JSON versionado, la prueba nunca lanzó `node`, y se revisó el 2026-12-10: solo lee el JSON). Tras
-//! borrar Node se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el
-//! diff. Plataforma: independiente (los casos usan reloj y zona fijos, sin rutas de la máquina).
+//! Oráculo CONGELADO: `tests/datos/colmena_consola_node.json` (lo graba `gen_colmena_consola.mjs`; es
+//! un JSON versionado y la prueba no lanza `node`: solo lee el JSON). Se mantiene como los vectores
+//! del instalador: se edita a propósito revisando el diff. Plataforma: independiente (los casos usan reloj y zona fijos, sin rutas de la máquina).
 //!
 //! `gen_colmena_consola.mjs` ejecuta Node en los casos que no necesitan red
 //! (gate apagado, quién soy sin alta / vigente / caducada, baja con y sin alta, compartir y
@@ -100,12 +99,12 @@ fn diferencia(nombre: &str) -> Option<Diferencia> {
             "[hive] aviso: ENGRAM_HIVE_ID_TOKEN ya no se usa (solo se admite el carnet del alta); se ignora.\n[hive] nodo nodo-a — carnet caduca 2026-05-28 22:56:40 (alta 2026-05-28 22:26:40).\n[hive] panel: https://panel.ejemplo.test\n[hive] carnet VIGENTE (le quedan 1799 s; se renueva solo mientras el nodo esté en marcha).\n", ""),
         "salir-con-alta" => ("D-465", 0,
             "[hive] identidad del nodo borrada (dado de baja localmente). Para revocarlo de verdad, hazlo también en el panel.\n[hive] no hay demonio en marcha: la colmena se conectará cuando arranque (engram demonio).\n", ""),
-        // D-670: el uso erróneo lo dice `engram_motor::argumentos` en su forma común (stderr, código
+        // El uso erróneo lo dice `engram_motor::argumentos` en su forma común (stderr, código
         // 2, la línea que remite a `--help` y nada por stdout).
         "compartir-sin-ids" => ("D-670", 2, "", "engram colmena compartir: falta el argumento <id>\nprueba `engram colmena compartir --help`\n"),
         "orden-desconocida" => ("D-670", 2, "", "engram colmena: suborden desconocida «bailar»\nprueba `engram colmena --help`\n"),
         "preguntar-sin-texto" => ("D-670", 2, "", "engram colmena preguntar: falta el argumento <texto>\nprueba `engram colmena preguntar --help`\n"),
-        // D-715: los ids son enteros positivos exactos; `abc` es error de uso y no llega al demonio
+        // Los ids son enteros positivos exactos; `abc` es error de uso y no llega al demonio
         // (Node lo descartaba en silencio y compartía solo el 2).
         "compartir-con-basura" => ("D-715", 2, "", "engram colmena compartir: id no válido («abc»): se esperan enteros positivos exactos
 prueba `engram colmena compartir --help`

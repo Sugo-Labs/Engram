@@ -70,7 +70,7 @@ fn divergencia_conocida_profundidad_del_json() {
     assert_eq!(ejecutar(&caso).llamadas[0].stdout, "{}");
 }
 
-/// DIVERGENCIA CONOCIDA y aceptada (decisión D-6, sustitutos UTF-16 sueltos): un `\ud800`
+/// DIVERGENCIA CONOCIDA y aceptada (sustitutos UTF-16 sueltos): un `\ud800`
 /// sin pareja en un campo que el hook REGISTRA salía como `\ud800` en Node (una cadena de JS
 /// puede contener medio emoji) y sale como U+FFFD en Rust (un `String` no puede). El nombre del
 /// cerrojo (Node también lo codifica como U+FFFD) y el resto del registro no cambian.

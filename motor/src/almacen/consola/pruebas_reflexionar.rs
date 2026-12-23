@@ -97,7 +97,7 @@ fn reflexionar_da_lo_mismo_que_cleanup_y_contradictions() {
             args.push("--contradicciones".to_owned());
         }
         let (codigo, out, err) = correr(&args, c.reloj);
-        // D-670: un valor ausente es error de uso (2) en todas las órdenes; Node lo tomaba como
+        // Un valor ausente es error de uso (2) en todas las órdenes; Node lo tomaba como
         // `undefined` y seguía sin filtro de fecha.
         if c.nombre == "refl-desde-sin-valor" {
             crate::argumentos::pruebas::comprobar_forma(&c.nombre, codigo, &out, &err);

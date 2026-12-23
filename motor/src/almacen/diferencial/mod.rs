@@ -20,7 +20,7 @@
 //!   DA-2, o de vecinos con la regla de empates de DA-1).
 //! - `da1`: la comprobación fila a fila de DA-1 aguas abajo (el corte de `k` dentro de un empate).
 //! - `da2`: la emulación del redondeo de `vec_to_json` con la que DA-2 se DEMUESTRA (sin cota).
-//! - `emulacion`: lo que Node escribía en `memories` y Rust ya no (D-728, D-729), emulado para
+//! - `emulacion`: lo que Node escribía en `memories` y Rust ya no, emulado para
 //!   comparar con sus oráculos congelados.
 //! - `comparador`: reconoce cada diferencia (resultado o estado) como exacta, amparada por una
 //!   divergencia concreta (y dice cuál) o fallo.

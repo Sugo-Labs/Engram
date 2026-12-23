@@ -15,15 +15,15 @@
 //!   desajuste de longitudes, a nivel de bit en las puntuaciones anotadas.
 //!
 //! Divergencias CONOCIDAS y acotadas (cada una con su caso fijo propio, no al azar):
-//! - D-6: si el recorte de la lesson cae entre las dos mitades de un emoji, Node deja un
+//! - Si el recorte de la lesson cae entre las dos mitades de un emoji, Node deja un
 //!   sustituto suelto y Rust retrocede una unidad. El oraculo calcula el texto esperado.
 //! - Puntuaciones no finitas (`NaN`, infinitos) y constante RRF 0: Node sigue con un orden
 //!   que depende del `sort`; Rust lo rechaza con error tipado y el recall degrada.
 //!
-//! Oráculo CONGELADO: `tests/datos/reranker_recall_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/reranker_recall_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija), una
 //! llamada por grupo de casos, con `oraculo_reranker_recall.cjs` como guion. Ya no lanza `node`; el JSON
-//! se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! se mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //! Plataforma: independiente.
 
 mod comun;
@@ -39,7 +39,7 @@ use engram_motor::reranker::{
 };
 
 /// Clave del guion en el oráculo congelado. Era el texto entero de `oraculo_reranker_recall.cjs`,
-/// incrustado con `include_str!`; el `.cjs` salió con Node (D-724) y el JSON guarda ahora este nombre
+/// incrustado con `include_str!`; el `.cjs` salió con Node y el JSON guarda ahora este nombre
 /// en su lugar (el texto sigue en el historial de git). Como el texto llegaba con los finales de línea
 /// del `autocrlf` de cada máquina, la clave tampoco depende ya de ellos.
 const ORACULO: &str = "oraculo_reranker_recall.cjs (retirado con Node: ver el historial de git)";
@@ -130,7 +130,7 @@ fn linea_entorno(
     )
 }
 
-/// Resultado de un caso cuyo entorno de Node no tiene equivalente en Rust (D-731): no se compara.
+/// Resultado de un caso cuyo entorno de Node no tiene equivalente en Rust: no se compara.
 const SIN_EQUIVALENTE: &str = "<sin equivalente en Rust>";
 
 fn caso_entorno(
@@ -139,7 +139,7 @@ fn caso_entorno(
     modo: Option<&str>,
     activo: Option<&str>,
 ) -> Caso {
-    // D-731: el valor de Node llega con el texto de mismo efecto en Rust; sin equivalente (un tramo
+    // El valor de Node llega con el texto de mismo efecto en Rust; sin equivalente (un tramo
     // o un recorte fuera del rango del catálogo que Node obedecía) el caso no se compara.
     let como_rust = |clave: &str, v: Option<&str>| match v.map(|v| traducir(clave, v)) {
         None => Some(None),
@@ -234,7 +234,7 @@ fn entorno_fijos_y_azar() {
         ));
     }
     assert!(comparar("entorno", &casos) > 800);
-    // D-731 ejercido: hay casos sin equivalente en Rust y se saltan.
+    // El salto queda ejercido: hay casos sin equivalente en Rust y se saltan.
     assert!(casos.iter().any(|c| c.propio == SIN_EQUIVALENTE));
 }
 
@@ -322,7 +322,7 @@ fn texto_fijos_y_azar() {
     }
     let total = comparar("texto", &casos);
     assert!(total > 4000);
-    // Tiene que haberse ejercitado D-6 de verdad, o la prueba no prueba nada de esa rama.
+    // Tiene que haberse partido algún emoji de verdad, o la prueba no prueba nada de esa rama.
     assert!(partidos >= 20, "solo {partidos} casos parten un emoji");
 }
 

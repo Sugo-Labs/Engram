@@ -2,9 +2,9 @@
 //! `_snapshotAdmin`/`_listAdmin`/`_shareAdmin`/`_servesAdmin` REALES de Node
 //! (`tests/datos/gen_admin_panel.mjs`).
 //!
-//! Oráculo CONGELADO: `tests/datos/admin_panel_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/admin_panel_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_admin_panel.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, apartado 2): las preferencias salen en orden estable (por «orden» y, a igualdad, por id ascendente) y cada una lleva el campo nuevo «capa»; Node ni ordena así ni conoce ese campo. El oráculo se
 //! editó a propósito en el commit de la fase 4; regenerarlo desde Node perdería ese cambio, así que

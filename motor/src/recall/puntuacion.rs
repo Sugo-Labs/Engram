@@ -7,7 +7,7 @@
 //! final, sea cual sea la base. Cada término lo calcula su dueño ([`super::recencia`],
 //! [`super::dual`], [`super::combinada`], [`super::rrf`], [`super::refuerzo_topic`]).
 //!
-//! Funciones puras sobre un candidato genérico (patrón D-40): sin SQL, sin reloj y sin entorno.
+//! Funciones puras sobre un candidato genérico: sin SQL, sin reloj y sin entorno.
 //! Quien orquesta trae el pool del almacén EN ORDEN DE DISTANCIA (la posición es el rango coseno y
 //! el orden de suma de los estadísticos z), las similitudes de lesson y los rangos léxicos, y los
 //! ajustes ya resueltos.

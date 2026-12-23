@@ -68,7 +68,7 @@ fn preparar_vscode_atiende_help_y_rechaza_opciones_sin_escribir() {
 #[test]
 fn ordenes_y_hooks_desconocidos_dan_su_codigo_y_stderr() {
     let cajon = cajon();
-    // D-671: el uso erróneo (sin orden, orden desconocida, `hook` sin nombre) sale con 2 como el de
+    // El uso erróneo (sin orden, orden desconocida, `hook` sin nombre) sale con 2 como el de
     // cualquier orden; un hook con nombre que el motor no conoce sigue saliendo con 1 y lista los
     // disponibles.
     for (args, codigo) in [
@@ -126,7 +126,7 @@ fn la_entrada_sin_cerrar_no_cuelga_al_hook() {
 #[test]
 fn servicio_sin_orden_o_con_orden_desconocida_da_uso_y_codigo_2() {
     let cajon = cajon();
-    // D-671: el uso erróneo va por stderr (nada por stdout) con la línea que remite a la ayuda.
+    // El uso erróneo va por stderr (nada por stdout) con la línea que remite a la ayuda.
     let s = comun::proceso::ejecutar_con_plazo(
         engram(&cajon).arg("servicio"),
         None,

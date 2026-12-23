@@ -11,7 +11,7 @@
 //! un recall sintetico de 36 candidatos pasa por `rerank_o_pasar` con el modelo cargado a
 //! traves de `ProveedorReranker`, y el orden final se compara con el que da `src/reranker.js`
 //! de Node (`rerankOrPassthrough`, GGUF en CPU) guardado en `tests/datos/reranker_recall.json`
-//! (la generó `tests/datos/gen_reranker_recall.mjs`, retirado con Node, D-724; todo sintetico, sin datos personales).
+//! (la generó `tests/datos/gen_reranker_recall.mjs`, retirado con Node; todo sintetico, sin datos personales).
 //!
 //! Varios escenarios de entorno (modo `replace`/`rrf`, tramo y recorte, valores basura) que
 //! ejercitan el tramo, la cola intacta y el recorte de la lesson. Variable de entorno de
@@ -45,7 +45,7 @@ use reranker_comun::{ruta_gguf_reranker, GGUF_RERANKER};
 use std::path::PathBuf;
 
 /// Escenario cuyo entorno lleva basura numérica (`12abc`, `-3`): Node leía `parseInt` y usaba el
-/// tramo 12; el motor, por el lector único de números (D-731), descarta el valor que el catálogo no
+/// tramo 12; el motor, por el lector único de números, descarta el valor que el catálogo no
 /// admite y usa los de por defecto. La grabación de Node para ese escenario ya no es la referencia
 /// (el motor está bien, la referencia es la que quedó desfasada): DIVERGENCIA DELIBERADA, y su
 /// resultado debe ser el del escenario [`REFERENCIA_POR_DEFECTO`], que usa esos mismos valores.

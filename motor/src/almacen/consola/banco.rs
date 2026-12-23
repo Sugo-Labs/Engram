@@ -138,10 +138,10 @@ pub(crate) fn estado_de(ruta: &Path) -> Estado {
     Estado::de_almacen(&a).expect("el estado se lee")
 }
 
-/// Estado de `ruta` tras un reindexado, con la divergencia D-729 igualada si es la única en
-/// `memories` (`almacen::diferencial::emulacion`): las memorias reindexadas son las `hechas`
-/// primeras del orden del reindexado (el orden no cambia al reindexar: la fila no se toca) y
-/// `reloj` es la hora de la orden.
+/// Estado de `ruta` tras un reindexado, con la divergencia de las fechas del reindexado igualada
+/// si es la única en `memories` (`almacen::diferencial::emulacion`): las memorias reindexadas son
+/// las `hechas` primeras del orden del reindexado (el orden no cambia al reindexar: la fila no se
+/// toca) y `reloj` es la hora de la orden.
 pub(crate) fn estado_tras_reindexar(
     ruta: &Path,
     node: &Estado,

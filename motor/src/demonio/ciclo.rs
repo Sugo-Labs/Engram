@@ -20,17 +20,17 @@
 //!    precalentamiento de los modelos en segundo plano si se pidió (como Node, tras el enlace: no
 //!    retrasa ni el saludo ni la primera conexión).
 //!
-//! Divergencia con Node (decisión D-54): el hilo de aceptación arranca AL FINAL, con todo listo. En
+//! Divergencia con Node: el hilo de aceptación arranca AL FINAL, con todo listo. En
 //! Node el enlace aceptaba conexiones ya en el paso 2 y las destruía sin saludo hasta estar
 //! `listo`; aquí esas conexiones esperan en la cola del sistema unos milisegundos y reciben su
 //! saludo normal. Para el cliente es indistinguible (o mejor: no tiene que reintentar).
 //!
-//! Rarezas R-2 y R-3 (decisión D-55): el registro se crea antes de calcular el extremo, así que
+//! Rarezas R-2 y R-3: el registro se crea antes de calcular el extremo, así que
 //! cualquier fallo de arranque deja su línea en `daemon.log`; y la carpeta de la base (donde viven el
 //! testigo y el registro) se CREA si no existe. Node escribía el testigo antes de abrir la base y, sin carpeta, fallaba con
 //! un mensaje engañoso; la carpeta hace falta de todos modos y exigir que otro la cree no aporta nada.
 //!
-//! APAGADO ORDENADO (rarezas R-4 y R-5, decisiones D-50 y D-51). En Node el
+//! APAGADO ORDENADO (rarezas R-4 y R-5). En Node el
 //! cierre no tenía tope de tiempo y no contestaba `shutting_down` a nadie. Aquí:
 //!
 //! 1. Se marca el apagado: desde ese instante toda petición recibe `shutting_down`.

@@ -96,7 +96,7 @@ fn cosecha_da_lo_mismo_que_pending_harvest_js() {
         ];
         args.extend(c.args.iter().map(|a| traducir(a)));
         let (codigo, out, err) = correr(&args, c.reloj);
-        // D-715: Node leía los ids con `parseInt` y descartaba en silencio lo que no era un entero
+        // Node leía los ids con `parseInt` y descartaba en silencio lo que no era un entero
         // positivo (`3x` era 3, `0` se saltaba); aquí es un error de uso que no toca nada. El
         // vector grabado de Node no se edita: el caso se comprueba contra la divergencia.
         if c.nombre == "cosecha-skip-laxo" {
@@ -146,8 +146,9 @@ fn cosecha_sin_base_falla_con_3_y_no_la_crea() {
     assert!(!Path::new("no/existe.db").exists());
 }
 
-/// D-130/D-163: sin embebedor disponible (sin el fichero del modelo), firmar un lote con una pendiente falla con el error claro y no cambia
-/// nada (el vector se pide ANTES de la transacción); un lote sin pendientes se firma igual.
+/// Sin embebedor disponible (sin el fichero del modelo), firmar un lote con una pendiente falla con
+/// el error claro y no cambia nada (el vector se pide ANTES de la transacción); un lote sin
+/// pendientes se firma igual.
 #[test]
 fn cosecha_sin_embebedor_no_firma_pendientes_pero_si_el_resto() {
     let banco = Banco::cargar();

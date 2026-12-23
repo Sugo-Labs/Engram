@@ -110,16 +110,16 @@ pub fn separacion_de_bandas(relevante_p50: f64, ruido_p95: f64) -> Separacion {
 /// Margen que se suma al p95 del ruido CORTO para fijar el suelo del `recall`. Con el p95 pelado
 /// se cuela justo el 5 % del ruido de cada consulta; unos puntos por encima lo deja fuera sin
 /// comerse lo relevante (la lección propia de una consulta corta ronda 0,56, muy por encima).
-/// Elegido sobre el banco dorado y un corpus real (D-580).
+/// Elegido sobre el banco dorado y un corpus real.
 pub const MARGEN_SOBRE_EL_RUIDO_CORTO: f64 = 0.02;
 
 /// Distancia máxima, por debajo del MEJOR resultado, a la que sigue valiendo un resultado del
 /// `recall`. Un suelo absoluto bajo (el que exige el ruido corto) deja entrar mucha cola de
 /// relevancia media cuando la consulta tiene un acierto claro; el corte relativo la poda sin
 /// subir el suelo de las consultas difusas, que no tienen un mejor resultado alto. Dueño de la
-/// regla: [`super::piso_adaptativo::aplicar_corte_relativo`]. Medido en D-580. Es el valor de
-/// FÁBRICA: se puede afinar sin recompilar con `ENGRAM_RECALL_RELATIVE_CUT`, que lee solo
-/// `herramientas::recall::entorno` (D-589).
+/// regla: [`super::piso_adaptativo::aplicar_corte_relativo`]. Medido con el motor real. Es el
+/// valor de FÁBRICA: se puede afinar sin recompilar con `ENGRAM_RECALL_RELATIVE_CUT`, que lee solo
+/// `herramientas::recall::entorno`.
 pub const CORTE_RELATIVO: f64 = 0.10;
 
 /// Anclajes medidos con CONSULTAS CORTAS: lo que de verdad hace quien llama a `recall`.

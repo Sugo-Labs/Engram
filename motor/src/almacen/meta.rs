@@ -105,7 +105,7 @@ fn claves_de_perfil(perfil: &PerfilEmbebedor) -> [(&'static str, String); 4] {
 /// El aviso de `ensureEmbedderProfile` (`db.js:267`) con las diferencias que lo causan: el MISMO
 /// texto sirve de aviso al abrir y de mensaje del error con `ENGRAM_EMBEDDER_STRICT`, así que su
 /// único dueño es este módulo. Cambia solo el remedio: `npm run reindex` es aquí
-/// `engram almacen reindexar` (D-574).
+/// `engram almacen reindexar`.
 pub fn texto_de_incompatibilidad(diferencias: &[String]) -> String {
     format!(
         "[engram] ⚠️ PERFIL DE EMBEBEDOR INCOMPATIBLE con el corpus:\n  {}\n  El recall con un embebedor distinto al del corpus es silenciosamente corrupto. Reindexa (engram almacen reindexar) o restaura el perfil correcto.",
@@ -135,7 +135,7 @@ pub fn diferencias_de_perfil(
 
 /// Sobrescribe el perfil sellado con el activo (`sealEmbedderProfile`): lo llama el reindexado
 /// tras reembeber, cuando el corpus pasa legítimamente a otro espacio de vectores. En la misma
-/// transacción retira las `vec0` que quedaran declaradas (D-734, ver
+/// transacción retira las `vec0` que quedaran declaradas (ver
 /// `esquema::retirar_vec0_sustituidas`): sellar sin retirarlas las haría pasar por compatibles.
 ///
 /// # Errors
@@ -149,7 +149,7 @@ pub fn sellar_perfil(
         fijar_en(t.conexion(), clave, &valor)?;
     }
     // Con el sello nuevo, las `vec0` conservadas de otro embebedor parecerían compatibles y la
-    // siguiente apertura las absorbería encima de los vectores nuevos (D-734): se retiran aquí.
+    // siguiente apertura las absorbería encima de los vectores nuevos: se retiran aquí.
     super::esquema::retirar_vec0_sustituidas(t.conexion())?;
     Ok(())
 }

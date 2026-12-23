@@ -161,7 +161,7 @@ fn si_falta_el_genoma_la_lectura_lo_dice_y_instalar_lo_repone() {
     assert!(c.lanzar(&exe, &["adn"]).status.success());
 }
 
-/// D-704: el modo interactivo no escribe nada antes de confirmar. Con «n» el disco queda tal cual.
+/// El modo interactivo no escribe nada antes de confirmar. Con «n» el disco queda tal cual.
 #[test]
 fn interactivo_con_no_no_deja_nada_nuevo_en_disco() {
     let c = Cajon::nuevo("raiz-interactivo-no");
@@ -189,7 +189,7 @@ fn interactivo_con_no_no_deja_nada_nuevo_en_disco() {
     assert!(instantanea(&c.cajon.join("hogar")).is_empty());
 }
 
-/// D-704: confirmar con «s» deja el mismo resultado que `--apply`.
+/// Confirmar con «s» deja el mismo resultado que `--apply`.
 #[test]
 fn interactivo_con_si_equivale_a_apply() {
     let a = Cajon::nuevo("raiz-interactivo-si");
@@ -238,7 +238,7 @@ fn interactivo_con_si_equivale_a_apply() {
     );
 }
 
-/// D-704: el plan sale idéntico con los datos del producto ausentes que con ellos presentes.
+/// El plan sale idéntico con los datos del producto ausentes que con ellos presentes.
 #[test]
 fn el_plan_es_el_mismo_con_los_datos_ausentes_o_presentes() {
     let c = Cajon::nuevo("raiz-plan-igual");

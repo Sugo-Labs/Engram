@@ -186,11 +186,10 @@ fn un_hogar_fuera_del_cajon_tumba_la_prueba() {
     comprobar_confinado(&orden, cajon);
 }
 
-// ── Ningún demonio de pruebas puede bajar modelos de la red real (D-570) ─────────────────────
-// Causa raíz del incidente: el demonio baja el GGUF del reranker si falta y `ENGRAM_RERANKER`
-// está activo; una prueba de precalentamiento con el modelo ausente empezó a descargar 600 MiB de
-// la URI por defecto. El aislamiento fija `HF_ENDPOINT` a un puerto sin servidor; estas pruebas
-// guardan que ese cierre existe y que de verdad impide la descarga.
+// ── Ningún demonio de pruebas puede bajar modelos de la red real ─────────────────────────────
+// El demonio baja el GGUF del reranker (600 MiB de la URI por defecto) si falta y `ENGRAM_RERANKER`
+// está activo. El aislamiento fija `HF_ENDPOINT` a un puerto sin servidor; estas pruebas guardan
+// que ese cierre existe y que de verdad impide la descarga.
 
 /// Falla (pánico) si, con `config`, la URI por defecto de algún modelo saldría de un servidor
 /// que no es el inexistente del aislamiento: es la comprobación que hace caer la guardia.

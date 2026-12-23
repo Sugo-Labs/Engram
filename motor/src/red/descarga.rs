@@ -14,7 +14,7 @@
 //! - [`verificar_huella`] comprueba un fichero que ya está en disco con la misma regla, para
 //!   quien conserva lo descargado entre pasadas y quiere reconfirmarlo.
 //!
-//! Limitaciones (D-251): una sola conexión secuencial y sin cerrojo entre procesos; dos procesos
+//! Limitaciones: una sola conexión secuencial y sin cerrojo entre procesos; dos procesos
 //! que bajen a la vez el mismo destino escribirían el mismo parcial. Quien lo necesite pone su
 //! propio cerrojo por encima.
 //!
@@ -127,7 +127,7 @@ pub fn verificar_huella(ruta: &Path, esperada: Option<&Huella>) -> Result<(), Er
 /// Deja el fichero en `destino`, descargándolo de `url` si falta.
 ///
 /// `huella` es la SHA-256 esperada, si quien llama la conoce. Un `destino` ya presente se da por
-/// bueno SIN comprobarla (el modelo de embeddings no tiene huella fija, D-251): quien quiera
+/// bueno SIN comprobarla (el modelo de embeddings no tiene huella fija): quien quiera
 /// reconfirmarlo llama a [`verificar_huella`] antes. `aviso` recibe el progreso al empezar, cada
 /// MiB y al acabar.
 ///

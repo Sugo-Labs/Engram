@@ -1,9 +1,9 @@
 //! Prueba DIFERENCIAL de `Reloj::programar_limite` contra el `RelojToques.programarLimite` real de
 //! Node (`tests/datos/gen_reloj_limite.mjs`).
 //!
-//! Oráculo CONGELADO: `tests/datos/reloj_limite_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/reloj_limite_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_reloj_limite.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! Se compara, paso a paso, el resultado (programado o el motivo de
 //! ignorarlo, con la hora de despertar) y el estado COMPLETO de las tablas (incluido el vector del

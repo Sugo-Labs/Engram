@@ -16,7 +16,7 @@ fn interruptores_del_precalentamiento() {
     let b = m(&[("ENGRAM_WARMUP", "1"), ("ENGRAM_RERANKER", "true")]);
     assert!(b.precargar_embebedor && b.precargar_reranker);
     // `ENGRAM_WARMUP` sigue la regla común de `Config::booleano` (mayúsculas y espacios, como el
-    // panel; divergencia D-712 con Node); el reranker conserva la suya, la que fija la referencia
+    // panel; divergencia con Node); el reranker conserva la suya, la que fija la referencia
     // grabada de Node (`TRUE` y `on` no lo encienden).
     let c = m(&[("ENGRAM_WARMUP", " TRUE"), ("ENGRAM_RERANKER", "on")]);
     assert!(c.precargar_embebedor && !c.precargar_reranker);
@@ -56,7 +56,7 @@ fn enchufar_rellena_los_cuatro_enchufes_y_el_modelo_ausente_es_un_fallo_de_carga
     assert!(!m.embebedor_cargado());
 }
 
-// ── Descarga de fondo del reranker (D-570) ───────────────────────────────────────────────────
+// ── Descarga de fondo del reranker ───────────────────────────────────────────────────────────
 
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::red::descarga::pruebas::{cuerpo, respuesta, servidor};

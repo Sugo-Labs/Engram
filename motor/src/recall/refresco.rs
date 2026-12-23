@@ -7,7 +7,7 @@
 //! `engram buscar`, lo que imprime. NO es servido lo que el motor descartó después de rankear: la
 //! cola del pool del reranker que el recorte a `top_k` deja fuera, el brazo perdedor del juez
 //! continuo, ni el recall de sombra del canario del turno (no inyecta nada). Node refrescaba dentro
-//! del motor, antes de esos recortes, y contaba exposiciones que nadie vio (D-730).
+//! del motor, antes de esos recortes, y contaba exposiciones que nadie vio.
 //!
 //! La escritura es del almacén (`uso::refrescar_por_exposicion`, que recalcula la utilidad por
 //! exposición en la misma sentencia); aquí vive la regla (cuándo actúa y qué ids) y el reflejo en
@@ -76,7 +76,7 @@ fn reflejar_exposicion(m: &mut Memoria, ahora: i64, desacoplar_recencia: bool) {
     m.recall_count = Some(numero_nulable_js(m.recall_count) + 1.0);
 }
 
-/// Registro de PRUEBAS de lo que Node contaba como expuesto y Rust ya no (D-730): Node refrescaba
+/// Registro de PRUEBAS de lo que Node contaba como expuesto y Rust ya no: Node refrescaba
 /// dentro del motor, en CADA llamada y antes de cualquier recorte. El motor anota aquí lo que Node
 /// habría refrescado y [`refrescar_servidas`] lo que Rust refresca; el arnés diferencial resta lo
 /// segundo de lo primero y aplica la diferencia a su base (`almacen::diferencial::emulacion`) para

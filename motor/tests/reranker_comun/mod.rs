@@ -17,7 +17,7 @@
 //!   índice.
 //! - `ENGRAM_PRUEBAS_REF_RERANKER_REAL`: `referencia-reranker-real.json`, la salida de
 //!   `tests/datos/gen_reranker.mjs` sobre esos textos (ids y puntuaciones; no contiene
-//!   texto, solo índices). No se versiona. El generador salió con Node (D-724; sigue en el
+//!   texto, solo índices). No se versiona. El generador salió con Node (sigue en el
 //!   historial de git): la referencia ya generada se sigue leyendo, pero no se puede regenerar.
 //! - La referencia SINTÉTICA va versionada: `tests/datos/reranker_sintetico.json`.
 //!

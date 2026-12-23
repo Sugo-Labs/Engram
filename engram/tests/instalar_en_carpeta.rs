@@ -78,8 +78,8 @@ fn sin_apply_solo_cuenta_lo_que_haria() {
 
 #[test]
 fn apply_con_dry_run_es_un_error_de_uso_y_no_crea_nada() {
-    // D-671: antes `--dry-run` ganaba en silencio; ahora la contradicción se rechaza con el código
-    // de uso, sin llegar a mirar la carpeta.
+    // `--apply` con `--dry-run` es una contradicción: se rechaza con el código de uso, sin llegar
+    // a mirar la carpeta.
     let c = Cajon::nuevo("en-dry-gana");
     let o = c.en(&["--apply", "--dry-run"]);
     assert_eq!(o.status.code(), Some(2), "{}", texto_de(&o));
@@ -199,7 +199,7 @@ fn retoma_tras_un_corte_entre_pasos() {
 fn la_ruta_por_defecto_se_imprime_sin_escribir_nada() {
     let c = Cajon::nuevo("en-ruta");
     let destino = c.destino();
-    // D-671: junto a `--en --apply` es una contradicción (antes «ganaba la consulta»): se rechaza
+    // Junto a `--en --apply` es una contradicción: se rechaza
     // con el código de uso y tampoco se crea la carpeta pedida.
     let mezcla = c.lanzar(
         &c.suelto,

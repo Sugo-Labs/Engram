@@ -13,10 +13,10 @@
 //! `vec_to_json` (6 decimales). La prueba reproduce ese redondeo para comparar al bit y acota la
 //! distancia entre ese valor y el del motor por el error máximo del redondeo.
 //!
-//! Oráculo CONGELADO: `tests/datos/recall_expansiones_node.json`, grabado el 2026-12-10 con `congelar_bases.mjs` a partir de
+//! Oráculo CONGELADO: `tests/datos/recall_expansiones_node.json`, grabado con `congelar_bases.mjs` a partir de
 //! `gen_recall_expansiones.mjs` (Node 24): la referencia que escribía el generador y sus bases como volcados que
 //! `comun::congelado::cargar_bases` reconstruye en la carpeta de la prueba. Ya no lanza `node`; tras
-//! borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando
+//! borrarlo el JSON se mantiene como los vectores del instalador: se edita a propósito revisando
 //! el diff. Plataforma: independiente.
 
 mod comun;

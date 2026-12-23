@@ -18,22 +18,22 @@
 //! Divergencias catalogadas: DA-2 en la similitud de los anexos (se emula y se acota, como en la
 //! prueba de expansiones); DA-13 en la puntuación con z-sigmoide (como mucho
 //! `COTA_ULP_ZSIGMOIDE` ulp, con el orden idéntico); las columnas `type`, `due_at` y `cue_kind` que la fila de un anexo de
-//! Node no trae (se cuentan); y D-95, la basura en `MCP_MEMORY_DEFAULT_TOP_K` o
+//! Node no trae (se cuentan); y la basura en `MCP_MEMORY_DEFAULT_TOP_K` o
 //! `MCP_MEMORY_DEFAULT_THRESHOLD`, con la que Node devuelve una lista vacía (`NaN`) y el motor usa
 //! el valor por defecto: el caso marcado se compara con lo que Node da en el caso siguiente, el
 //! mismo recall sin la variable.
 //!
-//! D-580 (umbral por defecto del recall, solo de Rust): el semilla del repositorio trae anclajes
+//! Umbral por defecto del recall, solo de Rust: el semilla del repositorio trae anclajes
 //! cortos y con ellos el suelo de un recall sin `threshold` y con `ENGRAM_ORGANIC_THRESHOLDS` queda
 //! muy por debajo del de Node (derivado de A1/A2 largos) y se aplica el corte relativo. Para que
 //! la prueba vigile el orquestador y no esa divergencia, la comparación con Node lee los anclajes
 //! del semilla SIN los cortos (`anclajes_como_node`); la divergencia la cubre aparte
 //! `umbral_por_defecto_de_rust_es_mas_laxo_que_el_de_node`.
 //!
-//! Oráculo CONGELADO: `tests/datos/recall_orquestador_node.json`, grabado el 2026-12-10 con `congelar_bases.mjs` a partir de
+//! Oráculo CONGELADO: `tests/datos/recall_orquestador_node.json`, grabado con `congelar_bases.mjs` a partir de
 //! `gen_recall_orquestador.mjs` (Node 24): la referencia que escribía el generador y sus bases como volcados que
 //! `comun::congelado::cargar_bases` reconstruye en la carpeta de la prueba. Ya no lanza `node`; tras
-//! borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando
+//! borrarlo el JSON se mantiene como los vectores del instalador: se edita a propósito revisando
 //! el diff. Plataforma: independiente.
 
 mod comun;
@@ -190,7 +190,7 @@ fn recall_de_punta_a_punta_como_el_de_node() {
                 cob.errores += 1;
             }
             None => {
-                // D-95: la basura del entorno se compara con el caso siguiente (sin la variable).
+                // La basura del entorno se compara con el caso siguiente (sin la variable).
                 let node = if caso.campo("divergencia").is_some_and(|d| !d.es_nulo()) {
                     let n = caso.campo("filas").and_then(Valor::como_lista).unwrap();
                     assert!(
@@ -237,11 +237,11 @@ fn recall_de_punta_a_punta_como_el_de_node() {
     );
 }
 
-/// D-580: sin `threshold` y con anclajes orgánicos, Rust deriva el suelo de los anclajes cortos del
+/// Sin `threshold` y con anclajes orgánicos, Rust deriva el suelo de los anclajes cortos del
 /// semilla (A1c.p95 + margen) y Node de los largos, así que Rust deja pasar más. Cada caso de esa
 /// clase se ejecuta sobre una copia limpia de la base con ambos juegos de anclajes y se exige que
-/// el suelo de Rust sea el de D-580, que Rust nunca devuelva un primario por debajo de él y que en
-/// algún caso devuelva más filas que con los anclajes de Node (ahí Node da 0).
+/// el suelo de Rust sea el de los anclajes cortos, que Rust nunca devuelva un primario por debajo de
+/// él y que en algún caso devuelva más filas que con los anclajes de Node (ahí Node da 0).
 #[test]
 fn umbral_por_defecto_de_rust_es_mas_laxo_que_el_de_node() {
     let dir = dir_temporal("recall-orquestador-d580");

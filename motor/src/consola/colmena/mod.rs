@@ -13,7 +13,7 @@
 //! conectado es del enlace del demonio, así que preguntar y avalar le piden el trabajo por
 //! métodos propios (`admin.colmena.*`) y NUNCA abren un segundo nodo con la misma identidad.
 //!
-//! Retiradas respecto a Node, a propósito (D-460): `listen` (el enlace del demonio ya es el
+//! Retiradas respecto a Node, a propósito: `listen` (el enlace del demonio ya es el
 //! respondedor 24/7) y el legado `login`/`logout` de Google (el enlace de Rust solo admite el
 //! carnet del alta).
 //!

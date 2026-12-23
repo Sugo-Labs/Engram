@@ -355,7 +355,7 @@ fn inicio_de_tramo(largo: usize, lote: usize) -> usize {
 /// saturación a 0 o 1 ocurre donde ocurre en JavaScript. La exponencial es la propia
 /// (`exp_f64`): la de `std` difiere entre sistemas en el último bit de `f64`, que tras el
 /// redondeo a `f32` solo movería el resultado ante un empate casi exacto, pero la garantía de
-/// los mismos bits en todo sistema (decisión D-43) no admite ni ese riesgo.
+/// los mismos bits en todo sistema no admite ni ese riesgo.
 fn sigmoide(logit: f32) -> f32 {
     (1.0 / (1.0 + exp_f64(-(logit as f64)))) as f32
 }

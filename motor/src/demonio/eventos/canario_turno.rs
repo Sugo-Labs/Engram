@@ -56,7 +56,7 @@ fn r3(x: Option<f64>) -> Valor {
 fn opciones_base<B: Base>(e: &EntornoEvento<'_, B>, consulta: &str) -> Result<Objeto, String> {
     let canonica =
         resolver(|k| e.config.texto(k).map(str::to_string)).map_err(|x| x.to_string())?;
-    // El orgánico manda si el umbral del `.env` falta o el catálogo no lo admite (D-731).
+    // El orgánico manda si el umbral del `.env` falta o el catálogo no lo admite.
     let umbral = match (
         e.config.numero("MCP_MEMORY_HOOK_THRESHOLD"),
         diales_del_hook(e.config, &crate::rutas::datos_de(e.raiz)),

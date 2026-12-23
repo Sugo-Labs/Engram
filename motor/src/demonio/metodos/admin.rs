@@ -35,7 +35,7 @@ pub fn ping(_p: &Peticion) -> Resultado {
 
 /// `admin.version`: `{version, proto, node}`.
 ///
-/// Decisión D-52: `node` lleva `rust-<versión>` porque el demonio ya no corre sobre Node. El
+/// `node` lleva `rust-<versión>` porque el demonio ya no corre sobre Node. El
 /// campo se conserva (en vez de retirarlo) porque la consola y la extensión lo leen como un texto
 /// cualquiera; ningún cliente lo interpreta.
 ///

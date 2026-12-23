@@ -12,7 +12,7 @@
 //! incluidas las lentas), y se reproduce contra Rust. El servidor de Node se borró en el relevo: los
 //! vectores ya no se pueden regenerar y son el acta congelada de la paridad.
 //!
-//! Los demonios eran de Node y ya no (D-369): ver la cabecera de `paridad/mod.rs`.
+//! Los demonios no son de Node: ver la cabecera de `paridad/mod.rs`.
 #![expect(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -182,7 +182,7 @@ fn normalizar_texto(texto: &str, cajon: &Path) -> String {
 }
 
 /// Los textos de error LOCALES del cliente de la tubería (los del demonio no) no se reproducen
-/// de Node (decisión D-5): se compara el código estable y no el mensaje.
+/// de Node: se compara el código estable y no el mensaje.
 fn normalizar_error_local(texto: &str) -> String {
     let prefijo = "[engram] no se pudo contactar con el daemon (";
     let Some(resto) = texto.strip_prefix(prefijo) else {
@@ -459,7 +459,7 @@ pub fn comparar(sesion: &Sesion, esperado: &Observado, obtenido: &Observado) -> 
             }
         }
     }
-    // DIFERENCIA ACEPTADA (D-15): el servidor de Node NO salía al cerrarse la entrada (el socket del
+    // DIFERENCIA ACEPTADA: el servidor de Node NO salía al cerrarse la entrada (el socket del
     // demonio mantenía vivo su bucle de eventos y el arnés tenía que matarlo: código guardado
     // `None`); el de Rust sale con 0. Se exige que Rust salga limpio y que, si Node salió, coincida.
     let codigo_ok = match esperado.codigo {

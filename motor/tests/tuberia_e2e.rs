@@ -16,11 +16,9 @@
 //!   `comun::falso`, con el transporte y el saludo reales del motor) para lo que el real no permite provocar de forma determinista: silencio total
 //!   (tiempo agotado), muerte con una peticion en vuelo, empujes sin `id` y respuestas desordenadas.
 //!
-//! Sin Node desde el 2026-12-10 (D-369: en la 5.0 Node sale del repositorio). Los dos montajes eran
-//! DECORADO, no oraculo (nada se comparaba con Node): el demonio real era `node bin/engramd.js` y pasa
-//! a ser el de Rust, lanzado por el cliente como este mismo binario de pruebas filtrado a
-//! [`proceso_hijo_demonio_de_rust`]; el falso era un guion de Node con el `handshake.js` real y pasa a
-//! ser [`Falso`], con la misma conducta.
+//! Sin Node: los dos montajes son DECORADO, no oraculo (nada se compara con Node). El demonio real es
+//! el de Rust, lanzado por el cliente como este mismo binario de pruebas filtrado a
+//! [`proceso_hijo_demonio_de_rust`]; el falso es [`Falso`].
 //!
 //! Cada prueba apaga lo que arranca (`Escenario` y `Falso` lo garantizan tambien al fallar) y las
 //! pruebas se SERIALIZAN: varios demonios arrancando a la vez comerian el presupuesto de arranque de
@@ -105,7 +103,7 @@ impl Escenario {
             ("ENGRAM_HTTP", "0"),
             ("ENGRAM_WARMUP", "0"),
             ("ENGRAM_DEBUG_CONNECTION", "0"),
-            // Sin red: el demonio de pruebas no puede bajar modelos (D-570).
+            // Sin red: el demonio de pruebas no puede bajar modelos.
             ("HF_ENDPOINT", ENDPOINT_SIN_RED),
             (VARIABLE_HIJO, "1"),
         ]

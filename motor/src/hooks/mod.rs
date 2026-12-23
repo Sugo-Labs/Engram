@@ -14,10 +14,10 @@
 //! calla (o avisa por stderr) y sale con 0; el único código distinto de 0 es el de un
 //! nombre de hook desconocido, que es un error de quien invoca, no del cliente.
 //!
-//! Decisiones del traspaso: D-2, sin demonio el hook calla y sale
-//! con 0 (no existe modo directo); D-3, `ENGRAM_DAEMON=0` significa «no contactar con
-//! el demonio»; D-5, no se reproducen los mensajes de error de V8; D-6, los cortes de
-//! texto cuentan en UTF-16 pero nunca parten una pareja de sustitutos. D-2 y D-3 los
+//! Reglas comunes: sin demonio el hook calla y sale
+//! con 0 (no existe modo directo); `ENGRAM_DAEMON=0` significa «no contactar con
+//! el demonio»; no se reproducen los mensajes de error de V8; los cortes de
+//! texto cuentan en UTF-16 pero nunca parten una pareja de sustitutos. Las dos primeras las
 //! aplica la pieza común [`demonio`], que usan todos los hooks que hablan con el demonio:
 //! `oido`, `stopfailure` y los relés (`user-prompt`, `subagent-start`, `postmodelswitch`,
 //! `session-start`, `vscode`, `antigravity-session`, `antigravity-pre`; `antigravity-stop` solo
@@ -333,7 +333,7 @@ pub fn ejecutar_proceso(nombre: &str) -> i32 {
 /// Tipo de la línea del registro del hook con un aviso de configuración.
 const TIPO_AVISO_DE_CONFIGURACION: &str = "config_warning";
 
-/// Los avisos de valores del `.env` que el catálogo no admite (D-731) van al registro del hook,
+/// Los avisos de valores del `.env` que el catálogo no admite van al registro del hook,
 /// NUNCA a su stdout ni a su stderr: la salida del hook es contrato con el cliente que lo lanza.
 /// Con el registro apagado se descartan igual, para que la orden no los imprima al acabar.
 fn registrar_avisos_de_configuracion(ctx: &Contexto) {

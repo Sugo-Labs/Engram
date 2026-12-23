@@ -12,7 +12,7 @@
 //! 7. cadena de supersesión.
 //!
 //! El motor NO escribe la exposición: no sabe qué se servirá. La cuenta quien sirve, sobre lo que
-//! entrega ([`super::refresco::refrescar_servidas`], D-730).
+//! entrega ([`super::refresco::refrescar_servidas`]).
 //!
 //! Sin reloj ni entorno propios: el «ahora» llega como parámetro y el entorno resuelto en
 //! [`EntornoRecall`]. Sin SQL: todo se pide al almacén. Lo que Node tragaba en silencio (léxico o
@@ -307,7 +307,7 @@ pub fn recuperar<F: FuenteDeConsulta + ?Sized>(
 
     // Sin refresco por exposición: el motor no sabe qué se servirá (el reranker recorta el pool,
     // el juez intercala dos brazos, el canario no sirve nada). Lo cuenta quien sirve, con
-    // `refresco::refrescar_servidas` sobre lo que de verdad entrega (D-730).
+    // `refresco::refrescar_servidas` sobre lo que de verdad entrega.
     let primario: Vec<IdMemoria> = filas.iter().map(|f| f.memoria.id).collect();
     #[cfg(test)]
     if opciones.refresco != Some(false) && !primario.is_empty() {

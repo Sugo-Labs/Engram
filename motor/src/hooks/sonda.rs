@@ -213,7 +213,7 @@ pub fn detectar_cierre(texto: &str) -> bool {
 /// Fragmento legible alrededor de la primera señal (`excerptAround`): `radio` unidades UTF-16
 /// a cada lado, con los espacios colapsados y recortados y una elipsis donde se haya cortado.
 ///
-/// D-6: un límite que cae entre las dos mitades de un emoji retrocede una unidad (ver
+/// Un límite que cae entre las dos mitades de un emoji retrocede una unidad (ver
 /// [`crate::compat_js::utf16`]); Node dejaría un sustituto suelto. La elipsis refleja el
 /// corte REAL, de modo que con ese retroceso nunca promete texto que sí se ha incluido.
 pub fn extracto_alrededor(texto: &str, indice: usize, radio: usize) -> String {

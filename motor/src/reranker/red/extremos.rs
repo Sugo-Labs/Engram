@@ -25,7 +25,7 @@ impl Bert {
         .ok_or_else(falta)?;
         Ok(y.chunks_exact(self.cfg.n_embd)
             .map(|fila| {
-                // `tanh_f32` propia: la de `std` difiere entre sistemas (decisión D-43).
+                // `tanh_f32` propia: la de `std` difiere entre sistemas.
                 let activada: Vec<f32> = fila.iter().map(|&v| tanh_f32(v)).collect();
                 self.nucleos.punto_f32(&self.salida, &activada) + self.b_salida
             })

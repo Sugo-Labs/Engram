@@ -3,15 +3,15 @@
 //! sitio que acepta esas diferencias, una regla por divergencia, para todos los arneses que
 //! comparan esa huella:
 //!
-//! - D-728, [`igualar_tipo_del_alta`]: el alta escribe `type = 'memory'` y Node lo dejaba NULL (lo
+//! - [`igualar_tipo_del_alta`]: el alta escribe `type = 'memory'` y Node lo dejaba NULL (lo
 //!   normalizaba en la apertura siguiente). Se emula volviendo a NULL SOLO las filas `'memory'`
 //!   dadas de alta durante la prueba (id mayor que el [`ultimo_id`] inicial): las de la base
 //!   inicial ya llevan `'memory'` en los dos lados (Node las normalizó al abrirla y Rust al
 //!   migrarla), y volverlas NULL rompería la igualdad.
-//! - D-729, [`igualar_fechas_del_reindexado`]: el reindexado no toca la fila y Node, por su
+//! - [`igualar_fechas_del_reindexado`]: el reindexado no toca la fila y Node, por su
 //!   `updateMemory`, reescribía `updated_at` (con la hora de la orden) y `content_hash` de cada
 //!   memoria reindexada. Se emula esa escritura sobre las memorias que la orden reindexó.
-//! - D-730, [`aplicar_exposicion_de_node`]: Rust cuenta la exposición solo de lo SERVIDO y Node la
+//! - [`aplicar_exposicion_de_node`]: Rust cuenta la exposición solo de lo SERVIDO y Node la
 //!   contaba en cada llamada al motor, antes del recorte del reranker, en los dos brazos del juez y
 //!   en el recall de sombra del canario. Esta regla es distinta de las otras: la diferencia se
 //!   APLICA de verdad a la base de la prueba (no se recalcula y se deshace), porque la exposición
@@ -19,10 +19,10 @@
 //!   guion dejaría de ser comparable. Lo aplicado es exactamente lo que el motor anotó que Node
 //!   habría refrescado menos lo que Rust refrescó (`recall::refresco::como_node`).
 //!
-//! Precisión (D-728 y D-729): la diferencia se acepta solo si la huella de Rust, recalculada tras la emulación, es
-//! EXACTAMENTE la de Node; cualquier otra diferencia en `memories` (otra columna, otro valor, otra
-//! fila) cambia esa huella y sigue fallando. La emulación corre en un punto de guardado que se
-//! deshace: la base no cambia.
+//! Precisión (tipo del alta y fechas del reindexado): la diferencia se acepta solo si la huella de
+//! Rust, recalculada tras la emulación, es EXACTAMENTE la de Node; cualquier otra diferencia en
+//! `memories` (otra columna, otro valor, otra fila) cambia esa huella y sigue fallando. La
+//! emulación corre en un punto de guardado que se deshace: la base no cambia.
 //!
 //! Puerta: [`ultimo_id`], [`igualar_tipo_del_alta`], [`igualar_fechas_del_reindexado`] y
 //! [`aplicar_exposicion_de_node`].
@@ -59,7 +59,7 @@ pub(crate) fn ultimo_id(almacen: &Almacen) -> Result<i64, ErrorAlmacen> {
         .unwrap_or(0))
 }
 
-/// D-728: si la tabla `memories` de `rust` difiere de la de `node` SOLO por el `type = 'memory'`
+/// Si la tabla `memories` de `rust` difiere de la de `node` SOLO por el `type = 'memory'`
 /// de las altas con id mayor que `inicial` (el [`ultimo_id`] al empezar; ver la cabecera),
 /// sustituye en `rust` su huella por la de Node y devuelve `true`; si no, deja `rust` como está y
 /// devuelve `false` (la diferencia la juzga después el catálogo de cada arnés).
@@ -79,7 +79,7 @@ pub(crate) fn igualar_tipo_del_alta(
     })
 }
 
-/// D-729: si la tabla `memories` de `rust` difiere de la de `node` SOLO por lo que el reindexado
+/// Si la tabla `memories` de `rust` difiere de la de `node` SOLO por lo que el reindexado
 /// de Node escribía en las memorias `reindexadas` (`updated_at` = `reloj`, el de la orden, y el
 /// `content_hash` recalculado), sustituye en `rust` su huella por la de Node y devuelve `true`; si
 /// no, deja `rust` como está y devuelve `false`. `c` es una conexión a la base ya reindexada.
@@ -112,7 +112,7 @@ pub(crate) fn igualar_fechas_del_reindexado(
     })
 }
 
-/// D-730: aplica a la base de la prueba la exposición que Node habría contado y Rust no (ver la
+/// Aplica a la base de la prueba la exposición que Node habría contado y Rust no (ver la
 /// cabecera), llamada a llamada y con el reloj y el desacople de cada una. Devuelve cuántas
 /// exposiciones de más aplicó (0 si Rust contó lo mismo que Node).
 ///

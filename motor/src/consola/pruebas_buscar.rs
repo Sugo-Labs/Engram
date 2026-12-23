@@ -56,7 +56,7 @@ fn buscar_da_lo_mismo_que_search_js() {
             &EmbebedorSintetico,
             &EmbebedorSintetico,
         );
-        // D-670: la consulta que falta es error de uso (2), no 1 como en Node.
+        // La consulta que falta es error de uso (2), no 1 como en Node.
         let esperado = if c.nombre.contains("sin-argumentos") {
             2
         } else {

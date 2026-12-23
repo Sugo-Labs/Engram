@@ -253,7 +253,7 @@ pub fn toque() -> Vec<Estado> {
             .con_claude("2.1.400")
             // La clave va en mayúsculas: la verificación posterior lee el `.env` con el analizador de
             // `Config` (distingue mayúsculas) y Node, en Windows, con `process.env` (no las
-            // distingue); una clave en minúsculas diverge ahí a propósito (D-254), no en el instalador.
+            // distingue); una clave en minúsculas diverge ahí a propósito, no en el instalador.
             .con_texto("raiz/.env", "A=1\n  ENGRAM_WAKE = \"false\"  \nB=2\n"),
         base("toque-dotenv-comilla-suelta")
             .con_claude("2.1.400")

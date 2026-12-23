@@ -1,7 +1,7 @@
 //! Opciones de arranque del demonio y sus límites.
 //!
 //! Todo lo que el demonio lee del exterior entra por aquí y por la [`Config`] que lleva: ningún
-//! módulo del demonio consulta el entorno del proceso por su cuenta (decisión D-26). Así las
+//! módulo del demonio consulta el entorno del proceso por su cuenta. Así las
 //! pruebas arrancan demonios con rutas y límites propios sin tocar el entorno global, que es
 //! compartido por todos los hilos de la prueba.
 //!
@@ -248,8 +248,8 @@ mod pruebas {
         assert_eq!(descarga(&[]).gracia.as_secs(), 300);
         assert_eq!(min("2"), 120);
         assert_eq!(min("1440"), 86_400);
-        // Fuera del tipo o del rango del catálogo (1 a 1440): el valor por defecto (D-731), también
-        // lo que no cabría en un `Duration` y antes tumbaba el arranque.
+        // Fuera del tipo o del rango del catálogo (1 a 1440): el valor por defecto, también para
+        // lo que no cabe en un `Duration`.
         for malo in [
             "12abc",
             "0",

@@ -27,8 +27,8 @@ runs:
   using: composite
   steps:
     # Solo para las pruebas de la extensión (JavaScript). El motor de Rust no lanza `node`: los
-    # oráculos de Node están congelados (D-721). Sin caché de npm: la raíz no tiene
-    # `package-lock.json` (su `package.json` es el guardián de la 5.0, D-725).
+    # oráculos de Node están congelados. Sin caché de npm: la raíz no tiene
+    # `package-lock.json` (su `package.json` es el guardián de la 5.0).
     - name: Node para las pruebas de la extensión
       uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:

@@ -91,7 +91,7 @@ impl Puerta for Enlace {
 }
 
 /// Cuánto se espera a que el enlace anterior pare al recargar. Mayor que la peor espera de red del
-/// hilo (≈6 s, D-397): parar antes de tiempo dejaría dos sesiones del mismo nodo vivas a la vez.
+/// hilo (≈6 s): parar antes de tiempo dejaría dos sesiones del mismo nodo vivas a la vez.
 const PLAZO_DE_PARADA_EN_RECARGA: Duration = Duration::from_secs(8);
 
 /// Holgura de quien espera una pregunta de la consola sobre el presupuesto del asker.

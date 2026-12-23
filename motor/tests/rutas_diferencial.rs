@@ -8,16 +8,16 @@
 //! del canary para una batería de valores de `ENGRAM_HOOK_LOG` y la ruta de la BD para
 //! valores de `MCP_MEMORY_DB`.
 //!
-//! Oráculo CONGELADO: `tests/datos/rutas_diferencial_node.json`, grabado el 2026-12-10 en Windows con
+//! Oráculo CONGELADO: `tests/datos/rutas_diferencial_node.json`, grabado en Windows con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba; las carpetas de la
 //! máquina que lo grabó viajan como `{{REPO}}` y `{{RAIZ}}`. Ya no lanza `node`; tras borrarlo el JSON se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff. El cambio
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff. El cambio
 //! de directorio de trabajo con que se probaba que Node no depende del CWD queda cubierto por la
 //! grabación (el generador corre desde otra carpeta que la raíz) y ya no se repite aquí.
 
 // Solo Windows: el oráculo congelado lo grabó Node en Windows (separadores, letra de unidad y el
 // `path.resolve` de rutas absolutas sin unidad). Su oráculo de Linux y macOS no llegó a grabarse y ya
-// no se puede sin Node (D-721): fuera de Windows la prueba no se compila.
+// no se puede sin Node: fuera de Windows la prueba no se compila.
 #![cfg(windows)]
 #![expect(
     clippy::unwrap_used,
@@ -172,7 +172,7 @@ fn raiz_temporal_con_copia_de_paths_js() {
         format!(r#"{{"name":"{NOMBRE_PAQUETE}"}}"#),
     )
     .unwrap();
-    // Node ejecutó aquí una copia de `src/paths.js`; el fichero salió con Node (D-724) y el
+    // Node ejecutó aquí una copia de `src/paths.js`; el fichero salió con Node y el
     // oráculo guarda este texto en su lugar (el árbol viaja en la clave de la llamada).
     std::fs::write(base.join("src").join("paths.js"), PATHS_JS).unwrap();
     // Rust busca la raíz subiendo desde un subdirectorio, como lo haría un ejecutable en bin/.

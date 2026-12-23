@@ -2,7 +2,7 @@
 //! `bin/refresh-semantic-edges.js` de Node (casos de `tests/datos/gen_consola.mjs`): salida,
 //! código y estado de las tablas después, sobre bases vacía y con datos.
 //!
-//! Dos diferencias de Node que NO se reproducen a propósito (D-125): su `--dry-run` escribe de
+//! Dos diferencias de Node que NO se reproducen a propósito: su `--dry-run` escribe de
 //! verdad y sus errores salen con código 0. Por eso la simulación se compara contra la base
 //! ORIGINAL (no debe cambiar nada), no contra el estado que dejó Node.
 
@@ -160,7 +160,7 @@ fn grafo_da_lo_mismo_que_refresh_pmi_y_refresh_semantic_edges() {
         igual(&format!("{}: stdout", c.nombre), &out, &c.stdout);
         let rust = estado_de(&ruta);
         if c.args.iter().any(|a| a == "--dry-run") {
-            // D-125: la simulación de Rust no escribe; el de Node sí lo hacía.
+            // La simulación de Rust no escribe; el de Node sí lo hacía.
             let d = diferencias(&original, &rust);
             assert!(d.is_empty(), "{}: la simulación escribió: {d:?}", c.nombre);
             continue;

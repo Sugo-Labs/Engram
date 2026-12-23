@@ -5,7 +5,7 @@
 //! `embedder.loaded` es el estado REAL del modelo (precalentado o cargado por la primera petición,
 //! como el `embedderLoaded()` de Node); sin modelos enchufados, `false`.
 //!
-//! Decisiones de este porte (D-52, pendientes de revisión del dueño):
+//! Campos en los que este porte decide algo distinto de Node:
 //!
 //! - `embedder.runtime`: Node daba `node-llama-cpp <versión>`; aquí el motor de inferencia es el
 //!   propio y se dice `engram-motor`. Un texto y no `null` para que un consumidor que lo trate como
@@ -15,8 +15,8 @@
 //! - `embedder.device_status.reranker`: el dispositivo del reranker (clave añadida; Node no la
 //!   tiene porque su `device_status` era uno para los dos modelos). Ver `ficha_dispositivo_reranker`.
 //! - `source_version`: en Node, la versión del `package.json` de la raíz leída en caliente (deriva
-//!   del proceso vivo frente al repositorio). La versión del producto es la del ejecutable
-//!   (D-723), así que es la de este proceso; el campo se conserva porque la extensión lo lee.
+//!   del proceso vivo frente al repositorio). La versión del producto es la del ejecutable,
+//!   así que es la de este proceso; el campo se conserva porque la extensión lo lee.
 //! - `turn_log`: cuántas medidas de turnos hay por hacer y cuántas se registraron, se descartaron o
 //!   fallaron desde el arranque (clave añadida al final; Node medía dentro del turno y no tenía cola).
 //!

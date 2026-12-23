@@ -7,9 +7,9 @@
 //! `src/project-scope.js` de Node (importados en solo lectura). Cada función recibe casos fijos
 //! de esquina y miles al azar con semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/vocabulario_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/vocabulario_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;

@@ -3,9 +3,9 @@
 //! (ausentes, vacíos, con valores falsos y verdaderos de JavaScript, con la clave vieja y la
 //! nueva en distintos ámbitos). Casos fijos de cada rama y miles al azar de semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/avisos_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/avisos_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
@@ -90,7 +90,7 @@ fn aviso_de_traspaso_igual_que_node() {
         "return m.buildRebrandNotice(caso.mcp, caso.user);",
         &casos,
     );
-    // El aviso de Node manda a `npm run migrate`: Rust dice la orden de `engram` (D-597).
+    // El aviso de Node manda a `npm run migrate`: Rust dice la orden de `engram`.
     let nodo = lista(nodo.como_lista().unwrap().iter().map(|v| match v {
         Valor::Texto(t) => Valor::Texto(textos::a_texto_de_rust(t)),
         otro => otro.clone(),

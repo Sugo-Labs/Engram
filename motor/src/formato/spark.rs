@@ -18,7 +18,7 @@
 //!
 //! Divergencias aceptadas: (1) las funciones de HORA LOCAL de Node (`fechaCortaLocal` y
 //! `horaLocal`) no viven aquí sino en `compat_js::hora_local`, con la zona explícita. (2) El recorte del trigger de la cadena de supersede cuenta
-//! unidades UTF-16 como `slice` pero nunca parte una pareja de sustitutos (decisión D-6). (3)
+//! unidades UTF-16 como `slice` pero nunca parte una pareja de sustitutos. (3)
 //! Donde Node lanzaría un `TypeError` (un Spark con `score` y sin `similarity`) se pinta `—`.
 //!
 //! Puerta pública: [`Spark`], [`ParametrosFormato`], [`OpcionesRender`], [`render_bloque`],
@@ -134,7 +134,7 @@ impl ParametrosFormato {
     /// Lee los parámetros del entorno por el lector único ([`Config::numero`]): cada uno es el valor
     /// del `.env` si el catálogo lo admite (tipo y rango de los diales del hook) o, ausente o no
     /// válido, su valor por defecto, con aviso. Node leía con `parseX(env || 'defecto')`, así que
-    /// `"30abc"` valía 30 y un valor fuera de rango se obedecía (D-731).
+    /// `"30abc"` valía 30 y un valor fuera de rango se obedecía.
     pub fn desde_config(config: &Config) -> Self {
         let n = |clave: &str, defecto: f64| config.numero(clave).unwrap_or(defecto);
         ParametrosFormato {

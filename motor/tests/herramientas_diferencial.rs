@@ -3,13 +3,13 @@
 //! `src/tools-catalog.js` (`definirHerramientas`, el mismo `recursos/herramientas.json`) tienen que ser
 //! el mismo documento, con el mismo orden de claves.
 //!
-//! Importa porque el fichero es la ÚNICA fuente de los dos demonios (decisión D-23): esta prueba fija
+//! Importa porque el fichero es la ÚNICA fuente de los dos demonios: esta prueba fija
 //! que los dos lectores lo interpretan igual y que nadie lo edita a medias (JSON roto, herramienta
 //! sin esquema).
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, criterio 12): el catálogo pasa de 19 a 17 herramientas. `edit_preference` y `delete_preference` se retiran (retocar y retirar son operaciones del plan de `set_preference`) y las descripciones y esquemas de `get_preferences` y `set_preference` se reescriben (capas, repaso, propuesta y confirmación). Las herramientas de preferencias dejan de tener gemelo en Node: el oráculo se editó a propósito en esas entradas, el resto sigue siendo el de Node. NO se regenera desde Node.
@@ -50,7 +50,7 @@ fn la_lista_de_rust_y_la_de_node_son_el_mismo_documento() {
         &Valor::Lista(vec![Valor::Nulo]),
     );
     let mut node = node.como_lista().unwrap()[0].clone();
-    // D-732: la descripción de `stats` ya no manda a `npm run stats` (fila de la tabla única).
+    // La descripción de `stats` ya no manda a `npm run stats` (fila de la tabla única).
     engram_motor::catalogo::retiradas::a_forma_de_rust(&mut node, &textos::a_texto_de_catalogo);
     let rust = Valor::Lista(herramientas::lista().unwrap().to_vec());
     if let Some(d) = primera_diferencia(&rust, &node) {

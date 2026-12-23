@@ -55,8 +55,8 @@ definir_fila! {
     }
 }
 
-/// `labelTrigger`: recorta a 100 unidades UTF-16 y añade `…` (D-6 de `compat_js::utf16`: nunca se
-/// parte una pareja de sustitutos).
+/// `labelTrigger`: recorta a 100 unidades UTF-16 y añade `…` (nunca se parte una
+/// pareja de sustitutos, ver `compat_js::utf16`).
 fn etiquetar(trigger: &str) -> String {
     if longitud_utf16(trigger) > ETIQUETA_TRIGGER {
         format!("{}…", cortar_utf16(trigger, 0, ETIQUETA_TRIGGER))

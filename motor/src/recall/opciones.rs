@@ -9,9 +9,9 @@
 //! su módulo con el [`Config`] que este entorno guarda.
 //!
 //! Interruptores (RRF, bandas, blanqueo, desacople): reglas de `Config::booleano`, igual que el
-//! panel (divergencia D-712 con Node, que exigía el literal `1`).
+//! panel (Node exigía el literal `1`).
 //!
-//! Números del entorno (D-95, D-731): todos por el lector único (`Config::numero`), con el tipo y el
+//! Números del entorno: todos por el lector único (`Config::numero`), con el tipo y el
 //! rango del catálogo. Lo que no admite vale lo que valdría sin la variable: `MCP_MEMORY_DEFAULT_TOP_K`
 //! 15, `MCP_MEMORY_DEFAULT_THRESHOLD` el orgánico o 0,55, y los pesos, la `K` del RRF, el ancho de
 //! banda y la pendiente dual su valor por defecto. Node vaciaba el recall con un `top_k` raro y
@@ -158,7 +158,7 @@ pub struct EntornoRecall {
     pool_del_reordenado: usize,
 }
 
-/// Un número del entorno por el lector único ([`Config::numero`], D-731): ausente, vacío o no
+/// Un número del entorno por el lector único ([`Config::numero`]): ausente, vacío o no
 /// admitido por el catálogo (tipo o rango) es `None` y rige el valor por defecto de quien lee.
 fn flotante(config: &Config, clave: &str) -> Option<f64> {
     config.numero(clave)
@@ -290,7 +290,7 @@ mod pruebas {
             ]);
             assert_eq!((e.top_k().get(), e.umbral()), (15, 0.55), "{basura}");
         }
-        // D-731: `"7.9"` (no es entero) y `"0.4x"` ya no cuentan por su prefijo.
+        // `"7.9"` (no es entero) y `"0.4x"` no cuentan por su prefijo.
         let e = entorno(&[
             ("MCP_MEMORY_DEFAULT_TOP_K", "7.9"),
             ("MCP_MEMORY_DEFAULT_THRESHOLD", "0.4x"),
@@ -317,7 +317,7 @@ mod pruebas {
         assert!(e.rrf() && e.bandas() && e.desacople() && e.blanqueo());
         let apagado = entorno(&[("ENGRAM_RRF", "on"), ("ENGRAM_WHITEN", "0")]);
         assert!(!apagado.rrf() && !apagado.blanqueo());
-        // Un peso que no es número ya no es `NaN` (D-731): es como si faltara.
+        // Un peso que no es número no es `NaN`: es como si faltara.
         assert!(e.pesos().alfa.is_none() && e.pesos().beta.is_none());
     }
 }

@@ -38,7 +38,7 @@ fn uri_de_hugging_face_a_url() {
     }
 }
 
-// ── Descarga de los dos modelos por el mismo camino (D-570) ──────────────────────────────────
+// ── Descarga de los dos modelos por el mismo camino ──────────────────────────────────────────
 // Sin red real ni modelos reales: servidor HTTP local y un «modelo» de unos pocos bytes.
 
 use crate::almacen::pruebas_comunes::Carpeta;

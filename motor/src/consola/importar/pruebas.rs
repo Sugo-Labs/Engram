@@ -21,7 +21,7 @@ use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::SinEmbebedor;
 use crate::json::leer;
 
-/// Casos en que Rust sale con otro código que Node A PROPÓSITO (D-620): con `--aplicar` Node sale
+/// Casos en que Rust sale con otro código que Node A PROPÓSITO: con `--aplicar` Node sale
 /// con 0 aunque una inserción falle; Rust sale con 3. Pares `(caso, código de Rust)`; el de Node
 /// sigue siendo el del oráculo y se comprueba que es distinto del declarado.
 const CODIGOS_DIVERGENTES: [(&str, i32); 2] = [
@@ -126,7 +126,7 @@ fn importar_da_lo_mismo_que_import_js() {
         if let Some(e) = &c.estado {
             let node = Estado::de_json(e).unwrap();
             // Node lee el estado REABRIENDO la base (`openDatabase` pasa en cada apertura los `type`
-            // nulos a `'memory'`, `db.js:538`); el alta de Rust ya escribe `'memory'` (D-728), así
+            // nulos a `'memory'`, `db.js:538`); el alta de Rust ya escribe `'memory'`, así
             // que se compara tal cual.
             let d = diferencias(&node, &estado_de(&ruta));
             assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);

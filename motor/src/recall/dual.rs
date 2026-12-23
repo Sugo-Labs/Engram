@@ -10,9 +10,9 @@
 //! Un candidato sin vector de lesson (o fuera de los vecinos de lesson) tiene similitud de lesson
 //! 0 ([`similitud_de_leccion`]), también en los estadísticos.
 //!
-//! Exponencial: la sigmoide usa [`exp_f64`], la propia y determinista entre sistemas (D-43), y no
-//! `Math.exp` de V8 (fdlibm): adoptar otra función de JavaScript está descartado (D-82). Por eso la
-//! z-sigmoide coincide con Node hasta unas pocas unidades del último bit, no al bit (D-88); el
+//! Exponencial: la sigmoide usa [`exp_f64`], la propia y determinista entre sistemas, y no
+//! `Math.exp` de V8 (fdlibm): adoptar otra función de JavaScript está descartado. Por eso la
+//! z-sigmoide coincide con Node hasta unas pocas unidades del último bit, no al bit; el
 //! resto del módulo, y la fusión convexa, sí son exactos.
 //!
 //! Puerta pública: [`Fusion`], [`AjustesDuales`], [`EstadisticosZ`], [`similitud_de_leccion`],

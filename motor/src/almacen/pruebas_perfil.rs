@@ -1,4 +1,4 @@
-//! Perfil del embebedor al ABRIR el almacén (`ensureEmbedderProfile` de Node, D-574): sella lo que
+//! Perfil del embebedor al ABRIR el almacén (`ensureEmbedderProfile` de Node): sella lo que
 //! falta, avisa si el sellado no es el activo y con `ENGRAM_EMBEDDER_STRICT=1` se niega a abrir.
 //! Bases temporales, sin modelos.
 

@@ -1,9 +1,9 @@
 //! Diferencial de las herramientas de la AGENDA (P6: `pending` y `handoff`) contra
 //! `tests/datos/gen_herramientas_agenda.mjs`.
 //!
-//! Oráculo CONGELADO: `tests/datos/herramientas_agenda_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/herramientas_agenda_node.json`, grabado con
 //! `congelar_oraculo.mjs` a partir de `gen_herramientas_agenda.mjs` y ya sin Node en la prueba. Tras borrar Node se
-//! mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (spec de las capas, apartados 2 y 7): las
 //! herramientas de preferencias dejaron de tener gemelo en Node. `edit_preference` y

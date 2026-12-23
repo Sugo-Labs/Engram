@@ -33,7 +33,7 @@ static G: Gramatica = Gramatica::nueva("orden", "Una orden de prueba.")
     .con_pie("Pie libre.");
 
 /// Lo que las pruebas diferenciales contra Node comprueban de la ayuda y del uso erróneo en lugar
-/// del texto, que es de este módulo y no replica el de Node (D-670): ayuda pedida = algo por stdout
+/// del texto, que es de este módulo y no replica el de Node: ayuda pedida = algo por stdout
 /// y nada por stderr; uso erróneo = nada por stdout y, por stderr, la línea que remite a la ayuda.
 pub(crate) fn comprobar_forma(nombre: &str, codigo: i32, out: &str, err: &str) {
     if codigo == 0 {

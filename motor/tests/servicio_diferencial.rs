@@ -13,18 +13,18 @@
 //!    muerto y con fallos de cada programa del sistema, las llamadas que se le piden al mundo
 //!    (programas con sus argumentos, ficheros escritos o borrados, consultas al demonio, en el mismo
 //!    orden), lo que se imprime y el error coinciden. Los textos de Node que citan comandos de `npm`
-//!    o la «tarea programada» se normalizan a su forma corregida (D-76, D-77).
+//!    o la «tarea programada» se normalizan a su forma corregida.
 //! 3. FORMATO y AYUDA: `formatearBytes`, `formatearUptime` y la ayuda y los errores de uso de la CLI.
 //!
-//! Oráculo CONGELADO: `tests/datos/servicio_diferencial_node.json`, grabado el 2026-12-10 en Windows con
-//! `congelar_llamadas.mjs` (Node 24) ejecutando `servicio_oraculo.mjs` sobre los casos de esta misma
-//! prueba; la carpeta de los registros de las secuencias viaja como árbol y su ruta como `{{RAIZ}}`. Ya
-//! no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita
-//! a propósito revisando el diff.
+//! Oráculo CONGELADO: `tests/datos/servicio_diferencial_node.json`, grabado en Windows con
+//! `congelar_llamadas.mjs` ejecutando `servicio_oraculo.mjs` sobre los casos de esta misma
+//! prueba; la carpeta de los registros de las secuencias viaja como árbol y su ruta como `{{RAIZ}}`. No
+//! lanza `node`; el JSON se mantiene como los vectores del instalador: se edita a propósito revisando
+//! el diff.
 
 // Solo Windows: el oráculo congelado lo grabó Node en Windows, y `src/daemon/servicio/` compone sus
 // rutas con el `path` del sistema anfitrión (también las de Linux y macOS). Su oráculo de Linux y macOS
-// no llegó a grabarse y ya no se puede sin Node (D-721): fuera de Windows la prueba no se compila; los
+// no llegó a grabarse y no se puede sin Node: fuera de Windows la prueba no se compila; los
 // artefactos de esas plataformas los fijan `servicio_secuencias` y las pruebas de `servicio::linux` y
 // `servicio::macos`.
 #![cfg(windows)]
@@ -130,7 +130,7 @@ impl Entrada {
         if self.forma_rust {
             OrdenLanzada::demonio_de_rust(self.programa)
         } else {
-            // La forma de Node ya no la genera el producto (D-722): se compone aquí para comparar
+            // La forma de Node no la genera el producto: se compone aquí para comparar
             // con el oráculo congelado, que la grabó con `nodePath` y `daemonScript`.
             OrdenLanzada::nueva(
                 self.programa,
@@ -223,7 +223,7 @@ fn matriz() -> Vec<Entrada> {
 
 // ── 1. Artefactos ────────────────────────────────────────────────────────────────────────────────
 
-/// Divergencia D-716 (M7-08): en `ExecStart=` Rust escapa `\` y `"` dentro de cada palabra entre
+/// Divergencia: en `ExecStart=` Rust escapa `\` y `"` dentro de cada palabra entre
 /// comillas (Node las deja crudas y produce una unidad inválida con esas rutas). La tolerancia es
 /// acotada: solo se reescribe la línea `ExecStart=` de Node, con el escapado calculado aquí de forma
 /// independiente, y solo si alguna palabra lleva esos caracteres; el resto de la unidad se compara
@@ -654,7 +654,7 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
         let doble = SistemaDoble::nuevo(m.escenario(artefacto.clone()));
         let (salida, error) = correr(servicio.as_ref(), o, &doble);
 
-        // Divergencia D-742: si `reg` no llega a ejecutarse (escenario «reg ausente»), Node lo leía
+        // Divergencia: si `reg` no llega a ejecutarse (escenario «reg ausente»), Node lo leía
         // como «sin entrada» y Rust dice que no pudo comprobarlo. Con `status` cambia la frase; con
         // `uninstall` Rust, además, NO borra nada (no sabe de quién es la entrada) y falla en lugar
         // de anunciar «eliminada». Con `reg` respondiendo, «sin entrada» es verdad y no diverge.
@@ -674,11 +674,11 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
                     .collect::<Vec<String>>()
             })
             .map(|mut llamada| {
-                // Divergencia D-716: la unidad escrita en Linux lleva el escapado de `ExecStart=`.
+                // Divergencia: la unidad escrita en Linux lleva el escapado de `ExecStart=`.
                 if *p == LIN && llamada.len() == 3 && llamada[0] == "escribir" {
                     llamada[2] = unidad_de_node_con_escapado_de_rust(&llamada[2], &def);
                 }
-                // Divergencia D-741: Node terminaba el demonio con `taskkill /pid <pid> /f`; Rust
+                // Divergencia: Node terminaba el demonio con `taskkill /pid <pid> /f`; Rust
                 // pide al dueño único de los procesos que lo termine (y confirme su muerte).
                 if let [orden, programa, opcion, pid, forzar] = llamada.as_slice() {
                     if orden == "ejecutar"
@@ -691,10 +691,11 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
                 }
                 llamada
             })
-            // Divergencia D-742 (ver abajo): sin poder leer el registro Rust no borra el lanzador.
+            // Divergencia de `reg` ausente (ver arriba): sin poder leer el registro, Rust
+            // no borra el lanzador.
             .filter(|l| !(desinstala_sin_leer && l.first().map(String::as_str) == Some("borrar")))
             .collect();
-        // Divergencia D-5.1.0: tras un `reg delete` con éxito Rust RELEE el valor y solo entonces
+        // Divergencia: tras un `reg delete` con éxito Rust RELEE el valor y solo entonces
         // borra el lanzador (Node daba por bueno el código de salida): una llamada más al sistema.
         let mut esperado = esperado;
         let baja = esperado.iter().position(|l| {
@@ -875,7 +876,7 @@ fn la_ayuda_y_los_errores_de_uso_coinciden_con_node() {
             campo(nodo, "codigo").como_numero().unwrap(),
             "código de {args:?}"
         );
-        // D-670: la ayuda y el uso erróneo los genera `engram_motor::argumentos` y no replican el
+        // La ayuda y el uso erróneo los genera `engram_motor::argumentos` y no replican el
         // texto de Node: ayuda pedida = stdout con algo; uso erróneo = stderr con lo que falla y
         // la línea que remite a la ayuda (Node lo imprimía por stdout junto a la ayuda).
         let (out, err) = (

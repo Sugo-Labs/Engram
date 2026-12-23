@@ -10,7 +10,7 @@
 //! prueban `actualizador_intercambio.rs` (con víctima viva) y las pruebas del intercambio.
 //!
 //! El proceso vivo es el propio `engram mcp` con la entrada abierta: sin demonio no muere ni lanza
-//! nada (decisión D-13), y vive hasta que se cierra su entrada.
+//! nada, y vive hasta que se cierra su entrada.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

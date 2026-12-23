@@ -15,8 +15,8 @@ const RE_VERSION = /^\d+\.\d+\.\d+/;
 
 /**
  * Orden de recuperación que compone Rust: `"<ejecutable>" actualizar --recuperar`. La ruta va entre
- * comillas dobles y sin saltos de línea. Es la ÚNICA forma que la extensión está dispuesta a ejecutar
- * (D-531): cualquier otra cosa se enseña como texto y no se lanza.
+ * comillas dobles y sin saltos de línea. Es la ÚNICA forma que la extensión está dispuesta a ejecutar:
+ * cualquier otra cosa se enseña como texto y no se lanza.
  */
 const RE_ORDEN_RECUPERACION = /^"([^"\r\n]+)" actualizar --recuperar$/;
 

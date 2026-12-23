@@ -2,7 +2,7 @@
 //! `antigravity-pre` (`PreInvocation`). Portan `bin/hook-antigravity-session.js` y
 //! `bin/hook-antigravity-pre.js`.
 //!
-//! Con el demonio como único dueño de la base (D-2) estas cáscaras NO abren la base: lo que Node
+//! Con el demonio como único dueño de la base estas cáscaras NO abren la base: lo que Node
 //! hacía con `Sessions.lookup` sobre una conexión propia (¿esta conversación ya se sembró? ¿cambió
 //! el modelo?) lo decide el evento del demonio ([`crate::demonio::eventos::antigravity`]). Aquí
 //! queda lo que solo ve el proceso del hook: su entorno (modelo del selector, fichero de reglas con

@@ -198,7 +198,7 @@ impl Qwen3 {
     ///
     /// `potencia_f32` y `seno_coseno_f32` son las propias, no `powf`/`cos`/`sin` de `std`: estas
     /// salen de la `libm` del sistema y difieren entre Windows y Linux hasta 2 ulp (`cos` y `sin`
-    /// en el 0,6-0,9 % de las entradas), y esta tabla alimenta las 28 capas (decisión D-43).
+    /// en el 0,6-0,9 % de las entradas), y esta tabla alimenta las 28 capas.
     fn tabla_rope(&self, n: usize) -> Vec<(f32, f32)> {
         let mitad = self.cfg.atencion.d_cab / 2;
         let paso = potencia_f32(self.cfg.rope_base, -2.0 / self.cfg.atencion.d_cab as f32);

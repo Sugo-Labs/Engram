@@ -162,7 +162,7 @@ mod pruebas {
     }
 
     /// El panel se sirve desde el ejecutable de Rust: ningún texto suyo manda al usuario a órdenes
-    /// de Node, y el reinicio que sugiere es la orden real del servicio (D-597).
+    /// de Node, y el reinicio que sugiere es la orden real del servicio.
     #[test]
     fn los_textos_del_panel_nombran_ordenes_de_engram() {
         let js = String::from_utf8(servir("/panel/panel.js").unwrap().cuerpo).unwrap();

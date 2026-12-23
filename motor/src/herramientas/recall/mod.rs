@@ -7,7 +7,7 @@
 //!    fallo responde `recall: <mensaje>` sin haber escrito nada;
 //! 3. lanzar la pregunta a la colmena con ese vector (el puente del demonio: [`crate::demonio::colmena::ColmenaDelDemonio`]);
 //! 4. buscar por la rama que toque (`ramas`): experimento, reranker o llamada simple, y contar la
-//!    exposición de lo que se va a servir (`recall::refrescar_servidas`, D-730: el motor ya no la
+//!    exposición de lo que se va a servir (`recall::refrescar_servidas`: el motor no la
 //!    escribe, porque no sabe qué sobrevive al recorte);
 //! 5. sin resultados: la tarjeta del MISS (sin tocar la sesión); con resultados, el render
 //!    escalonado y los puentes (`render`), la sección de la colmena y la anotación de la sesión;
@@ -49,7 +49,7 @@ pub fn recall<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
         Err(m) => return Respuesta::Error(format!("recall: {m}")),
     };
     // La exposición se cuenta AQUÍ, sobre lo que viaja en la respuesta (ya recortado el pool del
-    // reranker e intercalados los brazos del juez) y antes del render, que la muestra (D-730).
+    // reranker e intercalados los brazos del juez) y antes del render, que la muestra.
     let (motor, ahora) = (&cx.entorno.recall.motor, cx.ahora);
     if let Err(e) = cx
         .base

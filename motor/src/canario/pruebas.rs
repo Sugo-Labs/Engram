@@ -185,7 +185,7 @@ fn estado_de(ruta: &Path) -> Estado {
 }
 
 /// Quita de una línea compacta del diario el campo `telemetry` (la exportación federada está
-/// retirada, D-134: Rust no lo escribe).
+/// retirada: Rust no lo escribe).
 fn sin_telemetria(l: &str) -> String {
     match l.find(",\"telemetry\":\"") {
         Some(i) => {
@@ -197,7 +197,7 @@ fn sin_telemetria(l: &str) -> String {
     }
 }
 
-/// D-690, divergencia deliberada: con la tasa-útil del primario en 0 (caso `canario-base-vacia`)
+/// Divergencia deliberada: con la tasa-útil del primario en 0 (caso `canario-base-vacia`)
 /// Node anunciaba «UMBRAL CANDIDATO» con `×NaN`/`×Infinity`; Rust dice «muestra insuficiente»
 /// (`informe::base_de_referencia`). Se sustituyen las dos líneas de Node por las de Rust; el resto
 /// sigue comparándose byte a byte.
@@ -241,7 +241,7 @@ fn canario_da_lo_mismo_que_analyze_hook_log_js() {
             continue;
         }
         // La orden se llama `canario`, no `hook-stats`.
-        // D-588: el aviso de la sonda nombra el servidor de Node; Rust dice «Engram».
+        // El aviso de la sonda nombra el servidor de Node; Rust dice «Engram».
         let esperado = crate::herramientas::diferencial::textos::a_texto_de_rust(&con_d690(
             &c.stdout.replace("— hook-stats (", "— canario ("),
         ));
@@ -293,7 +293,7 @@ fn demanda_da_lo_mismo_que_demand_probe_js() {
         // Los transcripts sueltos de los casos explícitos cuelgan de la carpeta del caso.
         let args = argumentos(&c, &m, None, &tabla);
         let (codigo, out, err) = correr(&m, orden_demanda::ejecutar, &args, c.reloj);
-        // D-670: un valor ausente es error de uso (2) en todas las órdenes; Node lo tomaba como
+        // Un valor ausente es error de uso (2) en todas las órdenes; Node lo tomaba como
         // `NaN` y seguía con el defecto.
         if DIVERGENTES_DE_USO.contains(&c.nombre.as_str()) {
             crate::argumentos::pruebas::comprobar_forma(&c.nombre, codigo, &out, &err);
@@ -328,7 +328,7 @@ fn pulso_da_lo_mismo_que_pulse_js() {
         let args = argumentos(&c, &m, Some(&base), &tabla);
         let (codigo, out, err) = correr(&m, orden_pulso::ejecutar, &args, c.reloj);
         assert_eq!(codigo, c.codigo, "{}: código; stderr: {err}", c.nombre);
-        // Sin gemelo en Rust: la línea «Telemetría» y el campo `telemetry` (D-134), la línea con la
+        // Sin gemelo en Rust: la línea «Telemetría» y el campo `telemetry`, la línea con la
         // ruta del diario (la de Node cuelga de su raíz temporal) y los nombres de la orden.
         let esperado: String = crate::herramientas::diferencial::textos::a_texto_de_rust(
             &c.stdout

@@ -75,7 +75,7 @@ fn entero_positivo(x: Option<f64>) -> Option<usize> {
 }
 
 /// `env.X ? parseInt(env.X) : defecto`, sin basura: lo que no da un entero positivo vale el
-/// defecto del catálogo (D-92; Node seguía con `NaN`, 0 o negativos y vaciaba o desbordaba la
+/// defecto del catálogo (Node seguía con `NaN`, 0 o negativos y vaciaba o desbordaba la
 /// sección).
 fn entero_del_entorno(config: &Config, clave: &str, defecto: usize) -> usize {
     config.numero(clave).map_or(defecto, |n| n as usize)

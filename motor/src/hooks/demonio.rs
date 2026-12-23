@@ -4,13 +4,13 @@
 //! La usan `oido`, `session_end`, `stopfailure` y los relés (`rele`, `antigravity_rele`): conecta como cliente
 //! `hook` con la base y el entorno del contexto, arranca el demonio si nadie escucha (salvo
 //! [`conectar_sin_arrancar`], que nunca lo arranca; qué demonio
-//! lo decide `rutas::demonio`, resuelto dentro de `tuberia`: D-722) y
-//! pide `hook.event`. Decisiones del traspaso que concentra:
+//! lo decide `rutas::demonio`, resuelto dentro de `tuberia`) y
+//! pide `hook.event`. Reglas que concentra:
 //!
-//! - D-2: no existe modo directo. Si no hay demonio o la llamada falla, el hook calla y sale
+//! - No existe modo directo. Si no hay demonio o la llamada falla, el hook calla y sale
 //!   con 0; quien llama decide la salida mínima que su contrato exige (`{}`, nada...) y
 //!   añade [`aviso_inalcanzable`] cuando procede.
-//! - D-3: `ENGRAM_DAEMON=0` significa «no contactar con el demonio» ([`Desenlace::Desactivado`]).
+//! - `ENGRAM_DAEMON=0` significa «no contactar con el demonio» ([`Desenlace::Desactivado`]).
 //!   Es una comparación EXACTA (sin recortar ni plegar caja), como `!== '0'` de Node.
 //!
 //! Además aloja [`con_limite`], el temporizador de seguridad que tenían los guiones de Node
@@ -77,7 +77,7 @@ impl Respuesta {
 /// Resultado de intentar servir un hook por el demonio.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Desenlace {
-    /// `ENGRAM_DAEMON=0`: no se ha contactado con el demonio (D-3). El hook sale mudo.
+    /// `ENGRAM_DAEMON=0`: no se ha contactado con el demonio. El hook sale mudo.
     Desactivado,
     /// El demonio contestó.
     Servido(Respuesta),
@@ -86,7 +86,7 @@ pub enum Desenlace {
     Inalcanzable(String),
 }
 
-/// `true` salvo que `ENGRAM_DAEMON` valga exactamente `0` (D-3).
+/// `true` salvo que `ENGRAM_DAEMON` valga exactamente `0`.
 pub fn permitido(ctx: &Contexto) -> bool {
     ctx.config.texto("ENGRAM_DAEMON") != Some("0")
 }
@@ -207,7 +207,7 @@ fn servir(ctx: &Contexto, peticion: &Peticion<'_>, arrancar: bool) -> Desenlace 
     }
 }
 
-/// Línea de aviso (sin salto final) para stderr cuando no se pudo servir el hook (D-2). Sustituye
+/// Línea de aviso (sin salto final) para stderr cuando no se pudo servir el hook. Sustituye
 /// a la de Node («modo directo»), que ya no tiene sentido: aquí lo que ocurre es que el hook
 /// se omite, y por eso el texto lo dice así.
 pub fn aviso_inalcanzable(hook: &str, codigo: &str) -> String {

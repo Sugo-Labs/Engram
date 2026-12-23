@@ -3,7 +3,7 @@
 //! Los casos enormes (varios MB) NO se guardan como vectores —pesarían lo mismo en el
 //! repositorio—: se construyen aquí y la prueba exige la salida que fija su construcción (ver
 //! `paridad_cierre.rs`). Los constructores de líneas (`u`, `a`) los reutiliza también la prueba de
-//! la divergencia D-6.
+//! la divergencia del corte entre las mitades de un emoji.
 
 use super::Caso;
 

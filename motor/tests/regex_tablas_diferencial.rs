@@ -11,9 +11,9 @@
 //! entre caracteres con `i` para literales y clases (todos los pares de caracteres con
 //! caja, que es donde el pliegue de JavaScript tiene sus excepciones).
 //!
-//! Oráculo CONGELADO: `tests/datos/regex_tablas_diferencial_node.json`, grabado el 2026-12-10 con `congelar_llamadas.mjs`
+//! Oráculo CONGELADO: `tests/datos/regex_tablas_diferencial_node.json`, grabado con `congelar_llamadas.mjs`
 //! (Node 24) a partir de las entradas de esta misma prueba (el plano básico entero, sin azar). Ya no lanza `node`; tras borrarlo el
-//! JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! JSON se mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //! Plataforma: independiente.
 
 mod comun;

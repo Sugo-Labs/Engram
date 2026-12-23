@@ -13,8 +13,8 @@ fn contexto_del_embebedor_del_catalogo_o_4096() {
     assert_eq!(contexto_embebedor(&config(&[])), 4096);
     assert_eq!(ctx("2048"), 2048);
     assert_eq!(ctx("512"), 512);
-    // Fuera del tipo o del rango del catálogo (512 a 32768): 4096 (D-731). Antes un cero o un
-    // negativo llegaban a la carga, que los rechazaba.
+    // Fuera del tipo o del rango del catálogo (512 a 32768): 4096. Un cero o un
+    // negativo no llegan a la carga, que los rechazaría.
     for malo in ["1024tokens", "x", "", "0", "-5", "511", "32769"] {
         assert_eq!(ctx(malo), 4096, "{malo:?}");
     }

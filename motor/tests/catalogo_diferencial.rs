@@ -5,16 +5,16 @@
 //! servicio del `.env` (listar y aplicar sobre ficheros reales en carpetas temporales, con el
 //! texto resultante comparado). Casos fijos de cada rama y miles al azar de semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/catalogo_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/catalogo_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! Los casos del servicio del `.env` viajan con la carpeta como árbol y la marca `{{RAIZ}}`; las
 //! respuestas enormes (la resolución de los diales y el servicio) se guardan como huellas de 64 bits
 //! por caso (`evaluar_huellas`), no enteras: ante una diferencia la prueba dice QUÉ caso falla y lo
 //! propio, pero no lo que dijo Node. Ya no lanza `node`; tras borrarlo el JSON se mantiene como los
-//! vectores del instalador (D-369): se edita a propósito revisando el diff. Plataforma:
+//! vectores del instalador: se edita a propósito revisando el diff. Plataforma:
 //! independiente.
 //!
-//! D-732: Rust retiró las entradas sin lector (las de `catalogo::retiradas`; en la 5.2.0 salen también
+//! Rust retiró las entradas sin lector (las de `catalogo::retiradas`; en la 5.2.0 salen también
 //! `ENGRAM_DISABLE_TOPIC_NOTICE` y `ENGRAM_DISABLE_PENDING_HARVEST_NOTICE`, porque los avisos de
 //! topics y de cosecha salieron del arranque y los enseña `engram verificar`, y los umbrales y la ventana
 //! y el interruptor del aviso de higiene por tamaño de contexto, que dejó de existir) y cambió tres textos
@@ -82,7 +82,7 @@ fn canon(v: &Valor) -> Valor {
 #[path = "../src/herramientas/diferencial/textos.rs"]
 mod textos;
 
-/// El catálogo que tenía Node (D-732): la lógica de Rust se compara con la de Node sobre LOS MISMOS
+/// El catálogo que tenía Node: la lógica de Rust se compara con la de Node sobre LOS MISMOS
 /// datos; que el catálogo de Rust es el de Node menos las claves retiradas y con los textos de la
 /// tabla única lo fija `los_datos_normalizados_son_los_de_node`.
 fn catalogo_node() -> Result<Catalogo, String> {
@@ -117,7 +117,7 @@ fn los_datos_normalizados_son_los_de_node() {
     // compara en orden; solo las claves de cada objeto se canonizan.
     assert_eq!(canon(nodo), canon(&esperado));
     assert_eq!(c.entradas.len(), 135);
-    // D-732: el catálogo de Rust es el de Node sin las diecisiete claves sin lector y con los textos de
+    // El catálogo de Rust es el de Node sin las diecisiete claves sin lector y con los textos de
     // la tabla única, y nada más.
     let mut de_node = nodo.clone();
     a_forma_de_rust(&mut de_node, &textos::a_texto_de_catalogo);

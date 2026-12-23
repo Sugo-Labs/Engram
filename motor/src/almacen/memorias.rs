@@ -11,12 +11,12 @@
 //!
 //! Lo demás se iguala: mismos mensajes de error, mismo orden de comprobaciones y mismos valores
 //! ligados (los `Number` de JavaScript van como `REAL`, §3.8).
-//! - D-728: [`alta`] escribe `type = 'memory'`. Node lo dejaba NULL y lo normalizaba en cada
+//! - [`alta`] escribe `type = 'memory'`. Node lo dejaba NULL y lo normalizaba en cada
 //!   apertura; aquí el dato nace limpio en su dueño y la migración normaliza lo heredado
 //!   (`esquema::arreglos`), así que base nueva y base migrada guardan lo mismo. Los diferenciales
 //!   que congelan la huella de `memories` aceptan esa única diferencia con
 //!   `almacen::diferencial::emulacion`.
-//! - D-729: [`reembeber`] sustituye los vectores sin tocar la fila. El reindexado de Node pasaba
+//! - [`reembeber`] sustituye los vectores sin tocar la fila. El reindexado de Node pasaba
 //!   por `updateMemory`, que reescribía `updated_at` y `content_hash`: tras reindexar, el orden por
 //!   `updated_at` de los listados dejaba de reflejar la última edición real.
 //!
@@ -77,7 +77,7 @@ const LISTAR_POR_TIPO: &str = concat!(
 const POR_ID_LIGERA: &str = "SELECT id, project_scope, sector, topic, trigger, lesson, evidence, source_path, content_hash, type, created_at, updated_at, superseded_by, superseded_at, supersede_reason FROM memories WHERE id = ?1";
 /// SparkStore.insertMemory, deduplicación por contenido (`SparkStore.js:177`).
 const ID_POR_HASH: &str = "SELECT id FROM memories WHERE content_hash = ?1";
-/// SparkStore.insertMemory, el INSERT (`SparkStore.js:183`), con `type = 'memory'` (D-728, ver la
+/// SparkStore.insertMemory, el INSERT (`SparkStore.js:183`), con `type = 'memory'` (ver la
 /// cabecera): una memoria del alta nunca nace con el tipo NULL.
 const INSERTAR: &str = "INSERT INTO memories (project_scope, sector, topic, trigger, lesson, evidence, source_path, origin, anchor, content_hash, created_at, updated_at, generated_by_model, generated_by_client, generated_by_version, generated_by_provider, importance, volatility, interaction_richness, visibility, type) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, 'memory')";
 /// SparkStore.updateMemory, lectura del contenido actual (`SparkStore.js:272`).
@@ -526,7 +526,7 @@ pub fn borrar(t: &mut Transaccion<'_>, id: IdMemoria) -> Result<bool, ErrorAlmac
 
 /// Sustituye los vectores de una memoria (el de trigger y, si su tipo lo lleva, el de lesson) sin tocar su fila: ni
 /// fechas, ni `content_hash`, ni contadores. Es la escritura del reindexado, que cambia el espacio
-/// de vectores del corpus y no el contenido de ninguna memoria (D-729, ver la cabecera). Va en un
+/// de vectores del corpus y no el contenido de ninguna memoria (ver la cabecera). Va en un
 /// punto de guardado: si el segundo vector falla, el primero no queda a medias.
 ///
 /// # Errors

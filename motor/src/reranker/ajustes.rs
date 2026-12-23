@@ -93,7 +93,7 @@ impl Ajustes {
     }
 
     /// Ajustes leídos de la configuración del proceso (entorno más `.env`). Los números van por el
-    /// lector único ([`Config::numero`], D-731): un valor que el catálogo no admite (tipo o rango)
+    /// lector único ([`Config::numero`]): un valor que el catálogo no admite (tipo o rango)
     /// vale el de por defecto, con aviso. En el presupuesto del procesador el 0 SIGNIFICA algo (no
     /// reordenar nunca en el procesador) y el catálogo lo admite; en el tramo y el recorte no.
     /// Un modo desconocido vale `replace`.
@@ -170,7 +170,7 @@ mod pruebas {
         let pool = |v: &str| Ajustes::desde_valores(Some(v), None, None).pool;
         assert_eq!(pool("12"), 12);
         assert_eq!(pool("4096"), 4096);
-        // Lo que el catálogo no admite (tipo o rango 1 a 4096) vale el de por defecto (D-731);
+        // Lo que el catálogo no admite (tipo o rango 1 a 4096) vale el de por defecto;
         // Node leía `parseInt` (`" 7abc"` era 7, `"1e3"` era 1).
         for malo in [" 7abc", "1e3", "0", "-5", "", "x", "4097"] {
             assert_eq!(pool(malo), 30, "{malo:?}");

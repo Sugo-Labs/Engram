@@ -12,13 +12,12 @@
 //! Se compara, paso a paso, la salida estándar (con lo variable por naturaleza normalizado) y el
 //! código de salida, y al final del escenario las filas de `sessions` (solo columnas deterministas).
 //!
-//! Oráculo CONGELADO (D-369: en la 5.0 Node sale del repositorio): por escenario, la salida
-//! normalizada y el código de cada paso de Node y su volcado de `sessions`, grabados en la última
-//! pasada en vivo (2026-12-10, Node 24) en `engram/tests/datos/paridad_antigravity_node.json`; desde
-//! entonces se mantiene a mano revisando el diff. Una excepción anotada en su `origen`: el paso 2 de
-//! `vscode-turno` se fijó a `{}` (lo que dice D-185 y esta prueba ya exigía) porque Node imprimía
-//! por stdout el indicador de progreso de `node-llama-cpp` según el estado de su instalación, que era
-//! la causa de que esta prueba fuera intermitente.
+//! Oráculo CONGELADO (Node no está en el repositorio): por escenario, la salida normalizada y el
+//! código de cada paso de Node y su volcado de `sessions`, grabados en la última pasada en vivo en
+//! `engram/tests/datos/paridad_antigravity_node.json`; se mantiene a mano revisando el diff. Una
+//! excepción anotada en su `origen`: el paso 2 de `vscode-turno` es `{}` (lo que esta prueba exige)
+//! porque Node imprime por stdout el indicador de progreso de `node-llama-cpp` según el estado de su
+//! instalación, y eso hacía intermitente la prueba.
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.1.0 (fase 3 de las capas, spec apartado 7.5): los textos que mandan al modelo a `get_preferences` (punteros de arranque y de subagentes, preámbulo y cabecera del espejo, y el reflejo adn-021 del ADN) hablan ahora de capas y de `set_preference` con repaso; ya no nombran `delete_preference`. El oráculo se editó a propósito sustituyendo solo esos textos; regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
@@ -26,7 +25,7 @@
 //!
 //! DIFERENCIA DELIBERADA CON NODE desde la 5.2.0 (cierre de Antigravity): el `Stop` de este host no bloquea nunca y no pide continuar (Node devolvía `{"decision":"continue",...}` con el recordatorio de mantenimiento cuando creía que había materia). El oráculo se editó a propósito en el escenario `stop` (la salida del paso 2, que pasó de la decisión a `{}`); regenerarlo desde Node perdería el cambio, así que NO se regenera.
 //!
-//! Lo que diverge A PROPÓSITO está catalogado (D-184 en adelante) y se declara
+//! Lo que diverge A PROPÓSITO se declara
 //! aquí como divergencia esperada del escenario: la prueba falla si aparece una distinta o si una
 //! catalogada desaparece (el catálogo no puede envejecer en silencio).
 //!
@@ -382,7 +381,7 @@ fn vscode_arranque_y_eventos_ajenos() {
     );
 }
 
-/// D-185 y D-186 (divergencia por decisión): VS Code usa el evento `user-prompt` del demonio en vez
+/// Divergencia por decisión: VS Code usa el evento `user-prompt` del demonio en vez
 /// del `UserPromptSubmitHandler` heredado. Efecto observable en un turno largo SIN modelos de
 /// embeddings (el banco no los tiene): Node no inyecta nada y no cuenta el turno; Rust inyecta el
 /// bloque base del turno (reloj y recordatorio de recall) y registra el turno en la sesión. La

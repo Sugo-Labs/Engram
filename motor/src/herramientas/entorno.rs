@@ -6,10 +6,8 @@
 //! reglas de cada variable (qué cuenta como apagado, qué pasa con la basura) viven aquí y solo
 //! aquí.
 //!
-//! Basura numérica: se replica Node, que hace `parseFloat` y sigue con `NaN`. Con
-//! `MCP_MEMORY_REMEMBER_ALERT_THRESHOLD` o `ENGRAM_TOPIC_SNAP_SIM` no numéricos la detección de
-//! casi duplicados queda muerta (ningún vecino supera un umbral `NaN`); es un fallo de Node que se
-//! anota y no se arregla en el porte (ver la decisión D-97).
+//! Basura numérica: lo que el catálogo no admite cae al valor por defecto, porque un umbral `NaN`
+//! dejaría muerta la detección de casi duplicados (ningún vecino lo supera).
 //!
 //! Puerta pública: [`EntornoHerramientas`], [`ttl_handoff_ms`].
 
@@ -168,7 +166,7 @@ mod pruebas {
         assert!(!e.ajuste_topic && !e.olfato);
         // Solo `1` exacto enciende el carril automático.
         assert!(!e.auto_supersede);
-        // Lo que el catálogo no admite cae al defecto (D-731); Node lo dejaba en `NaN`.
+        // Lo que el catálogo no admite cae al defecto; Node lo dejaba en `NaN`.
         assert_eq!(e.umbral_ajuste_topic, AJUSTE_TOPIC_POR_DEFECTO);
     }
 }

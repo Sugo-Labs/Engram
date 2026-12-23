@@ -11,7 +11,7 @@
 //!
 //! Este módulo recibe tipos ya validados (enteros); la basura de entorno se resuelve en la
 //! frontera ([`resolver_pool_del_reordenado`] y `ConfigProfundidad::vecinos_del_pool`), nunca
-//! aquí: con `NaN` Node pedía `k = NaN` y devolvía un recall vacío (D-90).
+//! aquí: con `NaN` Node pedía `k = NaN` y devolvía un recall vacío.
 //!
 //! Puerta pública: [`TOPE_DE_VECINOS`], [`POOL_MINIMO`], [`FACTOR_CON_FILTROS`],
 //! [`TOP_K_PREDETERMINADO`], [`PeticionDeVecinos`], [`vecinos_a_pedir`] y
@@ -40,10 +40,10 @@ pub const TOP_K_PREDETERMINADO: usize = 15;
 const CLAVE_POOL_DEL_REORDENADO: &str = "ENGRAM_KNN_POOL";
 
 /// Pool del reordenado efectivo (`ENGRAM_KNN_POOL`), o el tope si falta, está vacía o el catálogo
-/// no admite su valor (tipo entero, rango 1 a 4096; D-90 y D-731). Node usaba `parseInt` (`2.5` era
+/// no admite su valor (tipo entero, rango 1 a 4096). Node usaba `parseInt` (`2.5` era
 /// 2) y con cero, negativos o `NaN` vaciaba el recall o rompía en sqlite-vec.
 pub fn resolver_pool_del_reordenado(config: &Config) -> usize {
-    // Por el lector único (D-731): un entero del rango del catálogo (1 a 4096, el tope del índice)
+    // Por el lector único: un entero del rango del catálogo (1 a 4096, el tope del índice)
     // o, ausente o no admitido, el tope.
     config
         .numero(CLAVE_POOL_DEL_REORDENADO)
@@ -142,8 +142,8 @@ mod pruebas {
         assert_eq!(con(""), 4096);
         assert_eq!(con("300"), 300);
         assert_eq!(con("5000"), 4096);
-        // Basura que en Node vacía el recall o hace fallar a sqlite-vec (D-90) y, desde D-731,
-        // lo que no es un entero del rango del catálogo (Node leía `2.5` como 2 y `77abc` como 77).
+        // Basura que en Node vacía el recall o hace fallar a sqlite-vec, y lo que no es un
+        // entero del rango del catálogo (Node leía `2.5` como 2 y `77abc` como 77).
         for basura in ["abc", "0", "-3", "0.5", "2.5", "77abc"] {
             assert_eq!(con(basura), 4096, "{basura}");
         }

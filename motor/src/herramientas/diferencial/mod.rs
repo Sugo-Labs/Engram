@@ -2,8 +2,8 @@
 //! en sus submódulos, una prueba por oráculo ([`escritura`], P5; [`agenda`], P6; [`recall`], P7).
 //! Los oráculos están CONGELADOS (ver [`congelado`]): cada prueba lee su `tests/datos/herramientas_*_node.json`
 //! y NO lanza `node`. Ese JSON es ya el oráculo único: lo grabó `congelar_oraculo.mjs` a partir de
-//! `gen_herramientas_*.mjs` (2026-12-10) y tras borrar Node se mantiene como los vectores del
-//! instalador (D-369): se edita a propósito y se revisa el diff.
+//! `gen_herramientas_*.mjs` y tras borrar Node se mantiene como los vectores del
+//! instalador: se edita a propósito y se revisa el diff.
 //!
 //! Cada oráculo ejecutó `createApp(kernel).dispatch` sobre bases temporales, con el embebedor
 //! sintético de `embebedor_sintetico.mjs` (aquí su gemelo [`EmbebedorSintetico`]; el de `recall`
@@ -26,7 +26,7 @@
 //! (Node lo mide con `Date.now()`, congelado por el arnés; Rust, con un reloj monótono).
 
 // El oráculo de la agenda se grabó en Windows: el registro del espejo de preferencias cita su ruta
-// con `\` tras el hogar. El de Linux y macOS no llegó a grabarse y ya no se puede sin Node (D-721):
+// con `\` tras el hogar. El de Linux y macOS no llegó a grabarse y ya no se puede sin Node:
 // allí este diferencial no se compila.
 #[cfg(windows)]
 mod agenda;
@@ -38,7 +38,7 @@ mod recall;
 mod reparacion;
 // El oráculo de `health` se grabó en Windows (ejecutable `engram.exe`, rutas con `\`, carpetas
 // `win32-x64` de VS Code): su mundo de ficheros solo existe así. El de Linux y macOS no llegó a grabarse
-// y ya no se puede sin Node (D-721): allí este diferencial no se compila.
+// y ya no se puede sin Node: allí este diferencial no se compila.
 #[cfg(windows)]
 pub(crate) mod salud;
 #[expect(
@@ -85,11 +85,11 @@ struct Cobertura {
     dh: usize,
     da2: usize,
     da3: usize,
-    /// Pasos cuya tabla `memories` solo difería por el `type = 'memory'` del alta (D-728).
+    /// Pasos cuya tabla `memories` solo difería por el `type = 'memory'` del alta.
     tipo_del_alta: usize,
-    /// Exposiciones que Node contaba de más y el arnés aplicó a la base (D-730).
+    /// Exposiciones que Node contaba de más y el arnés aplicó a la base.
     exposicion_de_node: usize,
-    /// Pasos con un valor sin equivalente cuya respuesta no se compara (D-731).
+    /// Pasos con un valor sin equivalente cuya respuesta no se compara.
     respuesta_sin_equivalente: usize,
     registro: usize,
     canario: usize,
@@ -133,9 +133,9 @@ fn correr_sin_los_casos(fichero: &str, excluidos: &[&str]) -> Cobertura {
     cob
 }
 
-/// La respuesta de Node con los textos que divergen a propósito ya traducidos (D-585, D-588:
+/// La respuesta de Node con los textos que divergen a propósito ya traducidos (las
 /// órdenes de `npm`/`node` que Rust dice con las de `engram`). Se traduce el JSON serializado con
-/// la tabla única [`textos::TEXTOS_DIVERGENTES`]: ninguno de sus sustitutos de respuestas lleva caracteres que JSON escape (la fila D-701 lleva saltos de línea reales: solo casa con texto crudo, como el de la unidad systemd).
+/// la tabla única [`textos::TEXTOS_DIVERGENTES`]: ninguno de sus sustitutos de respuestas lleva caracteres que JSON escape (la fila de la unidad systemd lleva saltos de línea reales: solo casa con texto crudo, como el de esa unidad).
 fn a_respuesta_de_rust(v: &Valor) -> Valor {
     let t = json::escribir(v).unwrap();
     json::leer(&textos::a_texto_de_rust(&t)).unwrap()
@@ -182,11 +182,11 @@ pub(crate) fn texto<'a>(v: &'a Valor, campo: &str) -> &'a str {
 }
 
 /// El ámbito que informó el canal en el caso.
-/// Divergencia D-580: con los anclajes cortos del semilla el suelo y los esfuerzos del `recall`
+/// Divergencia con Node: con los anclajes cortos del semilla el suelo y los esfuerzos del `recall`
 /// (`Umbrales::recall`) dejan de ser los de Node. Este diferencial compara el `recall` entero con
 /// el oráculo, así que aquí el bloque `recall` se rehace con las fórmulas de Node (A1/A2 largos del
 /// semilla, sin cortos) y el resto de los umbrales se deja como los entrega el producto. Lo propio
-/// de D-580 (suelo corto y corte relativo) lo cubren `recall::anclajes`, `piso_adaptativo` y
+/// del producto (suelo corto y corte relativo) lo cubren `recall::anclajes`, `piso_adaptativo` y
 /// `herramientas::recall::argumentos`. Es un arreglo de la PRUEBA: el producto no tiene modo paridad.
 fn sin_d580(u: Option<Umbrales>, datos: &Path) -> Option<Umbrales> {
     let u = u?;
@@ -209,16 +209,16 @@ fn ambito_de(scope: &Valor) -> Ambito {
     }
 }
 
-/// D-731: pasos (caso, número) cuyo entorno lleva un valor que el catálogo no admite y SIN valor
+/// Pasos (caso, número) cuyo entorno lleva un valor que el catálogo no admite y SIN valor
 /// equivalente dentro de su rango, así que su respuesta y su evento del canario no se pueden
 /// comparar con los de Node:
 /// `ENGRAM_RERANK_TRUNC=5` («reranker», paso 10) recortaba cada documento a 5 caracteres antes de
 /// reordenar; el catálogo exige al menos 64 y Rust usa el de por defecto. El estado sí se compara:
-/// la exposición que contaba Node no depende del orden del reranker (ver D-730).
+/// la exposición que contaba Node no depende del orden del reranker.
 const RESPUESTA_SIN_EQUIVALENTE: [(&str, usize); 1] = [("reranker", 10)];
 
-/// `Config` con las variables de entorno del paso (traducidas por `catalogo::entorno_de_node`,
-/// D-731) y el hogar TEMPORAL del espejo de Rust (siempre: ninguna prueba puede llegar al
+/// `Config` con las variables de entorno del paso (traducidas por `catalogo::entorno_de_node`)
+/// y el hogar TEMPORAL del espejo de Rust (siempre: ninguna prueba puede llegar al
 /// `~/.claude` real).
 fn config_del_paso(paso: &Valor, hogar: &Path) -> Config {
     let env = paso.campo("env").and_then(Valor::como_objeto).unwrap();
@@ -328,7 +328,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
     let estado_rust = |b: &Mutex<Almacen>| Estado::de_almacen(&bloquear(b)).unwrap();
     let mut node = Estado::de_json(caso.campo("inicial").unwrap()).unwrap();
     let mut previo_rust = estado_rust(&base);
-    // Las altas del caso quedan por encima de este id (D-728).
+    // Las altas del caso quedan por encima de este id.
     let id_inicial = ultimo_id(&bloquear(&base)).unwrap();
     let d = diferencias(&node, &previo_rust);
     assert!(d.is_empty(), "estado inicial de «{nombre}»: {d:?}");
@@ -409,7 +409,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
         }
         let espejo_rust = std::fs::read_to_string(espejo_de(&hogar)).ok();
         node.aplicar_delta(paso.campo("estado").unwrap()).unwrap();
-        // D-730: la exposición que Node contaba de más se aplica a la base antes de comparar.
+        // La exposición que Node contaba de más se aplica a la base antes de comparar.
         cob.exposicion_de_node += aplicar_exposicion_de_node(&mut bloquear(&base)).unwrap();
         let rust = estado_rust(&base);
         *cob.por_herramienta.entry(h.nombre()).or_default() += 1;
@@ -453,7 +453,7 @@ fn reproducir(caso: &Valor, dir: &Path, datos: &Path, zona: ZonaHoraria, cob: &m
                 .iter()
                 .any(|(c, n)| *c == nombre && *n == i + 1);
         if sin_equivalente {
-            // D-731: Rust descarta el valor y responde con el de por defecto; no hay respuesta de
+            // Rust descarta el valor y responde con el de por defecto; no hay respuesta de
             // Node con la que compararla, pero el estado sí se compara (abajo).
             cob.respuesta_sin_equivalente += 1;
         } else {

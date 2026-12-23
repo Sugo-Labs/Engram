@@ -1,5 +1,5 @@
 //! Vectores del instalador de Rust: estado inicial, plan impreso y árbol de ficheros final.
-//! Son el ORÁCULO ÚNICO del instalador (D-369, ver `tests/instalador/vectores.rs`).
+//! Son el ORÁCULO ÚNICO del instalador (ver `tests/instalador/vectores.rs`).
 //!
 //! No lanza Node ni lo busca en el PATH. Cada vector se ejecuta en un banco aislado (directorio
 //! personal, workspace y raíz temporales; entorno construido desde vacío).

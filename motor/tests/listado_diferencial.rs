@@ -4,9 +4,9 @@
 //! almacén falso que devuelve filas fijas y registra los filtros recibidos. Casos fijos de cada
 //! rama y miles al azar de semilla fija.
 //!
-//! Oráculo CONGELADO: `tests/datos/listado_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/listado_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
-//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369):
+//! Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
 //! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;

@@ -6,7 +6,7 @@
 //! comprobación con Node (`herramientas::diferencial::salud`); lo que prueba ESTA prueba es la
 //! cáscara: la forma de la salida, el veredicto y el código. Se comparan los bloques (rótulo y
 //! detalle) que Node y Rust tienen con el MISMO rótulo, con la raíz del caso de Node sustituida por
-//! la de Rust; los que difieren son los catalogados (D-112: backend activo, D-113: modelo) y deben
+//! la de Rust; los que difieren son los catalogados (backend activo y modelo) y deben
 //! ser DOS como mucho (backend y modelo).
 //!
 //! DIFERENCIA DELIBERADA CON NODE (textos de ganchos al día): las comprobaciones de `SessionEnd`, `SubagentStop`, `PreCompact`, `PostModelSwitch` y el `Stop` de Antigravity dicen lo que hace hoy cada gancho. El oráculo se editó a propósito; NO se regenera.
@@ -97,8 +97,8 @@ fn verificar_da_lo_mismo_que_verify_js() {
             .con_ruta("@@dir", &base)
             .con_ruta("@@tmp", carpeta.ruta());
         let out = marcadores.marcar(&out);
-        // D-112: Node daba por activo un backend `e5` que ya no existe. D-585: y nombraba órdenes de
-        // `npm` y `src/adn.js` que Rust dice con las de `engram`.
+        // Node daba por activo un backend `e5` que ya no existe, y nombraba órdenes de `npm` y
+        // `src/adn.js` que Rust dice con las de `engram`.
         let node = crate::herramientas::diferencial::textos::a_texto_de_rust(
             &c.stdout.replace("activo=e5", "activo=qwen-gguf"),
         );

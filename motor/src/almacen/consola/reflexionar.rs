@@ -414,7 +414,7 @@ mod pruebas {
         assert!(analizar(&["--umbral", "1.0001"], 0).is_err());
         assert!(analizar(&["--min-cluster", "1"], 0).is_err());
         assert!(analizar(&["--max-clusters", "0"], 0).is_err());
-        // Un valor ausente es un error de uso en el dueño de los argumentos (D-670).
+        // Un valor ausente es un error de uso en el dueño de los argumentos.
         assert!(analizar(&["--desde"], 0).is_err());
         assert!(analizar(&["--umbral"], 0).is_err());
         let dia = 86_400_000.0;

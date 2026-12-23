@@ -11,12 +11,12 @@
 //! (el vecino más cercano y la lesson frente a su trigger no dependen del orden), y percentiles de
 //! A1 acotados y monótonos.
 //!
-//! Divergencias declaradas (D-580, D-581): Rust mide además A1c/A2c (anclajes con consultas cortas:
+//! Divergencias declaradas: Rust mide además A1c/A2c (anclajes con consultas cortas:
 //! dos líneas del informe y tres claves del fichero que Node no tiene) y se niega a guardar una
 //! muestra menor de 30 memorias salvo `--forzar` (Node no tiene mínimo). Por eso la comparación
 //! con Node pasa `--forzar` (sus corpus de 1 a 3 memorias son justo el caso que Rust rechaza), quita
-//! de la salida de Rust lo que D-580 añade antes de cotejar el resto IGUAL que antes, y comprueba
-//! aparte la forma de lo añadido y el rechazo.
+//! ese añadido de la salida de Rust antes de cotejar el resto IGUAL que antes, y comprueba aparte su
+//! forma y el rechazo.
 //!
 //! Cambia respecto a Node el argumento de la muestra (`--muestra N` en lugar del posicional) y
 //! que una base inexistente sale con 3 en vez de crearse vacía; esos casos son propios de Rust.
@@ -43,14 +43,14 @@ fn argumentos(ruta: &Path, args_de_node: &[String]) -> Vec<String> {
     v
 }
 
-/// Lo que añade D-580 al fichero de anclajes de Rust y Node no tiene.
+/// Claves de los anclajes cortos: Rust las añade al fichero de anclajes y Node no las tiene.
 const CLAVES_D580: [&str; 3] = [
     "A1c_ruido_corto",
     "A2c_relevante_corto",
     "separabilidad_corta",
 ];
 
-/// Quita del informe de Rust las líneas de D-580 (los anclajes cortos).
+/// Quita del informe de Rust las líneas de los anclajes cortos.
 fn sin_lineas_d580(informe: &str) -> String {
     informe
         .split_inclusive('\n')
@@ -62,8 +62,9 @@ fn sin_lineas_d580(informe: &str) -> String {
         .collect()
 }
 
-/// El fichero de Rust sin las claves de D-580 y con la forma de Node, tras comprobar que las
-/// trae y que sus resúmenes son coherentes (la forma de Rust de lo que Node no tiene).
+/// El fichero de Rust sin las claves de los anclajes cortos y con la forma de
+/// Node, tras comprobar que las trae y que sus resúmenes son coherentes (la forma de Rust de lo que
+/// Node no tiene).
 pub(super) fn sin_claves_d580(escrito: &str) -> String {
     let mut v = leer_json(escrito);
     let Valor::Objeto(o) = &mut v else {
@@ -219,7 +220,7 @@ pub(super) fn comparar_fichero(
     determinista: bool,
     cubre_el_corpus: bool,
 ) {
-    // D-580: lo que Rust añade se comprueba y se quita antes de cotejar con Node, aquí y no en cada
+    // Lo que Rust añade se comprueba y se quita antes de cotejar con Node, aquí y no en cada
     // llamador (esta función la usan también las pruebas de `cambiar-embebedor`).
     let escrito = &sin_claves_d580(escrito);
     if determinista {
@@ -285,7 +286,7 @@ fn medir_anclajes_base_ausente_ayuda_y_argumentos_invalidos() {
 
 #[test]
 fn medir_anclajes_no_pisa_un_calibrado_con_una_muestra_menor_del_minimo() {
-    // D-581: sin `--forzar`, una muestra pedida o realmente medida menor de 30 no guarda nada.
+    // Sin `--forzar`, una muestra pedida o realmente medida menor de 30 no guarda nada.
     let banco = Banco::cargar();
     let vacia = crate::config::Config::desde_pares::<[(&str, &str); 0], &str, &str>([]);
     let caso = banco

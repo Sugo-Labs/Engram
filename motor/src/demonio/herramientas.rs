@@ -1,8 +1,7 @@
 //! Herramientas MCP que anuncia el demonio (`admin.tools`) y su comprobación de existencia.
 //!
 //! La lista y los esquemas NO se escriben en el código: son DATO común a Node y a Rust en
-//! `recursos/herramientas.json` (decisión D-23; antes eran unas 800 líneas
-//! de literales dentro de `createApp`). Se incrustan en el ejecutable y se interpretan una sola
+//! `recursos/herramientas.json`. Se incrustan en el ejecutable y se interpretan una sola
 //! vez. `engram_reload` no está en el fichero: Node solo la anuncia con `ENGRAM_HOT_RELOAD` y el
 //! demonio de Rust no tiene recarga en caliente, así que nunca la anuncia (aunque
 //! `tool.call` con ese nombre siga contestando, igual que en Node con la recarga apagada).

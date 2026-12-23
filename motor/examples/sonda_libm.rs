@@ -14,14 +14,14 @@
 //! (todos los f16), el rotatorio de posiciones (RoPE), los argumentos del softmax y de SiLU
 //! y los logits de la sigmoide final; más una malla densa. Sin datos personales.
 //!
-//! Desde la decisión D-43 la red ya NO llama a esas funciones (usa `inferencia::matematicas`,
+//! La red NO llama a esas funciones (usa `inferencia::matematicas`,
 //! que da los mismos bits en todo sistema): la sonda se conserva como instrumento de
 //! diagnóstico y como prueba de que el problema existe, y por eso es el único sitio que aún
 //! las llama de `std` a propósito.
 
 #![expect(
     clippy::disallowed_methods,
-    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia (D-43)"
+    reason = "se llama a la función de `std` a propósito: es la referencia contra la que se mide la propia"
 )]
 
 use engram_motor::inferencia::cuantizacion::f16_a_f32;

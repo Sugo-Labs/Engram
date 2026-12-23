@@ -357,8 +357,8 @@ fn cortar_todas(c: &Compartido) {
 }
 
 /// Bucle del hilo aceptador. Cada vuelta va dentro de [`panico::capturar`]: un pánico en `admitir`
-/// (por ejemplo en el `suceso` del manejador) mataba el hilo y dejaba el servidor vivo pero sordo
-/// (D-710). Se cuenta, se avisa y se sigue; el [`Freno`] impide girar en vacío si se repite.
+/// (por ejemplo en el `suceso` del manejador) mataría el hilo y dejaría el servidor vivo pero
+/// sordo. Se cuenta, se avisa y se sigue; el [`Freno`] impide girar en vacío si se repite.
 fn bucle_de_aceptacion(c: &Arc<Compartido>, oyente: &TcpListener) {
     let mut freno = Freno::nuevo();
     let mut siguiente_id = 0u64;

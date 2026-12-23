@@ -90,7 +90,7 @@ impl ConfigProfundidad {
     ///
     /// Un pool cero o negativo no cambia nada en Node (el `max` se queda con el otro valor) y aquí
     /// da 0. Un `NaN` (basura en `ENGRAM_AUTO_DEPTH_POOL`) hacía que Node pidiera `k = NaN` y
-    /// devolviera un recall vacío: aquí vale el valor por defecto del catálogo (divergencia D-90).
+    /// devolviera un recall vacío: aquí vale el valor por defecto del catálogo.
     pub fn vecinos_del_pool(&self) -> usize {
         if self.pool.is_nan() {
             POOL_PREDETERMINADO as usize
@@ -113,7 +113,7 @@ pub fn resolver_config_profundidad(
     persistido: &EstadoPersistido,
 ) -> ConfigProfundidad {
     let finito = |x: Option<f64>| x.filter(|v| v.is_finite());
-    // Por el lector único (D-731): lo que el catálogo no admite vale el de por defecto.
+    // Por el lector único: lo que el catálogo no admite vale el de por defecto.
     let del_entorno = |clave: &str, defecto: f64| config.numero(clave).unwrap_or(defecto);
     let activa = opciones
         .activa

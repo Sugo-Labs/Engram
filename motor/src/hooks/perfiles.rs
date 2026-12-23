@@ -6,8 +6,8 @@
 //! cambiar un cliente.
 //!
 //! DÓNDE VIVE LA TABLA: en `recursos/perfiles-cliente.json`, común a Node y a Rust e incrustada
-//! al compilar ([`crate::recursos`], D-23). Antes estaba copiada en código en los dos lenguajes
-//! y un cliente nuevo habría que darlo de alta dos veces; una copia olvidada deja a un cliente
+//! al compilar ([`crate::recursos`]). Copiada en código en los dos lenguajes, un
+//! cliente nuevo habría que darlo de alta dos veces, y una copia olvidada deja a un cliente
 //! sin taps (o con taps que no puede recibir) sin que nada avise. Un cliente no catalogado recibe
 //! el perfil PULL puro.
 //!

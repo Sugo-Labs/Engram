@@ -183,7 +183,7 @@ fn cambiar_embebedor_da_lo_mismo_que_use_embedder_js() {
 
         // Base tras ejecutar.
         let node = Estado::de_json(c.estado.as_ref().unwrap()).unwrap();
-        // D-729: lo reindexado conserva su fila en Rust (ver `banco::estado_tras_reindexar`).
+        // Lo reindexado conserva su fila en Rust (ver `banco::estado_tras_reindexar`).
         let rust = estado_tras_reindexar(&ruta, &node, reindexadas_en(&out), c.reloj);
         let d = diferencias(&node, &rust);
         assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);
@@ -378,8 +378,8 @@ fn cambiar_embebedor_es_idempotente() {
     assert_eq!(env1, std::fs::read_to_string(raiz.fichero(".env")).unwrap());
     let anclajes2 = std::fs::read_to_string(raiz.fichero("data/anchors-qwen-gguf.json")).unwrap();
     // Los anclajes llevan azar (A1): solo se exige que sigan siendo un fichero bien formado.
-    // El «Node» de esta comparación es la primera ejecución de Rust: ya trae las claves de D-580,
-    // que `comparar_fichero` quita del fichero de Rust y no del de referencia.
+    // El «Node» de esta comparación es la primera ejecución de Rust: ya trae las claves de los
+    // anclajes cortos, que `comparar_fichero` quita del fichero de Rust y no del de referencia.
     comparar_fichero(
         "segunda ejecución",
         &anclajes2,

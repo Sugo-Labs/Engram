@@ -8,11 +8,11 @@
 //!
 //! Umbral: variable de entorno > umbral orgánico del backend activo > 0,55 (el mismo suelo que el
 //! recall escala-e5). Un valor de entorno que no es número se ignora y cae al siguiente criterio,
-//! igual que el resto de diales del motor (D-90); Node dejaba el `NaN`, con lo que el nodo no
+//! igual que el resto de diales del motor; Node dejaba el `NaN`, con lo que el nodo no
 //! ofrecía NUNCA nada sin avisar.
 //!
 //! Rango: tope y umbral se recortan al rango del catálogo (el tope, además, a lo que cabe en una
-//! entrega, [`MAX_SPARKS_POR_ENTREGA`]), como hace `colmena::recall` con sus diales (D-713). Node
+//! entrega, [`MAX_SPARKS_POR_ENTREGA`]), como hace `colmena::recall` con sus diales. Node
 //! aceptaba un tope 0 o negativo (no ofrecía nada, o `slice(0, -n)`) y uno por encima de lo que el
 //! receptor retiene.
 //!
@@ -40,7 +40,7 @@ pub const UMBRAL_PREDETERMINADO: f64 = 0.55;
 /// Vecinos mínimos que se piden al índice aunque `top_n` sea pequeño: el gate cae DESPUÉS del KNN.
 const HOLGURA_MINIMA: usize = 20;
 /// Tope duro de `k` del índice vectorial. Node pasaba `k` tal cual y con `ENGRAM_HIVE_TOP_N`
-/// altísimo reventaba en SQLite; aquí se recorta (D-141). Con el tope ya recortado a una entrega no
+/// altísimo reventaba en SQLite; aquí se recorta. Con el tope ya recortado a una entrega no
 /// se alcanza desde el entorno; protege a quien construya la configuración a mano.
 const K_MAXIMO: usize = 4096;
 
@@ -49,7 +49,7 @@ const K_MAXIMO: usize = 4096;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ConfigEmparejado {
     /// Tope de Sparks ofrecidos: entre el mínimo del catálogo y lo que cabe en una entrega. Nunca
-    /// 0 (apagar el nodo es `ENGRAM_HIVE`, no un tope vacío) ni negativo (D-713).
+    /// 0 (apagar el nodo es `ENGRAM_HIVE`, no un tope vacío) ni negativo.
     pub top_n: usize,
     /// Similitud mínima (inclusive) para ofrecer.
     pub umbral: f64,
@@ -61,8 +61,8 @@ impl ConfigEmparejado {
     ///
     /// Las dos variables van por el lector único ([`Config::numero`]): vacía cuenta como ausente
     /// (`process.env.X ? …` de Node), la basura (también `"5x"`) cae al valor por defecto con
-    /// aviso (D-90, D-140) y un número fuera de rango se RECORTA al rango del catálogo, que lo
-    /// declara así (`fueraDeRango: recortar`, D-713 y D-731).
+    /// aviso y un número fuera de rango se RECORTA al rango del catálogo, que lo
+    /// declara así (`fueraDeRango: recortar`).
     pub fn desde_config(config: &Config, dir_anclajes: &Path) -> Self {
         let top_n = config
             .numero(CLAVE_TOP_N)
@@ -205,7 +205,7 @@ mod pruebas {
 
     #[test]
     fn la_basura_con_digitos_ya_no_cuenta_por_su_prefijo() {
-        // D-731: Node leía `"5x"` como 5 y `"0.9z"` como 0,9; el lector único los descarta.
+        // Node leía `"5x"` como 5 y `"0.9z"` como 0,9; el lector único los descarta.
         let c = con(&[
             ("ENGRAM_HIVE_TOP_N", "5x"),
             ("ENGRAM_HIVE_MATCH_THRESHOLD", "0.9z"),
@@ -237,12 +237,12 @@ mod pruebas {
         assert_eq!((k(usize::MAX), k(2000)), (4096, 4096));
     }
 
-    /// M2-09 (D-713): el tope y el umbral del entorno se recortan al rango del catálogo y el tope,
+    /// M2-09: el tope y el umbral del entorno se recortan al rango del catálogo y el tope,
     /// además, a lo que cabe en una entrega.
     #[test]
     fn el_tope_y_el_umbral_se_recortan_al_rango() {
         let top = |v: &str| con(&[("ENGRAM_HIVE_TOP_N", v)]).top_n;
-        // 0 y negativos suben al mínimo del catálogo (1): antes apagaban el nodo o recortaban del final.
+        // 0 y negativos suben al mínimo del catálogo (1): ni apagan el nodo ni recortan del final.
         assert_eq!((top("0"), top("-1"), top("-9999")), (1, 1, 1));
         // Entre el mínimo y el techo de una entrega, tal cual.
         assert_eq!(

@@ -17,8 +17,8 @@
 //!   cuelguen del banco.
 //! - `claude --version` lo responde un `claude` de mentira en el PATH del hijo.
 //!
-//! El diferencial contra el instalador de Node (`node bin/init-engram.js`) se retiró con D-369: el
-//! oráculo son los vectores guardados (`vectores.rs`).
+//! No hay diferencial en vivo contra el instalador de Node (`node bin/init-engram.js`): el oráculo
+//! son los vectores guardados (`vectores.rs`).
 
 use super::estado::{Contenido, Estado, ExeBin};
 use engram_motor::cifra::{hex_codificar, sha256};
@@ -188,7 +188,7 @@ impl Banco {
         copiar_arbol(&repo.join("recursos"), &raiz.join("recursos"));
         std::fs::copy(repo.join("package.json"), raiz.join("package.json")).unwrap();
         std::fs::create_dir_all(raiz.join("docs")).unwrap();
-        // Sin fichero de reglas: el ejecutable de Rust las lleva incrustadas (D-603) y no hay
+        // Sin fichero de reglas: el ejecutable de Rust las lleva incrustadas y no hay
         // sustituto en disco, así que escribir unas falsas no probaría nada.
         std::fs::write(raiz.join("recursos").join("adn.json"), ADN_FALSO).unwrap();
         let mut codigo = HashSet::new();
@@ -419,7 +419,7 @@ impl Banco {
         );
         let mut poner = |k: &str, val: OsString| v.push((k.into(), val));
         // El diagnóstico de salud de la verificación posterior compara el backend activo con el
-        // sello del corpus: se fija el real (`qwen-gguf`, D-112), con el que se grabaron los vectores.
+        // sello del corpus: se fija el real (`qwen-gguf`), con el que se grabaron los vectores.
         poner("ENGRAM_EMBEDDING_BACKEND", "qwen-gguf".into());
         // Sin esto el instalador sondearía la gráfica REAL y sembraría `ENGRAM_GPU=cuda` en las
         // máquinas con NVIDIA: los vectores dependerían del equipo. Con la variable fijada el

@@ -3,10 +3,10 @@
 //!
 //! Por hook, los vectores FIJOS (`<hook>.json`) y los AL AZAR de semilla fija (`<hook>-azar.json`),
 //! cuya salida esperada fue la de los guiones de Node antes de borrarlos. Donde un caso al azar
-//! caía en la divergencia D-6 (corte del extracto de `stop` entre las mitades de un emoji) el vector
-//! guarda la salida de Rust. Además: los transcripts ENORMES (varios MB), que no se guardan (pesarían
+//! cae en un corte del extracto de `stop` entre las mitades de un emoji el vector guarda la salida
+//! de Rust. Además: los transcripts ENORMES (varios MB), que no se guardan (pesarían
 //! lo mismo en el repositorio) y se construyen aquí con la salida que fija su construcción, y la
-//! divergencia D-6 fijada con valores a mano.
+//! divergencia de ese corte fijada con valores a mano.
 //!
 //! DIFERENCIA DELIBERADA CON NODE (`stop`): la sonda busca cada señal solo en su fuente (la
 //! corrección y la prohibición, en el mensaje del usuario; el resto, en la prosa del asistente), el cierre no repite la evaluación de un
@@ -88,7 +88,7 @@ fn enormes_con_su_salida_conocida() {
     );
 }
 
-/// DIVERGENCIA CONOCIDA y aceptada (decisión D-6): si el extracto de la sonda cae entre las
+/// DIVERGENCIA CONOCIDA y aceptada: si el extracto de la sonda cae entre las
 /// mitades de un emoji, Node dejaba un sustituto suelto (que `JSON.stringify` escribe como
 /// `\ud83d`) y Rust corta una unidad antes, de modo que el emoji queda fuera por el final y
 /// entero por el comienzo. Se comprueba la salida de Rust con valores calculados a mano.

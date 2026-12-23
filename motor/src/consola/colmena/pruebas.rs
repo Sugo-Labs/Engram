@@ -271,7 +271,7 @@ fn compartir_y_ocultar_cuentan_y_avisan_de_ids_no_tocados() {
     let d = Carpeta::nueva();
     let r = d.fichero("i.json");
     let f = falso(vec![("admin.share", Ok(json(r#"{"changed":1}"#)))]);
-    // Un id que no es un entero positivo exacto es error de uso y no llega al demonio (D-715).
+    // Un id que no es un entero positivo exacto es error de uso y no llega al demonio.
     let sin_llamar = falso(vec![]);
     let (c, _, e) = correr(
         &["compartir", "3", "12x", "4"],

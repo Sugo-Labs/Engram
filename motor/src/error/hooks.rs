@@ -77,8 +77,8 @@ impl std::error::Error for ErrorRegex {}
 ///
 /// Por qué tipado: un hook jamás debe romper al cliente, así que el despachador
 /// decide por la variante qué hacer (callar y salir con 0, o con 1 si el nombre no
-/// existe) y el texto humano solo viaja a stderr. Nunca reproduce los mensajes de V8
-/// (decisión D-5): cada caso lleva un mensaje propio.
+/// existe) y el texto humano solo viaja a stderr. Nunca reproduce los mensajes de V8:
+/// cada caso lleva un mensaje propio.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorHook {
     /// No existe un hook con ese nombre.

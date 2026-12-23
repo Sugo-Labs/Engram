@@ -12,7 +12,7 @@
 //! juzgan emisor, audiencia y fechas, y por último el contenido que el relé necesita del par
 //! (tenant, nodo, dueño y clave pública `cnf.pem`).
 //!
-//! Dónde se separa de Node, a propósito (todas más estrictas; D-315 a D-319):
+//! Dónde se separa de Node, a propósito (todas más estrictas):
 //! `exp` obligatorio, `owner` obligatorio, `grupos` solo de enteros, PEM canónico y `kid`
 //! obligatorio (este último es de `cifra::jwt`).
 //!
@@ -264,7 +264,7 @@ fn audiencia_incluye_la_red(r: &Objeto) -> bool {
 
 /// Emisor, audiencia y fechas, en el orden de `jose` (emisor, audiencia, `iat`, `nbf`, `exp`).
 ///
-/// `exp` es OBLIGATORIO (D-315): `jose` acepta un carnet sin `exp`, es decir una credencial que no
+/// `exp` es OBLIGATORIO: `jose` acepta un carnet sin `exp`, es decir una credencial que no
 /// caduca jamás; el panel siempre lo emite, así que su ausencia es un carnet forjado o roto. La
 /// comparación es en segundos enteros (`jose` trunca): caduca si `exp <= ahora - 60`. Devuelve el
 /// `exp` aceptado.
@@ -298,7 +298,7 @@ fn caduca_en_ms(exp: f64) -> i64 {
 }
 
 /// Los grupos que atestigua el panel. Ausentes o no lista: vacío (como Node). Una lista con algo
-/// que no sea un entero es rechazo (D-317): Node la deja pasar tal cual y el consumidor se
+/// que no sea un entero es rechazo: Node la deja pasar tal cual y el consumidor se
 /// encontraría con basura del bróker.
 fn grupos_de(r: &Objeto) -> Result<Vec<i64>, RechazoDePar> {
     let Some(lista) = r.obtener("grupos").and_then(Valor::como_lista) else {
@@ -323,7 +323,7 @@ fn extraer_par(r: &Objeto, caduca_en_ms: i64) -> Result<ParVerificado, RechazoDe
     // pasar la comparación por «ausente igual a ausente».
     let tenant = texto_obligatorio(r, "tenant", "tenant")?;
     let node_id = texto_obligatorio(r, "sub", "node_id (sub)")?;
-    // El dueño es OBLIGATORIO (D-316): la entrega se atribuye al dueño del CARNET, y sin él no hay
+    // El dueño es OBLIGATORIO: la entrega se atribuye al dueño del CARNET, y sin él no hay
     // a quién atribuirla ni con qué comparar el que anuncia el bróker.
     let owner = texto_obligatorio(r, "owner", "owner")?;
     let pem = r
@@ -334,7 +334,7 @@ fn extraer_par(r: &Objeto, caduca_en_ms: i64) -> Result<ParVerificado, RechazoDe
     let Some(pem) = pem else {
         return otro("el carnet del par no trae su clave pública (cnf.pem)");
     };
-    // PEM canónico (D-318): `cifra::claves` no perdona saltos de línea ni espacios que OpenSSL sí.
+    // PEM canónico: `cifra::claves` no perdona saltos de línea ni espacios que OpenSSL sí.
     let clave = match ClavePublicaEd25519::desde_pem(pem) {
         Ok(c) => c,
         Err(e) => {

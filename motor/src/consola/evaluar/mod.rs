@@ -16,7 +16,7 @@
 //! La medición corre sobre una COPIA de la base (el almacén escribe al abrir y el banco no puede
 //! reescribir su propio corpus congelado), migrada al abrirla por el camino normal del almacén:
 //! un corpus de `--db` puede ser de un esquema antiguo (el del banco v1 ya va en el esquema
-//! vigente, embebido con Qwen: D-734). Sin `--db` se usa el corpus congelado del banco si
+//! vigente, embebido con Qwen). Sin `--db` se usa el corpus congelado del banco si
 //! existe y, si no, el corpus vivo (abierto en solo lectura: `refresh` va apagado y el banco no
 //! debe mutar lo que mide).
 //!
@@ -308,7 +308,7 @@ pub fn ejecutar(
         );
         return 0;
     }
-    // El rótulo enseña el valor que de verdad se usa (D-731), no el texto crudo del `.env`.
+    // El rótulo enseña el valor que de verdad se usa, no el texto crudo del `.env`.
     let componentes = entorno
         .config
         .numero("ENGRAM_WHITEN_K")

@@ -45,7 +45,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(engram_sin_simd)'] }
 [profile.release]
 # Un desbordamiento entero silencioso en un contador, una longitud o un desplazamiento corrompe
 # datos sin dejar rastro; un pánico es capturado en la cima de cada hilo (rust.md B.5/B.6, política
-# en `motor/src/demonio/proceso.rs`). Coste medido: indistinguible del ruido (D-710).
+# en `motor/src/demonio/proceso.rs`). Coste medido: indistinguible del ruido.
 # Es el único perfil de producto: no hay otro que derive de él.
 overflow-checks = true
 lto = "fat"

@@ -9,16 +9,16 @@
 //! entorno (flag, backend activo, diales del hook, bandas) sobre el seed versionado del
 //! repositorio. Casos fijos de cada rama y cientos al azar de semilla fija.
 //!
-//! Divergencia D-580: el semilla del repositorio trae anclajes CORTOS (A1c/A2c) y con ellos el
+//! Divergencia: el semilla del repositorio trae anclajes CORTOS (A1c/A2c) y con ellos el
 //! suelo y los esfuerzos del `recall` (`effort_*`) se derivan de ellos, no de A1/A2 como en Node.
 //! La prueba del semilla exige igualdad en todo lo demás (base y diales del hook, bandas, escritura,
-//! grafo: lo que D-580 no mueve) y en `effort_*` comprueba la forma de Rust. Los ficheros al azar
-//! no traen cortos y siguen igualando a Node en todo, `effort_*` incluido.
+//! grafo: lo que los cortos no mueven) y en `effort_*` comprueba la forma de Rust. Los ficheros al
+//! azar no traen cortos y siguen igualando a Node en todo, `effort_*` incluido.
 //!
-//! Oráculo CONGELADO: `tests/datos/anclajes_diferencial_node.json`, grabado el 2026-12-10 con
+//! Oráculo CONGELADO: `tests/datos/anclajes_diferencial_node.json`, grabado con
 //! `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla fija).
 //! Las carpetas de los casos viajan como árbol y sus rutas como la marca `{{RAIZ}}`. Ya no lanza
-//! `node`; tras borrarlo el JSON se mantiene como los vectores del instalador (D-369): se edita a
+//! `node`; tras borrarlo el JSON se mantiene como los vectores del instalador: se edita a
 //! propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
@@ -35,7 +35,7 @@ use engram_motor::recall::anclajes::{
 };
 use engram_motor::recall::Umbrales;
 
-/// Campos de [`Umbrales`] que D-580 deriva de los anclajes cortos y que por tanto divergen de Node.
+/// Campos de [`Umbrales`] que se derivan de los anclajes cortos y por tanto divergen de Node.
 const CAMPOS_D580: [&str; 3] = ["effort_low", "effort_medium", "effort_max"];
 
 fn t(s: &str) -> Valor {
@@ -240,7 +240,7 @@ fn puertas_del_entorno_sobre_el_seed_real_igual_que_node() {
          diales: m.hookThresholdDefaults(), bandas: m.simBandsForBackend() };",
         &lista(casos),
     );
-    // D-580: los `effort_*` del semilla con cortos divergen a propósito; se cotejan aparte.
+    // Los `effort_*` del semilla con cortos divergen a propósito; se cotejan aparte.
     let (esperado, nodo) = (lista(esperados), nodo);
     let (propios, de_node) = (esperado.como_lista().unwrap(), nodo.como_lista().unwrap());
     let sin_esfuerzos = |casos: &[Valor]| -> Valor {

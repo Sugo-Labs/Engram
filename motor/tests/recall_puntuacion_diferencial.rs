@@ -13,13 +13,13 @@
 //!   `tests/datos/gen_recall_puntuacion.mjs` ejecuta el `recall()` REAL sobre bases sintéticas y
 //!   guarda, por candidato, las entradas crudas y lo que Node calculó, en su orden final. Aquí se
 //!   alimentan [`puntuar_pool`] y [`reordenar`] con esas entradas y se compara al bit (f64) y el
-//!   orden. Única excepción, la z-sigmoide dual (D-88): coincide hasta pocas unidades del último
+//!   orden. Única excepción, la z-sigmoide dual: coincide hasta pocas unidades del último
 //!   bit porque la exponencial es la propia y no la de V8; se mide y se acota.
 //!
-//! Oráculo CONGELADO: `tests/datos/recall_puntuacion_diferencial_node.json`, grabado el 2026-12-10
+//! Oráculo CONGELADO: `tests/datos/recall_puntuacion_diferencial_node.json`, grabado
 //! con `congelar_llamadas.mjs` (Node 24) a partir de las entradas de esta misma prueba (semilla
-//! fija). Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador
-//! (D-369): se edita a propósito revisando el diff. Plataforma: independiente.
+//! fija). Ya no lanza `node`; tras borrarlo el JSON se mantiene como los vectores del instalador:
+//! se edita a propósito revisando el diff. Plataforma: independiente.
 
 mod comun;
 
@@ -449,7 +449,7 @@ fn puntuacion_como_retrieval() {
     let mut cuenta = Cuenta::default();
     let mut no_comparables = 0;
     for caso in casos {
-        // D-731: sin equivalente en Rust (un `NaN` que Node arrastraba) el caso no se compara.
+        // Sin equivalente en Rust (un `NaN` que Node arrastraba) el caso no se compara.
         if !entorno_comparable(caso) {
             no_comparables += 1;
             continue;

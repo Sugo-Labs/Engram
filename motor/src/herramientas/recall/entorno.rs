@@ -79,7 +79,7 @@ pub struct EntornoDelRecall {
 impl EntornoDelRecall {
     /// Resuelve el entorno de `config` con los umbrales orgánicos ya leídos (si están encendidos).
     pub fn nuevo(config: &Config, organicos: Option<&Umbrales>) -> Self {
-        // Por el lector único (D-731): lo que el catálogo no admite (tipo o rango) es `None`. Un
+        // Por el lector único: lo que el catálogo no admite (tipo o rango) es `None`. Un
         // delta de banda 0 es «sin banda», como en Node.
         let limite = config.numero("ENGRAM_FULL_LIMIT");
         let delta = config.numero("ENGRAM_BAND_DELTA").filter(|v| *v > 0.0);

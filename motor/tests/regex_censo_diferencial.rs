@@ -12,9 +12,9 @@
 //! coincidencia, todas las coincidencias, `replace` con y sin `g` y `split`.
 //! Semilla fija: el resultado es reproducible.
 //!
-//! Oráculo CONGELADO: `tests/datos/regex_censo_diferencial_node.json`, grabado el 2026-12-10 con `congelar_llamadas.mjs`
+//! Oráculo CONGELADO: `tests/datos/regex_censo_diferencial_node.json`, grabado con `congelar_llamadas.mjs`
 //! (Node 24) a partir de las entradas de esta misma prueba (semilla fija; el censo viene de `regex_censo.json`). Ya no lanza `node`; tras borrarlo el
-//! JSON se mantiene como los vectores del instalador (D-369): se edita a propósito revisando el diff.
+//! JSON se mantiene como los vectores del instalador: se edita a propósito revisando el diff.
 //! Plataforma: independiente.
 
 mod comun;

@@ -16,7 +16,7 @@
 //! - `ENGRAM_PRUEBAS_REF_LLAMA`: `referencia-llama.json` (ids de token y vector de
 //!   llama.cpp de esos mismos textos, más los casos de esquina del tokenizador).
 //! - La referencia de textos largos es sintética y SÍ va versionada:
-//!   `tests/datos/embeddings_largos.json` (la generó `tests/datos/gen_embeddings_largos.mjs`, retirado con Node, D-724,
+//!   `tests/datos/embeddings_largos.json` (la generó `tests/datos/gen_embeddings_largos.mjs`, retirado con Node,
 //!   con el código real de Node).
 #![expect(
     clippy::expect_used,
