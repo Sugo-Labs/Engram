@@ -140,14 +140,20 @@ fn vive_segun_proc(_p: Proceso) -> bool {
 /// contenedores de CI); sin esto, quien espera su fin agotaba el tope. En macOS no hace falta: el
 /// sistema recoge a los huérfanos.
 pub fn sigue_vivo(pid: u32) -> Option<bool> {
-    #[cfg(unix)]
-    if presencia(pid)? == Presencia::Ajeno {
-        return Some(false);
-    }
-    vive(Proceso {
+    sigue_vivo_proceso(Proceso {
         pid,
         arranque: None,
     })
+}
+
+/// Como [`sigue_vivo`], pero preguntando por ESE proceso: un PID que ya tiene otro arranque cuenta
+/// como terminado. Sin instante de arranque (macOS) solo vale el PID.
+pub fn sigue_vivo_proceso(p: Proceso) -> Option<bool> {
+    #[cfg(unix)]
+    if presencia(p.pid)? == Presencia::Ajeno {
+        return Some(false);
+    }
+    vive(p)
 }
 
 /// Lo que se usa de `/proc/<pid>/stat`.

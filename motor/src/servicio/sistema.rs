@@ -15,6 +15,7 @@
 use crate::compat_js::{es_entero_js, recortar_js};
 use crate::error::ErrorServicio;
 use crate::json::Valor;
+use crate::proceso::{identificar, sigue_vivo_proceso, Proceso};
 use crate::programas_sistema::REG;
 use std::cell::Cell;
 use std::path::Path;
@@ -213,7 +214,7 @@ pub trait Sistema {
     /// Es el único sitio donde «parado» deja de significar «aceptó el cierre»; los dobles lo
     /// sustituyen para no dormir en tiempo real.
     fn esperar_salida_del_demonio(&self, pid: Option<u32>, espera: Espera) -> bool {
-        let recordado = Cell::new(pid);
+        let recordado = Cell::new(pid.and_then(identificar));
         crate::plazos::esperar_hasta(espera.tope, espera.sondeo, || {
             !demonio_sigue_vivo(self, &recordado)
         })
@@ -262,19 +263,24 @@ pub fn pid_declarado(estado: &Valor) -> Option<u32> {
         .map(|p| p as u32)
 }
 
-/// ¿Sigue vivo el demonio de `sistema`? Responde por su tubería o, ya sin respuesta, el último PID
-/// que declaró (`pid`, que se actualiza en cada respuesta) sigue existiendo: el proceso cierra la
-/// base DESPUÉS de dejar de contestar, y copiarla o sustituirla antes sería tocarla en caliente. Un
-/// PID que no se puede consultar cuenta como terminado. Solo lee: preguntar no lo arranca.
-pub fn demonio_sigue_vivo(sistema: &(impl Sistema + ?Sized), pid: &Cell<Option<u32>>) -> bool {
+/// ¿Sigue vivo el demonio de `sistema`? Responde por su tubería o, ya sin respuesta, sigue en marcha
+/// el último proceso que declaró (`recordado`, que se actualiza en cada respuesta): cierra la base
+/// DESPUÉS de dejar de contestar, y copiarla o sustituirla antes sería tocarla en caliente. Se
+/// compara la identidad y no solo el PID, porque el sistema reutiliza el número. Un proceso que no
+/// se puede identificar o consultar cuenta como terminado. Solo lee: preguntar no lo arranca.
+pub fn demonio_sigue_vivo(
+    sistema: &(impl Sistema + ?Sized),
+    recordado: &Cell<Option<Proceso>>,
+) -> bool {
     if let Some(estado) = sistema.consultar_demonio() {
-        if let Some(p) = pid_declarado(&estado) {
-            pid.set(Some(p));
+        if let Some(pid) = pid_declarado(&estado) {
+            recordado.set(identificar(pid));
         }
         return true;
     }
-    pid.get()
-        .is_some_and(|p| crate::proceso::sigue_vivo(p) == Some(true))
+    recordado
+        .get()
+        .is_some_and(|p| sigue_vivo_proceso(p) == Some(true))
 }
 
 /// Interpreta lo que dejó `reg query <clave> /v <nombre>`: código 0 es que el valor existe; otro
@@ -321,22 +327,42 @@ mod pruebas {
         }
     }
 
-    /// Responder por la tubería es estar vivo y recuerda el PID; sin respuesta, vive mientras viva
-    /// su proceso (cierra la base DESPUÉS de callar); un PID que no existe cuenta como terminado.
+    /// Responder por la tubería es estar vivo y recuerda el proceso; sin respuesta, vive mientras
+    /// viva este (cierra la base DESPUÉS de callar); un PID que no existe cuenta como terminado.
     #[test]
     fn el_demonio_sigue_vivo_por_su_tuberia_o_por_su_proceso() {
         use crate::servicio::doble::SistemaFalso;
         let falso = SistemaFalso::nuevo(None, std::rc::Rc::default());
-        let pid = Cell::new(None);
-        assert!(!demonio_sigue_vivo(&falso, &pid));
-        pid.set(Some(std::process::id()));
-        assert!(demonio_sigue_vivo(&falso, &pid), "su proceso aún vive");
-        pid.set(Some(u32::MAX - 1));
-        assert!(!demonio_sigue_vivo(&falso, &pid), "PID inexistente");
+        let yo = identificar(std::process::id()).unwrap();
+        let recordado = Cell::new(None);
+        assert!(!demonio_sigue_vivo(&falso, &recordado));
+        recordado.set(Some(yo));
+        assert!(
+            demonio_sigue_vivo(&falso, &recordado),
+            "su proceso aún vive"
+        );
+        recordado.set(Some(Proceso {
+            pid: u32::MAX - 1,
+            arranque: None,
+        }));
+        assert!(!demonio_sigue_vivo(&falso, &recordado), "PID inexistente");
         falso.demonio_vivo.set(true);
         falso.terco.set(true);
-        assert!(demonio_sigue_vivo(&falso, &pid));
-        assert_eq!(pid.get(), Some(4242), "recuerda el PID que declara");
+        falso.pid.set(yo.pid);
+        assert!(demonio_sigue_vivo(&falso, &recordado));
+        assert_eq!(recordado.get(), Some(yo), "recuerda el proceso que declara");
+    }
+
+    /// El mismo PID con otro arranque es otro programa: el demonio ya terminó. En macOS no hay
+    /// instante de arranque que comparar.
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn un_pid_reutilizado_no_cuenta_como_el_demonio() {
+        use crate::servicio::doble::SistemaFalso;
+        let falso = SistemaFalso::nuevo(None, std::rc::Rc::default());
+        let mut otro = identificar(std::process::id()).unwrap();
+        otro.arranque = Some(otro.arranque.unwrap().wrapping_add(50_000_000));
+        assert!(!demonio_sigue_vivo(&falso, &Cell::new(Some(otro))));
     }
 
     #[test]

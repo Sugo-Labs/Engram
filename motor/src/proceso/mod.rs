@@ -16,7 +16,8 @@
 //!   crates); es lo único de este módulo con `unsafe`.
 //!
 //! Puerta pública: [`lanzar`], [`lanzar_linea_cmd`] (solo Windows), [`lanzar_visible`],
-//! [`Resultado`], [`Desenlace`], [`Proceso`], [`identificar`], [`sigue_vivo`], [`ancestros`],
+//! [`Resultado`], [`Desenlace`], [`Proceso`], [`identificar`], [`sigue_vivo`],
+//! [`sigue_vivo_proceso`], [`ancestros`],
 //! [`Vigia`], [`ProcesoConOrden`], [`listar`], [`padre_de`], [`terminar`].
 
 mod ancestros;
@@ -42,7 +43,7 @@ pub use listado::{listar, padre_de, ProcesoConOrden};
 #[cfg(test)]
 pub(crate) use listado::procesos_de_ps;
 pub use terminar::terminar;
-pub use vida::{identificar, sigue_vivo, Proceso};
+pub use vida::{identificar, sigue_vivo, sigue_vivo_proceso, Proceso};
 pub use vigia::Vigia;
 
 /// Impide que los hijos que lance este proceso hereden, además de lo que se les dé, sus propias

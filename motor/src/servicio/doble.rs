@@ -23,6 +23,8 @@ pub(crate) struct SistemaFalso {
     pub(crate) obedece: bool,
     /// Demonio que ya no atiende el apagado limpio y expone su PID: el que relanzó un cliente.
     pub(crate) terco: Cell<bool>,
+    /// PID que declara el demonio terco.
+    pub(crate) pid: Cell<u32>,
     /// Un cliente relanza el demonio en cuanto se consulta el registro tras haberlo apagado.
     relanza: bool,
     /// `reg` no llega a ejecutarse (sin código de salida), como con una carpeta de trabajo inexistente.
@@ -60,6 +62,7 @@ impl SistemaFalso {
             demonio_vivo: Cell::new(false),
             obedece: true,
             terco: Cell::new(false),
+            pid: Cell::new(4242),
             relanza: false,
             reg_sin_lanzar: false,
             apagado: Cell::new(false),
@@ -216,7 +219,7 @@ impl Sistema for SistemaFalso {
             let mut o = Objeto::new();
             o.insertar("version", Valor::Texto(self.version.get().to_string()));
             if self.terco.get() {
-                o.insertar("pid", Valor::Numero(4242.0));
+                o.insertar("pid", Valor::Numero(f64::from(self.pid.get())));
             }
             if self.sesiones > 0 {
                 o.insertar("sessions", Valor::Numero(self.sesiones as f64));

@@ -120,17 +120,17 @@ fn base_del_entorno() -> Option<String> {
 
 /// Un demonio real (el de Node o el de la 5.0 del destino): habla con él por su tubería con el
 /// mismo cliente de consola de `engram servicio` (sin arrancarlo: preguntar o pararlo no debe
-/// resucitarlo). Una instancia por demonio, porque recuerda su PID.
+/// resucitarlo). Una instancia por demonio, porque recuerda su proceso.
 struct DemonioReal {
-    /// PID que declaró en su último `admin.status`: tras dejar de contestar, el proceso aún cierra
-    /// la base, y copiarla (o apartarla) antes de que termine sería tocarla en caliente.
-    pid: Cell<Option<u32>>,
+    /// El proceso que declaró en su último `admin.status`: tras dejar de contestar aún cierra la
+    /// base, y copiarla (o apartarla) antes de que termine sería tocarla en caliente.
+    recordado: Cell<Option<Proceso>>,
 }
 
 impl DemonioReal {
     fn nuevo() -> Self {
         Self {
-            pid: Cell::new(None),
+            recordado: Cell::new(None),
         }
     }
 
@@ -145,9 +145,9 @@ impl DemonioReal {
 
 impl Demonio for DemonioReal {
     fn sigue_vivo(&self, raiz: &Path, base: &Path) -> bool {
-        // La regla (tubería o PID declarado, un PID ilegible cuenta como terminado) es del dueño de
-        // la parada del demonio; aquí solo se guarda el PID entre sondeos.
-        demonio_sigue_vivo(&Self::sistema(raiz, base), &self.pid)
+        // La regla (tubería o proceso declarado) es del dueño de la parada del demonio; aquí solo se
+        // guarda el proceso entre sondeos.
+        demonio_sigue_vivo(&Self::sistema(raiz, base), &self.recordado)
     }
 
     fn pedir_cierre(&self, raiz: &Path, base: &Path) -> bool {
