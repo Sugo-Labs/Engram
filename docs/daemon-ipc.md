@@ -159,7 +159,9 @@ oido.despedida   (empujado, sin id)  { "method": "oido.despedida", "params": {} 
 | `shutting_down` | llegó durante un cierre limpio |
 | `internal` | cualquier otro fallo del demonio |
 
-Regla del cliente: `unauthorized`/`bad_request` ⇒ bug, no reintentar. Auto-reintento (UNA reconexión, política §6) SOLO cuando consta que el demonio NO ejecutó la llamada: fallo al conectar/escribir (`sin_daemon`/`sin_conexion`) o rechazo explícito `shutting_down`. **Conexión caída con la llamada EN VUELO ⇒ NO se auto-reintenta** (entrega ambigua: el demonio pudo ejecutar una mutación no idempotente -`remember`, `mark_useful`- justo antes de morir; re-dispararla a ciegas duplicaría). Igual que `timeout`: se propaga y decide el llamador. La llamada SIGUIENTE de la misma conexión sí se auto-cura (`sin_conexion` → reconectar). Resto ⇒ propagar.
+`base_ocupada` es local, como `sin_daemon`: el demonio que lanzó el cliente salió con el código 3 porque otro demonio ya tiene esa base (otra ruta, otro usuario, u otro sistema con Windows y WSL).
+
+Regla del cliente: `unauthorized`/`bad_request` ⇒ bug, no reintentar. Auto-reintento (UNA reconexión, política §6) SOLO cuando consta que el demonio NO ejecutó la llamada: fallo al conectar/escribir (`sin_daemon`/`base_ocupada`/`sin_conexion`) o rechazo explícito `shutting_down`. **Conexión caída con la llamada EN VUELO ⇒ NO se auto-reintenta** (entrega ambigua: el demonio pudo ejecutar una mutación no idempotente -`remember`, `mark_useful`- justo antes de morir; re-dispararla a ciegas duplicaría). Igual que `timeout`: se propaga y decide el llamador. La llamada SIGUIENTE de la misma conexión sí se auto-cura (`sin_conexion` → reconectar). Resto ⇒ propagar.
 
 ## 6. Cliente: descubrimiento y auto-arranque
 

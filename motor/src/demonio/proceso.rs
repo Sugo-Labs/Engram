@@ -68,7 +68,8 @@ const SONDEO_SENALES: Duration = Duration::from_millis(100);
 
 /// Código de salida cuando la base ya la posee otro demonio ([`ErrorDemonio::BaseOcupada`]). Ni 0
 /// (no es un cierre limpio ni un demonio propio ya vivo) ni 1 (avería): distinto para que quien
-/// supervisa pueda no reintentar. Único dueño: el servicio de Linux lo lee de aquí.
+/// supervisa pueda no reintentar. Único dueño: el servicio de Linux y el cliente que lo lanza lo leen
+/// de aquí.
 pub const CODIGO_BASE_OCUPADA: i32 = 3;
 
 /// Sirve hasta que se pide el cierre y devuelve el código de salida del proceso.

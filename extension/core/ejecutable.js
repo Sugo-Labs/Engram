@@ -44,7 +44,8 @@ const ESPERA_CIERRE_MS = 3000;
 
 /** Códigos de una llamada que no llegó a tener respuesta del demonio. */
 const SIN_RESPUESTA = new Set([
-    'sin_daemon', 'sin_conexion', 'conexion_caida', 'timeout', 'puente_caido', 'puente_cerrado', 'puente_timeout',
+    'sin_daemon', 'base_ocupada', 'sin_conexion', 'conexion_caida', 'timeout',
+    'puente_caido', 'puente_cerrado', 'puente_timeout',
 ]);
 
 /**

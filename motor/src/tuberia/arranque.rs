@@ -13,7 +13,7 @@
 //! Nadie lo lanza mientras el actualizador trabaja: [`permiso_de_arranque`] se consulta dentro de
 //! [`lanzar_demonio`], el único punto de arranque que alcanzan hooks, oído y puente MCP.
 //!
-//! Puerta pública: [`PlanArranque`], [`lanzar_demonio`], [`permiso_de_arranque`],
+//! Puerta pública: [`PlanArranque`], [`lanzar_demonio`], [`Lanzado`], [`permiso_de_arranque`],
 //! [`lanzar_desligado`], [`esperar_con_retroceso`].
 
 #![cfg_attr(
@@ -29,7 +29,7 @@ use crate::error::ErrorTuberia;
 use crate::rutas::Rutas;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Presupuesto total del arranque: lanzar y reintentar la conexión (contrato §6.2: 3 s).
@@ -78,6 +78,25 @@ pub fn permiso_de_arranque(raiz: &Path) -> Result<(), ErrorTuberia> {
     }
 }
 
+/// El demonio recién lanzado, que corre por su cuenta: solo sirve para saber si ya terminó.
+#[derive(Debug)]
+pub struct Lanzado(Option<Child>);
+
+impl Lanzado {
+    /// Código con el que ya terminó; `None` si sigue en marcha o no se puede saber.
+    pub fn codigo_de_salida(&mut self) -> Option<i32> {
+        self.0.as_mut()?.try_wait().ok().flatten()?.code()
+    }
+}
+
+impl Drop for Lanzado {
+    fn drop(&mut self) {
+        if let Some(hijo) = self.0.take() {
+            segar(hijo);
+        }
+    }
+}
+
 /// Lanza el demonio desligado y vuelve sin esperarle.
 ///
 /// # Errors
@@ -85,7 +104,7 @@ pub fn permiso_de_arranque(raiz: &Path) -> Result<(), ErrorTuberia> {
 /// [`ErrorTuberia::SinDaemon`] si el programa no se puede ejecutar (por ejemplo, el ejecutable no
 /// existe o `node` no está en el PATH: no tiene sentido esperar a un demonio que no existe), o si
 /// hay una actualización en curso (ver [`permiso_de_arranque`]).
-pub fn lanzar_demonio(plan: &PlanArranque) -> Result<(), ErrorTuberia> {
+pub fn lanzar_demonio(plan: &PlanArranque) -> Result<Lanzado, ErrorTuberia> {
     if !plan.bajo_cerrojo_del_actualizador {
         permiso_de_arranque(&plan.directorio)?;
     }
@@ -100,12 +119,13 @@ pub fn lanzar_demonio(plan: &PlanArranque) -> Result<(), ErrorTuberia> {
     for (clave, valor) in &plan.entorno {
         orden.env(clave, valor);
     }
-    lanzar_desligado(&mut orden).map_err(|e| {
-        ErrorTuberia::SinDaemon(format!(
+    match iniciar_desligado(&mut orden) {
+        Ok(hijo) => Ok(Lanzado(Some(hijo))),
+        Err(e) => Err(ErrorTuberia::SinDaemon(format!(
             "no se pudo lanzar el demonio ({:?}): {e}",
             plan.programa
-        ))
-    })
+        ))),
+    }
 }
 
 /// Lanza `orden` como proceso independiente (sin consola, sin heredar las entradas/salidas del
@@ -116,11 +136,14 @@ pub fn lanzar_demonio(plan: &PlanArranque) -> Result<(), ErrorTuberia> {
 /// # Errors
 /// El del sistema si el programa no se puede ejecutar.
 pub fn lanzar_desligado(orden: &mut Command) -> std::io::Result<()> {
+    segar(iniciar_desligado(orden)?);
+    Ok(())
+}
+
+fn iniciar_desligado(orden: &mut Command) -> std::io::Result<Child> {
     desligar(orden);
     crate::proceso::aislar_estandar();
-    let hijo = orden.spawn()?;
-    segar(hijo);
-    Ok(())
+    orden.spawn()
 }
 
 #[cfg(windows)]
@@ -158,7 +181,7 @@ fn desligar(orden: &mut Command) {
 /// (auditoría 09/12, gemelo de M1-13): sin hilo el hijo queda zombi hasta que este proceso
 /// termine, que es menos grave que tumbarlo.
 #[cfg(unix)]
-fn segar(mut hijo: std::process::Child) {
+fn segar(mut hijo: Child) {
     // Si el hilo no nace, el hijo queda zombi (ver arriba): no hay nada más que hacer aquí.
     let _ = std::thread::Builder::new().spawn(move || {
         // El error de `wait` no importa a nadie: solo se recoge el estado del hijo.
@@ -167,7 +190,7 @@ fn segar(mut hijo: std::process::Child) {
 }
 
 #[cfg(windows)]
-fn segar(hijo: std::process::Child) {
+fn segar(hijo: Child) {
     drop(hijo);
 }
 

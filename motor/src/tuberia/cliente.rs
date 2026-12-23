@@ -32,6 +32,8 @@ use super::usuario::nombre_usuario;
 use crate::actualizador::diario::Apertura;
 use crate::compat_js::recortar_js;
 use crate::config::Config;
+use crate::demonio::cerrojo_base::MOTIVO_BASE_OCUPADA;
+use crate::demonio::proceso::CODIGO_BASE_OCUPADA;
 use crate::error::ErrorTuberia;
 use crate::herramientas::efecto_de;
 use crate::json::Valor;
@@ -373,7 +375,7 @@ impl Cliente {
             Err(_) => {}
         }
         let plan = self.plan_arranque()?;
-        lanzar_demonio(&plan)?;
+        let mut lanzado = lanzar_demonio(&plan)?;
         let mut ultimo = None;
         let conseguida = esperar_con_retroceso(self.opciones.presupuesto_arranque, || {
             if self.cerrado.load(Ordering::SeqCst) {
@@ -393,6 +395,10 @@ impl Cliente {
                 None,
                 Some(e @ (ErrorTuberia::Unauthorized(_) | ErrorTuberia::ProtoIncompatible(_))),
             ) => Err(e),
+            // Hasta agotar el presupuesto pudo soltarla un demonio que se estaba cerrando.
+            (None, _) if lanzado.codigo_de_salida() == Some(CODIGO_BASE_OCUPADA) => {
+                Err(ErrorTuberia::BaseOcupada(MOTIVO_BASE_OCUPADA.to_string()))
+            }
             (None, _) => Err(ErrorTuberia::SinDaemon(motivo_sin_demonio(
                 &plan.directorio,
                 self.opciones.presupuesto_arranque,

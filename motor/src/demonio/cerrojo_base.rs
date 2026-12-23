@@ -27,7 +27,7 @@
 //! arrancar dejaría al usuario sin demonio por una limitación que no controla. Decisión del dueño:
 //! se avisa en el registro y se sigue sin cerrojo (el extremo sigue cubriendo el caso común).
 //!
-//! Puerta pública: [`CerrojoDeBase`].
+//! Puerta pública: [`CerrojoDeBase`], [`MOTIVO_BASE_OCUPADA`].
 
 use super::registro::Registro;
 use crate::error::ErrorDemonio;
@@ -75,11 +75,11 @@ impl CerrojoDeBase {
     }
 }
 
+/// Lo que se dice, en el registro del demonio y a quien lo lanzó, cuando otro tiene la base.
+pub const MOTIVO_BASE_OCUPADA: &str = "esta base ya la sirve otro demonio de Engram, por otra ruta, con otro usuario o desde el otro sistema (Windows y Linux en WSL); no se abre dos veces";
+
 fn ocupada() -> ErrorDemonio {
-    ErrorDemonio::BaseOcupada(
-        "esta base ya la sirve otro demonio de Engram, por otra ruta, con otro usuario o desde el otro sistema (Windows y Linux en WSL); no se abre dos veces"
-            .to_string(),
-    )
+    ErrorDemonio::BaseOcupada(MOTIVO_BASE_OCUPADA.to_string())
 }
 
 /// ¿El fallo al abrir el cerrojo dice que lo tiene otro demonio, y no que aquí no se pueda cerrar?

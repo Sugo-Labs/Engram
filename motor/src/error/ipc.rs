@@ -47,6 +47,9 @@ pub enum ErrorTuberia {
     Internal(String),
     /// Local: no hay demonio (sin token, sin extremo o no responde).
     SinDaemon(String),
+    /// Local: el demonio que se lanzó no llegó a servir porque otro tiene ya la base
+    /// ([`ErrorDemonio::BaseOcupada`]).
+    BaseOcupada(String),
     /// Local: no hay conexión viva al enviar (sabemos que la petición NO salió).
     SinConexion(String),
     /// Local: la conexión murió con la petición en vuelo (entrega ambigua).
@@ -116,6 +119,7 @@ tabla_de_codigos! {
     },
     locales: {
         SinDaemon => "sin_daemon",
+        BaseOcupada => "base_ocupada",
         SinConexion => "sin_conexion",
         ConexionCaida => "conexion_caida",
         Timeout => "timeout",
@@ -138,6 +142,7 @@ impl ErrorTuberia {
             | ErrorTuberia::ShuttingDown(m)
             | ErrorTuberia::Internal(m)
             | ErrorTuberia::SinDaemon(m)
+            | ErrorTuberia::BaseOcupada(m)
             | ErrorTuberia::SinConexion(m)
             | ErrorTuberia::ConexionCaida(m)
             | ErrorTuberia::Timeout(m)
@@ -157,6 +162,7 @@ impl ErrorTuberia {
             self,
             ErrorTuberia::SinConexion(_)
                 | ErrorTuberia::SinDaemon(_)
+                | ErrorTuberia::BaseOcupada(_)
                 | ErrorTuberia::ShuttingDown(_)
         )
     }
@@ -255,6 +261,7 @@ mod pruebas_tuberia {
         let m = || "m".to_string();
         assert!(ErrorTuberia::SinConexion(m()).reintentable());
         assert!(ErrorTuberia::SinDaemon(m()).reintentable());
+        assert!(ErrorTuberia::BaseOcupada(m()).reintentable());
         assert!(ErrorTuberia::ShuttingDown(m()).reintentable());
         assert!(!ErrorTuberia::ConexionCaida(m()).reintentable());
         assert!(!ErrorTuberia::Timeout(m()).reintentable());
@@ -266,6 +273,10 @@ mod pruebas_tuberia {
     #[test]
     fn los_codigos_locales_tienen_su_texto() {
         assert_eq!(ErrorTuberia::SinDaemon("x".into()).codigo(), "sin_daemon");
+        assert_eq!(
+            ErrorTuberia::BaseOcupada("x".into()).codigo(),
+            "base_ocupada"
+        );
         assert_eq!(
             ErrorTuberia::SinConexion("x".into()).codigo(),
             "sin_conexion"

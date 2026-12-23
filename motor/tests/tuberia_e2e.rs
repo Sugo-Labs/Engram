@@ -32,6 +32,8 @@ use comun::cruda::{Cruda, Lectura};
 use comun::entorno::ENDPOINT_SIN_RED;
 use comun::proceso::matar_pid;
 use comun::{dir_temporal, raiz_repo, Azar, Limpieza};
+use engram_motor::demonio::cerrojo_base::{CerrojoDeBase, MOTIVO_BASE_OCUPADA};
+use engram_motor::demonio::registro::Registro;
 use engram_motor::json::{objeto, Objeto, Valor};
 use engram_motor::tuberia::extremo::resolver_instancia;
 use engram_motor::tuberia::transporte::Escucha;
@@ -152,6 +154,21 @@ impl Drop for Escenario {
         self.apagar();
         let _ = std::fs::remove_dir_all(&self.dir);
     }
+}
+
+/// Quien lanza un demonio que se niega porque otro tiene la base recibe ese motivo, no un «no
+/// respondió» que invita a reintentar.
+#[test]
+fn con_la_base_en_manos_de_otro_el_cliente_dice_por_que() {
+    let _x = EXCLUSION.lock().unwrap_or_else(|e| e.into_inner());
+    let e = Escenario::nuevo("e2e-ocupada");
+    let registro = Registro::nuevo(e.dir.join("otro.log"), false);
+    let otro = CerrojoDeBase::tomar(&e.db, &registro).unwrap();
+    assert!(otro.is_some());
+    let fallo = Cliente::conectar(e.opciones(true)).err().unwrap();
+    assert_eq!(fallo.codigo(), "base_ocupada", "{fallo}");
+    assert_eq!(fallo.mensaje(), MOTIVO_BASE_OCUPADA);
+    assert!(!e.token().exists());
 }
 
 #[test]

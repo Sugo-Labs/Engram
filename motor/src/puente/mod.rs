@@ -40,7 +40,7 @@
 //!
 //! Los códigos son los de la tubería: remotos (`unauthorized`, `bad_request`, `unknown_tool`,
 //! `tool_error`, `shutting_down`, `internal`, `not_implemented`...) y locales (`sin_daemon`,
-//! `sin_conexion`, `conexion_caida`, `timeout`, `proto_incompatible`). `sin_daemon` con
+//! `base_ocupada`, `sin_conexion`, `conexion_caida`, `timeout`, `proto_incompatible`). `sin_daemon` con
 //! `arrancar:false` es la respuesta NORMAL a «no hay demonio»: el proceso sigue vivo. Una línea
 //! ilegible o con campos inválidos se contesta con `bad_request` (y `id` `null` si no se pudo
 //! leer) sin cerrar el puente. Con demasiadas en vuelo (64) la nueva recibe `overloaded`.

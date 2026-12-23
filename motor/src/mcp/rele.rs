@@ -365,6 +365,12 @@ fn texto_de_error(e: &ErrorTuberia, efecto: Efecto) -> String {
              reintentar no lo arregla. Actualiza Engram en este cliente."
                 .to_string()
         }
+        ErrorTuberia::BaseOcupada(_) => {
+            "Si acabas de reiniciar o actualizar Engram, espera unos segundos y reintenta. Si no, \
+             reintentar no lo arregla: usa la base desde un solo Engram o da a este la suya con \
+             MCP_MEMORY_DB en su `.env`."
+                .to_string()
+        }
         // Enumeradas a propósito, sin comodín: una variante nueva no compila hasta que se decide
         // qué consejo le toca, en vez de heredar en silencio el de «reiniciándose».
         ErrorTuberia::BadRequest(_)
@@ -407,6 +413,7 @@ fn respuesta_error(e: &ErrorTuberia, efecto: Efecto) -> Valor {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::demonio::cerrojo_base::MOTIVO_BASE_OCUPADA;
     use crate::herramientas::efecto_de;
 
     fn agotado(nombre: &str) -> String {
@@ -482,6 +489,19 @@ mod pruebas {
         );
         assert!(p.contains("versión del protocolo"), "{p}");
         assert!(!p.contains("reiniciándose"), "{p}");
+    }
+
+    /// Con la base en manos de otro Engram, «puede estar reiniciándose» haría reintentar para nada.
+    #[test]
+    fn la_base_ocupada_dice_quien_la_tiene_y_como_salir() {
+        let e = ErrorTuberia::BaseOcupada(MOTIVO_BASE_OCUPADA.to_string());
+        let t = texto_de_error(&e, efecto_de("remember", None));
+        assert!(
+            t.contains("(base_ocupada): esta base ya la sirve otro"),
+            "{t}"
+        );
+        assert!(t.contains("MCP_MEMORY_DB"), "{t}");
+        assert!(!t.contains("reiniciándose"), "{t}");
     }
 
     /// «Reiniciándose» sigue saliendo cuando de verdad no hay conexión con el demonio.
