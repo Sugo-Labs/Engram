@@ -10,9 +10,10 @@
 //! - Windows: se AÑADE `<raíz>\bin` AL FINAL del PATH DEL USUARIO (valor `Path` de
 //!   `HKCU\Environment`). Se conserva el tipo del valor (`REG_EXPAND_SZ` o `REG_SZ`; si se crea,
 //!   `REG_EXPAND_SZ`), no se duplica si ya está (sin mayúsculas, con o sin barra final o comillas),
-//!   no se reordena ni se limpia nada ajeno y las entradas con `%variables%` se dejan tal cual. Nunca
-//!   se toca el PATH de la máquina (`HKLM`). Tras escribir se difunde el cambio de entorno para que
-//!   las terminales NUEVAS lo vean; la actual no lo ve, y por eso [`orden`] sigue dando la ruta
+//!   no se reordena ni se limpia nada ajeno. Las entradas con `%variables%` se expanden solo para ver
+//!   si la carpeta ya figura (valor `REG_EXPAND_SZ`); nunca se reescriben, y la retirada quita solo
+//!   la entrada literal. Nunca se toca el PATH de la máquina (`HKLM`). Tras escribir se difunde el
+//!   cambio de entorno para que las terminales NUEVAS lo vean; la actual no lo ve, y por eso [`orden`] sigue dando la ruta
 //!   completa hasta que el PATH del proceso lo incluya.
 //! - Linux y macOS: un enlace simbólico `engram` en `~/.local/bin`, solo si esa carpeta existe Y
 //!   figura en el `PATH` del entorno. Un `engram` que no es enlace nuestro no se toca; uno nuestro a
@@ -198,15 +199,46 @@ enum Alta {
 }
 
 /// ¿Es `entrada` la carpeta `bin`? Sin mayúsculas en Windows, con o sin barra final o comillas.
-/// Una entrada con `%variables%` no se expande y por tanto no casa: se deja como está.
+/// Compara el texto tal cual: quien quiera contar las `%variables%` las expande antes ([`expandir`]).
 fn es_la_entrada(entrada: &str, bin: &str) -> bool {
     let limpia = entrada.trim().trim_matches('"');
     !limpia.is_empty() && norm_path(limpia) == norm_path(bin)
 }
 
+/// Sustituye cada `%nombre%` por el valor que dé `variable`, como lo hace Windows al construir el
+/// PATH; una variable desconocida se queda escrita.
+fn expandir(texto: &str, variable: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut salida = String::new();
+    let mut resto = texto;
+    while let Some((antes, tras)) = resto.split_once('%') {
+        salida.push_str(antes);
+        let Some((nombre, despues)) = tras.split_once('%') else {
+            salida.push('%');
+            resto = tras;
+            break;
+        };
+        if let Some(valor) = variable(nombre).filter(|_| !nombre.is_empty()) {
+            salida.push_str(&valor);
+            resto = despues;
+        } else {
+            // El `%` de cierre puede abrir la variable siguiente.
+            salida.push('%');
+            salida.push_str(nombre);
+            resto = tras.strip_prefix(nombre).unwrap_or(despues);
+        }
+    }
+    salida.push_str(resto);
+    salida
+}
+
 /// Añade `bin` AL FINAL del PATH `actual` conservando su tipo. Solo cuenta lo que ya hay y la
-/// longitud resultante: no reordena ni limpia entradas ajenas.
-fn calcular_alta(actual: Option<&ValorPath>, bin: &str) -> Alta {
+/// longitud resultante: no reordena ni limpia entradas ajenas. `variable` resuelve las
+/// `%variables%` de un valor expandible, solo para ver si `bin` ya figura.
+fn calcular_alta(
+    actual: Option<&ValorPath>,
+    bin: &str,
+    variable: &dyn Fn(&str) -> Option<String>,
+) -> Alta {
     let Some(actual) = actual else {
         return Alta::Nuevo(ValorPath {
             texto: bin.to_string(),
@@ -215,7 +247,14 @@ fn calcular_alta(actual: Option<&ValorPath>, bin: &str) -> Alta {
             expandible: true,
         });
     };
-    if actual.texto.split(';').any(|e| es_la_entrada(e, bin)) {
+    let figura = actual.texto.split(';').any(|e| {
+        if actual.expandible {
+            es_la_entrada(&expandir(e, variable), bin)
+        } else {
+            es_la_entrada(e, bin)
+        }
+    });
+    if figura {
         return Alta::YaEsta;
     }
     // Un `;` final ya separa: añadir otro dejaría una entrada vacía de por medio.
@@ -321,7 +360,9 @@ fn situacion_windows(entorno: &Entorno) -> Situacion {
     let bin = entorno.bin();
     match (entorno.path_usuario.leer)() {
         Err(motivo) => Situacion::NoSePuede(motivo),
-        Ok(actual) => match calcular_alta(actual.as_ref(), &bin) {
+        Ok(actual) => match calcular_alta(actual.as_ref(), &bin, &|n| {
+            entorno.variable(n).map(str::to_string)
+        }) {
             Alta::YaEsta => Situacion::Hecha,
             Alta::Nuevo(v) => Situacion::Falta(Cambio::Alta(v)),
             Alta::Tope(n) => Situacion::NoSePuede(format!(

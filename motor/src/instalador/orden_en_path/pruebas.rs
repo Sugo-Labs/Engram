@@ -124,6 +124,11 @@ fn windows(raiz: &str, path: Option<&str>, registro: &RegistroFalso) -> Entorno 
 
 const BIN: &str = r"C:\Engram\bin";
 
+/// Sin variables de entorno que expandir.
+fn sin_variables(_: &str) -> Option<String> {
+    None
+}
+
 // ---- Reglas puras del valor Path ----
 
 #[test]
@@ -131,19 +136,22 @@ fn la_entrada_se_anade_al_final_y_conserva_el_tipo() {
     for expandible in [true, false] {
         let actual = valor(r"C:\a;%USERPROFILE%\b", expandible);
         assert_eq!(
-            calcular_alta(Some(&actual), BIN),
+            calcular_alta(Some(&actual), BIN, &sin_variables),
             Alta::Nuevo(valor(r"C:\a;%USERPROFILE%\b;C:\Engram\bin", expandible))
         );
     }
     // Sin valor se crea expandible; con un `;` final no se deja una entrada vacía de por medio; con
     // el valor vacío no empieza por `;`.
-    assert_eq!(calcular_alta(None, BIN), Alta::Nuevo(valor(BIN, true)));
     assert_eq!(
-        calcular_alta(Some(&valor(r"C:\a;", false)), BIN),
+        calcular_alta(None, BIN, &sin_variables),
+        Alta::Nuevo(valor(BIN, true))
+    );
+    assert_eq!(
+        calcular_alta(Some(&valor(r"C:\a;", false)), BIN, &sin_variables),
         Alta::Nuevo(valor(r"C:\a;C:\Engram\bin", false))
     );
     assert_eq!(
-        calcular_alta(Some(&valor("", true)), BIN),
+        calcular_alta(Some(&valor("", true)), BIN, &sin_variables),
         Alta::Nuevo(valor(BIN, true))
     );
 }
@@ -158,27 +166,57 @@ fn no_se_duplica_con_otra_forma_de_escribir_la_misma_carpeta() {
         r"C:\a;C:/Engram/bin",
     ] {
         assert_eq!(
-            calcular_alta(Some(&valor(ya, true)), BIN),
+            calcular_alta(Some(&valor(ya, true)), BIN, &sin_variables),
             Alta::YaEsta,
             "{ya}"
         );
     }
-    // Una entrada con variables sin expandir no casa: se deja y se añade la nuestra.
+    // Una variable desconocida no casa: se deja y se añade la nuestra.
     assert!(matches!(
-        calcular_alta(Some(&valor(r"%ENGRAM%\bin", true)), BIN),
+        calcular_alta(Some(&valor(r"%ENGRAM%\bin", true)), BIN, &sin_variables),
         Alta::Nuevo(_)
     ));
 }
 
 #[test]
+fn una_entrada_con_variables_cuenta_solo_si_el_valor_es_expandible() {
+    let perfil = |n: &str| {
+        n.eq_ignore_ascii_case("PERFIL")
+            .then(|| r"C:\Engram".to_string())
+    };
+    for (texto, expandible, figura) in [
+        (r"C:\a;%PERFIL%\bin", true, true),
+        (r"C:\a;%perfil%\bin\", true, true),
+        (r"%no%perfil%\bin", true, false),
+        (r"%NADA%;%PERFIL%\bin", true, true),
+        (r"C:\a;%PERFIL%\bin", false, false),
+        (r"C:\a;%PERFIL\bin", true, false),
+    ] {
+        let r = calcular_alta(Some(&valor(texto, expandible)), BIN, &perfil);
+        assert_eq!(r == Alta::YaEsta, figura, "{texto} {expandible}: {r:?}");
+    }
+}
+
+#[test]
+fn una_entrada_del_usuario_con_variables_vale_como_puesta_y_la_retirada_no_la_toca() {
+    let suya = valor(r"%userprofile%\AppData\Local\Engram\bin", true);
+    let reg = RegistroFalso::nuevo(Some(suya.clone()));
+    let mut e = windows(r"C:\Users\u\AppData\Local\Engram", None, &reg);
+    e.variables
+        .insert("USERPROFILE".into(), r"C:\Users\u".into());
+    assert_eq!(planificar(&e).tipo, Tipo::Omitir);
+    assert_eq!(calcular_baja(&suya, &e.bin()), None);
+}
+
+#[test]
 fn pasado_el_tope_no_se_escribe() {
     let largo = "x".repeat(TOPE_CARACTERES - 5);
-    let r = calcular_alta(Some(&valor(&largo, true)), BIN);
+    let r = calcular_alta(Some(&valor(&largo, true)), BIN, &sin_variables);
     assert!(matches!(r, Alta::Tope(n) if n > TOPE_CARACTERES), "{r:?}");
     // Justo en el tope aún cabe.
     let justo = "x".repeat(TOPE_CARACTERES - BIN.len() - 1);
     assert!(matches!(
-        calcular_alta(Some(&valor(&justo, true)), BIN),
+        calcular_alta(Some(&valor(&justo, true)), BIN, &sin_variables),
         Alta::Nuevo(_)
     ));
 }

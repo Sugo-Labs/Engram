@@ -16,6 +16,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - El panel, el `.env` y la extensión de VS Code dicen que los modelos los descarga `engram preparar`. Antes aseguraban que se bajaban solos al primer arranque, y no es así.
 - La entrada de Engram en los ajustes de VS Code ya no lleva la variable `ENGRAM_ROOT`, que no se usaba; al instalar o actualizar se retira de la que la tuviera y se conservan las demás.
 - `engram desinstalar` avisa de las rutas relativas del registro de carpetas cableadas que ignora: cuántas, cuáles y en qué fichero están.
+- En Windows, una entrada del PATH escrita con variables (`%USERPROFILE%\...`) ya cuenta como puesta: el instalador no añade otra duplicada.
 
 ## [5.2.0] — 2026-12-23
 
