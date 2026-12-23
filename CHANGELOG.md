@@ -14,6 +14,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - En Linux y macOS, el demonio se cierra también si le han borrado la carpeta de su conexión. Antes se quedaba colgado hasta que el sistema lo mataba.
 - El registro del canario ya no crece sin fin: al llegar a 32 MB se guarda al lado con `.1` y empieza uno nuevo. `engram canario` y `engram afinar` leen los dos.
 - El panel, el `.env` y la extensión de VS Code dicen que los modelos los descarga `engram preparar`. Antes aseguraban que se bajaban solos al primer arranque, y no es así.
+- La entrada de Engram en los ajustes de VS Code ya no lleva la variable `ENGRAM_ROOT`, que no se usaba; al instalar o actualizar se retira de la que la tuviera y se conservan las demás.
 
 ## [5.2.0] — 2026-12-23
 

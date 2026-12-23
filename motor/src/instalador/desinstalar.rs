@@ -362,6 +362,7 @@ pub fn ejecutar(
             | Efecto::RestaurarClaudeMd { .. }
             | Efecto::HooksAntigravity { .. }
             | Efecto::McpAntigravity { .. }
+            | Efecto::LimpiarVscode { .. }
             | Efecto::Extension
             | Efecto::RetirarExtension
             | Efecto::SkillsIncrustadas { .. }

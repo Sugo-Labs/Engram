@@ -10,19 +10,32 @@
 //! que usa el traslado del `.env`):
 //! - `MCP_MEMORY_DB` cae siempre: la base se copia a la carpeta de datos nueva, dejarla la apuntaría
 //!   a la vieja esté donde esté;
-//! - cada variable de ruta del catálogo y `ENGRAM_ROOT` caen solo si su valor está DENTRO de la
-//!   raíz 4.x; fuera de ella (un modelo compartido) se conservan.
+//! - cada variable de ruta del catálogo cae solo si su valor está DENTRO de la raíz 4.x; fuera de
+//!   ella (un modelo compartido) se conserva.
 //!
-//! Puerta pública (de crate): [`depurar`].
+//! Aparte, `ENGRAM_ROOT` no la lee nadie del producto: cae de toda entrada nuestra, venga de Node o
+//! del ejecutable.
+//!
+//! Puerta pública (de crate): [`depurar`], [`retirar_raiz`], [`lleva_raiz`].
 
 use super::origen::Origen;
 use crate::catalogo::claves_de_ruta;
 use crate::json::{Objeto, Valor};
 use crate::rutas::VARIABLE_BD;
 
-/// Variable que el instalador de VS Code escribe con la raíz de la instalación; no es del catálogo
-/// de rutas (nadie del producto la lee) pero apunta a la carpeta 4.x igual que ellas.
+/// Variable de entradas MCP antiguas con la raíz de la instalación; nadie del producto la lee.
 const VARIABLE_RAIZ: &str = "ENGRAM_ROOT";
+
+/// ¿Lleva `env` la variable que ya no se escribe? Una entrada correcta que la lleve aún no está al
+/// día.
+pub(super) fn lleva_raiz(env: &Objeto) -> bool {
+    env.obtener(VARIABLE_RAIZ).is_some()
+}
+
+/// Quita de `env` esa variable. Devuelve si estaba.
+pub(super) fn retirar_raiz(env: &mut Objeto) -> bool {
+    env.eliminar(VARIABLE_RAIZ).is_some()
+}
 
 /// Quita de `env` las claves que no deben sobrevivir al paso a la 5.0. Devuelve si quitó alguna: a
 /// quien escribe la entrada le basta para no dejar un `"env": {}` que el usuario no tenía; los
@@ -35,7 +48,6 @@ pub(super) fn depurar(env: &mut Objeto, raiz_node: Option<&str>) -> bool {
     let raiz = raiz_node.map(Origen::de_raiz);
     let mut candidatas: Vec<&str> = vec![VARIABLE_BD];
     candidatas.extend(claves_de_ruta());
-    candidatas.push(VARIABLE_RAIZ);
     let mut quito = false;
     for clave in candidatas {
         let cae = match env.obtener(clave) {
@@ -68,7 +80,7 @@ mod pruebas {
         o.iter().map(|(k, _)| k).collect()
     }
 
-    /// Caen la base, el modelo de dentro y la raíz; queda lo ajeno y el reranker de fuera.
+    /// Caen la base y el modelo de dentro; queda lo ajeno y el reranker de fuera.
     #[test]
     fn caen_la_base_y_las_rutas_de_dentro_y_se_conserva_el_resto() {
         let mut e = env(&[
@@ -76,7 +88,6 @@ mod pruebas {
             ("A", "1"),
             ("ENGRAM_QWEN_GGUF", "/v/m.gguf"),
             ("ENGRAM_RERANKER_GGUF", "/m/r.gguf"),
-            ("ENGRAM_ROOT", "/v"),
         ]);
         assert!(depurar(&mut e, Some("/v")));
         assert_eq!(claves(&e), ["A", "ENGRAM_RERANKER_GGUF"]);
@@ -85,7 +96,10 @@ mod pruebas {
     /// Trampa del prefijo: `/v2/x` no está dentro de `/v`.
     #[test]
     fn un_prefijo_de_texto_no_es_contencion() {
-        let mut e = env(&[("ENGRAM_QWEN_GGUF", "/v2/x.gguf"), ("ENGRAM_ROOT", "/v2")]);
+        let mut e = env(&[
+            ("ENGRAM_QWEN_GGUF", "/v2/x.gguf"),
+            ("ENGRAM_RERANKER_GGUF", "/v2"),
+        ]);
         assert!(!depurar(&mut e, Some("/v")));
         assert_eq!(e.len(), 2);
     }
@@ -122,7 +136,7 @@ mod pruebas {
         let mut s = servidores_con(
             r#"{"command":"node","args":["/v/src/server.js"],"env":{"MCP_MEMORY_DB":"/v/d.db","A":"1","ENGRAM_QWEN_GGUF":"/v/m.gguf","ENGRAM_RERANKER_GGUF":"/m/r.gguf","ENGRAM_ROOT":"/v"}}"#,
         );
-        let r = registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+        let r = registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()]);
         assert_eq!(r, Registro::Escrito);
         assert_eq!(env_resultante(&s), ["A", "ENGRAM_RERANKER_GGUF"]);
     }
@@ -134,7 +148,7 @@ mod pruebas {
         use crate::instalador::mcp::registrar_en_servidores;
         let registrar = |entrada: &str| {
             let mut s = servidores_con(entrada);
-            registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+            registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()]);
             s.obtener("engram").and_then(|e| e.campo("env")).cloned()
         };
         let vacio = Some(Valor::Objeto(Objeto::new()));
@@ -154,6 +168,27 @@ mod pruebas {
         );
     }
 
+    /// Una entrada correcta que aún lleva `ENGRAM_ROOT` no está al día: se limpia, conserva lo
+    /// demás y la segunda pasada ya no cambia nada. Si no le queda nada, sin `"env": {}`.
+    #[test]
+    fn la_raiz_se_retira_de_una_entrada_ya_correcta() {
+        use crate::instalador::mcp::{registrar_en_servidores, Registro};
+        let registrar =
+            |s: &mut Objeto| registrar_en_servidores(s, "/n/bin/engram".into(), vec!["mcp".into()]);
+        let mut s = servidores_con(
+            r#"{"command":"/n/bin/engram","args":["mcp"],"env":{"ENGRAM_ROOT":"/n","A":"1"}}"#,
+        );
+        assert_eq!(registrar(&mut s), Registro::Escrito);
+        assert_eq!(env_resultante(&s), ["A"]);
+        assert_eq!(registrar(&mut s), Registro::SinCambios);
+        let mut s = servidores_con(
+            r#"{"command":"/n/bin/engram","args":["mcp"],"env":{"ENGRAM_ROOT":"/n"}}"#,
+        );
+        assert_eq!(registrar(&mut s), Registro::Escrito);
+        assert_eq!(s.obtener("engram").and_then(|e| e.campo("env")), None);
+        assert_eq!(registrar(&mut s), Registro::SinCambios);
+    }
+
     /// Una entrada que YA es del ejecutable con otra ruta se actualiza sin tocar su `env`.
     #[test]
     fn una_entrada_ya_en_la_5_0_conserva_su_env() {
@@ -161,7 +196,7 @@ mod pruebas {
         let mut s = servidores_con(
             r#"{"command":"/otra/bin/engram","args":["mcp"],"env":{"MCP_MEMORY_DB":"/x/d.db"}}"#,
         );
-        registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()], None);
+        registrar_en_servidores(&mut s, "/n/bin/engram".into(), vec!["mcp".into()]);
         assert_eq!(env_resultante(&s), ["MCP_MEMORY_DB"]);
     }
 

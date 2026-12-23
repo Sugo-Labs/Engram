@@ -537,7 +537,7 @@ mod pruebas {
         ),
         (
             "ENGRAM_ROOT",
-            "la escribe el instalador en la entrada MCP de VS Code; no la lee nadie del producto",
+            "el instalador la retira de las entradas MCP; no la lee nadie del producto",
         ),
         (
             "ENGRAM_SEMILLA_FIRMA",

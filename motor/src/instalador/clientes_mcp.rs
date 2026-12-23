@@ -344,7 +344,7 @@ pub(super) fn sustituir(
     let Some(previa) = previa else {
         return Ok(false);
     };
-    let escrita = match registrar_en_servidores(servidores, command, args, None) {
+    let escrita = match registrar_en_servidores(servidores, command, args) {
         Registro::Escrito => true,
         Registro::SinCambios => false,
         Registro::Ajeno(_) => return Ok(false),
@@ -387,7 +387,7 @@ pub(super) fn sustituir(
 
 /// Deja la entrada recién escrita con la forma pedida: solo `command` y `args` (y su `env` si lo
 /// tenía), más los campos propios del usuario que traía la anterior. [`registrar_en_servidores`]
-/// pone un `env` (salvo el heredado que se vacía) y no conoce otros campos; sin este ajuste un
+/// pone un `env` (salvo el que se vacía al retirar) y no conoce otros campos; sin este ajuste un
 /// `disabled: true` del usuario se perdería y el servidor se reactivaría solo. Devuelve las claves
 /// del `env` anterior que ya no están (las que depuró `env_heredado`).
 fn ajustar_entrada(servidores: &mut Objeto, previa: &Valor) -> Vec<String> {

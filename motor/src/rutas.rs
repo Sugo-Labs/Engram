@@ -6,8 +6,7 @@
 //! sin abrirla ni arrastrar el almacén.
 //!
 //! Raíz de instalación (único dueño de la decisión). En Node sale de la ubicación del script
-//! (`src/` está un nivel por debajo) y NO existe ninguna variable de entorno que la fuerce (la
-//! `ENGRAM_ROOT` que escribe `bin/setup-vscode.js` es para otro proceso, Node no la lee), así
+//! (`src/` está un nivel por debajo) y NO existe ninguna variable de entorno que la fuerce, así
 //! que aquí tampoco hay override. En Rust, en este orden:
 //! 1. El ejecutable está en `<X>/bin/` y `<X>` lleva el marcador de instalación 5.0
 //!    ([`instalacion`]): raíz `<X>`, sin repositorio ni `package.json`.

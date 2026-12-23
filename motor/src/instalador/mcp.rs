@@ -33,6 +33,7 @@ use super::accion::{Accion, Cierre, Efecto, Tipo};
 use super::consola::Nivel;
 use super::contexto::Contexto;
 use super::entorno::Entorno;
+use super::env_heredado;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{norm_path, unir};
 use super::ordenes_propias::{
@@ -142,13 +143,12 @@ pub enum Registro {
 /// ([`reconocer_servidor_mcp`], que cubre la forma 4.x `node …/src/server.js` y la 5.0
 /// `…/bin/engram mcp`): se crea o actualiza. Ajena: intacta.
 ///
-/// `env_fijo`: `None` conserva el `env` que el usuario hubiera añadido a mano (`.mcp.json`);
-/// `Some` lo impone entero (VS Code necesita `ENGRAM_ROOT` apuntando a esta instalación).
+/// El `env` que el usuario hubiera añadido a mano se conserva, salvo lo que retira
+/// [`super::env_heredado`].
 pub fn registrar_en_servidores(
     servidores: &mut Objeto,
     command: String,
     args: Vec<String>,
-    env_fijo: Option<Objeto>,
 ) -> Registro {
     let actual = servidores
         .obtener(CLAVE_SERVIDOR_MCP)
@@ -162,36 +162,32 @@ pub fn registrar_en_servidores(
             );
             return Registro::Ajeno(comando);
         }
-        // Idempotente cuando YA está correcto (mismo command y args y, si se impone, mismo env).
-        let env_igual = env_fijo
-            .as_ref()
-            .is_none_or(|e| cur.campo("env") == Some(&Valor::Objeto(e.clone())));
-        if env_igual && es_el_registro_actual(cur, &command, &args) {
+        // Idempotente cuando YA está correcto: mismo command y args, y sin variables que retirar.
+        let sobra_env = cur
+            .campo("env")
+            .and_then(Valor::como_objeto)
+            .is_some_and(env_heredado::lleva_raiz);
+        if !sobra_env && es_el_registro_actual(cur, &command, &args) {
             return Registro::SinCambios;
         }
     }
     // Crea o ACTUALIZA (repetible: tras mover el repositorio o subir de versión corrige command y
-    // args), conservando el `env` que el usuario hubiera añadido a mano si no se impone uno.
-    let impone_env = env_fijo.is_some();
-    let mut env = env_fijo.map_or_else(
-        || {
-            actual
-                .as_ref()
-                .and_then(|c| c.campo("env"))
-                .filter(|e| es_verdadero_js(e))
-                .cloned()
-                .unwrap_or_else(|| Valor::Objeto(Objeto::new()))
-        },
-        Valor::Objeto,
-    );
-    // Pasar de la 4.x a la 5.0 no puede heredar su base ni sus rutas (`env_heredado`): la 5.0
-    // abriría la base vieja. Una entrada que ya era del ejecutable conserva su `env` íntegro.
+    // args), conservando el `env` que el usuario hubiera añadido a mano.
+    let mut env = actual
+        .as_ref()
+        .and_then(|c| c.campo("env"))
+        .filter(|e| es_verdadero_js(e))
+        .cloned()
+        .unwrap_or_else(|| Valor::Objeto(Objeto::new()));
     let mut vaciado = false;
-    if let (false, Some(cur), Valor::Objeto(e)) = (impone_env, &actual, &mut env) {
+    if let (Some(cur), Valor::Objeto(e)) = (&actual, &mut env) {
+        let mut quito = env_heredado::retirar_raiz(e);
+        // Pasar de la 4.x a la 5.0 no puede heredar su base ni sus rutas: la 5.0 abriría la base
+        // vieja. Una entrada que ya era del ejecutable conserva lo demás de su `env`.
         if reconocer_servidor_mcp(cur) == Some(Forma::Node) {
-            let quito = super::env_heredado::depurar(e, raiz_node_de_servidor(cur).as_deref());
-            vaciado = quito && e.is_empty();
+            quito |= env_heredado::depurar(e, raiz_node_de_servidor(cur).as_deref());
         }
+        vaciado = quito && e.is_empty();
     }
     let mut entrada = Objeto::new();
     entrada.insertar("command", Valor::Texto(command));
@@ -199,7 +195,7 @@ pub fn registrar_en_servidores(
         "args",
         Valor::Lista(args.into_iter().map(Valor::Texto).collect()),
     );
-    // Un `env` que solo tenía lo heredado de la 4.x no deja un `"env": {}` que el usuario no puso.
+    // Un `env` que solo tenía lo retirado no deja un `"env": {}` que el usuario no puso.
     if !vaciado {
         entrada.insertar("env", env);
     }
@@ -222,18 +218,16 @@ pub fn fusionar_servidor(
     let (command, args) = servidor_mcp(entorno.plataforma, &entorno.bin());
     let servidores = objeto_servidores(ruta, mcp)?;
     renombrar_clave_antigua(servidores);
-    Ok(
-        match registrar_en_servidores(servidores, command, args, None) {
-            Registro::Escrito => true,
-            Registro::SinCambios => false,
-            Registro::Ajeno(comando) => {
-                avisos.push(format!(
+    Ok(match registrar_en_servidores(servidores, command, args) {
+        Registro::Escrito => true,
+        Registro::SinCambios => false,
+        Registro::Ajeno(comando) => {
+            avisos.push(format!(
                     "El servidor MCP \"{CLAVE_SERVIDOR_MCP}\" del .mcp.json no es el de SUGO Engram ({comando}): no se toca."
                 ));
-                false
-            }
-        },
-    )
+            false
+        }
+    })
 }
 
 /// Ruta del `~/.claude.json`, el estado propio de Claude Code.

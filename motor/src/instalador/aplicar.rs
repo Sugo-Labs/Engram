@@ -67,6 +67,7 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorIns
         Efecto::RestaurarClaudeMd { ruta, respaldo } => {
             ficheros_md::aplicar_restaurar_claude_md(ruta, respaldo)
         }
+        Efecto::LimpiarVscode { ruta } => vscode::aplicar_limpieza(cx, ruta),
         Efecto::HooksAntigravity { ruta } => hooks_antigravity::aplicar(cx, ruta),
         Efecto::Extension => extension_editor::aplicar_paso(cx),
         Efecto::RetirarExtension => {

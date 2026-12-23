@@ -18,18 +18,21 @@
 //! fichero queda intacto. La regla es de [`super::mcp::registrar_en_servidores`], la del `.mcp.json`.
 //!
 //! La desinstalación ([`planificar_retirada`], [`aplicar_retirada`]) quita esa entrada con la misma
-//! regla que el `.mcp.json` ([`super::mcp`]).
+//! regla que el `.mcp.json` ([`super::mcp`]). La instalación solo pone al día una entrada nuestra
+//! que ya esté y lleve variables retiradas ([`planificar_limpieza`], [`aplicar_limpieza`]).
 //!
-//! Puerta pública: [`ejecutar`], [`ejecutar_proceso`], [`planificar_retirada`], [`aplicar_retirada`].
+//! Puerta pública: [`ejecutar`], [`ejecutar_proceso`], [`planificar_limpieza`],
+//! [`aplicar_limpieza`], [`planificar_retirada`], [`aplicar_retirada`].
 
-use super::accion::{Accion, Efecto};
-use super::consola::Consola;
+use super::accion::{Accion, Efecto, Tipo};
+use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::entorno::Entorno;
+use super::env_heredado::lleva_raiz;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::unir;
 use super::mcp::{aplicar_retirada_en, planificar_retirada_en, registrar_en_servidores, Registro};
-use super::ordenes_propias::{servidor_mcp, CLAVE_SERVIDOR_MCP};
+use super::ordenes_propias::{reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP};
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen, Formato};
 use crate::argumentos::Gramatica;
 use crate::json::{Objeto, Valor};
@@ -110,7 +113,7 @@ fn leer_ajustes(
 /// las nuestras, en forma 4.x (`node …/src/server.js`) o 5.0, se actualizan: actualizar no deja a
 /// nadie sin Engram en VS Code. Divergencia adoptada con Node por decisión de diseño (protege la
 /// configuración del usuario); el diferencial `vscode-con-ajustes-ajenos` la tolera solo en ese
-/// caso. El `env` se impone entero (`ENGRAM_ROOT` de esta instalación), como siempre.
+/// caso. El `env` sigue la regla de ese dueño: Node escribía `ENGRAM_ROOT`, que aquí se retira.
 fn fijar_servidor(
     ajustes: &mut Objeto,
     entorno: &Entorno,
@@ -127,9 +130,7 @@ fn fijar_servidor(
         }
     };
     let (command, args) = servidor_mcp(entorno.plataforma, &entorno.bin());
-    let mut env = Objeto::new();
-    env.insertar("ENGRAM_ROOT", Valor::Texto(entorno.raiz.clone()));
-    let registro = registrar_en_servidores(&mut servidores, command, args, Some(env));
+    let registro = registrar_en_servidores(&mut servidores, command, args);
     // Con una entrada ajena no se toca NADA (ni la clave antigua): el fichero es del usuario y el
     // llamante ni lo reescribe.
     if !matches!(registro, Registro::Ajeno(_)) {
@@ -176,6 +177,61 @@ pub(super) fn con_carpeta_de_trabajo(texto: &str, carpeta: &str) -> String {
     let limpia = carpeta.trim_end_matches(['/', '\\']);
     let carpeta = if limpia.is_empty() { carpeta } else { limpia };
     texto.replace(VARIABLE_CARPETA, carpeta)
+}
+
+/// ¿Lleva la entrada `engram` de estos ajustes variables que ya no se escriben, y es nuestra?
+fn pide_limpieza(ajustes: &Objeto) -> bool {
+    ajustes
+        .obtener(CLAVE_SERVIDORES)
+        .and_then(|s| s.campo(CLAVE_SERVIDOR_MCP))
+        .filter(|e| reconocer_servidor_mcp(e).is_some())
+        .and_then(|e| e.campo("env"))
+        .and_then(Valor::como_objeto)
+        .is_some_and(lleva_raiz)
+}
+
+/// Planifica, al instalar o actualizar, la puesta al día de nuestra entrada en los ajustes de VS
+/// Code de la raíz. `None` si no hay nada que limpiar (también si el fichero no se puede leer: no
+/// es nuestro y no se toca).
+pub fn planificar_limpieza(entorno: &Entorno) -> Option<Accion> {
+    let ruta = ruta_de_ajustes(entorno);
+    match examinar_json(&ruta) {
+        Ok(Examen::Objeto(ajustes, _)) if pide_limpieza(&ajustes) => Some(Accion {
+            titulo: "Servidor MCP de VS Code (<raíz>/.vscode/settings.json)".to_string(),
+            tipo: Tipo::Fusionar,
+            descripcion: "quitar de la entrada «engram» la variable ENGRAM_ROOT, que no se usa (el resto del fichero se conserva)".to_string(),
+            efecto: Efecto::LimpiarVscode { ruta: ruta.clone() },
+            ruta,
+        }),
+        _ => None,
+    }
+}
+
+/// Aplica [`planificar_limpieza`]. No escribe si ya no hay nada que limpiar.
+///
+/// # Errors
+///
+/// [`ErrorInstalador`] si falla la copia previa o la escritura, o si la sección de servidores no es
+/// un objeto.
+pub fn aplicar_limpieza(cx: &mut Contexto, ruta: &str) -> Result<(), ErrorInstalador> {
+    let Ok(Examen::Objeto(mut ajustes, formato)) = examinar_json(ruta) else {
+        return Ok(());
+    };
+    if !pide_limpieza(&ajustes) {
+        return Ok(());
+    }
+    fijar_servidor(&mut ajustes, cx.entorno, ruta)?;
+    escribir_json_con_formato(
+        cx.entorno,
+        ruta,
+        &Valor::Objeto(ajustes),
+        formato.para_instalar(),
+    )?;
+    cx.consola.log(
+        Nivel::Info,
+        &format!("Servidor MCP de {ruta} puesto al día (sin ENGRAM_ROOT)."),
+    );
+    Ok(())
 }
 
 /// Planifica la retirada de nuestro servidor de los ajustes de VS Code de la raíz (inverso de
@@ -391,6 +447,35 @@ mod pruebas {
         let (ajustes, salida) = preparar_con(Some(previo), "5x");
         assert!(!ajustes.contains("/otra/ruta"), "{ajustes}");
         assert!(!salida.contains("no se toca"), "{salida}");
+    }
+
+    #[test]
+    fn instalar_limpia_la_raiz_de_nuestra_entrada_y_la_segunda_pasada_no_escribe() {
+        let dir = std::env::temp_dir().join(format!("engram-vscode-limpia-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".vscode")).unwrap();
+        let ruta = dir.join(".vscode").join("settings.json");
+        let entorno = entorno_en(&dir);
+        let previo = "{\"claude.mcp.servers\":{\"engram\":{\"command\":\"/o/bin/engram\",\"args\":[\"mcp\"],\"env\":{\"ENGRAM_ROOT\":\"/o\",\"A\":\"1\"}}}}";
+        std::fs::write(&ruta, previo).unwrap();
+        let accion = planificar_limpieza(&entorno).expect("hay que limpiar");
+        assert!(matches!(accion.efecto, Efecto::LimpiarVscode { .. }));
+        let (mut consola, _) = Consola::en_memoria();
+        let mut cx = Contexto {
+            entorno: &entorno,
+            consola: &mut consola,
+        };
+        aplicar_limpieza(&mut cx, &accion.ruta).unwrap();
+        let nuevo = std::fs::read_to_string(&ruta).unwrap();
+        assert!(
+            !nuevo.contains("ENGRAM_ROOT") && nuevo.contains("\"A\": \"1\""),
+            "{nuevo}"
+        );
+        assert!(planificar_limpieza(&entorno).is_none());
+        // Una entrada ajena con esa variable no es nuestra: no se planifica nada.
+        std::fs::write(&ruta, previo.replace("/o/bin/engram", "otro")).unwrap();
+        assert!(planificar_limpieza(&entorno).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

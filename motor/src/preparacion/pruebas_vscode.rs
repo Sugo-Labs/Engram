@@ -20,6 +20,15 @@ const CASOS_TEXTO_VACIO: [&str; 1] = ["vscode-solo-espacios"];
 const AVISO_VACIO_NODE: &str = "settings.json corrupto, regenerando...";
 const AVISO_VACIO_RUST: &str = "settings.json vacío: se crea de nuevo.";
 
+/// Divergencia con Node: su entrada lleva `ENGRAM_ROOT` en el `env`, que Rust no escribe (no la
+/// lee nadie). Se exige que siga en el oráculo, para que la divergencia no quede declarada en vacío.
+fn sin_raiz_en_env(node: &str) -> String {
+    let inicio = node.find("\"env\": {").expect("Node escribe un env");
+    let fin = inicio + node[inicio..].find('}').expect("env cerrado") + 1;
+    assert!(node[inicio..fin].contains("\"ENGRAM_ROOT\""), "{node}");
+    format!("{}\"env\": {{}}{}", &node[..inicio], &node[fin..])
+}
+
 /// Lo que Node dejó en `.vscode/settings.json` tras el caso (`None`: no existía).
 fn ajustes_de_node(c: &crate::almacen::consola::banco::Caso) -> Option<String> {
     c.raiz_tras
@@ -77,7 +86,7 @@ fn preparar_vscode_da_lo_mismo_que_setup_vscode_js() {
         igual(
             &format!("{}: {AJUSTES}", c.nombre),
             &marcadores.marcar(rust.as_deref().unwrap_or("<ausente>")),
-            ajustes_de_node(&c).as_deref().unwrap_or("<ausente>"),
+            &sin_raiz_en_env(&ajustes_de_node(&c).expect("Node deja ajustes")),
         );
     }
 }

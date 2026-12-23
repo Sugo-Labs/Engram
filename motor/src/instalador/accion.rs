@@ -137,6 +137,11 @@ pub enum Efecto {
         /// Copia con el original del usuario (se retira al consumirla).
         respaldo: String,
     },
+    /// Retirar de la entrada de Engram de los ajustes de VS Code de la raíz lo que ya no se usa.
+    LimpiarVscode {
+        /// Ruta del fichero.
+        ruta: String,
+    },
     /// Fusionar el bloque `engram-bootloader` en el `hooks.json` de Antigravity.
     HooksAntigravity {
         /// Ruta del fichero.

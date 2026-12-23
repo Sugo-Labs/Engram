@@ -36,7 +36,7 @@ use super::origen::Origen;
 use super::politica_node::{self, ContextoPlan};
 use super::{
     datos_producto, ejecutable, env_fichero, espejo, extension_editor, hooks_antigravity,
-    hooks_claude, mcp, mcp_antigravity, orden_en_path, permisos, poda, skills,
+    hooks_claude, mcp, mcp_antigravity, orden_en_path, permisos, poda, skills, vscode,
 };
 use std::path::Path;
 
@@ -95,6 +95,9 @@ pub fn planificar(
         plan.acciones.push(hooks_antigravity::planificar(entorno));
         plan.acciones.extend(mcp_antigravity::planificar(entorno));
     }
+
+    // La entrada de VS Code que ya esté en la raíz se pone al día (no se registra si no está).
+    plan.acciones.extend(vscode::planificar_limpieza(entorno));
 
     // 6) Las skills que lleva el propio ejecutable: materializadas en la instalación y enlazadas.
     // Va en el mismo plan que `actualizar` relanza con `instalar --apply`, así que se renuevan con
@@ -313,6 +316,24 @@ mod pruebas {
         );
         // Sin cliente que cablee, el ejecutable no entra en el plan.
         assert!(plan.acciones.iter().all(|a| a.tipo != Tipo::Ejecutable));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn instalar_pone_al_dia_la_entrada_de_vs_code_que_lleva_la_variable_retirada() {
+        let (entorno, base) = maquina("vscode", false);
+        let dir = Path::new(&entorno.raiz).join(".vscode");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("settings.json"),
+            r#"{"claude.mcp.servers":{"engram":{"command":"/o/bin/engram","args":["mcp"],"env":{"ENGRAM_ROOT":"/o"}}}}"#,
+        )
+        .unwrap();
+        let plan = planificar(&entorno, &detectar(&entorno), &entradas(&entorno)).unwrap();
+        assert!(plan
+            .acciones
+            .iter()
+            .any(|a| matches!(a.efecto, Efecto::LimpiarVscode { .. })));
         let _ = std::fs::remove_dir_all(&base);
     }
 
