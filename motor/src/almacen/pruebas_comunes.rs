@@ -96,8 +96,16 @@ impl Carpeta {
 }
 
 impl Drop for Carpeta {
+    /// Dejar restos es un fallo de la prueba: casi siempre, una base que sigue abierta porque su
+    /// dueño declara la carpeta antes que ella y Rust suelta los campos en ese orden.
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let borrada = crate::reintento::con_reintento(|| match std::fs::remove_dir_all(&self.0) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            r => r,
+        });
+        if !std::thread::panicking() {
+            borrada.unwrap_or_else(|e| panic!("no se pudo borrar {}: {e}", self.0.display()));
+        }
     }
 }
 

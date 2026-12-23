@@ -26,12 +26,13 @@ const COMMIT_DEL_PIE: &str = "Arreglar el pie de la web en la vista móvil estre
 pub(in crate::demonio::eventos) const TITULAR: &str = "Pendientes de web";
 
 pub(in crate::demonio::eventos) struct Banco {
-    carpeta: Carpeta,
     pub(in crate::demonio::eventos) raiz: PathBuf,
     pub(in crate::demonio::eventos) web: String,
     pub(in crate::demonio::eventos) base: Mutex<Almacen>,
     /// El modelo de parecidos está cargado.
     modelo: bool,
+    /// La última: se borra cuando la base ya está cerrada.
+    carpeta: Carpeta,
 }
 
 impl Banco {

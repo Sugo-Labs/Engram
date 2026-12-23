@@ -37,9 +37,10 @@ fn anuncio(resumen: &str) -> String {
 
 /// Una raíz con el ADN real y una base nueva, cada una en su carpeta temporal.
 struct Banco {
-    _carpeta: Carpeta,
     raiz: PathBuf,
     base: Mutex<Almacen>,
+    /// La última: se borra cuando la base ya está cerrada.
+    _carpeta: Carpeta,
 }
 
 fn largo(t: &str) -> usize {

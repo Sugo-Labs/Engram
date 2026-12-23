@@ -36,7 +36,14 @@ impl Armado {
         let dir = dir_temporal(nombre);
         // `HF_ENDPOINT` sin red: el demonio de pruebas no puede bajar modelos de la red real
         // (D-570); ver `entorno::ENDPOINT_SIN_RED`.
-        let config = Config::desde_pares([("HF_ENDPOINT", ENDPOINT_SIN_RED)]);
+        // Sin `ENGRAM_HOOK_LOG`, el registro del canario sería el de la raíz, que aquí es el repositorio.
+        let config = Config::desde_pares([
+            ("HF_ENDPOINT", ENDPOINT_SIN_RED.to_string()),
+            (
+                "ENGRAM_HOOK_LOG",
+                dir.join("hook.log").to_string_lossy().into_owned(),
+            ),
+        ]);
         Self {
             bd: dir.join("memorias.db"),
             dir,
