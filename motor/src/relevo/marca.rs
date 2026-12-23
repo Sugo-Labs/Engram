@@ -1,10 +1,10 @@
 //! La marca «traslado en curso» (`data/relevo-en-curso.json`) de la instalación de Node.
 //!
-//! Contrato de una Node que lo conozca (D-739): cuenta su PRESENCIA (el contenido es solo
+//! Contrato de una Node que lo conozca: cuenta su PRESENCIA (el contenido es solo
 //! diagnóstico) y, mientras exista, el arranque automático del demonio de Node no lanza nada y su
 //! hook contesta en silencio, de modo que nada escribe en la base vieja después de la instantánea.
-//! Ninguna 4.x publicada lee la marca (la 4.23, que iba a leerla, no se publica: D-739): hoy no
-//! tiene lector y se conserva solo por si una Node futura la adopta. Con las publicadas la protección
+//! Ninguna 4.x publicada lee la marca: hoy no tiene lector y se conserva solo por si una Node
+//! futura la adopta. Con las publicadas la protección
 //! real es que el relevo detecta que Node vuelve a responder, descarta la copia y pide repetir
 //! ([`super::flujo`]).
 //!

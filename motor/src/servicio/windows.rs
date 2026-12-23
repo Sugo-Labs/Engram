@@ -321,10 +321,9 @@ impl Servicio for ServicioWindows {
                 "daemon apagado limpiamente (admin.shutdown).",
             ));
         }
-        // Si no respondió al apagado pero `admin.status` da su PID, se termina por PID. (Node lo
-        // dejaba como defensivo porque creía que `admin.status` no traía pid: R-10, hoy lo trae.)
-        // Cómo se termina un proceso lo decide `crate::proceso` (antes había aquí un `taskkill`
-        // propio: D-741); un PID que no cabe en un `u32` no es de ningún proceso.
+        // Si no respondió al apagado pero `admin.status` da su PID, se termina por PID.
+        // Cómo se termina un proceso lo decide `crate::proceso`; un PID que no cabe en un `u32`
+        // no es de ningún proceso.
         let pid = sistema.consultar_demonio().as_ref().and_then(pid_declarado);
         if let Some(pid) = pid {
             if sistema.terminar_proceso(pid) {
@@ -437,7 +436,7 @@ impl ServicioWindows {
                 }
             }
             // La consulta no llegó a hacerse (sin permiso, `reg` sin lanzar, tope vencido): no es
-            // un «no». Node decía «sin entrada» (D-742: Rust dice la verdad, con la causa).
+            // un «no»: se dice que no se pudo consultar, con la causa.
             LecturaRegistro::SinLeer(causa) => Registro {
                 registrado: false,
                 detalle: format!("no se pudo consultar el registro de Windows ({causa})"),

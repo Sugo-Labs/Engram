@@ -608,7 +608,7 @@ mod pruebas {
         std::fs::remove_dir_all(&raiz).unwrap();
     }
 
-    /// Un clon de desarrollo lanza también el ejecutable de su `bin/` (D-722; jamás `node`), y
+    /// Un clon de desarrollo lanza también el ejecutable de su `bin/` (jamás `node`), y
     /// una orden forzada por las opciones manda sobre la de la raíz.
     #[test]
     fn con_repositorio_el_cliente_lanza_su_ejecutable_y_una_orden_forzada_manda() {

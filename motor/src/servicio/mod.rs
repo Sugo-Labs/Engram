@@ -13,7 +13,7 @@
 //!   En producción es [`SistemaReal`]; en las pruebas, un doble que anota lo que se le pide.
 //!
 //! La ORDEN que lanza el supervisor es un parámetro ([`OrdenLanzada`]): `<raíz>/bin/engram
-//! demonio`, que elige `rutas::demonio` (D-722) para cualquier raíz.
+//! demonio`, que elige `rutas::demonio` para cualquier raíz.
 //!
 //! Un módulo por cometido:
 //!

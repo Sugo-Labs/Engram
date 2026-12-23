@@ -287,7 +287,7 @@ mod pruebas {
         assert!(inf.escrito && !inf.ya_existia);
         assert_eq!(inf.retiradas, ["ENGRAM_QWEN_GGUF", "MCP_MEMORY_DB"]);
         assert_eq!(inf.traducidas, ["ENGRAM_HOOK_LOG"]);
-        // Una clave retirada del catálogo (D-732) ya no es ruta conocida: viaja tal cual, sin
+        // Una clave retirada del catálogo ya no es ruta conocida: viaja tal cual, sin
         // fallar ni traducirse (nadie la lee).
         assert!(salida_tal_cual(
             &nueva,

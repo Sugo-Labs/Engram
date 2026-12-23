@@ -8,7 +8,7 @@
 //!
 //! Decisiones del traspaso:
 //!
-//! - No hay modo directo (D-2/D-3). Sin demonio, o con `ENGRAM_DAEMON=0`, el servidor
+//! - No hay modo directo. Sin demonio, o con `ENGRAM_DAEMON=0`, el servidor
 //!   sigue vivo y contesta con un error claro; la siguiente petición vuelve a intentar la
 //!   conexión (con arranque automático), de modo que un demonio que aparezca después se
 //!   aprovecha sin reiniciar el servidor.
@@ -73,7 +73,7 @@ fn esperas_por_defecto() -> Vec<Duration> {
 /// Relé hacia el demonio, compartible entre los hilos que atienden peticiones.
 pub struct Rele {
     opciones: crate::tuberia::Opciones,
-    /// `false` con `ENGRAM_DAEMON=0` (D-3): no se contacta con el demonio jamás.
+    /// `false` con `ENGRAM_DAEMON=0`: no se contacta con el demonio jamás.
     habilitado: bool,
     cliente: Mutex<Option<Arc<Cliente>>>,
     sesion: String,

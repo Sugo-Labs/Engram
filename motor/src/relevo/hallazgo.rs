@@ -20,10 +20,10 @@
 //!
 //! Una carpeta indicada expresamente MANDA SIEMPRE (un solo criterio para `engram relevo --desde`,
 //! `--trasladar-desde` y la búsqueda de `--hallar`): las demás 4.x que se vean no la sustituyen ni
-//! la vuelven ambigua; se devuelven aparte ([`Hallazgo::otras`]) para avisar de que existen. Antes
-//! el relevo las sumaba y, con dos 4.x visibles, `--desde` respondía «hay varias, indica cuál con
-//! --desde»: un callejón sin salida (D-738). Una indicada que no vale se descarta con su motivo y
-//! tampoco se sustituye por otra.
+//! la vuelven ambigua; se devuelven aparte ([`Hallazgo::otras`]) para avisar de que existen. Si se
+//! sumaran, con dos 4.x visibles `--desde` respondería «hay varias, indica cuál con --desde»: un
+//! callejón sin salida. Una indicada que no vale se descarta con su motivo y tampoco se sustituye
+//! por otra.
 //!
 //! Puerta pública: [`buscar`], [`Pistas`], [`Hallazgo`], [`InstalacionNode`], [`Evidencia`].
 

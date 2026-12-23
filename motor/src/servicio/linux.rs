@@ -47,16 +47,16 @@ enum Campo {
     Ruta,
 }
 
-/// Escapa `texto` para el `campo` de la unidad. ÚNICO dueño del escapado de systemd (M7-08).
+/// Escapa `texto` para el `campo` de la unidad. ÚNICO dueño del escapado de systemd.
 ///
 /// En `ExecStart=` también escapa `\` (a `\\`) y `"` (a `\"`): cada palabra va entre comillas y
-/// systemd interpreta ahí las secuencias con barra, así que una ruta con comillas cerraba la palabra
-/// antes de tiempo y una con barras perdía caracteres (M7-08; divergencia con Node en D-716). En
+/// systemd interpreta ahí las secuencias con barra, así que sin escapar, una ruta con comillas
+/// cerraría la palabra antes de tiempo y una con barras perdería caracteres (Node no los escapa). En
 /// los campos `Ruta` (sin comillas, sin secuencias de barra) esos caracteres son literales.
 ///
-/// Causa raíz: una raíz con `%` (`%h`, `%t`...) la expandía systemd como especificador y una con
-/// `$` (`$HOME`) en `ExecStart` se sustituía, así que el servicio arrancaba otra ruta. Las rutas
-/// normales no tienen ninguno de estos caracteres y salen idénticas a las de Node.
+/// También escapa `%` (`%h`, `%t`...), que systemd expande como especificador, y `$` (`$HOME`) en
+/// `ExecStart`, que sustituye: sin ello el servicio arrancaría otra ruta. Las rutas normales no
+/// tienen ninguno de estos caracteres y salen idénticas a las de Node.
 fn escapar_systemd(texto: &str, campo: Campo) -> String {
     let mut salida = String::with_capacity(texto.len());
     for c in texto.chars() {

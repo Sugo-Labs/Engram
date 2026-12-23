@@ -123,7 +123,7 @@ mod pruebas {
         d
     }
 
-    /// La orden es el ejecutable de Rust de `bin/` con `demonio`, con repositorio o sin él (D-722).
+    /// La orden es el ejecutable de Rust de `bin/` con `demonio`, con repositorio o sin él.
     #[test]
     fn la_orden_es_el_ejecutable_de_rust_con_repositorio_o_sin_el() {
         let exe = if cfg!(windows) {

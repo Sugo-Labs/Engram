@@ -24,7 +24,7 @@
 //! Dueño también de «¿tiene ya corpus la instalación nueva?» ([`examinar_destino`]): lo preguntan
 //! el relevo y la propuesta de `engram instalar`, y ninguno lo recalcula. Un corpus solo cuenta si
 //! tiene memorias: instalar sin trasladar deja una base creada y vacía, y contarla como corpus
-//! cerraba para siempre el camino de traer las memorias de la 4.x (D-737). Esa base vacía no se
+//! cerraría para siempre el camino de traer las memorias de la 4.x. Esa base vacía no se
 //! pisa ni se borra: se aparta junto a ella con un nombre fechado ([`apartar_vacia`]).
 //!
 //! Puerta pública: [`instantanea`], [`Resultado`], [`Hecha`], [`examinar_destino`], [`Destino`],

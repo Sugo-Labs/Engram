@@ -1124,7 +1124,7 @@ fn elegir(
             &format!("{} descartada: {motivo}.", dir.display()),
         );
     }
-    // La indicada con --desde manda (regla del hallazgo, D-738): las demás solo se nombran.
+    // La indicada con --desde manda (regla del hallazgo): las demás solo se nombran.
     if !otras.is_empty() {
         let nombres: Vec<String> = otras
             .iter()

@@ -37,8 +37,8 @@ static STATUS: Gramatica = Gramatica::nueva(
     "Estado: registrado + daemon respondiendo.",
 );
 
-/// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. Corregida respecto
-/// a Node (D-76 y R-10): nombra las órdenes de Rust y el mecanismo REAL de Windows (clave Run de
+/// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. A diferencia de
+/// Node, nombra las órdenes de Rust y el mecanismo REAL de Windows (clave Run de
 /// HKCU; no una tarea programada). `--json` solo cambia `status` (salida estructurada para
 /// consumidores de máquina: extensión del IDE, panel); en las demás órdenes se ignora, como en Node.
 pub static GRAMATICA: Gramatica = Gramatica::nueva(

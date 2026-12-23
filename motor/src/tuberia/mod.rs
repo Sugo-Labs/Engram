@@ -13,7 +13,7 @@
 //! - [`saludo`]: autenticación mutua con HMAC (reutilizable por el servidor).
 //! - `transporte`: tubería con nombre superpuesta en Windows, socket Unix en el resto.
 //! - [`sesion`]: una conexión autenticada, mapa de pendientes e hilo lector.
-//! - [`arranque`]: lanzamiento desligado del demonio (qué demonio lo decide `rutas::demonio`: D-722).
+//! - [`arranque`]: lanzamiento desligado del demonio (qué demonio lo decide `rutas::demonio`).
 //! - [`cliente`]: descubrimiento, reconexión y política de reintentos.
 //!
 //! Uso típico:

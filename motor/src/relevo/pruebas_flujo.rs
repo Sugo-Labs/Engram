@@ -1347,9 +1347,9 @@ fn destino_dentro_de_node_o_ajeno_se_rechaza_antes_de_escribir_y_sin_nodo_o_con_
     }
 }
 
-/// Criterio único (D-738): la carpeta indicada con `--desde` manda aunque otras 4.x se vean por
-/// otras pistas; antes eso era «hay varias, indica cuál con --desde», un callejón sin salida
-/// para quien tiene dos 4.x. Las otras se nombran en una línea de aviso.
+/// Criterio único: la carpeta indicada con `--desde` manda aunque otras 4.x se vean por otras
+/// pistas; responder «hay varias, indica cuál con --desde» sería un callejón sin salida para
+/// quien tiene dos 4.x. Las otras se nombran en una línea de aviso.
 #[test]
 fn con_desde_manda_la_indicada_aunque_haya_otras_a_la_vista_y_se_avisa_de_ellas() {
     let b = Banco::nuevo();

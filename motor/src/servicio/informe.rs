@@ -3,8 +3,8 @@
 //! de la rama `--json` de `bin/service.js`.
 //!
 //! Todo son funciones puras sobre un [`Estado`]: pintar no consulta nada, así que se prueba sin
-//! sistema ni demonio. El JSON y el texto son salidas ALTERNATIVAS (D-77, R-19): mezclarlas
-//! rompería el `JSON.parse` del consumidor, que es exactamente lo que le pasaba a Node en Linux.
+//! sistema ni demonio. El JSON y el texto son salidas ALTERNATIVAS: mezclarlas
+//! rompería el `JSON.parse` del consumidor.
 //!
 //! Puerta pública: [`pintar_estado`], [`estado_json`], [`formatear_uptime`], [`sesiones_conectadas`],
 //! [`aviso_sesiones_al_parar`]. El tamaño legible
@@ -85,7 +85,7 @@ fn verdadero(v: Option<&Valor>, nombre: &str) -> bool {
 /// El informe de `status` tal como lo pintaba Node, con su línea final opcional (`recordatorio`).
 ///
 /// `plataforma` es el nombre legible del sistema (`windows`, `linux`, `macos`). Las órdenes
-/// que nombra el texto son las de Rust (`engram servicio ...`, D-76).
+/// que nombra el texto son las de Rust (`engram servicio ...`).
 pub fn pintar_estado(
     p: &Paleta,
     plataforma: &str,

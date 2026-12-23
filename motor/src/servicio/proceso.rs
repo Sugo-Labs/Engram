@@ -26,7 +26,7 @@ pub fn lanzar(
     let (status, stderr) = match r.desenlace {
         Desenlace::Termino(codigo) => (codigo, r.stderr),
         Desenlace::NoEncontrado | Desenlace::Fallo => (None, r.stderr),
-        // Texto propio (D-5): el de Node era el de V8.
+        // Texto propio: el de Node era el de V8.
         Desenlace::Vencio => (
             None,
             format!(

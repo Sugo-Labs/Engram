@@ -1,10 +1,9 @@
 //! Lado servidor del transporte de Windows: la tubería con nombre del demonio.
 //!
-//! Decisiones de seguridad (D-50, detalle del descriptor en
+//! Decisiones de seguridad (detalle del descriptor en
 //! [`super::seguridad`]):
 //!
-//! - ACL explícita: solo el usuario del proceso. El demonio de Node dejaba el DACL por
-//!   defecto (punto abierto de su especificación).
+//! - ACL explícita: solo el usuario del proceso, no el DACL por defecto.
 //! - `PIPE_REJECT_REMOTE_CLIENTS`: una tubería con nombre es también un recurso de red
 //!   (SMB); un demonio local no tiene motivo para atender a otras máquinas.
 //! - `FILE_FLAG_FIRST_PIPE_INSTANCE` en la PRIMERA instancia: si ya existe una tubería con

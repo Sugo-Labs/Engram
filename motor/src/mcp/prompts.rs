@@ -3,10 +3,10 @@
 //! UNA FUENTE, DOS PUERTAS: el protocolo se escribe en `.claude/skills/<nombre>/SKILL.md` del
 //! repositorio (lo descubre Claude Code en un clon) y este módulo lo sirve además como prompt MCP
 //! a cualquier cliente. No hay copia ni lectura de disco en ejecución: el ejecutable lleva
-//! incrustados esos mismos ficheros al compilar ([`crate::recursos::skills`], D-603), así que una
+//! incrustados esos mismos ficheros al compilar ([`crate::recursos::skills`]), así que una
 //! instalación sin repositorio sirve exactamente lo mismo; editar un skill exige recompilar (como
-//! los demás datos de producto). Node los leía del disco en cada petición. El servidor no ejecuta el protocolo, solo
-//! entrega el texto (cero-LLM, cero-red).
+//! los demás datos de producto). El servidor no ejecuta el protocolo, solo entrega el texto
+//! (cero-LLM, cero-red).
 //!
 //! Puerta pública: [`listar`], [`obtener`].
 

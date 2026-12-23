@@ -11,7 +11,7 @@
 //! 1. `--desde` y las señales de siempre ([`hallazgo::buscar`]): mandan.
 //! 2. El sello de la instalación destino: la raíz de origen de un relevo ya hecho, si sigue en disco.
 //!
-//! Con `--desde` no se consulta nada más: la indicada manda siempre (D-738, ver [`hallazgo`]).
+//! Con `--desde` no se consulta nada más: la indicada manda siempre (ver [`hallazgo`]).
 //! Varias candidatas distintas no se resuelven aquí: quien llama las lista y pide `--desde` (el
 //! relevo nunca elige a ciegas ni funde corpus).
 //!

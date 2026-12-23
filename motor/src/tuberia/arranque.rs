@@ -1,8 +1,8 @@
 //! Arranque automático del demonio cuando nadie escucha (contrato §6.2).
 //!
-//! QUÉ se lanza lo decide `rutas::demonio::Demonio` (el ejecutable de Rust de `<raíz>/bin/`,
-//! D-722): este módulo solo recibe el programa y los argumentos ya resueltos y los lanza, con la
-//! raíz como directorio de trabajo.
+//! QUÉ se lanza lo decide `rutas::demonio::Demonio` (el ejecutable de Rust de `<raíz>/bin/`):
+//! este módulo solo recibe el programa y los argumentos ya resueltos y los lanza, con la raíz como
+//! directorio de trabajo.
 //!
 //! El demonio se lanza DESLIGADO del proceso que lo pide, sin ventana ni
 //! entradas/salidas, porque debe sobrevivir a un hook de vida corta: en Windows con
