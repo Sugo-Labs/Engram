@@ -450,6 +450,39 @@ pub(super) fn orden_de_cierre(ruta: &Path) -> String {
     )
 }
 
+/// Apaga en este proceso los privilegios de copia y restauración: con ellos, el modo en que se abren
+/// las carpetas se salta toda denegación. Un administrador los hereda encendidos de Git Bash.
+#[cfg(test)]
+pub(super) fn soltar_privilegios_de_copia() {
+    use crate::tuberia::transporte::windows::ffi::{
+        AdjustTokenPrivileges, GetCurrentProcess, Manejador, OpenProcessToken,
+    };
+    const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+    const SE_BACKUP_PRIVILEGE: u32 = 17;
+    const SE_RESTORE_PRIVILEGE: u32 = 18;
+    // `TOKEN_PRIVILEGES`: cuántos y, de cada uno, su número en dos mitades y su estado (0, apagado).
+    let apagados: [u32; 7] = [2, SE_BACKUP_PRIVILEGE, 0, 0, SE_RESTORE_PRIVILEGE, 0, 0];
+    let mut token = std::ptr::null_mut();
+    // SAFETY: el seudomanejador del proceso no se cierra; `token` es una variable local viva.
+    let abierto =
+        unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) };
+    assert_ne!(abierto, 0, "{}", io::Error::last_os_error());
+    let token = Manejador(token);
+    // SAFETY: `token` está abierto con ese permiso; `apagados` tiene la forma de `TOKEN_PRIVILEGES`
+    // con dos entradas y vive durante la llamada; el estado anterior no se pide.
+    let hecho = unsafe {
+        AdjustTokenPrivileges(
+            token.0,
+            0,
+            apagados.as_ptr().cast(),
+            0,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_ne!(hecho, 0, "{}", io::Error::last_os_error());
+}
+
 #[cfg(test)]
 mod pruebas {
     #[test]

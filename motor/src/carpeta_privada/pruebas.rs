@@ -209,12 +209,19 @@ fn un_permiso_ajeno_dentro_de_una_carpeta_cerrada_se_ve_y_se_quita() {
     assert!(ambito.examinar(true).de_fiar());
 }
 
+/// Niega un derecho hasta al dueño, y que valga también si las pruebas las lanza un administrador.
+#[cfg(windows)]
+fn negar_al_dueno(ruta: &Path, derecho: &str) {
+    sistema::soltar_privilegios_de_copia();
+    // `/L`: en un enlace, el propio enlace.
+    icacls(ruta, &["/deny", &format!("*S-1-3-4:({derecho})"), "/L"]);
+}
+
 /// El dueño conserva siempre el derecho a leer los permisos, salvo que haya una entrada OWNER RIGHTS
 /// (S-1-3-4): con ella se reproduce, sin otra cuenta, la carpeta cuyo dueño deja fuera al usuario.
 #[cfg(windows)]
 fn negar_ver_permisos(ruta: &Path) {
-    // `/L`: en un enlace, el propio enlace.
-    icacls(ruta, &["/deny", "*S-1-3-4:(RC)", "/L"]);
+    negar_al_dueno(ruta, "RC");
     let s = std::process::Command::new("icacls")
         .arg(ruta)
         .arg("/L")
@@ -414,7 +421,7 @@ fn en_una_carpeta_que_no_se_deja_cerrar_lo_de_dentro_se_cierra_igual() {
     let datos = raiz.join("data");
     abrir_a_otros(&datos);
     // OWNER RIGHTS sin `WRITE_DAC`: ni el dueño puede cambiar la lista.
-    icacls(&datos, &["/deny", "*S-1-3-4:(WDAC)"]);
+    negar_al_dueno(&datos, "WDAC");
     let hecho = Ambito::de_la_instalacion(&raiz)
         .con_base(&datos.join("memories.db"))
         .asegurar(Esfuerzo::Arranque);

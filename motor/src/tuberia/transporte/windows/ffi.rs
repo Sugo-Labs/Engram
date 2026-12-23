@@ -282,7 +282,8 @@ pub fn utf16_nul(texto: &str) -> Vec<u16> {
     texto.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-// El descriptor en texto: solo para que las pruebas lean lo que de verdad quedó puesto.
+// Solo para las pruebas: el descriptor en texto, para leer lo que de verdad quedó puesto, y los
+// privilegios del proceso.
 #[cfg(test)]
 #[link(name = "advapi32")]
 extern "system" {
@@ -292,5 +293,13 @@ extern "system" {
         informacion: u32,
         texto: *mut *mut u16,
         tamano: *mut u32,
+    ) -> i32;
+    pub fn AdjustTokenPrivileges(
+        token: Handle,
+        quitar_todos: i32,
+        nuevos: *const c_void,
+        largo_anteriores: u32,
+        anteriores: *mut c_void,
+        devuelto: *mut u32,
     ) -> i32;
 }
