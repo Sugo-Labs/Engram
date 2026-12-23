@@ -103,7 +103,7 @@ function embedder(emb = {}) {
       `**Fichero GGUF**\n`
       + `- Ruta:\n${code(emb.gguf)}\n`
       + `- Tamaño: **${esc(fmtBytes(emb.gguf_bytes))}**`
-      + (emb.gguf_bytes == null ? ' _(aún no descargado; se baja en el primer arranque)_' : ''),
+      + (emb.gguf_bytes == null ? ' _(aún no descargado; lo descarga `engram preparar`)_' : ''),
     );
   }
   bloques.push('_Ficha de `admin.status.embedder` — metadatos leídos de disco/env SIN cargar el modelo._');

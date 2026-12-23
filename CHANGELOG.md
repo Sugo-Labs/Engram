@@ -13,6 +13,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **Una misma base abierta a la vez desde Windows y desde WSL ya no pierde memorias.** Los dos demonios no se veían y uno borraba lo que guardaba el otro sin ningún error. Ahora el segundo se niega a abrirla y el asistente dice por qué y qué hacer, y `engram verificar` avisa si usas desde Linux una base que está en un disco de Windows. Hace falta esta versión en los dos lados: una anterior en Windows sigue sin ver a la de Linux.
 - En Linux y macOS, el demonio se cierra también si le han borrado la carpeta de su conexión. Antes se quedaba colgado hasta que el sistema lo mataba.
 - El registro del canario ya no crece sin fin: al llegar a 32 MB se guarda al lado con `.1` y empieza uno nuevo. `engram canario` y `engram afinar` leen los dos.
+- El panel, el `.env` y la extensión de VS Code dicen que los modelos los descarga `engram preparar`. Antes aseguraban que se bajaban solos al primer arranque, y no es así.
 
 ## [5.2.0] — 2026-12-23
 

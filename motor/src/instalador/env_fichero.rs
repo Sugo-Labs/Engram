@@ -402,7 +402,7 @@ pub fn generar_env(api_key: Option<&str>, gpu: bool, iso: &str) -> Result<String
         "\n# ── Overrides opcionales (descomenta si sabes qué haces) {}\n\
          # MCP_MEMORY_DB=/ruta/absoluta/al.db\n\
          # MCP_MEMORY_HOOK_EXPAND_ENTITIES=1   # grafo de entidades (canary, en evaluación)\n\
-         # ENGRAM_QWEN_GGUF=/ruta/al/modelo.gguf  # GGUF del embebedor (default: data/models/Qwen3-Embedding-0.6B-Q8_0.gguf, auto-descargado)\n\
+         # ENGRAM_QWEN_GGUF=/ruta/al/modelo.gguf  # GGUF del embebedor (default: data/models/Qwen3-Embedding-0.6B-Q8_0.gguf, lo descarga `engram preparar`)\n\
          # ENGRAM_HOOK_LOG=off           # canary: default data/hook.log; off=desactivar, o ruta propia\n\
          # ENGRAM_UNLOAD_GRACE_MIN=5     # minutos sin clientes antes de descargar los modelos (ENGRAM_UNLOAD_IDLE)\n\
          # ENGRAM_TELEMETRY_DIR=/otra/ruta      # buzón de telemetría: default data/telemetry-buzon (si está clonado)\n",
