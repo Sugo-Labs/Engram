@@ -28,6 +28,7 @@ use crate::actualizador::version::Version;
 use crate::actualizador::vuelta::copia_obligatoria;
 use crate::almacen::esquema::{esquema_de_fichero, hacer_copia_previa};
 use crate::cifra::Huella;
+use crate::instalador::orden_en_path::orden_del_proceso;
 use std::path::{Path, PathBuf};
 
 /// Tope de transiciones de una pasada. El recorrido más largo (reanudar una prueba que falla y
@@ -153,7 +154,8 @@ fn instalar_sin_cerrojo(
     puertos.hito(Hito::CerrojoSoltado)?;
     if let Err(e) = puertos.instalar(inst.bin.ejecutable()) {
         let aviso = format!(
-            "no se pudo revisar la integración con los clientes ({e}); ejecuta `engram instalar --apply`"
+            "no se pudo revisar la integración con los clientes ({e}); ejecuta `{}`",
+            orden_del_proceso(&inst.raiz, "instalar --apply")
         );
         if let Desenlace::Actualizada { avisos, .. } = &mut desenlace {
             avisos.push(aviso);
@@ -311,7 +313,8 @@ impl Pasada<'_> {
                 None => Estado::Salir(Salida::Fin(Desenlace::AlDia(actual))),
                 Some(_) => sin_tocar(format!(
                     "la versión pedida (v{publicada}) no es mayor que la instalada (v{actual}); \
-                     para volver atrás usa `engram actualizar --volver`"
+                     para volver atrás usa `{}`",
+                    orden_del_proceso(&self.inst.raiz, "actualizar --volver")
                 )),
             });
         }
@@ -490,8 +493,8 @@ impl Pasada<'_> {
         );
         if let Err(motivo) = self.parar_con_confirmacion(&pregunta) {
             return Ok(sin_tocar(format!(
-                "{motivo}; la actualización sigue pendiente de prueba: \
-                 `engram actualizar --recuperar`"
+                "{motivo}; la actualización sigue pendiente de prueba: `{}`",
+                orden_del_proceso(&self.inst.raiz, "actualizar --recuperar")
             )));
         }
         self.puertos.hito(Hito::DemonioParado)?;

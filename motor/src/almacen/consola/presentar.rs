@@ -66,12 +66,14 @@ fn por_espacio(valores: [u64; 2]) -> Valor {
 // ── estado ──────────────────────────────────────────────────────────────────────────────
 
 /// `estado`: texto humano.
-pub(super) fn estado_texto(s: &SaludAlmacen, demonio_vivo: bool, p: &Paleta) -> String {
+pub(super) fn estado_texto(
+    s: &SaludAlmacen,
+    demonio_vivo: bool,
+    p: &Paleta,
+    migrar: &str,
+) -> String {
     let al_dia = if s.necesita_migracion {
-        format!(
-            "{}falta migrar{} (`engram almacen migrar`)",
-            p.yellow, p.reset
-        )
+        format!("{}falta migrar{} (`{migrar}`)", p.yellow, p.reset)
     } else {
         format!("{}al día{}", p.green, p.reset)
     };
@@ -148,7 +150,7 @@ fn marca(ok: bool, p: &Paleta) -> String {
 }
 
 /// `verificar`: texto humano.
-pub(super) fn verificacion_texto(i: &InformeVerificacion, p: &Paleta) -> String {
+pub(super) fn verificacion_texto(i: &InformeVerificacion, p: &Paleta, preparar: &str) -> String {
     let mut t = format!(
         "{}Verificación{} (esquema {}, {} ms)\n",
         p.bold, p.reset, i.version_esquema, i.milisegundos
@@ -206,7 +208,7 @@ pub(super) fn verificacion_texto(i: &InformeVerificacion, p: &Paleta) -> String 
     if let Some(n) = i.sin_vector.filter(|n| *n > 0) {
         aviso(
             &mut t,
-            format!("{n} memorias activas sin vector (las rellena `engram preparar`)"),
+            format!("{n} memorias activas sin vector (las rellena `{preparar}`)"),
         );
     }
     t.push_str(&format!(

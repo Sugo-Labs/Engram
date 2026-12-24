@@ -73,6 +73,7 @@ use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::colores::Paleta;
 use crate::config::Config;
 use crate::error::{ErrorAlmacen, ErrorTuberia};
+use crate::instalador::orden_en_path::orden_del_proceso;
 use crate::modelos::Proveedores;
 use crate::rutas::Rutas;
 use crate::tuberia::{Cliente, Opciones as OpcionesTuberia, TipoCliente};
@@ -91,7 +92,7 @@ pub struct Entorno<'a> {
     /// ¿Hay un demonio con esta base abierta?
     pub demonio_vivo: &'a dyn Fn(&Path) -> bool,
     /// Carpeta de datos de la instalación (`<raíz>/data`, donde viven los anclajes del embebedor),
-    /// o `None` si no se localiza la raíz. La usan las subórdenes que derivan umbrales.
+    /// o `None` si no se localiza la raíz. La usan las subórdenes que derivan umbrales y [`Entorno::orden`].
     pub dir_datos: &'a dyn Fn() -> Option<PathBuf>,
     /// Reloj (`Date.now()`): marca las escrituras y mide las duraciones que se imprimen. Es un
     /// puntero a función porque `Opciones::reloj` lo es.
@@ -410,7 +411,7 @@ fn ejecutar_suborden(
                 a,
                 out,
                 || linea_json(&presentar::estado_json(&salud, vivo)),
-                || presentar::estado_texto(&salud, vivo, p),
+                || presentar::estado_texto(&salud, vivo, p, &entorno.orden("almacen migrar")),
             );
             Ok(0)
         }
@@ -421,7 +422,7 @@ fn ejecutar_suborden(
                 a,
                 out,
                 || linea_json(&presentar::verificacion_json(&informe)),
-                || presentar::verificacion_texto(&informe, p),
+                || presentar::verificacion_texto(&informe, p, &entorno.orden("preparar")),
             );
             Ok(i32::from(!informe.es_correcto()))
         }
@@ -441,8 +442,10 @@ fn ejecutar_suborden(
             if (entorno.demonio_vivo)(ruta) {
                 let _ = writeln!(
                     err,
-                    "{}✗{} hay un demonio con esta base abierta: páralo (`engram servicio stop`) y repite; migrar retira tablas que un demonio de Node seguiría usando",
-                    p.red, p.reset
+                    "{}✗{} hay un demonio con esta base abierta: páralo (`{}`) y repite; migrar retira tablas que un demonio de Node seguiría usando",
+                    p.red,
+                    p.reset,
+                    entorno.orden("servicio stop")
                 );
                 return Ok(1);
             }
@@ -477,6 +480,17 @@ fn sondear_demonio(ruta: &Path, config: &Config) -> bool {
         }
         Err(ErrorTuberia::SinDaemon(_)) => false,
         Err(_) => true,
+    }
+}
+
+impl Entorno<'_> {
+    /// Cómo se teclea `engram <resto>` para la instalación de [`Entorno::dir_datos`]
+    /// (`instalador::orden_en_path`); sin raíz, el nombre a secas.
+    pub fn orden(&self, resto: &str) -> String {
+        match (self.dir_datos)().as_deref().and_then(Path::parent) {
+            Some(raiz) => orden_del_proceso(raiz, resto),
+            None => format!("engram {resto}"),
+        }
     }
 }
 

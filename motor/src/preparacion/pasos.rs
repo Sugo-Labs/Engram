@@ -12,6 +12,7 @@ use crate::almacen::estadisticas::estadisticas;
 use crate::almacen::{Almacen, ModoAlmacen};
 use crate::herramientas::consulta::reparar_corpus;
 use crate::instalador::consola::Consola;
+use crate::instalador::orden_en_path::orden;
 use crate::json::Valor;
 use crate::rutas::Rutas;
 use crate::salud::{diagnosticar, Estado, HechosCorpus, Informe, Mundo};
@@ -161,29 +162,33 @@ pub fn validar(p: &Preparacion, numeracion: &mut Numeracion, consola: &mut Conso
                 consola.linea(&format!("  {icono} {}", c.etiqueta));
             }
             consola.linea(&format!("\n  {}", informe.resumen()));
-            for texto in lineas_de_cierre(&informe) {
+            for texto in lineas_de_cierre(&informe, &orden(p.entorno, "preparar")) {
                 consola.linea(&format!("  {texto}"));
             }
         }
         Err(e) => consola.linea(&format!("  No se pudo validar (¿BD/modelo?): {e}")),
     }
-    consola.linea(
-        "\n  Más chequeos: `engram doctor` (entorno) · `engram almacen estadisticas` (corpus).",
-    );
+    consola.linea(&format!(
+        "\n  Más chequeos: `{}` (entorno) · `{}` (corpus).",
+        orden(p.entorno, "doctor"),
+        orden(p.entorno, "almacen estadisticas")
+    ));
     consola.linea("  Reinicia el cliente MCP: las tools y los hooks se cargan al ARRANCAR.");
 }
 
 /// Lo que `preparar` dice cuando una validación queda rota (a mano, con los bloques de config
-/// pegables más arriba): es la frase de Node y la que fija la prueba de paridad.
-const ROJO_AL_PREPARAR: &str = "Pega la config de arriba, reinicia el cliente y re-ejecuta `engram preparar` para confirmar verde.";
+/// pegables más arriba): la frase de Node, con la orden tal como se teclea en este equipo.
+fn rojo_al_preparar(preparar: &str) -> String {
+    format!("Pega la config de arriba, reinicia el cliente y re-ejecuta `{preparar}` para confirmar verde.")
+}
 
 /// Las líneas de cierre de la validación: las decide el dueño de la regla (el cierre del
 /// instalador) para que cada clase de rojo diga lo mismo aquí que allí; este paso solo aporta su
 /// frase de «repite» y imprime sin iconos de nivel.
-fn lineas_de_cierre(informe: &Informe) -> Vec<&'static str> {
-    crate::instalador::presentacion::cierre_de_validacion(informe, ROJO_AL_PREPARAR)
+fn lineas_de_cierre(informe: &Informe, preparar: &str) -> Vec<String> {
+    crate::instalador::presentacion::cierre_de_validacion(informe, &rojo_al_preparar(preparar))
         .into_iter()
-        .map(|(_, texto)| texto)
+        .map(|(_, texto)| texto.to_string())
         .collect()
 }
 
@@ -225,15 +230,16 @@ mod pruebas {
     /// del cierre del instalador, y ahora lo decide el mismo dueño.
     #[test]
     fn lo_que_queda_por_hacer_no_manda_repetir_preparar() {
-        let texto = |i: &Informe| lineas_de_cierre(i).join("\n");
+        let texto = |i: &Informe| lineas_de_cierre(i, "engram preparar").join("\n");
+        let rojo = rojo_al_preparar("engram preparar");
         assert_eq!(texto(&informe(false, false)), "");
         let por_hacer = texto(&informe(true, false));
         assert!(por_hacer.contains("QUEDA ESTO POR HACER"), "{por_hacer}");
         assert!(!por_hacer.contains("engram preparar"), "{por_hacer}");
-        assert_eq!(texto(&informe(false, true)), ROJO_AL_PREPARAR);
+        assert_eq!(texto(&informe(false, true)), rojo);
         let ambas = texto(&informe(true, true));
         assert!(
-            ambas.contains(ROJO_AL_PREPARAR) && ambas.contains("QUEDA ESTO POR HACER"),
+            ambas.contains(&rojo) && ambas.contains("QUEDA ESTO POR HACER"),
             "{ambas}"
         );
     }

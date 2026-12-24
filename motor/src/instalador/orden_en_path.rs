@@ -30,7 +30,8 @@
 //! personal inventado (un banco de pruebas que lance el ejecutable real no debe tocarlo).
 //!
 //! Puerta pública: [`MundoPath`], [`ValorPath`], [`planificar`], [`aplicar`],
-//! [`planificar_retirada`], [`aplicar_retirada`], [`orden`], [`nota_de_cierre`], [`orden_del_proceso`].
+//! [`planificar_retirada`], [`aplicar_retirada`], [`orden`], [`nota_de_cierre`], [`orden_del_proceso`],
+//! [`orden_de_este_ejecutable`].
 
 use super::accion::{Accion, Cierre, Efecto, Tipo};
 use super::consola::Nivel;
@@ -38,6 +39,7 @@ use super::contexto::Contexto;
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{nombre_base, norm_path};
+use crate::rutas::Rutas;
 use crate::tuberia::Plataforma;
 use std::path::Path;
 
@@ -710,6 +712,15 @@ pub fn orden_del_proceso(raiz: &Path, resto: &str) -> String {
         super::version_claude::ejecutor_claude_real(),
     ) {
         Ok(entorno) => orden(&entorno, resto),
+        Err(_) => format!("engram {resto}"),
+    }
+}
+
+/// [`orden_del_proceso`] para la instalación de este ejecutable, para quien no tiene ni [`Entorno`]
+/// ni raíz a mano. Sin raíz localizable, el nombre a secas.
+pub fn orden_de_este_ejecutable(resto: &str) -> String {
+    match Rutas::detectar() {
+        Ok(rutas) => orden_del_proceso(rutas.raiz(), resto),
         Err(_) => format!("engram {resto}"),
     }
 }

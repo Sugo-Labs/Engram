@@ -68,7 +68,10 @@ fn leer_corpus(ruta: &Path, entorno: &Entorno<'_>) -> Result<Corpus, String> {
     // aún no tiene las tablas de vectores que cuenta la cobertura: sin esta salida el informe
     // daba el error crudo de SQLite («no such table: memory_vectors_lesson»).
     if almacen.origen() == OrigenCarga::Vec0 {
-        return Err("base sin migrar: ejecuta `engram almacen migrar`".to_owned());
+        return Err(format!(
+            "base sin migrar: ejecuta `{}`",
+            entorno.orden("almacen migrar")
+        ));
     }
     almacen.leer(Corpus::leer).map_err(|e| e.mensaje_cliente())
 }
@@ -117,7 +120,8 @@ pub fn ejecutar(
             escribir_sangrado(&d.a_json()).unwrap_or_else(|_| "{}".to_owned())
         );
     } else {
-        let _ = write!(out, "{}", texto::informe(&d, p));
+        let reindexar = entorno.orden("almacen reindexar");
+        let _ = write!(out, "{}", texto::informe(&d, p, &reindexar));
     }
     0
 }

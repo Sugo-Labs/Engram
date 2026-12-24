@@ -10,6 +10,7 @@
 use crate::adn::Adn;
 use crate::instalador::entorno::Entorno;
 use crate::instalador::hooks_claude::{hooks_claude_code, DefinicionHook};
+use crate::instalador::orden_en_path::orden;
 use crate::instalador::ordenes_propias::{servidor_mcp, CLAVE_SERVIDOR_MCP};
 use crate::json::{escribir_sangrado, Objeto, Valor};
 use std::path::Path;
@@ -79,11 +80,17 @@ pub fn texto(entorno: &Entorno) -> Result<Vec<String>, String> {
         bloque_mcp(entorno)?,
         "\n  ~/.claude/settings.json  →  clave \"hooks\" (merge, conserva los hooks existentes):".into(),
         bloque_hooks(entorno)?,
-        "\n  Atajo (Claude Code): en vez de pegar a mano, `engram instalar` cablea MCP + hooks".into(),
+        format!(
+            "\n  Atajo (Claude Code): en vez de pegar a mano, `{}` cablea MCP + hooks",
+            orden(entorno, "instalar")
+        ),
         "  de forma idempotente y valida la instalación al final (health).".into(),
         // Antigravity tiene hooks nativos y el instalador se los cablea: mandarlo aquí al carril
         // PULL era decirle a su usuario que no hay nada que cablear.
-        "\n  Antigravity: carril PUSH propio. `engram instalar --apply` cablea en".into(),
+        format!(
+            "\n  Antigravity: carril PUSH propio. `{}` cablea en",
+            orden(entorno, "instalar --apply")
+        ),
         "  ~/.gemini/config/hooks.json SessionStart, PreInvocation, PostToolUse y Stop.".into(),
         "\n  Clientes SIN inyección (Gemini-nativo, Cursor, Windsurf): carril PULL.".into(),
         "  Registra el MCP igual (bloque mcpServers) y deja que lean AGENTS.md (lo genera el instalador).".into(),

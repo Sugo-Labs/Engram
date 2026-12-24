@@ -47,6 +47,7 @@ use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::carpeta_privada::Esfuerzo;
 use crate::consola::instalacion::config_de_consola_del_proceso;
 use crate::consola::respuesta::{interpretar, Respuesta};
+use crate::instalador::orden_en_path::orden_de_este_ejecutable;
 use crate::json::{escribir, objeto, Objeto, Valor};
 use crate::rutas::Rutas;
 use std::io::{BufRead, IsTerminal, Write};
@@ -208,6 +209,8 @@ pub struct Mundo<'a> {
     pub entrada: &'a mut dyn BufRead,
     /// ¿La entrada es un terminal? Sin terminal no se pregunta (y se sigue).
     pub terminal: bool,
+    /// Cómo se teclea `engram <resto>` en este equipo (`instalador::orden_en_path`).
+    pub orden: &'a dyn Fn(&str) -> String,
 }
 
 /// Ejecuta la orden. Escribe en `out`/`err` y devuelve el código de salida.
@@ -225,7 +228,7 @@ pub fn ejecutar(
         Err(codigo) => return codigo,
     };
     if a.comprobar {
-        return comprobar(&a, mundo.instalada, mundo.comprobar, out, err);
+        return comprobar(&a, &mundo, out, err);
     }
     if a.diario {
         return diario(&a, mundo.diario, out);
@@ -349,14 +352,9 @@ fn extension_json(d: &DesenlaceExtension) -> String {
 }
 
 /// `--comprobar`: veredicto y código.
-fn comprobar(
-    a: &Argumentos,
-    instalada: Version,
-    comprobar: &dyn Fn() -> Resultado,
-    out: &mut dyn Write,
-    err: &mut dyn Write,
-) -> i32 {
-    let resultado = comprobar();
+fn comprobar(a: &Argumentos, mundo: &Mundo<'_>, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
+    let instalada = mundo.instalada;
+    let resultado = (mundo.comprobar)();
     if a.json {
         let _ = writeln!(out, "{}", a_json(&resultado, instalada));
     } else if !a.silencioso {
@@ -367,8 +365,8 @@ fn comprobar(
             Resultado::HayNueva(v) => {
                 let _ = writeln!(
                     out,
-                    "Hay una versión nueva: v{v} (instalada: v{instalada}). \
-                     Actualiza con `engram actualizar`."
+                    "Hay una versión nueva: v{v} (instalada: v{instalada}). Actualiza con `{}`.",
+                    (mundo.orden)("actualizar")
                 );
             }
             Resultado::NoSePudo(m) => {
@@ -594,6 +592,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             flujo: &mut flujo,
             entrada: &mut entrada,
             terminal,
+            orden: &orden_de_este_ejecutable,
         },
         &mut std::io::stdout(),
         &mut std::io::stderr(),
@@ -733,6 +732,7 @@ mod pruebas {
                 flujo: &mut flujo,
                 entrada: &mut entrada,
                 terminal,
+                orden: &|resto| format!("<engram> {resto}"),
             },
             &mut out,
             &mut err,
@@ -762,7 +762,9 @@ mod pruebas {
         let (c, o, e) = lanzar(&["--comprobar"], Resultado::HayNueva(v("5.1.0")));
         assert_eq!(c, 1);
         assert!(
-            o.contains("v5.1.0") && o.contains("instalada: v5.0.0"),
+            o.contains("v5.1.0")
+                && o.contains("instalada: v5.0.0")
+                && o.contains("`<engram> actualizar`"),
             "{o}"
         );
         assert!(e.is_empty());

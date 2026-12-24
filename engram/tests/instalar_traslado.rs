@@ -231,11 +231,7 @@ fn sin_trasladar_instala_deja_node_intacto_y_da_la_orden_del_relevo() {
     let antes = huella_arbol(&c.nodo());
     let o = c.instalar(&["--apply", "--sin-trasladar"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
-    assert!(
-        stdout_de(&o).contains("engram relevo --desde"),
-        "{}",
-        texto_de(&o)
-    );
+    assert!(stdout_de(&o).contains("relevo --desde"), "{}", texto_de(&o));
     assert_eq!(huella_arbol(&c.nodo()), antes, "Node intacto byte a byte");
     let raiz = c.destino();
     assert!(raiz.join("bin").join(nombre_exe()).is_file());
@@ -432,7 +428,7 @@ fn la_instalacion_normal_sin_en_solo_anade_la_linea_del_relevo() {
     let o = c.lanzar(&instalado, &["instalar", "--apply"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto_de(&o));
     let salida = stdout_de(&o);
-    assert!(salida.contains("engram relevo --desde"), "{salida}");
+    assert!(salida.contains("relevo --desde"), "{salida}");
     assert!(!salida.contains("[s/n]"), "{salida}");
 }
 

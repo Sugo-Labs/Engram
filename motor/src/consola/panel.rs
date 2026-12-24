@@ -44,6 +44,7 @@ use crate::config::Config;
 use crate::consola::instalacion::config_de_consola_del_proceso;
 use crate::demonio::accesos::ClaveDeAcceso;
 use crate::error::ErrorTuberia;
+use crate::instalador::orden_en_path::orden_de_este_ejecutable;
 use crate::json::Valor;
 use crate::json::{escribir, objeto};
 use crate::plazos::limite_tras;
@@ -96,6 +97,8 @@ pub struct Mundo<'a> {
     pub espera_arranque: Duration,
     /// Pausa entre sondeos (las pruebas la acortan).
     pub pausa: Duration,
+    /// Cómo se teclea `engram <resto>` en este equipo (`instalador::orden_en_path`).
+    pub orden: &'a dyn Fn(&str) -> String,
 }
 
 /// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda.
@@ -216,16 +219,18 @@ pub fn ejecutar(
                     let _ = writeln!(
                         out,
                         "Panel abierto en el navegador: {}\nSi no lo ves, \
-                         `engram panel --no-open` te da una dirección para abrirlo tú.",
-                        direccion_base(puerto)
+                         `{}` te da una dirección para abrirlo tú.",
+                        direccion_base(puerto),
+                        (mundo.orden)("panel --no-open")
                     );
                     0
                 }
                 Err(e) => {
                     let _ = writeln!(
                         err,
-                        "No se pudo abrir el navegador: {e}. Pide la dirección con `engram panel \
-                         --no-open` y ábrela tú."
+                        "No se pudo abrir el navegador: {e}. Pide la dirección con `{}` y ábrela \
+                         tú.",
+                        (mundo.orden)("panel --no-open")
                     );
                     1
                 }
@@ -235,7 +240,8 @@ pub fn ejecutar(
             let _ = writeln!(
                 err,
                 "El demonio en marcha es de una versión anterior a esta orden y no sabe abrir el panel \
-                 así. Reinícialo con `engram servicio restart` y vuelve a intentarlo."
+                 así. Reinícialo con `{}` y vuelve a intentarlo.",
+                (mundo.orden)("servicio restart")
             );
             1
         }
@@ -251,7 +257,8 @@ pub fn ejecutar(
         Sondeo::SinDemonio => {
             let _ = writeln!(
                 err,
-                "El demonio no llegó a arrancar a tiempo: míralo con `engram servicio status` o en daemon.log."
+                "El demonio no llegó a arrancar a tiempo: míralo con `{}` o en daemon.log.",
+                (mundo.orden)("servicio status")
             );
             1
         }
@@ -395,6 +402,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
         directorio_actual: &directorio,
         espera_arranque: ESPERA_ARRANQUE,
         pausa: PAUSA_SONDEO,
+        orden: &orden_de_este_ejecutable,
     };
     ejecutar(args, &mundo, &mut std::io::stdout(), &mut std::io::stderr())
 }
@@ -474,6 +482,7 @@ mod pruebas {
                 directorio_actual: &directorio,
                 espera_arranque: Duration::from_millis(200),
                 pausa: Duration::from_millis(1),
+                orden: &|resto| format!("<engram> {resto}"),
             };
             let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
             let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -614,7 +623,7 @@ mod pruebas {
             let f = Falso::con(vec![Sondeo::DemonioAntiguo]);
             let (c, out, err) = f.correr(args);
             assert_eq!(c, 1, "{args:?}");
-            assert!(err.contains("engram servicio restart"), "{err}");
+            assert!(err.contains("<engram> servicio restart"), "{err}");
             assert!(out.is_empty() && f.abiertos.borrow().is_empty());
             assert_eq!(f.lanzados.get(), 0);
         }

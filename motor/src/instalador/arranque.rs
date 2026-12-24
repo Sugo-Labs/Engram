@@ -119,7 +119,8 @@ pub fn aplicar_retirada(montaje: &Montaje, cx: &mut Contexto) -> Result<(), Erro
         .retirar_entrada_propia(sistema.as_ref(), &mut emitir)
         .map_err(|e| {
             ErrorInstalador::Externo(format!(
-                "No se pudo quitar la entrada de arranque: {e}. Quítala con `engram servicio uninstall`."
+                "No se pudo quitar la entrada de arranque: {e}. Quítala con `{}`.",
+                orden(cx.entorno, "servicio uninstall")
             ))
         })?;
     if sistema.consultar_demonio().is_some() {

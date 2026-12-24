@@ -15,6 +15,7 @@ use std::io::Write;
 
 use super::deteccion::{detectar, Deteccion};
 use super::entorno::Entorno;
+use super::orden_en_path::orden;
 use super::version_claude;
 use crate::argumentos::Leidos;
 use crate::json::{escribir_sangrado, objeto, Valor};
@@ -79,7 +80,7 @@ fn marca(b: bool) -> &'static str {
 }
 
 /// El informe humano (cada elemento es una llamada a `console.log`: acaba en salto de línea).
-fn informe_texto(d: &Deteccion) -> String {
+fn informe_texto(d: &Deteccion, instalar: &str) -> String {
     let mut t = String::new();
     let mut linea = |s: &str| {
         t.push_str(s);
@@ -133,14 +134,18 @@ fn informe_texto(d: &Deteccion) -> String {
         linea("   2. Claude will see memories in context automatically.");
     } else if d.puede_tirar {
         // D-732: la plantilla PULL no es un fichero que copiar: la genera el instalador.
-        linea("   1. Run `engram instalar --apply` to generate .claude/CLAUDE.md (PULL strategy).");
+        linea(&format!(
+            "   1. Run `{instalar}` to generate .claude/CLAUDE.md (PULL strategy)."
+        ));
         linea("   2. Edit the template with your project-specific keywords.");
         linea("   3. On first message, Claude will invoke recall() automatically.");
     }
     // Antigravity tiene carril PUSH propio: hooks nativos de su configuración. Recomendar aquí la
     // plantilla PULL mandaría al usuario a copiar un fichero a mano en vez de a cablear el bueno.
     if d.antigravity_instalado {
-        linea("   • Antigravity detectado: cablea su carril PUSH con `engram instalar --apply`");
+        linea(&format!(
+            "   • Antigravity detectado: cablea su carril PUSH con `{instalar}`"
+        ));
         linea("     (escribe SessionStart + PreInvocation + PostToolUse + Stop en ~/.gemini/config/hooks.json;");
         linea("     el PULL de ~/.gemini/GEMINI.md queda de respaldo).");
     }
@@ -180,7 +185,7 @@ pub fn ejecutar_con(
             }
         };
     }
-    let _ = out.write_all(informe_texto(&d).as_bytes());
+    let _ = out.write_all(informe_texto(&d, &orden(entorno, "instalar --apply")).as_bytes());
     0
 }
 

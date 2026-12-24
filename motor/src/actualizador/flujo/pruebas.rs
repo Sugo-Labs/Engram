@@ -265,7 +265,11 @@ fn instalar_fallido_es_un_aviso() {
     let Desenlace::Actualizada { avisos, .. } = &d else {
         panic!("{d:?}")
     };
-    assert!(avisos[0].contains("engram instalar --apply"), "{avisos:?}");
+    // La raíz de la prueba no está en el PATH: la orden sale con la ruta completa.
+    assert!(
+        avisos[0].contains("instalar --apply") && !avisos[0].contains("`engram instalar"),
+        "{avisos:?}"
+    );
     assert_eq!(d.codigo(), 0);
 }
 

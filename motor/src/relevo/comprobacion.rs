@@ -31,14 +31,22 @@ use std::path::Path;
 /// `quedan` (cuántas, si se sabe) se ofrece primero `--dejar-atras`; sin él (la base nueva no se
 /// puede examinar) solo cabe empezar de cero. No se ofrece `engram importar`: la 4.x no tiene
 /// ninguna orden que vuelque sus memorias a un fichero que importar.
-pub fn salidas_sin_fusion(quedan: Option<u64>, origen: &Path) -> String {
-    let empezar = "Si lo guardado en la instalación nueva es prescindible, bórrala con `engram desinstalar --apply --borrar-datos` (te pedirá escribir «borrar» para confirmar; sin terminal añade `--confirmo-borrar-datos`; borra TODO lo guardado en la 5.0, sus datos y su .env; no se puede deshacer) y vuelve a trasladar con `engram relevo --apply`.";
+pub fn salidas_sin_fusion(
+    quedan: Option<u64>,
+    origen: &Path,
+    orden: &dyn Fn(&str) -> String,
+) -> String {
+    let empezar = format!(
+        "Si lo guardado en la instalación nueva es prescindible, bórrala con `{}` (te pedirá escribir «borrar» para confirmar; sin terminal añade `--confirmo-borrar-datos`; borra TODO lo guardado en la 5.0, sus datos y su .env; no se puede deshacer) y vuelve a trasladar con `{}`.",
+        orden("desinstalar --apply --borrar-datos"),
+        orden("relevo --apply")
+    );
     match quedan {
         Some(n) => format!(
             "Si quieres seguir con la instalación nueva tal como está, repite con --dejar-atras: el relevo se completa sin traer esas {n} memorias, que no se borran y siguen en {}. Todavía no se pueden fusionar dos corpus. {empezar}",
             origen.display()
         ),
-        None => empezar.to_string(),
+        None => empezar,
     }
 }
 
@@ -58,6 +66,8 @@ pub struct Vigilado<'a> {
     pub tiempos: Tiempos,
     /// ¿Tenía arranque automático? (la vigilancia es más larga).
     pub tenia_arranque: bool,
+    /// Cómo se teclea en este equipo una orden de la instalación nueva.
+    pub orden: &'a dyn Fn(&str) -> String,
 }
 
 /// Cómo terminó una comprobación final que no ha encontrado nada vivo de la 4.x.
@@ -142,7 +152,7 @@ pub fn comprobar(
     // Con la copia de esta pasada intacta, repetir la sustituye por otra con lo que falta; si en
     // esta pasada no se copió, la 5.0 ya era del usuario y solo caben las salidas sin fusión.
     let siguiente = match quedan {
-        Some(n) if !repetir_lo_arregla => salidas_sin_fusion(Some(n), &v.nodo.base()),
+        Some(n) if !repetir_lo_arregla => salidas_sin_fusion(Some(n), &v.nodo.base(), v.orden),
         _ if repetir_lo_arregla => "Después repite este comando: como nadie ha usado todavía la 5.0, su corpus se sustituirá por una copia nueva con todo lo de la 4.x.".to_string(),
         _ => "Después repite este comando: si a la 4.x le quedan memorias que no están en la 5.0, te dirá cómo seguir.".to_string(),
     };

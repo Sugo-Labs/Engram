@@ -18,7 +18,7 @@ fn titulo(t: &mut String, p: &Paleta, texto: &str) {
 }
 
 /// El texto completo del informe.
-pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
+pub fn informe(d: &Diagnostico, p: &Paleta, reindexar: &str) -> String {
     let regla = "═".repeat(75);
     let mut t = format!(
         "\n{b}{regla}{r}\n{b}  SUGO Engram — Diagnóstico (doctor){r}\n{b}{regla}{r}\n\n",
@@ -159,7 +159,7 @@ pub fn informe(d: &Diagnostico, p: &Paleta) -> String {
                     p,
                     "  ",
                     &format!(
-                        "{}⚠ Hay memorias sin vector de lesson: ejecuta `engram almacen reindexar`{}",
+                        "{}⚠ Hay memorias sin vector de lesson: ejecuta `{reindexar}`{}",
                         p.yellow, p.reset
                     ),
                     "",

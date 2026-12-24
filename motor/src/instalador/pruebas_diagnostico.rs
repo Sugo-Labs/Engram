@@ -44,12 +44,22 @@ fn detectar_da_lo_mismo_que_detect_ide() {
         std::fs::create_dir_all(&cwd).unwrap();
         std::fs::create_dir_all(&hogar).unwrap();
         escribir(&cwd, &hogar, &c.archivos);
+        // El PATH solo lleva el `bin` de la raíz: la orden recomendada sale por su nombre, como en
+        // el oráculo, sin depender del PATH real.
+        let raiz = dir.fichero("raiz");
+        let bin = ("PATH".to_owned(), raiz.join("bin").display().to_string());
         let entorno = Entorno {
             home: hogar.display().to_string(),
             cwd: cwd.display().to_string(),
             cwd_origen: cwd.display().to_string(),
-            raiz: dir.fichero("raiz").display().to_string(),
-            variables: c.env.iter().filter(|(k, _)| k != "PATH").cloned().collect(),
+            raiz: raiz.display().to_string(),
+            variables: c
+                .env
+                .iter()
+                .filter(|(k, _)| k != "PATH")
+                .cloned()
+                .chain([bin])
+                .collect(),
             version: "0".into(),
             ..Entorno::de_prueba()
         };

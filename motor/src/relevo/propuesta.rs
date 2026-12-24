@@ -45,6 +45,7 @@ use crate::argumentos::Leidos;
 use crate::consola::respuesta::{interpretar, Respuesta};
 use crate::instalador::consola::{Consola, Nivel};
 use crate::instalador::opciones::{Opciones, GRAMATICA};
+use crate::instalador::orden_en_path::{orden_de_este_ejecutable, orden_del_proceso};
 use crate::instalador::primera;
 use std::io::{BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
@@ -95,13 +96,20 @@ pub struct Mundo<'a> {
     pub leer_linea: &'a mut dyn FnMut() -> Option<String>,
     /// ¿Es la entrada estándar una terminal? Sin ella no se puede preguntar.
     pub terminal: bool,
+    /// Cómo se teclea `engram <resto>` para la instalación de esa raíz (`None`: la de este
+    /// ejecutable); la decide `instalador::orden_en_path`.
+    pub orden: &'a dyn Fn(Option<&Path>, &str) -> String,
 }
 
 /// Línea de la orden con la que trasladar a mano una 4.x que no se ha trasladado.
 ///
 /// La condición es la del relevo (`base::examinar_destino`): una base sin memorias, como la que crea
 /// la instalación recién hecha, se sustituye; una con memorias ya no se toca.
-fn texto_orden_relevo(nodo: &InstalacionNode, en: Option<&Path>) -> String {
+fn texto_orden_relevo(
+    nodo: &InstalacionNode,
+    en: Option<&Path>,
+    orden: &dyn Fn(Option<&Path>, &str) -> String,
+) -> String {
     let cita = |p: &Path| {
         let t = p.to_string_lossy();
         if t.contains(char::is_whitespace) {
@@ -110,12 +118,15 @@ fn texto_orden_relevo(nodo: &InstalacionNode, en: Option<&Path>) -> String {
             t.into_owned()
         }
     };
-    let en = en.map_or(String::new(), |c| format!(" --en {}", cita(c)));
+    let destino = en.map_or(String::new(), |c| format!(" --en {}", cita(c)));
+    let traslado = orden(
+        en,
+        &format!("relevo --desde {}{destino} --apply", cita(nodo.raiz())),
+    );
     format!(
-        "Tu Engram 4.x de {} (versión {}) no se ha trasladado. Puedes traer tus memorias después, mientras la instalación nueva siga sin memorias: `engram relevo --desde {}{en} --apply` (sin --apply solo enseña el plan).",
+        "Tu Engram 4.x de {} (versión {}) no se ha trasladado. Puedes traer tus memorias después, mientras la instalación nueva siga sin memorias: `{traslado}` (sin --apply solo enseña el plan).",
         nodo.raiz().display(),
         nodo.version(),
-        cita(nodo.raiz()),
     )
 }
 
@@ -223,7 +234,7 @@ fn instalar_sin_trasladar(
     let codigo = (mundo.instalar)();
     if codigo == 0 {
         for n in encontradas {
-            consola.log(Nivel::Info, &texto_orden_relevo(n, carpeta));
+            consola.log(Nivel::Info, &texto_orden_relevo(n, carpeta, mundo.orden));
         }
     }
     codigo
@@ -370,7 +381,7 @@ pub fn proponer(
                     .iter()
                     .filter(|n| !n.evidencias().contains(&Evidencia::SelloDelTraslado));
                 for n in sin_trasladar {
-                    consola.log(Nivel::Info, &texto_orden_relevo(n, None));
+                    consola.log(Nivel::Info, &texto_orden_relevo(n, None, mundo.orden));
                 }
             }
         }
@@ -423,12 +434,17 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             Ok(_) => Some(linea),
         }
     };
+    let orden = |raiz: Option<&Path>, resto: &str| match raiz {
+        Some(raiz) => orden_del_proceso(raiz, resto),
+        None => orden_de_este_ejecutable(resto),
+    };
     let mut mundo = Mundo {
         hallar: &hallar,
         trasladar: &trasladar,
         instalar: &instalar,
         leer_linea: &mut leer_linea,
         terminal: std::io::stdin().is_terminal(),
+        orden: &orden,
     };
     proponer(&l, &opciones, &mut mundo, &mut consola)
 }
@@ -531,6 +547,7 @@ mod pruebas {
                 instalar: &instalar,
                 leer_linea: &mut leer,
                 terminal,
+                orden: &|_, resto| format!("engram {resto}"),
             };
             let (mut consola, memoria) = Consola::en_memoria();
             let codigo = proponer(&l, &opciones, &mut mundo, &mut consola);

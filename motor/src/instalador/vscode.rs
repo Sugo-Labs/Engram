@@ -32,6 +32,7 @@ use super::env_heredado::lleva_raiz;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::unir;
 use super::mcp::{aplicar_retirada_en, planificar_retirada_en, registrar_en_servidores, Registro};
+use super::orden_en_path::orden;
 use super::ordenes_propias::{reconocer_servidor_mcp, servidor_mcp, CLAVE_SERVIDOR_MCP};
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen, Formato};
 use crate::argumentos::Gramatica;
@@ -142,9 +143,9 @@ fn fijar_servidor(
 
 /// Aviso cuando la entrada `engram` de los ajustes no es de Engram: qué pasa y cómo resolverlo sin
 /// que el instalador toque lo del usuario.
-fn aviso_entrada_ajena(comando: &str) -> String {
+fn aviso_entrada_ajena(comando: &str, preparar: &str) -> String {
     format!(
-        "⚠️  En los ajustes de VS Code ya hay una entrada \"{CLAVE_SERVIDOR_MCP}\" que no es de SUGO Engram ({comando}): no se toca. Si quieres usar la de Engram, renombra o borra esa entrada y vuelve a ejecutar `engram preparar-vscode`."
+        "⚠️  En los ajustes de VS Code ya hay una entrada \"{CLAVE_SERVIDOR_MCP}\" que no es de SUGO Engram ({comando}): no se toca. Si quieres usar la de Engram, renombra o borra esa entrada y vuelve a ejecutar `{preparar}`."
     )
 }
 
@@ -273,7 +274,8 @@ pub fn ejecutar(entorno: &Entorno, consola: &mut Consola) -> Result<(), ErrorIns
     let formato = previo.as_ref().map_or(Formato::nuevo(), |(_, f)| *f);
     let mut ajustes = previo.map(|(o, _)| o).unwrap_or_default();
     if let Registro::Ajeno(comando) = fijar_servidor(&mut ajustes, entorno, &ruta)? {
-        consola.linea(&aviso_entrada_ajena(&comando));
+        let preparar = orden(entorno, "preparar-vscode");
+        consola.linea(&aviso_entrada_ajena(&comando, &preparar));
         return Ok(());
     }
     // Por la copia previa y el formato del fichero (BOM, finales de línea) del mecanismo de

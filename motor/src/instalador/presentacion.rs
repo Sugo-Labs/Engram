@@ -14,6 +14,7 @@ use super::entorno::Entorno;
 use super::entradas::Entradas;
 use super::ficheros_md::{escribe_semilla_global, procede_bloque_agents_md};
 use super::hooks_claude::hooks_vscode;
+use super::orden_en_path::orden;
 use super::politica_node::Pendiente;
 use super::respaldo::escribir_sangrado;
 use crate::almacen::ModoAlmacen;
@@ -108,10 +109,7 @@ const ROJO_AL_INSTALAR: &str =
 /// la declara la comprobación, no se deduce de su texto. Dueño ÚNICO de esa decisión: lo piden el
 /// instalador y `engram preparar`, y cada uno aporta solo su frase de «repite» (`si_rota`), porque
 /// la orden a repetir es distinta.
-pub fn cierre_de_validacion(
-    informe: &Informe,
-    si_rota: &'static str,
-) -> Vec<(Nivel, &'static str)> {
+pub fn cierre_de_validacion<'a>(informe: &Informe, si_rota: &'a str) -> Vec<(Nivel, &'a str)> {
     let mut lineas = Vec::new();
     // Causa raíz: todo rojo se leía como «repite el instalador», y un cliente que sigue en la 4.x
     // no se arregla repitiéndolo (a mano, o solo los sitios que el propio detalle dice que sí).
@@ -197,7 +195,10 @@ fn validar(consola: &mut Consola, entorno: &Entorno) -> Validacion {
     if informe.avisa("grafo") {
         consola.log(
             Nivel::Info,
-            "Sugerencia: el grafo aún no tiene aristas tejidas. Ejecuta `engram almacen reparar` para construirlas (mejora el recall asociativo: aristas PMI + semánticas).",
+            &format!(
+                "Sugerencia: el grafo aún no tiene aristas tejidas. Ejecuta `{}` para construirlas (mejora el recall asociativo: aristas PMI + semánticas).",
+                orden(entorno, "almacen reparar")
+            ),
         );
     }
     Validacion {
@@ -231,7 +232,10 @@ pub fn cableado_manual(
     if deteccion.cliente == Cliente::VsCode {
         consola.log(
             Nivel::Info,
-            "Servidor MCP: ejecuta `engram preparar-vscode` (configura .vscode/settings.json).",
+            &format!(
+                "Servidor MCP: ejecuta `{}` (configura .vscode/settings.json).",
+                orden(entorno, "preparar-vscode")
+            ),
         );
         consola.log(
             Nivel::Info,

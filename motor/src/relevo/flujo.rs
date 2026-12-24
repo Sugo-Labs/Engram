@@ -284,6 +284,7 @@ pub fn ejecutar(opciones: &Opciones, mundo: &Mundo<'_>, consola: &mut Consola) -
             en_marcha,
             hallados: hallados.as_deref().map_err(String::as_str),
             bloqueado: veredicto.codigo.is_some() || clientes_bloquean,
+            orden: mundo.orden,
         },
         opciones,
     );
@@ -587,14 +588,17 @@ fn instalar_y_confirmar(
     let mut sin_supervisor = false;
     if cx.tenia_arranque {
         if let Some(montaje) = montaje {
-            match sustituir_arranque(&montaje, consola) {
+            let orden = |resto: &str| (cx.mundo.orden)(cx.destino, resto);
+            match sustituir_arranque(&montaje, &orden, consola) {
                 Arranque::Sustituido => {}
                 Arranque::SinSupervisor => sin_supervisor = true,
                 Arranque::Fallido => return tras(1),
             }
         }
     }
+    let orden = |resto: &str| (cx.mundo.orden)(cx.destino, resto);
     let vigilado = Vigilado {
+        orden: &orden,
         nodo: cx.nodo,
         demonio: cx.mundo.demonio_node,
         procesos: cx.mundo.procesos,
@@ -1051,7 +1055,10 @@ fn bloqueo(
         SALIDA_SIN_FUSION,
         vec![
             (Nivel::Error, format!("{motivo} No se ha tocado nada.")),
-            (Nivel::Info, salidas_sin_fusion(quedan, &origen)),
+            (
+                Nivel::Info,
+                salidas_sin_fusion(quedan, &origen, &|resto| (mundo.orden)(destino, resto)),
+            ),
         ],
     )
 }
@@ -1061,7 +1068,12 @@ fn bloqueo(
 /// el relevo se hizo y su carpeta de origen ya no está (nada que repasar, código 0) o ya no es una 4.x
 /// completa (código 2, con el motivo que dio la búsqueda). La 4.x de un sello cuya carpeta sigue
 /// siendo válida no llega aquí: la encuentra [`origen::buscar_el_origen`].
-fn sin_origen(opciones: &Opciones, destino: &Path, consola: &mut Consola) -> i32 {
+fn sin_origen(
+    opciones: &Opciones,
+    destino: &Path,
+    orden: &dyn Fn(&Path, &str) -> String,
+    consola: &mut Consola,
+) -> i32 {
     let sello = sello::leer(destino)
         .ok()
         .flatten()
@@ -1069,7 +1081,11 @@ fn sin_origen(opciones: &Opciones, destino: &Path, consola: &mut Consola) -> i32
     let Some(s) = sello else {
         consola.log(
             Nivel::Error,
-            "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con `engram relevo --desde <carpeta de tu 4.x>`. Para instalar desde cero: engram instalar --en <carpeta>.",
+            &format!(
+                "No he encontrado una instalación de Node de Engram que relevar. Si la tienes en otra carpeta, indícala con `{}`. Para instalar desde cero: {}.",
+                orden(destino, "relevo --desde <carpeta de tu 4.x>"),
+                orden(destino, "instalar --en <carpeta>")
+            ),
         );
         return 2;
     };
@@ -1139,7 +1155,7 @@ fn elegir(
         );
     }
     match encontradas.len() {
-        0 => Err(sin_origen(opciones, destino, consola)),
+        0 => Err(sin_origen(opciones, destino, mundo.orden, consola)),
         1 => Ok(encontradas.remove(0)),
         _ => {
             consola.log(
@@ -1197,6 +1213,8 @@ struct Previo<'a> {
     hallados: Result<&'a [Hallado], &'a str>,
     /// El relevo no va a seguir (un 3 o un 5 ya decidido): el plan no anuncia acciones.
     bloqueado: bool,
+    /// [`Mundo::orden`].
+    orden: &'a dyn Fn(&Path, &str) -> String,
 }
 
 fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones) {
@@ -1209,6 +1227,7 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
         en_marcha,
         hallados,
         bloqueado,
+        orden,
     } = *previo;
     consola.seccion("Plan");
     consola.log(
@@ -1262,7 +1281,10 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
     } else if arranque_sin_comprobar {
         consola.log(
             Nivel::Aviso,
-            "No se pudo comprobar si Node tenía arranque automático: no se toca ni se registra ninguno. Revisa su entrada de arranque con `engram servicio status`.",
+            &format!(
+                "No se pudo comprobar si Node tenía arranque automático: no se toca ni se registra ninguno. Revisa su entrada de arranque con `{}`.",
+                orden(destino, "servicio status")
+            ),
         );
     } else if tenia_arranque {
         consola.log(
@@ -1952,7 +1974,11 @@ const SIN_ARRANQUE_AUTOMATICO: &str = "Relevo terminado, pero sin arranque autom
 
 /// Paso anunciado: sustituye la entrada de arranque de Node por la de la instalación nueva y
 /// arranca su demonio. Ver [`Arranque`] para lo que puede pasar.
-fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> Arranque {
+fn sustituir_arranque(
+    (servicio, sistema): &Montaje,
+    orden: &dyn Fn(&str) -> String,
+    consola: &mut Consola,
+) -> Arranque {
     consola.seccion("Arranque automático");
     consola.log(
         Nivel::Aviso,
@@ -1982,7 +2008,10 @@ fn sustituir_arranque((servicio, sistema): &Montaje, consola: &mut Consola) -> A
     if let Err(e) = servicio.arrancar(sistema.as_ref(), &mut emitir) {
         consola.log(
             Nivel::Aviso,
-            &format!("Registrado, pero el demonio no arrancó ahora ({e}); arrancará al iniciar sesión o con `engram servicio start`."),
+            &format!(
+                "Registrado, pero el demonio no arrancó ahora ({e}); arrancará al iniciar sesión o con `{}`.",
+                orden("servicio start")
+            ),
         );
     }
     Arranque::Sustituido

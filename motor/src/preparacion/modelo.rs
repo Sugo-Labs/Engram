@@ -16,6 +16,7 @@
 
 use super::{Numeracion, Preparacion};
 use crate::instalador::consola::Consola;
+use crate::instalador::orden_en_path::orden;
 use crate::modelos::descarga::{asegurar, Modelo};
 use crate::modelos::{asegurar_reranker, Proveedores};
 use crate::recall::anclajes::backend_activo;
@@ -96,7 +97,8 @@ fn asegurar_reordenador(p: &Preparacion, consola: &mut Consola) {
             "  Reordenador omitido: con el presupuesto de procesador a 0 y sin GPU no reordenaría nunca.",
         ),
         Err(e) => consola.linea(&format!(
-            "  ⚠️  No se pudo dejar el reranker ({e}). El recall funciona sin él, en orden denso; con red, repite `engram preparar` para bajarlo."
+            "  ⚠️  No se pudo dejar el reranker ({e}). El recall funciona sin él, en orden denso; con red, repite `{}` para bajarlo.",
+            orden(p.entorno, "preparar")
         )),
     }
 }

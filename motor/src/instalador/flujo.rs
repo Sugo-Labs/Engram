@@ -327,7 +327,10 @@ fn recorrer(
         if let Err(motivo) = carpetas_cableadas::apuntar(raiz, Path::new(&carpeta)) {
             consola.log(
                 Nivel::Aviso,
-                &format!("No se pudo apuntar {carpeta} en el registro de carpetas cableadas ({motivo}): `engram desinstalar` no la limpiará solo si se lanza desde otra carpeta."),
+                &format!(
+                    "No se pudo apuntar {carpeta} en el registro de carpetas cableadas ({motivo}): `{}` no la limpiará solo si se lanza desde otra carpeta.",
+                    orden(entorno, "desinstalar")
+                ),
             );
         }
     }

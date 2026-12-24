@@ -862,6 +862,7 @@ fn engram_panel_sondea_y_lanza_sobre_un_demonio_de_verdad() {
         directorio_actual: &|| None,
         espera_arranque: Duration::from_secs(10),
         pausa: Duration::from_millis(50),
+        orden: &|resto| format!("engram {resto}"),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let codigo = ejecutar(&[], &mundo, &mut out, &mut err);
