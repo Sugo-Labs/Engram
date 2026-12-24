@@ -98,4 +98,6 @@ Un resumen corto, en este orden (si solo eran preferencias, basta el paso 5):
 4. Los nombres distintos que son el mismo programa, y los arreglos fáciles que hayas visto.
 5. Cuántos esperan al usuario y **solo la primera decisión**, bien explicada. Las demás, de una en una después.
 
+Unir los nombres de un mismo programa lo decide el usuario: pregúntaselo como las demás decisiones, diciendo qué nombre se quedaría. Con su sí, `engram almacen proyectos --unir <viejo> <nuevo>` dice qué cambiaría y, si añades `--aplicar`, lo cambia. Se deshace con `--separar <viejo>`.
+
 No apuntes pendientes nuevos por lo que encuentres, salvo que sea un fallo real que nadie tenga apuntado.

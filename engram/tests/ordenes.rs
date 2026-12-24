@@ -159,3 +159,22 @@ fn servicio_help_sale_con_0() {
     assert_eq!(s.status.code(), Some(0));
     assert!(String::from_utf8_lossy(&s.stdout).contains("No hay arranque al iniciar sesión"));
 }
+
+/// La orden de limpia manda teclear `almacen proyectos`: lo que cita tiene que existir en ella.
+#[test]
+fn la_limpia_cita_una_orden_de_unir_nombres_que_existe() {
+    let cajon = cajon();
+    let s = comun::proceso::ejecutar_con_plazo(
+        engram(&cajon).args(["almacen", "proyectos", "--help"]),
+        None,
+        comun::proceso::PLAZO_ORDEN,
+    );
+    assert_eq!(s.status.code(), Some(0));
+    let ayuda = String::from_utf8_lossy(&s.stdout);
+    let limpia = include_str!("../../.claude/skills/engram-limpia/SKILL.md");
+    assert!(limpia.contains("`engram almacen proyectos --unir <viejo> <nuevo>`"));
+    for opcion in ["--unir <viejo> <nuevo>", "--separar <viejo>", "--aplicar"] {
+        assert!(limpia.contains(opcion), "la limpia no cita {opcion}");
+        assert!(ayuda.contains(opcion), "{ayuda}");
+    }
+}
