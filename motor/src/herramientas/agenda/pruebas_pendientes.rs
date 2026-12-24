@@ -10,6 +10,7 @@ use super::super::{
 use super::pruebas::{SesionVacia, SinTope};
 use crate::almacen::consola::reindexar::reindexar_corpus;
 use crate::almacen::diferencial::jugador::{fijar_reloj, reloj_del_arnes};
+use crate::almacen::estadisticas::{listar_memorias, FiltrosListado};
 use crate::almacen::modelo::{Pendiente, Situacion};
 use crate::almacen::pendientes::cadena::relevos;
 use crate::almacen::pendientes::cierre::{leer_cerrada, Cierre};
@@ -946,4 +947,83 @@ fn review_empieza_por_los_atrasados_y_calla_los_que_hoy_no_tocan() {
         t.find(&format!("#{atrasado} · ")) < t.find(&format!("#{nuevo} · ")),
         "{t}"
     );
+}
+
+#[test]
+fn tras_unir_dos_nombres_las_herramientas_llevan_el_viejo_al_nuevo() {
+    use crate::almacen::nombres_proyecto::unir;
+    let banco = Banco::nuevo();
+    banco
+        .base
+        .lock()
+        .unwrap()
+        .escribir(|t| unir(t, "Cajón", "Suite"))
+        .unwrap();
+    let pedir = |h: Herramienta, args: &str| -> String {
+        match banco.llamar(h, args) {
+            Respuesta::Error(e) => panic!("{args}: {e}"),
+            r => texto(r),
+        }
+    };
+    let proyecto_de = |trigger: &str| -> Option<String> {
+        let filtro = FiltrosListado::default();
+        banco
+            .base
+            .lock()
+            .unwrap()
+            .leer(|l| listar_memorias(l, &filtro))
+            .unwrap()
+            .into_iter()
+            .find(|f| f.trigger == trigger)
+            .and_then(|f| f.project_scope)
+    };
+
+    pedir(
+        Herramienta::Remember,
+        r#"{"trigger":"Al compilar el panel","lesson":"Primero las dependencias","evidence":"prueba","project_scope":"cajon","force":true}"#,
+    );
+    assert_eq!(
+        proyecto_de("Al compilar el panel").as_deref(),
+        Some("Suite")
+    );
+    let id = banco.apuntar("Revisar el panel", r#","project_scope":"CAJÓN""#);
+    assert_eq!(
+        banco.vivo(id).unwrap().project_scope.as_deref(),
+        Some("Suite")
+    );
+
+    pedir(
+        Herramienta::Remember,
+        r#"{"trigger":"Antes de publicar","lesson":"Pasar la batería","evidence":"prueba","project_scope":"Panel","force":true}"#,
+    );
+    let ligera = banco
+        .base
+        .lock()
+        .unwrap()
+        .leer(|l| listar_memorias(l, &FiltrosListado::default()))
+        .unwrap()
+        .into_iter()
+        .find(|f| f.trigger == "Antes de publicar")
+        .unwrap();
+    pedir(
+        Herramienta::Correct,
+        &format!(r#"{{"id":{},"project_scope":"Cajón"}}"#, ligera.id),
+    );
+    assert_eq!(proyecto_de("Antes de publicar").as_deref(), Some("Suite"));
+
+    let lista = pedir(
+        Herramienta::Pending,
+        r#"{"op":"list","project_scope":"cajón"}"#,
+    );
+    assert!(lista.contains("Revisar el panel"), "{lista}");
+    for (h, args) in [
+        (Herramienta::ListMemories, r#"{"project_scope":"Cajón"}"#),
+        (
+            Herramienta::Recall,
+            r#"{"query":"Al compilar el panel","project_scope":"Cajón","threshold":0}"#,
+        ),
+    ] {
+        let r = pedir(h, args);
+        assert!(r.contains("Al compilar el panel"), "{args}: {r}");
+    }
 }

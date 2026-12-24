@@ -23,6 +23,7 @@
 
 use super::memorias::contar_filas;
 use super::modelo::{definir_fila, tipo_pendiente, tipo_preferencia, tipo_relevo, CampoFila};
+use super::nombres_proyecto::nombre_vigente;
 use super::pendientes::estado::{condiciones, texto_a_embeber};
 use super::sqlite::NumeroJs;
 use super::transaccion::Lectura;
@@ -285,7 +286,8 @@ pub fn listar_memorias(
     f: &FiltrosListado<'_>,
 ) -> Result<Vec<FilaListado>, ErrorAlmacen> {
     let (fs, vs) = filtro(f.sector);
-    let (fp, vp) = filtro(f.project_scope);
+    let ambito = nombre_vigente(l, f.project_scope)?;
+    let (fp, vp) = filtro(ambito.as_deref());
     let (fv, vv) = filtro(f.visibility);
     let (ft, vt) = filtro(f.tipo);
     let (ftopic, vtopic) = filtro_de_topic(f.topic);

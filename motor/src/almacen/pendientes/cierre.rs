@@ -17,6 +17,7 @@ use crate::almacen::esquema::tiene_vida_de_pendientes;
 use crate::almacen::id::IdMemoria;
 use crate::almacen::memorias::{borrar, id_por_hash};
 use crate::almacen::modelo::{definir_fila, tipo_pendiente, CampoFila};
+use crate::almacen::nombres_proyecto::poner_nombre_vigente;
 use crate::almacen::poda::corte_de_poda;
 use crate::almacen::sqlite::{Fila, NumeroJs};
 use crate::almacen::transaccion::{Lectura, Transaccion};
@@ -234,6 +235,8 @@ pub(crate) fn reabrir(
             &NumeroJs(f64::from(u8::from(despierta))),
         ])?;
         t.poner_vector(Espacio::Trigger, id, vector)?;
+        // Pudo cerrarse con un nombre que se unió después.
+        poner_nombre_vigente(t, id, c.project_scope.as_deref())?;
         restaurar(t, id, &estado, quien)?;
         t.conexion().preparar(QUITAR)?.ejecutar(&[&id])?;
         Ok(ResultadoReapertura::Reabierto)

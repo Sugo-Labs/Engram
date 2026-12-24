@@ -30,6 +30,7 @@ use super::modelo::{
     columnas_memoria, tipos_sin_lesson_sql, CampoFila, Memoria, MemoriaLigera, TIPO_PENDIENTE,
     TIPO_RELEVO,
 };
+use super::nombres_proyecto::nombre_vigente;
 use super::pendientes::handoff::hash_de_handoff;
 use super::pendientes::hash_de_pendiente;
 use super::sqlite::{Conexion, NumeroJs};
@@ -375,8 +376,9 @@ pub fn alta(t: &mut Transaccion<'_>, m: &NuevaMemoria) -> Result<ResultadoAlta, 
                 duplicada: true,
             });
         }
+        let ambito = nombre_vigente(&t.lectura(), m.project_scope.as_deref())?;
         c.preparar(INSERTAR)?.ejecutar(&[
-            &m.project_scope,
+            &ambito,
             &m.sector,
             &m.topic,
             &m.trigger,
@@ -471,11 +473,18 @@ pub fn cambiar(
             .unwrap_or(&lesson);
         // Mismo dueño que la migración: editar un relevo o una pendiente con la fórmula canónica
         // dejaría un hash que `repair` volvería a cambiar. El ámbito cuenta con su valor NUEVO.
-        if let Some(nuevo) = &campos.project_scope {
+        // Un relevo conserva el nombre que se le dé: su hueco y su huella van por nombre.
+        let ambito = match &campos.project_scope {
+            Some(pedido) if formula.tipo.as_deref() != Some(TIPO_RELEVO) => {
+                Some(nombre_vigente(&t.lectura(), pedido.as_deref())?)
+            }
+            otro => otro.clone(),
+        };
+        if let Some(nuevo) = &ambito {
             formula.project_scope.clone_from(nuevo);
         }
         let hash = hash_que_toca(nuevo_trigger, nueva_leccion, &formula);
-        let (a, b) = par(&campos.project_scope);
+        let (a, b) = par(&ambito);
         let (d, e) = par(&campos.sector);
         let (f, g) = par(&campos.topic);
         let (h, i) = par(&campos.trigger);

@@ -32,6 +32,7 @@ use super::esquema::tiene_vida_de_pendientes;
 use super::id::IdMemoria;
 use super::memorias::{hash_de_contenido, id_por_hash, PONER_HASH};
 use super::modelo::{tipo_pendiente, Despertar, LimiteDespertar, Pendiente, PendienteVencida};
+use super::nombres_proyecto::{leer_nombres, nombre_vigente};
 use super::recuperacion::{candidatos_similares_entre, CandidatoSimilar};
 use super::sqlite::NumeroJs;
 use super::transaccion::{Lectura, Transaccion};
@@ -154,6 +155,8 @@ pub enum ResultadoAlta {
 struct AltaValidada<'a> {
     leccion: &'a str,
     hash: String,
+    /// El proyecto con su nombre vigente: con él se busca la repetida y se guarda.
+    ambito: Option<String>,
 }
 
 fn ahora_de(t: &Transaccion<'_>) -> NumeroJs {
@@ -250,7 +253,7 @@ pub fn insertar_si_no_hay_parecida(
             }
         }
         (None, Some(parecido)) => {
-            if let Some(c) = parecida_viva(&l, p, parecido)? {
+            if let Some(c) = parecida_viva(&l, p, alta.ambito.as_deref(), parecido)? {
                 return Ok(ResultadoAlta::Parecida(c));
             }
         }
@@ -275,9 +278,10 @@ pub struct Parecido<'a> {
 fn parecida_viva(
     l: &Lectura<'_>,
     p: &NuevaPendiente<'_>,
+    ambito: Option<&str>,
     parecido: Parecido<'_>,
 ) -> Result<Option<CandidatoSimilar>, ErrorAlmacen> {
-    let clave = clave_de_ambito(p.project_scope);
+    let clave = clave_de_ambito(ambito);
     let del_proyecto: Vec<Pendiente> = listar_pendientes(l, None, l.ahora())?
         .into_iter()
         .filter(|f| !f.es_senal_de_limite() && clave_de_ambito(f.project_scope.as_deref()) == clave)
@@ -358,13 +362,22 @@ fn validar_alta<'a>(
         exigir_anterior(&t.lectura(), None, anterior)?;
     }
     let hash = hash_de_pendiente(p.trigger, leccion, p.wake_origin, p.wake_session);
-    Ok(AltaValidada { leccion, hash })
+    let ambito = nombre_vigente(&t.lectura(), p.project_scope)?;
+    Ok(AltaValidada {
+        leccion,
+        hash,
+        ambito,
+    })
 }
 
 fn escribir_alta(
     t: &mut Transaccion<'_>,
     p: &NuevaPendiente<'_>,
-    AltaValidada { leccion, hash }: &AltaValidada<'_>,
+    AltaValidada {
+        leccion,
+        hash,
+        ambito,
+    }: &AltaValidada<'_>,
 ) -> Result<ResultadoCreacion, ErrorAlmacen> {
     let ahora = t.lectura().ahora();
     t.anidada(|t| {
@@ -389,7 +402,7 @@ fn escribir_alta(
             &NumeroJs::from(ahora),
             &p.cue_kind,
             &due,
-            &p.project_scope,
+            ambito,
             &p.sector,
             &p.topic,
             &p.wake_origin,
@@ -613,7 +626,7 @@ pub fn listar_pendientes(
     let Some(ambito) = ambito.filter(|a| !a.is_empty()) else {
         return Ok(filas);
     };
-    let clave = clave_de_ambito(Some(ambito));
+    let clave = leer_nombres(l)?.clave_vigente(Some(ambito));
     Ok(filas
         .into_iter()
         .filter(|f| {

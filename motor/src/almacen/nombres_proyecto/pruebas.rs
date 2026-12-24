@@ -1,5 +1,7 @@
 //! Las reglas de unir y separar nombres, sobre un almacén real.
 
+mod puertas;
+
 use super::*;
 use crate::almacen::memorias::{alta, migrar_hashes_legacy};
 use crate::almacen::pendientes::cierre::{cerrar, Cierre};

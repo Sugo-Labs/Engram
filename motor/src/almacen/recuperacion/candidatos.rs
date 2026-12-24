@@ -14,6 +14,7 @@ use super::{comprobar_dimension, por_distancia};
 use crate::almacen::estadisticas::{filtro, filtro_de_topic};
 use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::{columnas_memoria, ids_json, Memoria};
+use crate::almacen::nombres_proyecto::nombre_vigente;
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::Lectura;
 use crate::almacen::Espacio;
@@ -123,7 +124,8 @@ fn filas_filtradas(
     f: &FiltrosRecall<'_>,
 ) -> Result<Vec<Memoria>, ErrorAlmacen> {
     let (fs, vs) = filtro(f.sector);
-    let (fp, vp) = filtro(f.project_scope);
+    let ambito = nombre_vigente(l, f.project_scope)?;
+    let (fp, vp) = filtro(ambito.as_deref());
     let (ft, vt) = filtro_de_topic(f.topic);
     let desde = f.creada_desde.filter(|n| n.is_finite());
     let hasta = f.creada_hasta.filter(|n| n.is_finite());
