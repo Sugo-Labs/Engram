@@ -22,6 +22,7 @@ mod comun;
 
 use comun::armado::{vacio, Armado};
 use comun::cruda::{json, peticion, texto, Cruda, Lectura};
+use comun::herramientas::con_variables;
 use engram_motor::demonio::ConfigDescarga;
 use engram_motor::json::{objeto, Valor};
 use engram_motor::tuberia::TipoCliente;
@@ -653,12 +654,14 @@ fn get_adn_sirve_el_genoma_como_node_y_el_scope_del_canal_se_guarda_por_sesion()
 fn m8_m9_m10_hook_event_valida_y_contesta_las_ramas_que_no_necesitan_la_base() {
     let _x = serie();
     let mut a = Armado::nuevo("dp-hooks");
-    a.arrancar_con(|o| {
-        o.config = engram_motor::config::Config::desde_pares([
+    a.config = con_variables(
+        &a.config,
+        &[
             ("ENGRAM_SUBAGENT_HOOK_DISABLE", "1"),
             ("ENGRAM_WAKE_ON_LIMIT", "0"),
-        ]);
-    });
+        ],
+    );
+    a.arrancar();
     let mut c = a.cruda_autenticada();
     let h = |c: &mut Cruda, params: &str| c.llamar(1.0, "hook.event", json(params));
     assert_eq!(

@@ -66,6 +66,11 @@ pub fn entorno_aislado(
             })
             .collect();
     v.push(("MCP_MEMORY_DB".into(), bd.to_string_lossy().into_owned()));
+    // Sin ella, el registro del canario sería el de la raíz, que aquí es el repositorio.
+    v.push((
+        "ENGRAM_HOOK_LOG".into(),
+        dir.join("hook.log").to_string_lossy().into_owned(),
+    ));
     // En Unix el socket vive en `$XDG_RUNTIME_DIR` (o, sin ella, junto a la base): el del
     // montaje, no el de la máquina.
     v.push((

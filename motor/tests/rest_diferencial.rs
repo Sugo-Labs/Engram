@@ -46,6 +46,7 @@ use comun::herramientas::{con_variables, UnCubo};
 use comun::rest::pedir;
 use comun::rest::{enviar, servir, Recibida};
 use comun::{dir_temporal, LimpiezaAlPasar};
+use engram_motor::config::Config;
 use engram_motor::demonio::Documentos;
 use engram_motor::json::{escribir, leer, Objeto, Valor};
 use std::sync::Arc;
@@ -310,6 +311,13 @@ fn el_rest_responde_como_el_de_node() {
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
+    // `/api/env` enseña también las variables que Node no tuvo. Ninguna petición de aquí escribe en el
+    // registro del canario, así que quitar el del montaje no ensucia el de la raíz.
+    a.config = Config::desde_pares(
+        a.config
+            .variables()
+            .filter(|(k, _)| *k != "ENGRAM_HOOK_LOG"),
+    );
     a.config = con_variables(&a.config, &extra);
     a.arrancar_con(|o| o.documentos = Documentos(Arc::new(UnCubo)));
     let s = servir(&a);
