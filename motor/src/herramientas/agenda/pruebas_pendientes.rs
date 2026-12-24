@@ -21,7 +21,7 @@ use crate::almacen::{Almacen, IdMemoria, Opciones};
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
 use crate::demonio::sesiones::{Ambito, Origen};
-use crate::json;
+use crate::json::{self, Valor};
 use crate::reranker::proveedor::SinReranker;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
@@ -514,6 +514,43 @@ fn el_recall_dice_que_falta_para_que_toque() {
     );
     b.bien(&format!(r#"{{"op":"edit","id":{id},"when":null}}"#));
     assert!(ver().contains("→ al cumplirla"), "{}", ver());
+}
+
+/// Con el esquema de solo texto, un programa mandaba «null» entre comillas y se guardaba tal cual.
+#[test]
+fn null_quita_la_condicion_y_el_anterior_venga_como_venga() {
+    let b = Banco::nuevo();
+    let antes = b.apuntar("montar la maqueta", "");
+    for nulo in ["null", r#""null""#] {
+        let id = b.apuntar(
+            &format!("publicar la guía {}", nulo.len()),
+            &format!(r#","when":"salga la versión","after":{antes}"#),
+        );
+        b.bien(&format!(
+            r#"{{"op":"edit","id":{id},"when":{nulo},"after":{nulo}}}"#
+        ));
+        let vivo = b.vivo(id).unwrap();
+        assert_eq!((vivo.condicion, vivo.despues_de), (None, None), "{nulo}");
+    }
+    // Lo que la descripción promete, el esquema lo admite: si no, el programa no puede mandarlo.
+    let catalogo = crate::demonio::herramientas::lista().unwrap();
+    let pending = catalogo
+        .iter()
+        .find(|t| t.campo("name").and_then(Valor::como_texto) == Some("pending"))
+        .unwrap();
+    for campo in ["when", "after"] {
+        let tipos = pending
+            .campo("inputSchema")
+            .and_then(|e| e.campo("properties"))
+            .and_then(|p| p.campo(campo))
+            .and_then(|c| c.campo("type"))
+            .and_then(Valor::como_lista)
+            .unwrap_or_default();
+        assert!(
+            tipos.iter().any(|t| t.como_texto() == Some("null")),
+            "{campo}"
+        );
+    }
 }
 
 #[test]

@@ -618,11 +618,17 @@
             "description": "Solo con cue_kind=time: a su hora, Engram despierta la sesión del proyecto aunque nadie escriba; requiere el demonio y Claude Code."
           },
           "when": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "En add/edit: la condición que tiene que cumplirse, en lenguaje natural (≤150 chars). La comprueba quien la lea. En edit, `null` la quita."
           },
           "after": {
-            "type": "integer",
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "description": "En add/edit: id del pendiente vivo que va antes; este espera a que se cierre. En edit, `null` lo quita."
           },

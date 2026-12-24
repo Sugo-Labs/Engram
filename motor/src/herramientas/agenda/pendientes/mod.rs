@@ -118,11 +118,16 @@ fn espera_dada(args: &Valor) -> Result<Option<Espera>, String> {
     }
 }
 
+/// Pide quitar el dato: `null`, también escrito como texto (hay programas que solo mandan texto).
+fn quita(v: &Valor) -> bool {
+    matches!(v, Valor::Nulo) || v.como_texto().is_some_and(|t| t.trim() == "null")
+}
+
 /// `when`: ausente no toca; `null` la quita.
 fn condicion_dada(args: &Valor) -> Result<Option<Option<String>>, String> {
     match args.campo("when") {
         None => Ok(None),
-        Some(Valor::Nulo) => Ok(Some(None)),
+        Some(v) if quita(v) => Ok(Some(None)),
         Some(Valor::Texto(t)) => condicion_valida(t)
             .map(|c| Some(Some(c)))
             .map_err(|m| format!("`when`: {m}")),
@@ -134,7 +139,7 @@ fn condicion_dada(args: &Valor) -> Result<Option<Option<String>>, String> {
 fn despues_dado(args: &Valor) -> Result<Option<Option<IdMemoria>>, String> {
     match args.campo("after") {
         None => Ok(None),
-        Some(Valor::Nulo) => Ok(Some(None)),
+        Some(v) if quita(v) => Ok(Some(None)),
         v => match id_obligatorio(v) {
             IdObligatorio::Id(id) => Ok(Some(Some(id))),
             IdObligatorio::NoEsNumero | IdObligatorio::Falta => {

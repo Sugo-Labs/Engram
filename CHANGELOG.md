@@ -17,6 +17,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **Con más de 40.000 caracteres en una capa de preferencias, el asistente ya puede cambiarlas.** Antes la lectura se cortaba, no contaba como repaso y se rechazaba cualquier cambio, incluso para reducir la capa.
 - `get_preferences` entrega en partes lo que no cabe en una respuesta, sin repetir ni saltar ninguna preferencia, y cada parte dice cómo pedir la siguiente. Los clientes que cargan así tus preferencias al arrancar ya pueden leerlas todas.
 - Si falta una parte por leer, `set_preference` dice cuál.
+- El asistente ya puede quitar la condición de un pendiente o el pendiente del que depende. Antes se guardaba «null» como si fuera la condición.
 - Una capa casi llena ya no se queda sin poder cambiarse por el espacio que ocupan las instrucciones del repaso.
 - **`engram instalar` reinicia solo el demonio si había uno en marcha con el ejecutable anterior.** Antes la versión nueva quedaba instalada, pero seguía funcionando la vieja hasta que lo reiniciabas a mano. Si no puede reiniciarlo, no lo mata: te avisa y te dice qué orden repetir.
 - **Una misma base abierta a la vez desde Windows y desde WSL ya no pierde memorias.** Los dos demonios no se veían y uno borraba lo que guardaba el otro sin ningún error. Ahora el segundo se niega a abrirla y el asistente dice por qué y qué hacer, y `engram verificar` avisa si usas desde Linux una base que está en un disco de Windows. Hace falta esta versión en los dos lados: una anterior en Windows sigue sin ver a la de Linux.
