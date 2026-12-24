@@ -244,7 +244,7 @@ Detalle técnico para quien mantiene el motor o integra un cliente: [docs/PREFER
 |---|---|
 | Instalar, comprobar y reparar | `instalar`, `instalar-extension` (repite solo el paso de la extensión de VS Code; `--vsix <fichero>` sin conexión, `--permitir-retroceso` para instalar una más vieja), `preparar`, `verificar`, `doctor`, `desinstalar` (retira avisos, servidores MCP, extensión y el arranque automático que dejara una versión anterior; conserva tus datos salvo con `--borrar-datos`, que pide confirmación: «borrar», o `--confirmo-borrar-datos` sin terminal), `almacen reparar` |
 | Buscar e importar | `buscar`, `importar` |
-| Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
+| Mantener el corpus | `almacen` (`estado`, `verificar`, `copia`, `migrar`, `reparar`, `grafo`, `topics`, `proyectos`, `estadisticas`, `reflexionar`, `cosecha`, `reindexar`) |
 | Demonio | `demonio`, `servicio` (`start`, `stop`, `restart`, `status`; `stop`, `start` y `restart` esperan a que el demonio cierre y a que el nuevo responda, y `stop` avisa de que las sesiones abiertas lo volverán a arrancar) |
 | Panel local | `panel` (`--carpeta <ruta>` elige los proyectos encendidos en el mapa; `--no-open` da la dirección sin abrir el navegador) |
 | Actualizar | `actualizar` (`--comprobar`, `--volver`, `--recuperar`) |

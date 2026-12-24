@@ -18,6 +18,8 @@
 //!   `--dry-run` solo diagnostica y no cambia nada. Mantenimiento, con el demonio vivo permitido
 //!   (SQLite serializa la escritura y el demonio recarga su índice al notar el cambio). No migra
 //!   nunca: sobre un esquema sin migrar se niega. Ver `reparar.rs`.
+//! - `proyectos`: lista los nombres de proyecto y, con `--aplicar`, los une o separa. Ver
+//!   `proyectos.rs`.
 //!
 //! Opciones comunes: `--db <ruta>` (por defecto `MCP_MEMORY_DB` o `data/memories.db` de la
 //! instalación) y `--json` (salida de máquina; el texto humano y el JSON nunca se mezclan).
@@ -39,6 +41,7 @@ mod cosecha;
 mod estadisticas;
 mod grafo;
 mod presentar;
+mod proyectos;
 mod reflexionar;
 pub(crate) mod reindexar;
 mod reparar;
@@ -56,6 +59,8 @@ mod pruebas_cosecha;
 mod pruebas_estadisticas;
 #[cfg(test)]
 mod pruebas_grafo;
+#[cfg(test)]
+mod pruebas_proyectos;
 #[cfg(test)]
 mod pruebas_reflexionar;
 #[cfg(test)]
@@ -137,13 +142,14 @@ const COMUNES: [(&str, Suborden); 5] = [
 type Propia = fn(&Leidos, &Entorno<'_>, &mut dyn Write, &mut dyn Write) -> i32;
 
 /// Subórdenes propias: nombre y función.
-const PROPIAS: [(&str, Propia); 6] = [
+const PROPIAS: [(&str, Propia); 7] = [
     ("cosecha", cosecha::ejecutar),
     ("reflexionar", reflexionar::ejecutar),
     ("estadisticas", estadisticas::ejecutar),
     ("grafo", grafo::ejecutar),
     ("reindexar", reindexar::ejecutar),
     ("topics", topics::ejecutar),
+    ("proyectos", proyectos::ejecutar),
 ];
 
 static ESTADO: Gramatica = Gramatica::nueva(
@@ -191,6 +197,7 @@ pub static GRAMATICA: Gramatica =
             &grafo::GRAMATICA,
             &reindexar::GRAMATICA,
             &topics::GRAMATICA,
+            &proyectos::GRAMATICA,
         ]);
 
 /// Argumentos ya analizados de las subórdenes comunes.

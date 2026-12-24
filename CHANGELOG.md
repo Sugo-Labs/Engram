@@ -8,6 +8,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **Orden `/engram-limpia`: limpia a fondo la lista de pendientes.** Busca pruebas de cuáles están hechos, desfasados o repetidos, cierra solo los que las tienen, pone al día el resto y te cuenta el resultado. Antes pregunta si quieres limpiar un proyecto o todos.
 - Si se lo pides, `/engram-limpia` repasa también tus preferencias. No cambia ninguna: te propone los cambios de uno en uno.
 - La pone y la retira el instalador en Claude Code; los clientes que admiten prompts MCP la tienen como prompt `engram-limpia`.
+- **Une los nombres de proyecto que son el mismo** con `engram almacen proyectos`: sus memorias y pendientes pasan a uno solo, y lo que se apunte o se busque con el nombre viejo va al nuevo.
+- Simula antes de cambiar nada (se hace con `--aplicar`) y se puede deshacer; los traspasos conservan su nombre.
 
 ### Retirado
 - **Engram ya no arranca al iniciar sesión, en Windows, macOS ni Linux.** Lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code. Las órdenes `engram servicio install` y `uninstall` ya no existen.
