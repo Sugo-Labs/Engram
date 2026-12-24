@@ -8,20 +8,20 @@
 //!   `pre-5.0.0/` y su anuncio);
 //! - cómo se crea la raíz, se coloca el ejecutable y se cablean los clientes:
 //!   [`crate::instalador::primera`];
-//! - cómo se registra el arranque automático y de quién es una entrada: [`crate::servicio`].
+//! - cómo se quita un arranque automático y de quién es una entrada: [`crate::servicio`].
 //!
 //! Reglas del dueño del producto que mandan sobre cualquier otra consideración:
 //! 1. Los datos de la instalación de Node quedan INTACTOS: aquí no hay ninguna operación que borre,
 //!    mueva ni cambie su corpus, modelos o ficheros (se COPIAN). Única excepción dentro de su
 //!    carpeta: la marca «traslado en curso» ([`marca`]), que el propio relevo pone y retira. Lo que
-//!    sí se le hace a Node (cierre de su demonio, cambio de sus clientes y de su arranque) lo dice
+//!    sí se le hace a Node (cierre de su demonio, cambio de sus clientes y baja de su arranque) lo dice
 //!    [`LA_4X_QUEDA`], y los textos no pueden afirmar más que eso.
 //! 2. Los modelos se copian de la instalación vieja en vez de descargarse.
 //! 3. Tras copiarlos se comprueba su huella SHA-256; si no cuadra, se descarta la copia y se sigue
 //!    el cauce normal (`engram preparar` los descarga).
-//! 4. El arranque automático se registra solo si la instalación de Node ya lo tenía.
+//! 4. El arranque automático de Node, si lo tenía, se quita y no se pone otro.
 //! 5. Las skills no se reparten.
-//! 6. Sustituir la entrada de arranque de Node por la de Rust es un paso anunciado en el plan y en
+//! 6. Quitar la entrada de arranque de Node es un paso anunciado en el plan y en
 //!    la salida; fuera de él, nada toca una entrada ajena.
 //!
 //! Un módulo por cometido:
@@ -55,7 +55,7 @@
 /// hacer otra cosa con Node, se cambia aquí y en ningún otro sitio.
 macro_rules! la_4x_queda {
     () => {
-        "Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes y su arranque automático (si lo tenía) pasan a usar la instalación nueva."
+        "Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes pasan a usar la instalación nueva; su arranque automático (si lo tenía) se quita y no se pone otro."
     };
 }
 

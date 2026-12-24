@@ -1,62 +1,55 @@
 //! `engram servicio <orden>`: análisis de la línea de órdenes, ayuda, códigos de salida y salida
-//! por consola (porte de `bin/service.js`).
+//! por consola.
 //!
-//! Órdenes: `install`, `uninstall`, `start`, `stop`, `restart`, `status` y `--json` (solo cambia
-//! `status`). Códigos de salida: 0 hecho, 1 falló la operación, 2 error de uso (sin orden, orden
-//! desconocida o sistema no soportado). La lectura de argumentos y la ayuda (`-h`, `--help` y
-//! `help` salen con 0; sin orden es un error de uso) son de `crate::argumentos`.
+//! Órdenes: `start`, `stop`, `restart`, `status` y `--json` (solo cambia `status`). Códigos de
+//! salida: 0 hecho, 1 falló la operación, 2 error de uso (sin orden, orden desconocida o sistema no
+//! soportado). La lectura de argumentos y la ayuda (`-h`, `--help` y `help` salen con 0; sin orden
+//! es un error de uso) son de `crate::argumentos`.
 //!
-//! [`ejecutar_con`] recibe todo lo que toca el mundo (el servicio, el sistema, la paleta y los
-//! flujos de salida) para poder probarse con un doble sin registrar nada; [`ejecutar_proceso`] lo
-//! cablea con lo real y es lo único que usa el ejecutable.
+//! [`ejecutar_con`] recibe todo lo que toca el mundo (la entrada de arranque, el sistema, la paleta
+//! y los flujos de salida) para poder probarse con un doble; [`ejecutar_proceso`] lo cablea con lo
+//! real y es lo único que usa el ejecutable.
 //!
 //! Puerta pública: [`ejecutar_proceso`], [`ejecutar_con`].
 
-use super::contrato::Servicio;
+use super::ciclo::{self, AlNoCerrar};
+use super::contrato::{estado, EntradaDeArranque};
 use super::entorno::construir;
 use super::informe::{aviso_sesiones_al_parar, estado_json, pintar_estado, sesiones_conectadas};
 use super::mensaje::Mensaje;
-use super::sistema::Sistema;
+use super::sistema::{Cerrojo, Espera, Sistema};
 use crate::argumentos::{Gramatica, Opcion};
 use crate::colores::Paleta;
 use crate::config::Config;
 use crate::error::ErrorServicio;
 use std::io::Write;
 
-static INSTALL: Gramatica = Gramatica::nueva(
-    "servicio install",
-    "Registra el servicio en el SO (arranca al login).",
-);
-static UNINSTALL: Gramatica =
-    Gramatica::nueva("servicio uninstall", "Lo elimina (parándolo antes).");
 static START: Gramatica = Gramatica::nueva("servicio start", "Arranca el daemon ya.");
 static STOP: Gramatica = Gramatica::nueva("servicio stop", "Lo detiene (limpio si se puede).");
 static RESTART: Gramatica = Gramatica::nueva("servicio restart", "stop + start.");
 static STATUS: Gramatica = Gramatica::nueva(
     "servicio status",
-    "Estado: registrado + daemon respondiendo.",
+    "Estado: daemon respondiendo y su registro.",
 );
 
-/// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. A diferencia de
-/// Node, nombra las órdenes de Rust y el mecanismo REAL de Windows (clave Run de
-/// HKCU; no una tarea programada). `--json` solo cambia `status` (salida estructurada para
-/// consumidores de máquina: extensión del IDE, panel); en las demás órdenes se ignora, como en Node.
+/// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. `--json` solo cambia
+/// `status` (salida estructurada para consumidores de máquina); en las demás órdenes se ignora.
 pub static GRAMATICA: Gramatica = Gramatica::nueva(
     "servicio",
-    "gestiona el daemon como servicio por-usuario (arranque automático)",
+    "arranca, para y consulta el daemon de esta instalación",
 )
 .con_detalle(
-    "Mecanismo por SO: Windows=clave Run de HKCU · macOS=LaunchAgent · Linux=systemd user.
-El daemon es por-usuario (sin admin/root). Ver docs/DAEMON.md.",
+    "Engram arranca solo: lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al
+abrir VS Code. No hay arranque al iniciar sesión. Ver docs/DAEMON.md.",
 )
 .con_opciones(&[Opcion::bandera(
     "json",
     "Con status: el estado como una línea JSON (en las demás órdenes no cambia nada).",
 )])
-.con_subordenes(&[&INSTALL, &UNINSTALL, &START, &STOP, &RESTART, &STATUS]);
+.con_subordenes(&[&START, &STOP, &RESTART, &STATUS]);
 
-/// El servicio y el sistema con el que se aplica.
-pub type Montaje = (Box<dyn Servicio>, Box<dyn Sistema>);
+/// La entrada de arranque y el sistema con el que se aplica.
+pub type Montaje = (Box<dyn EntradaDeArranque>, Box<dyn Sistema>);
 
 /// Cómo se obtiene el [`Montaje`]: el real lo hace [`construir`]; las pruebas dan un doble.
 pub type Fabrica<'a> = &'a dyn Fn() -> Result<Montaje, ErrorServicio>;
@@ -79,7 +72,7 @@ pub fn ejecutar_con(
     let json = l.hay("json");
     let orden = l.suborden().unwrap_or_default();
 
-    let (servicio, sistema) = match fabrica() {
+    let (entrada, sistema) = match fabrica() {
         Ok(par) => par,
         Err(e) => {
             let _ = writeln!(err, "{}✗{} {e}", p.red, p.reset);
@@ -95,20 +88,30 @@ pub fn ejecutar_con(
         0
     };
     let resultado = if orden == STATUS.nombre_corto() {
-        mostrar_estado(servicio.as_ref(), sistema.as_ref(), json, p, out)
+        mostrar_estado(entrada.as_ref(), sistema.as_ref(), json, p, out)
     } else {
         // Los mensajes salen a medida que ocurren: si la operación falla a medias, lo ya dicho
-        // ya se dijo (como en Node, que escribía desde dentro de cada operación).
+        // ya se dijo.
         let mut emitir = |m: Mensaje| {
             let _ = out.write_all(m.pintar(p).as_bytes());
         };
         let s = sistema.as_ref();
+        let parar = |emitir: &mut dyn FnMut(Mensaje)| {
+            ciclo::parar(
+                s,
+                Some(entrada.as_ref()),
+                AlNoCerrar::TerminarPorPid,
+                Espera::PARADA,
+                "service stop",
+                emitir,
+            )
+        };
         match orden {
-            "install" => servicio.registrar_propio(s, &mut emitir),
-            "uninstall" => servicio.retirar_propio(s, &mut emitir),
-            "start" => servicio.arrancar(s, &mut emitir),
-            "stop" => servicio.parar(s, &mut emitir),
-            _ => servicio.reiniciar(s, &mut emitir),
+            "start" => ciclo::arrancar(s, Cerrojo::Respetar, &mut emitir),
+            "stop" => parar(&mut emitir),
+            _ => {
+                parar(&mut emitir).and_then(|()| ciclo::arrancar(s, Cerrojo::Respetar, &mut emitir))
+            }
         }
     };
     match resultado {
@@ -128,15 +131,15 @@ pub fn ejecutar_con(
 }
 
 /// `status`: el informe humano o, con `--json`, la línea de máquina. NUNCA las dos cosas: mezclarlas
-/// rompe el `JSON.parse` del consumidor (R-19: Node lo hacía en Linux; aquí la salida JSON es solo JSON).
+/// rompe el `JSON.parse` del consumidor.
 fn mostrar_estado(
-    servicio: &dyn Servicio,
+    entrada: &dyn EntradaDeArranque,
     sistema: &dyn Sistema,
     json: bool,
     p: &Paleta,
     out: &mut dyn Write,
 ) -> Result<(), ErrorServicio> {
-    let estado = servicio.estado(sistema);
+    let estado = estado(entrada, sistema);
     if json {
         // Inalcanzable con lo que envía el demonio; si pasara, es un fallo de la orden.
         let linea = estado_json(&estado).map_err(|e| ErrorServicio::Escritura {
@@ -145,12 +148,13 @@ fn mostrar_estado(
         })?;
         let _ = writeln!(out, "{linea}");
     } else {
+        let definicion = entrada.definicion();
         let texto = pintar_estado(
             p,
-            servicio.plataforma(),
+            entrada.plataforma(),
             &estado,
-            servicio.recordatorio_estado(),
-            &servicio.definicion().orden_de_engram("servicio start"),
+            &definicion.orden_de_engram("servicio start"),
+            &definicion.orden_de_engram("instalar --apply"),
         );
         let _ = out.write_all(texto.as_bytes());
     }
@@ -161,8 +165,8 @@ fn mostrar_estado(
 pub fn ejecutar_proceso(args: &[String]) -> i32 {
     let paleta = Paleta::del_proceso(&Config::desde_proceso());
     let fabrica = || {
-        let (servicio, sistema) = construir()?;
-        Ok((servicio, Box::new(sistema) as Box<dyn Sistema>))
+        let (entrada, sistema) = construir()?;
+        Ok((entrada, Box::new(sistema) as Box<dyn Sistema>))
     };
     ejecutar_con(
         args,
@@ -193,6 +197,20 @@ mod pruebas {
         )
     }
 
+    /// Las órdenes de registrar y quitar el arranque ya no existen: son de uso erróneo.
+    #[test]
+    fn install_y_uninstall_salen_con_2_como_cualquier_orden_desconocida() {
+        for orden in ["install", "uninstall"] {
+            let (c, out, err) = correr(&[orden]);
+            assert_eq!(c, 2, "{orden}");
+            assert!(out.is_empty(), "{out}");
+            assert!(
+                err.contains(&format!("suborden desconocida «{orden}»")),
+                "{err}"
+            );
+        }
+    }
+
     #[test]
     fn sin_orden_es_un_error_de_uso_con_2() {
         let (c, out, err) = correr(&[]);
@@ -209,7 +227,7 @@ mod pruebas {
             let (c, out, err) = correr(&[a]);
             assert_eq!(c, 0, "{a}");
             assert!(out.contains("Subórdenes:") && err.is_empty());
-            assert!(out.contains("Windows=clave Run de HKCU"));
+            assert!(out.contains("No hay arranque al iniciar sesión"), "{out}");
         }
         let (c, out, _) = correr(&["status", "--help"]);
         assert_eq!(c, 0);
@@ -252,13 +270,12 @@ mod pruebas {
     /// el código, lo que salió por stdout y por stderr.
     fn parar_con_sesiones(sesiones: u64) -> (i32, String, String) {
         use crate::servicio::doble::SistemaFalso;
-        use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
+        use crate::servicio::{crear, Definicion, PlataformaServicio};
         let args = vec!["stop".to_string()];
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let fabrica = || -> Result<Montaje, ErrorServicio> {
             let def = Definicion {
                 raiz: "/r".to_string(),
-                orden: OrdenLanzada::demonio_de_rust("/r/bin/engram"),
                 home: None,
                 xdg_config: None,
                 log_demonio: String::new(),

@@ -1,40 +1,37 @@
-//! El demonio y el arranque automático vistos desde el instalador: al instalar, reiniciar el demonio
-//! que se quedó con el ejecutable anterior; al desinstalar, parar el propio por su cauce limpio y
-//! quitar la entrada de arranque si es de esta instalación.
+//! El demonio y la entrada de arranque heredada vistos desde el instalador: al instalar, quitar esa
+//! entrada y reiniciar el demonio que se quedó con el ejecutable anterior; al desinstalar, parar el
+//! propio por su cauce limpio y quitar la entrada si es de esta instalación. El instalador no
+//! registra ninguna.
 //!
-//! Dueños que se USAN, no se repiten: el servicio por sistema ([`crate::servicio`]: consulta de
-//! «¿registrado y de quién?», retirada de la entrada) y el cierre limpio del demonio
-//! (`Sistema::apagar_demonio`, el `admin.shutdown` de la tubería). Aquí solo se ordena la secuencia.
+//! Dueños que se USAN, no se repiten: la entrada por sistema ([`crate::servicio`]) y la parada y el
+//! arranque por la tubería ([`crate::servicio::ciclo`]). Aquí solo se ordena la secuencia.
 //!
 //! Reglas, cada una con su porqué:
-//! - El demonio se para ANTES de tocar nada más, por el cauce limpio y NUNCA por PID ni por nombre:
-//!   `Servicio::desinstalar` termina el proceso por PID en Windows si no responde, así que aquí solo se usa la
-//!   retirada de la entrada sin parada y, si el demonio reaparece, se detiene el plan (código 3). Si no se deja parar
-//!   en plazo, el plan se detiene sin haber tocado nada (acción [`Tipo::Parar`]).
-//! - Se para aunque el arranque automático no esté registrado: un cliente que lo lanza a demanda
-//!   lo deja vivo con el ejecutable y los modelos abiertos, y en Windows eso impide borrarlos.
-//! - Solo se retira una entrada de arranque que es de ESTA instalación
+//! - El demonio se para ANTES de tocar nada más, por el cauce limpio y NUNCA por PID ni por nombre.
+//!   Si no se deja parar en plazo, el plan se detiene sin haber tocado nada (acción [`Tipo::Parar`]).
+//! - Se para aunque no haya entrada de arranque: un cliente que lo lanza a demanda lo deja vivo con
+//!   el ejecutable y los modelos abiertos, y en Windows eso impide borrarlos.
+//! - Solo se retira una entrada que es de ESTA instalación
 //!   ([`crate::servicio::Registro::es_propio`]): el supervisor es global por usuario y su nombre no
-//!   lleva la raíz, así que la entrada puede ser de otra instalación (la de Node, por ejemplo) y
-//!   quitarla la dejaría sin arranque.
+//!   lleva la raíz, así que puede ser de otra instalación (la de Node, por ejemplo).
 //!
-//! Al instalar, el reinicio ([`reiniciar_demonio_anterior`]) es de [`Mando`], el mismo del
-//! actualizador: aquí solo se decide si hace falta y se cuenta.
+//! Al instalar, el reinicio ([`poner_al_dia_demonio`]) es de [`Mando`], el mismo del actualizador:
+//! aquí solo se decide si hace falta y se cuenta.
 //!
 //! Puerta pública: [`planificar_parada`], [`planificar_retirada`], [`aplicar_parada`],
-//! [`aplicar_retirada`], [`reiniciar_demonio_anterior`], [`sanear_entrada_huerfana`].
+//! [`aplicar_retirada`], [`anunciar_retirada`], [`poner_al_dia_demonio`].
 
 use super::accion::{Accion, Efecto, Tipo};
-use super::consola::Nivel;
+use super::consola::{Consola, Nivel};
 use super::contexto::Contexto;
 use super::error::ErrorInstalador;
 use super::orden_en_path::orden;
 use crate::actualizador::cerrojo;
 use crate::rutas::datos_de;
-use crate::servicio::ciclo::parar_por_tuberia;
 use crate::servicio::consola::Montaje;
 use crate::servicio::mando::version_declarada;
-use crate::servicio::{Espera, Mando, Mensaje};
+use crate::servicio::mensaje::Nivel as NivelServicio;
+use crate::servicio::{ciclo, AlNoCerrar, Espera, Mando, Mensaje, Registro};
 use std::path::Path;
 
 /// Planifica la parada del demonio propio: solo si responde ahora. Preguntar no lo arranca.
@@ -50,31 +47,31 @@ pub fn planificar_parada(montaje: Option<&Montaje>) -> Option<Accion> {
     })
 }
 
-/// Planifica la retirada de la entrada de arranque automático. Una entrada de OTRA instalación sale
-/// como «sin cambios» y no se toca.
+/// Planifica la retirada de la entrada de arranque automático que dejó una versión anterior. Una de
+/// OTRA instalación sale como «sin cambios» y no se toca.
 pub fn planificar_retirada(montaje: Option<&Montaje>) -> Option<Accion> {
-    let (servicio, sistema) = montaje?;
-    let registro = servicio.esta_registrado(sistema.as_ref());
-    let titulo = "Arranque automático del demonio";
-    if let Some(otra) = registro.ajeno {
-        return Some(Accion {
-            titulo: titulo.to_string(),
+    let (entrada, sistema) = montaje?;
+    let titulo = "Arranque automático del demonio".to_string();
+    match entrada.consultar(sistema.as_ref()) {
+        Registro::Ajena(otra) => Some(Accion {
+            titulo,
             ruta: otra,
             tipo: Tipo::Omitir,
             descripcion: "la entrada registrada es de OTRA instalación: no se toca".to_string(),
             efecto: Efecto::Ninguno,
-        });
+        }),
+        Registro::Propia => Some(Accion {
+            titulo,
+            ruta: entrada.definicion().raiz.clone(),
+            tipo: Tipo::Retirar,
+            descripcion: format!(
+                "quitar la entrada de arranque de esta instalación ({})",
+                entrada.plataforma()
+            ),
+            efecto: Efecto::RetirarArranque,
+        }),
+        Registro::Ausente | Registro::SinComprobar(_) => None,
     }
-    registro.es_propio().then(|| Accion {
-        titulo: titulo.to_string(),
-        ruta: servicio.definicion().raiz.clone(),
-        tipo: Tipo::Retirar,
-        descripcion: format!(
-            "quitar la entrada de arranque de esta instalación ({}); sin ella el demonio ya no arranca con la sesión",
-            servicio.plataforma()
-        ),
-        efecto: Efecto::RetirarArranque,
-    })
 }
 
 /// Aplica la parada: pide el cierre limpio y espera, con tope, a que deje de responder.
@@ -95,7 +92,15 @@ pub fn aplicar_parada(
         "Pido el cierre limpio al demonio por su tubería (admin.shutdown).",
     );
     // La espera a que el demonio haya salido (tubería muda y proceso muerto) es del dueño de la parada.
-    parar_por_tuberia(sistema.as_ref(), espera, "desinstalar").map_err(|_| {
+    ciclo::parar(
+        sistema.as_ref(),
+        None,
+        AlNoCerrar::Esperar,
+        espera,
+        "desinstalar",
+        &mut |_| {},
+    )
+    .map_err(|_| {
         ErrorInstalador::Externo(format!(
             "El demonio sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite la desinstalación. No se ha tocado nada más.",
             espera.tope.as_secs()
@@ -103,24 +108,21 @@ pub fn aplicar_parada(
     })
 }
 
-/// Aplica la retirada de la entrada de arranque (solo la propia: la guarda es del servicio).
-///
-/// Solo quita la entrada ([`crate::servicio::Servicio::retirar_entrada_propia`]): `retirar_propio`
-/// pararía el demonio y en Windows lo mataría por PID si un cliente lo relanzó tras la parada. Si
-/// al terminar el demonio responde, se dice y se detiene el plan en vez de matarlo.
+/// Aplica la retirada de la entrada de arranque, solo la propia. No para el demonio: si un cliente lo
+/// relanzó tras la parada, se dice y se detiene el plan en vez de matarlo.
 ///
 /// # Errors
-/// [`ErrorInstalador::Externo`] con la causa si el supervisor no la quita;
+/// [`ErrorInstalador::Externo`] con la causa si el sistema no la quita;
 /// [`ErrorInstalador::DemonioVivo`] si el demonio responde tras quitarla.
 pub fn aplicar_retirada(montaje: &Montaje, cx: &mut Contexto) -> Result<(), ErrorInstalador> {
-    let (servicio, sistema) = montaje;
+    let (entrada, sistema) = montaje;
     let mut emitir = |m: Mensaje| cx.consola.linea(m.texto.trim_end());
-    servicio
-        .retirar_entrada_propia(sistema.as_ref(), &mut emitir)
+    entrada
+        .quitar_si_es_propia(sistema.as_ref(), &mut emitir)
         .map_err(|e| {
             ErrorInstalador::Externo(format!(
-                "No se pudo quitar la entrada de arranque: {e}. Quítala con `{}`.",
-                orden(cx.entorno, "servicio uninstall")
+                "No se pudo quitar la entrada de arranque: {e}. Para quitarla a mano: {}",
+                entrada.como_quitarla_a_mano()
             ))
         })?;
     if sistema.consultar_demonio().is_some() {
@@ -131,30 +133,51 @@ pub fn aplicar_retirada(montaje: &Montaje, cx: &mut Contexto) -> Result<(), Erro
     Ok(())
 }
 
-/// Reinicia el demonio en marcha si corre con un ejecutable anterior al instalado: un proceso conserva
-/// el ejecutable con el que arrancó, y sin esto la versión nueva no se notaría hasta reiniciarlo a mano.
+/// La línea del plan que anuncia que se quitará la entrada de arranque propia; no toca nada.
+pub fn anunciar_retirada(mando: &Mando, consola: &mut Consola) {
+    if mando.arranque_heredado().is_some() {
+        consola.log(
+            Nivel::Plan,
+            "Se quitará el arranque automático de Engram que dejó una versión anterior: ya no hace falta.",
+        );
+    }
+}
+
+/// Deja el demonio al día tras instalar: quita la entrada de arranque propia que dejó una versión
+/// anterior y reinicia el que corre con un ejecutable anterior al instalado (un proceso conserva el
+/// ejecutable con el que arrancó).
 ///
 /// Es anterior si declara otra versión o si el de `bin/` se acaba de sustituir (`colocado`: una
-/// recompilación lleva el mismo número). Sin demonio en marcha no se arranca ninguno, el de otra
-/// instalación no se toca y tras `engram actualizar`, que ya lo reinició, no hay nada que hacer.
+/// recompilación lleva el mismo número). Sin demonio en marcha no se arranca ninguno y el de otra
+/// instalación no se toca. Donde el sistema lo supervisa, quitar la entrada lo para: entonces se
+/// vuelve a lanzar aunque ya estuviera al día.
 ///
 /// Un fallo se avisa con lo que hay que hacer y no da la instalación por fallida: lo instalado sirve.
-pub fn reiniciar_demonio_anterior(mando: &Mando, colocado: bool, cx: &mut Contexto) {
+pub fn poner_al_dia_demonio(mando: &Mando, colocado: bool, cx: &mut Contexto) {
     let Some(estado) = mando.consultar() else {
+        retirar(mando, cx);
         return;
     };
-    let viva = version_declarada(&estado);
-    if !colocado && viva.as_deref() == Some(cx.entorno.version.as_str()) {
+    let ajeno = mando.programa_ajeno(&estado);
+    // En ese caso la entrada la quita la parada del propio reinicio, ya bajo el cerrojo.
+    let para_al_quitar =
+        ajeno.is_none() && mando.arranque_heredado().is_some_and(|e| e.supervisa());
+    if !para_al_quitar {
+        retirar(mando, cx);
+    }
+    let anterior =
+        colocado || version_declarada(&estado).as_deref() != Some(cx.entorno.version.as_str());
+    if !anterior && !para_al_quitar {
         return;
     }
-    if let Some(programa) = mando.programa_ajeno(&estado) {
+    if let Some(programa) = ajeno {
         cx.consola.log(
             Nivel::Aviso,
             &format!("El demonio en marcha es de otra instalación que usa la misma base de datos ({programa}): no lo toco. Esta versión empezará a usarse cuando ese demonio se cierre."),
         );
         return;
     }
-    match reiniciar(mando, cx) {
+    match reiniciar(mando, anterior, cx) {
         Ok(version) => cx.consola.log(
             Nivel::Exito,
             &format!("Demonio reiniciado: ya funciona con la versión {version}."),
@@ -163,23 +186,58 @@ pub fn reiniciar_demonio_anterior(mando: &Mando, colocado: bool, cx: &mut Contex
     }
 }
 
+/// Quita la entrada de arranque propia, si la hay; no poder es un aviso.
+fn retirar(mando: &Mando, cx: &mut Contexto) {
+    let Some(a_mano) = mando.arranque_heredado().map(|e| e.como_quitarla_a_mano()) else {
+        return;
+    };
+    let resultado = mando.retirar_arranque(&mut |m| contar(cx.consola, &m));
+    if let Err(e) = resultado {
+        cx.consola.log(
+            Nivel::Aviso,
+            &format!(
+                "No se pudo quitar el arranque automático: {} Para quitarlo a mano: {a_mano}",
+                frase(&e.to_string())
+            ),
+        );
+    }
+}
+
+/// Un mensaje del servicio con la marca del instalador que le corresponde.
+fn contar(consola: &mut Consola, m: &Mensaje) {
+    let nivel = match m.nivel {
+        NivelServicio::Exito => Nivel::Exito,
+        NivelServicio::Aviso => Nivel::Aviso,
+        NivelServicio::Detalle => Nivel::Info,
+    };
+    consola.log(nivel, &m.texto);
+}
+
 /// La parada y el arranque bajo el cerrojo de la instalación; `Err` es el aviso para el usuario.
-fn reiniciar(mando: &Mando, cx: &mut Contexto) -> Result<String, String> {
+fn reiniciar(mando: &Mando, anterior: bool, cx: &mut Contexto) -> Result<String, String> {
+    let (como_sigue, anuncio) = if anterior {
+        (
+            "con el ejecutable anterior",
+            "El demonio en marcha es el anterior: lo reinicio para que use el ejecutable instalado.",
+        )
+    } else {
+        (
+            "como estaba",
+            "Quitar el arranque automático para el demonio: lo vuelvo a lanzar.",
+        )
+    };
     let sin_parar = |motivo: String| {
         format!(
-            "El demonio sigue con el ejecutable anterior: {} Para reiniciarlo, repite `{}`.",
+            "El demonio sigue {como_sigue}: {} Para reiniciarlo, repite `{}`.",
             frase(&motivo),
             orden(cx.entorno, "instalar --apply")
         )
     };
     let _testigo = cerrojo::tomar(&datos_de(Path::new(&cx.entorno.raiz)))
         .map_err(|e| sin_parar(e.to_string()))?;
-    cx.consola.log(
-        Nivel::Info,
-        "El demonio en marcha es el anterior: lo reinicio para que use el ejecutable instalado.",
-    );
+    cx.consola.log(Nivel::Info, anuncio);
     mando
-        .parar("instalar")
+        .parar("instalar", &mut |m| contar(cx.consola, &m))
         .map_err(|e| sin_parar(e.to_string()))?;
     mando.arrancar().map_err(|e| {
         format!(
@@ -194,36 +252,28 @@ fn frase(texto: &str) -> String {
     format!("{}.", texto.trim_end_matches('.'))
 }
 
-/// Pide al servicio que retire una entrada de arranque propia que quedó rota (ver
-/// [`crate::servicio::entorno::sanear_entrada_huerfana`]); aquí solo se cuenta lo que diga.
-///
-/// De MEJOR ESFUERZO, a propósito: un fallo se muestra como aviso y la instalación sigue y acaba
-/// igual. Corre también sobre una raíz ya instalada (`instalar` es idempotente y es lo que relanza
-/// el actualizador), que es justo donde puede haber quedado una entrada colgando de una versión
-/// anterior.
-pub fn sanear_entrada_huerfana(raiz: &Path, consola: &mut super::consola::Consola) {
-    let mut emitir = |m: Mensaje| consola.log(Nivel::Aviso, &m.texto);
-    if let Err(e) = crate::servicio::entorno::sanear_entrada_huerfana(raiz, &mut emitir) {
-        consola.log(
-            Nivel::Aviso,
-            &format!("No se pudo revisar la entrada de arranque del servicio: {e}"),
-        );
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::instalador::consola::Consola;
     use crate::instalador::pruebas_node::Maquina;
     use crate::servicio::doble::SistemaFalso;
-    use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
+    use crate::servicio::{crear, Definicion, PlataformaServicio};
     use std::cell::RefCell;
     use std::rc::Rc;
 
     /// Reinicia en una máquina de juguete (instalada: la versión de su entorno) con el demonio que
     /// monta `demonio`, y devuelve lo que se dijo y lo que se pidió al sistema.
     fn correr(
+        nombre: &str,
+        colocado: bool,
+        demonio: impl FnOnce(SistemaFalso) -> SistemaFalso,
+    ) -> (String, Vec<String>) {
+        correr_en(PlataformaServicio::Windows, nombre, colocado, demonio)
+    }
+
+    /// [`correr`] en el sistema `plataforma`. Las consultas al registro no se devuelven.
+    fn correr_en(
+        plataforma: PlataformaServicio,
         nombre: &str,
         colocado: bool,
         demonio: impl FnOnce(SistemaFalso) -> SistemaFalso,
@@ -236,28 +286,34 @@ mod pruebas {
         let sistema = demonio(SistemaFalso::nuevo(None, notas.clone()).vigilando_cerrojo(datos));
         let definicion = Definicion {
             raiz: m.entorno.raiz.clone(),
-            orden: OrdenLanzada::demonio_de_rust("engram"),
-            home: None,
+            home: Some(m.entorno.raiz.clone()),
             xdg_config: None,
             log_demonio: String::new(),
         };
-        let servicio = crear(PlataformaServicio::Windows, definicion).unwrap();
-        let mando = Mando::de_montaje((servicio, Box::new(sistema)));
-        // La consulta del registro al montar el mando no es del reinicio.
-        notas.borrow_mut().clear();
+        let entrada = crear(plataforma, definicion).unwrap();
+        let mando = Mando::de_montaje((entrada, Box::new(sistema)));
         let (mut consola, memoria) = Consola::en_memoria();
         let mut cx = Contexto {
             entorno: &m.entorno,
             consola: &mut consola,
         };
-        reiniciar_demonio_anterior(&mando, colocado, &mut cx);
-        let pedido = notas.borrow().clone();
+        poner_al_dia_demonio(&mando, colocado, &mut cx);
+        let pedido = notas
+            .borrow()
+            .iter()
+            .filter(|n| !n.starts_with("reg query"))
+            .cloned()
+            .collect();
         (memoria.texto(), pedido)
     }
 
     /// La versión de [`Maquina`], que es la instalada.
     const INSTALADA: &str = "9.9.9";
-    const REINICIO: [&str; 3] = ["apagar_demonio instalar", "cerrojo true", "lanzar_demonio"];
+    const REINICIO: [&str; 3] = [
+        "apagar_demonio instalar",
+        "cerrojo true",
+        "lanzar_demonio Tomado",
+    ];
 
     /// Un demonio de otra versión se para y se arranca, con el cerrojo tomado para que ningún
     /// cliente lo relance en medio; uno de la misma versión, solo si el ejecutable es otro.
@@ -317,5 +373,106 @@ mod pruebas {
         assert_eq!(pedido, REINICIO, "{texto}");
         assert!(texto.contains("el nuevo no ha arrancado"), "{texto}");
         assert!(!texto.contains("ya funciona"), "{texto}");
+    }
+
+    /// Con una entrada propia que supervisa (Linux y macOS), quitarla para el demonio: se quita y, si
+    /// estaba en marcha, se vuelve a lanzar y se comprueba aunque ya fuera de esta versión.
+    #[test]
+    fn donde_el_sistema_supervisa_quita_la_entrada_y_relanza_el_demonio() {
+        for plataforma in [PlataformaServicio::Linux, PlataformaServicio::Mac] {
+            for vivo in [true, false] {
+                let nombre = format!("supervisa-{plataforma:?}-{vivo}");
+                let (texto, pedido) = correr_en(plataforma, &nombre, false, |s| {
+                    let s = s
+                        .con_unidad(String::new())
+                        .con_versiones(INSTALADA, Some(INSTALADA));
+                    if vivo {
+                        s.con_demonio(true)
+                    } else {
+                        s
+                    }
+                });
+                assert!(
+                    pedido.iter().any(|n| n.starts_with("borrar ")),
+                    "{nombre}: {pedido:?} {texto}"
+                );
+                assert!(
+                    texto.contains("se ha quitado el arranque automático"),
+                    "{nombre}: {texto}"
+                );
+                let relanzado = pedido.last().map(String::as_str) == Some("lanzar_demonio Tomado");
+                assert_eq!(relanzado, vivo, "{nombre}: {pedido:?} {texto}");
+                assert_eq!(
+                    texto.contains("ya funciona con la versión"),
+                    vivo,
+                    "{nombre}: {texto}"
+                );
+            }
+        }
+    }
+
+    /// El plan lo anuncia solo si hay entrada propia, y anunciarlo no toca nada.
+    #[test]
+    fn el_plan_anuncia_la_retirada_sin_tocar_nada() {
+        let m = Maquina::nueva("anuncio-arranque", false);
+        for hay_entrada in [true, false] {
+            let notas = Rc::new(RefCell::new(Vec::new()));
+            let vbs = format!("{}\\data\\daemon-launcher.vbs", m.entorno.raiz);
+            let sistema = SistemaFalso::nuevo(hay_entrada.then_some(vbs), notas.clone());
+            let definicion = Definicion {
+                raiz: m.entorno.raiz.clone(),
+                home: None,
+                xdg_config: None,
+                log_demonio: String::new(),
+            };
+            let entrada = crear(PlataformaServicio::Windows, definicion).unwrap();
+            let mando = Mando::de_montaje((entrada, Box::new(sistema)));
+            let (mut consola, memoria) = Consola::en_memoria();
+            anunciar_retirada(&mando, &mut consola);
+            let texto = memoria.texto();
+            assert_eq!(
+                texto.contains("Se quitará el arranque automático"),
+                hay_entrada,
+                "{texto}"
+            );
+            assert!(
+                notas.borrow().iter().all(|n| n.starts_with("reg query")),
+                "{:?}",
+                notas.borrow()
+            );
+        }
+    }
+
+    /// En Windows nada supervisa: quitar la entrada no reinicia el demonio que ya está al día.
+    #[test]
+    fn en_windows_quitar_la_entrada_no_reinicia() {
+        let m = Maquina::nueva("windows-sin-reinicio-vbs", false);
+        let vbs = format!("{}\\data\\daemon-launcher.vbs", m.entorno.raiz);
+        let notas = Rc::new(RefCell::new(Vec::new()));
+        let sistema = SistemaFalso::nuevo(Some(vbs), notas.clone())
+            .con_demonio(true)
+            .con_versiones(INSTALADA, Some(INSTALADA));
+        let definicion = Definicion {
+            raiz: m.entorno.raiz.clone(),
+            home: None,
+            xdg_config: None,
+            log_demonio: String::new(),
+        };
+        let entrada = crear(PlataformaServicio::Windows, definicion).unwrap();
+        let mando = Mando::de_montaje((entrada, Box::new(sistema)));
+        let (mut consola, memoria) = Consola::en_memoria();
+        let mut cx = Contexto {
+            entorno: &m.entorno,
+            consola: &mut consola,
+        };
+        poner_al_dia_demonio(&mando, false, &mut cx);
+        let (pedido, texto) = (notas.borrow().join("\n"), memoria.texto());
+        assert!(pedido.contains("reg delete"), "{pedido} {texto}");
+        assert!(!pedido.contains("lanzar_demonio"), "{pedido} {texto}");
+        assert!(!pedido.contains("apagar_demonio"), "{pedido} {texto}");
+        assert!(
+            texto.contains("se ha quitado el arranque automático"),
+            "{texto}"
+        );
     }
 }

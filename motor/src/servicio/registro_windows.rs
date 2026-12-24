@@ -6,9 +6,9 @@
 //! con caracteres de sustitución y la entrada de arranque propia se tomaba por la de otra
 //! instalación. La API devuelve el dato en UTF-16, sin página de códigos de por medio.
 //!
-//! El servicio por usuario escribe y borra su entrada con `reg add` y `reg delete` (ver
-//! `windows.rs`): sus argumentos viajan en UTF-16 hasta `reg.exe` y su desenlace se mira por el
-//! código de salida, nunca por su texto. La excepción es el PATH del usuario del instalador, que
+//! La entrada de arranque heredada se borra con `reg delete` (ver `windows.rs`): sus argumentos
+//! viajan en UTF-16 hasta `reg.exe` y su desenlace se mira por el código de salida, nunca por su
+//! texto. El PATH del usuario del instalador, que
 //! NO puede ir por `reg add`: esa orden reescribe el valor entero como `REG_SZ` (pierde el tipo
 //! `REG_EXPAND_SZ` y con él las `%variables%` de las entradas ajenas) y `setx` lo trunca a 1024
 //! caracteres. De ahí [`leer_tipado`], [`escribir_texto`] y [`difundir_entorno`], que conservan el
@@ -429,9 +429,8 @@ mod pruebas {
     }
 
     /// Causa raíz del defecto: el valor se leía como texto de `reg query` en la página de códigos
-    /// de la consola y una ruta con «é» o «ñ» llegaba rota. Escrito con los MISMOS argumentos de
-    /// `reg add` que usa `servicio install` (así se prueba también que la escritura los conserva) y
-    /// leído con la API, el dato vuelve íntegro.
+    /// de la consola y una ruta con «é» o «ñ» llegaba rota. Escrito con `reg add` y leído con la
+    /// API, el dato vuelve íntegro.
     #[test]
     fn una_ruta_no_ascii_escrita_con_reg_add_se_lee_integra_y_lo_ausente_no_existe() {
         let c = ClaveDePruebas::nueva("lectura");
@@ -439,11 +438,19 @@ mod pruebas {
         // Clave inexistente: «no existe», no un fallo.
         assert_eq!(leer_valor(&c.clave(), nombre), LecturaRegistro::NoExiste);
         let valor = r#"wscript.exe "C:\Users\José Peña\AppData\Local\Engram\servicio.vbs""#;
-        reg(&super::super::windows::args_reg_add(
-            &c.clave(),
+        let clave = c.clave();
+        reg(&[
+            "add",
+            clave.as_str(),
+            "/v",
             nombre,
+            "/t",
+            "REG_SZ",
+            "/d",
             valor,
-        ));
+            "/f",
+        ]
+        .map(String::from));
         assert_eq!(
             leer_valor(&c.clave(), nombre),
             LecturaRegistro::Existe(Some(valor.to_string()))

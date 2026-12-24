@@ -4,7 +4,15 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 
 ## [Sin publicar]
 
+### Retirado
+- **Engram ya no arranca al iniciar sesión, en Windows, macOS ni Linux.** Lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code. Las órdenes `engram servicio install` y `uninstall` ya no existen.
+- Si tenías el arranque automático, se quita solo al instalar o actualizar y se te dice. Solo se quita el de tu instalación; en Linux y macOS el demonio en marcha se reinicia al quitarlo.
+- El traslado desde la 4.x (`engram relevo`) quita su arranque automático y no pone otro.
+- Un nodo de la Colmena solo contesta a tus compañeros mientras el demonio está en marcha.
+- `engram servicio status --json` ya no da las claves `installed`, `detail` ni `otra_instalacion`.
+
 ### Corregido
+- `engram servicio start`, `stop` y `status` respetan la base que fija el `.env` de la instalación. Antes miraban la base por defecto y podían decir que no había demonio cuando sí lo había.
 - **Con más de 40.000 caracteres en una capa de preferencias, el asistente ya puede cambiarlas.** Antes la lectura se cortaba, no contaba como repaso y se rechazaba cualquier cambio, incluso para reducir la capa.
 - `get_preferences` entrega en partes lo que no cabe en una respuesta, sin repetir ni saltar ninguna preferencia, y cada parte dice cómo pedir la siguiente. Los clientes que cargan así tus preferencias al arrancar ya pueden leerlas todas.
 - Si falta una parte por leer, `set_preference` dice cuál.

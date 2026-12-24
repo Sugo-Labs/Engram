@@ -20,7 +20,7 @@ use crate::relevo::hallazgo::pruebas::fabricar;
 use crate::rutas::instalacion;
 use crate::servicio::consola::Montaje;
 use crate::servicio::doble::SistemaFalso;
-use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
+use crate::servicio::{crear, Definicion, PlataformaServicio};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -376,9 +376,6 @@ impl Banco {
             if sin_bus {
                 let def = Definicion {
                     raiz: destino.to_string_lossy().into_owned(),
-                    orden: OrdenLanzada::demonio_de_rust(
-                        &destino.join("bin").join("engram").to_string_lossy(),
-                    ),
                     home: Some("/home/prueba".to_string()),
                     xdg_config: None,
                     log_demonio: String::new(),
@@ -393,9 +390,6 @@ impl Banco {
             }
             let def = Definicion {
                 raiz: destino.to_string_lossy().into_owned(),
-                orden: OrdenLanzada::demonio_de_rust(
-                    &destino.join("bin").join("engram").to_string_lossy(),
-                ),
                 home: None,
                 xdg_config: None,
                 log_demonio: String::new(),
@@ -500,11 +494,14 @@ fn relevo_limpio_copia_todo_verifica_y_deja_la_carpeta_de_node_intacta() {
         "ninguna ruta activa debe apuntar a Node: {env}"
     );
     // La primera instalación se llamó una vez, con --apply y --sin-modelo; sin arranque previo
-    // no se registró nada.
+    // no se quita ni se registra nada.
     assert_eq!(*b.llamadas.borrow(), [false]);
     assert!(
-        !b.notas.borrow().iter().any(|n| n.starts_with("reg add")),
-        "sin entrada previa no se registra arranque: {:?}",
+        !b.notas
+            .borrow()
+            .iter()
+            .any(|n| n.starts_with("reg add") || n.starts_with("reg delete")),
+        "sin entrada previa no se toca el arranque: {:?}",
         b.notas.borrow()
     );
     assert!(texto.contains("no se ha modificado"));
@@ -674,8 +671,8 @@ fn instalado_sin_modelo_no_es_un_fallo_el_relevo_termina_y_propaga_el_codigo() {
     assert!(texto.contains("falta bajar el modelo"), "{texto}");
     assert!(texto.contains("Relevo terminado"), "{texto}");
     assert!(
-        b.notas.borrow().iter().any(|n| n.starts_with("reg add")),
-        "el arranque se sustituye igual: {:?}",
+        b.notas.borrow().iter().any(|n| n.starts_with("reg delete")),
+        "el arranque de Node se quita igual: {:?}",
         b.notas.borrow()
     );
     assert!(!texto.contains("La instalación no terminó"), "{texto}");
@@ -1150,7 +1147,7 @@ fn si_el_relevo_falla_tras_parar_a_node_el_ultimo_mensaje_dice_como_volver() {
 }
 
 /// Una consulta del arranque que no llegó a hacerse NO es «Node no tenía arranque»: el plan
-/// dice que no se pudo comprobar y no registra ni sustituye nada.
+/// dice que no se pudo comprobar y no quita ni registra nada.
 #[test]
 fn si_no_se_puede_consultar_el_arranque_se_dice_en_vez_de_negarlo() {
     let b = Banco::nuevo();
@@ -1166,28 +1163,39 @@ fn si_no_se_puede_consultar_el_arranque_se_dice_en_vez_de_negarlo() {
         "{texto}"
     );
 }
+/// La entrada de Node se quita (anunciándolo) sin registrar otra ni arrancar nada, y su lanzador se
+/// queda en la carpeta de la 4.x.
 #[test]
-fn con_arranque_de_node_se_sustituye_anunciado_y_sin_el_no_y_uno_ajeno_no_se_toca() {
+fn con_arranque_de_node_se_quita_anunciado_y_sin_el_no_y_uno_ajeno_no_se_toca() {
     let b = Banco::nuevo();
     let raiz = b.nodo.canonicalize().unwrap();
     let (codigo, texto) = b.correr(&b.opciones(true), Some(&raiz), false, 0);
     assert_eq!(codigo, 0, "{texto}");
     assert!(
-        texto.contains("SUSTITUIRÉ su entrada"),
+        texto.contains("lo QUITARÉ y no se pone otro"),
         "anunciado en el plan: {texto}"
     );
     assert!(
-        texto.contains("Sustituyo la entrada de arranque"),
+        texto.contains("Quito la entrada de arranque de Node"),
         "y en la salida: {texto}"
     );
     let notas = b.notas.borrow().clone();
-    assert!(notas.iter().any(|n| n.starts_with("reg add")), "{notas:?}");
     assert!(
-        notas.iter().any(|n| n.starts_with("wscript")),
-        "se arranca: {notas:?}"
+        notas.iter().any(|n| n.starts_with("reg delete")),
+        "{notas:?}"
+    );
+    assert!(
+        !notas
+            .iter()
+            .any(|n| n.starts_with("reg add") || n.starts_with("lanzar_demonio")),
+        "no se pone otra ni se arranca: {notas:?}"
+    );
+    assert!(
+        !notas.iter().any(|n| n.starts_with("borrar ")),
+        "los ficheros de la 4.x no se borran: {notas:?}"
     );
 
-    // Una entrada de OTRA instalación (ni Node ni esta) no se sustituye.
+    // Una entrada de OTRA instalación (ni Node ni esta) no se toca.
     let b2 = Banco::nuevo();
     let (codigo, texto) = b2.correr(
         &b2.opciones(true),
@@ -1197,7 +1205,11 @@ fn con_arranque_de_node_se_sustituye_anunciado_y_sin_el_no_y_uno_ajeno_no_se_toc
     );
     assert_eq!(codigo, 0, "{texto}");
     assert!(texto.contains("no se toca"));
-    assert!(!b2.notas.borrow().iter().any(|n| n.starts_with("reg add")));
+    assert!(!b2
+        .notas
+        .borrow()
+        .iter()
+        .any(|n| n.starts_with("reg delete")));
 
     // `--sin-arranque`: ni se mira el registro.
     let b3 = Banco::nuevo();
@@ -1278,29 +1290,20 @@ fn los_cierres_que_mandan_repetir_el_relevo_dan_la_ruta_completa_si_engram_no_es
     assert!(!texto.contains("`engram relevo --apply`"), "{texto}");
 }
 
-/// El plan sin arranque automático, el cierre sin gestor de servicios y el aviso de una 4.x sin
-/// base piden igual sus órdenes al dueño.
+/// El aviso de un arranque que no se pudo comprobar y el de una 4.x sin base piden igual sus
+/// órdenes al dueño.
 #[test]
 fn los_avisos_de_arranque_y_de_corpus_vacio_dan_la_ruta_completa_si_engram_no_esta_en_el_path() {
     let completa = |b: &Banco| b.destino.join("bin").join("engram").display().to_string();
     let b = Banco::nuevo();
     b.orden_completa.set(true);
-    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    b.reg_roto.set(true);
+    let raiz = b.nodo.canonicalize().unwrap();
+    let (_, texto) = b.correr(&b.opciones(false), Some(&raiz), false, 0);
     assert!(
-        texto.contains(&format!("{} servicio install", completa(&b))),
+        texto.contains(&format!("{} servicio status", completa(&b))),
         "{texto}"
     );
-
-    let b = Banco::nuevo();
-    b.orden_completa.set(true);
-    b.linux_sin_bus.set(true);
-    let (_, texto) = b.correr(&b.opciones(true), None, false, 0);
-    for resto in ["demonio", "servicio install"] {
-        assert!(
-            texto.contains(&format!("`{} {resto}`", completa(&b))),
-            "{texto}"
-        );
-    }
 
     let b = Banco::nuevo();
     b.orden_completa.set(true);
@@ -1816,20 +1819,20 @@ fn con_la_colmena_activa_en_la_4x_se_avisa_del_broker_y_de_los_nodos_5x() {
     assert!(!texto.contains("bróker"), "{texto}");
 }
 
-/// Linux sin bus de usuario de systemd (contenedores, sesiones ssh mínimas): no se puede registrar el
-/// arranque automático, pero todo lo demás está hecho. El relevo debe cerrarse como «hecho con
-/// avisos» (mismo código que los demás: 1) diciendo qué quedó hecho, qué falta y cómo arrancar el
-/// demonio a mano; antes salía con 1 como un fallo cualquiera, con la vuelta atrás y sin explicar
-/// nada de lo ya hecho, y dejaba el relevo sin confirmar.
+/// Linux sin bus de usuario de systemd (contenedores, sesiones ssh mínimas): no se puede quitar el
+/// arranque automático de Node, pero todo lo demás está hecho. El relevo se cierra como «hecho con
+/// avisos» (código 1) con la causa y cómo quitarlo a mano.
 #[test]
-fn sin_bus_de_usuario_el_relevo_se_cierra_hecho_y_dice_que_falta_el_arranque_automatico() {
+fn sin_bus_de_usuario_el_relevo_se_cierra_hecho_y_dice_como_quitar_el_arranque_de_node() {
     let b = Banco::nuevo();
     b.linux_sin_bus.set(true);
     let m = b.nodo.join("data").join(marca::NOMBRE);
     let (codigo, texto) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 1, "{texto}");
     assert!(
-        texto.contains("Relevo terminado, pero sin arranque automático"),
+        texto.contains(
+            "Relevo terminado, pero no se ha podido quitar el arranque automático de Node"
+        ),
         "{texto}"
     );
     assert!(texto.contains("copiados y verificados"), "{texto}");
@@ -1837,14 +1840,21 @@ fn sin_bus_de_usuario_el_relevo_se_cierra_hecho_y_dice_que_falta_el_arranque_aut
         texto.contains("clientes apuntan ya a la instalación nueva"),
         "{texto}"
     );
-    assert!(texto.contains("`engram demonio`"), "{texto}");
+    assert!(
+        texto.contains("Causa: systemd de usuario no disponible"),
+        "{texto}"
+    );
+    assert!(
+        texto.contains("systemctl --user disable --now engram y borra "),
+        "{texto}"
+    );
     // Hecho de verdad: instalada, sellada, marca retirada y sin la vuelta atrás de un fallo.
     assert_eq!(*b.llamadas.borrow(), [false]);
     assert!(sello::leer(&b.destino).unwrap().is_some(), "{texto}");
     assert!(!m.exists(), "{texto}");
     assert!(!texto.contains("no vuelve a arrancar sola"), "{texto}");
     assert_eq!(contar(&b.base_nueva()), 4);
-    // El repaso, ya sin nada por hacer salvo el arranque, sigue diciendo lo mismo y no se rompe.
+    // El repaso, ya sin nada por hacer salvo esa entrada, sigue diciendo lo mismo y no se rompe.
     let (codigo, _) = b.correr(&b.opciones(true), None, false, 0);
     assert_eq!(codigo, 1);
 }

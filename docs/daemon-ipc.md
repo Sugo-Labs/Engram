@@ -104,7 +104,7 @@ result:  { output: <JSON que el bin debe emitir por stdout>, exitCode?: <int, de
 | Método | params | result |
 |--------|--------|--------|
 | `admin.ping` | `{}` | `{ pong: true, ts: <ms> }` |
-| `admin.status` | `{}` | `{ version, proto, pid, uptime_ms, db_path, sessions, embedder, hive, http, unload_idle, turn_log }`. `pid` permite a `engram servicio stop` la parada dura en Windows si el cierre limpio no responde. `embedder` lleva metadatos reales de disco y entorno, calculados SIN cargar el modelo (`loaded`, `backend`, `model`, `quant`, `dim`, `gguf`, `gguf_bytes`, `runtime`, `device`), más el estado del reranker. `hive` es el estado del enlace con la Colmena; `http` dice si el panel está activo y su puerto; `unload_idle` informa de la descarga por cero clientes (`enabled`, `grace_min`, `armed`); `turn_log` cuenta las medidas de los turnos desde el arranque (`pending`, `recorded`, `dropped` por cola llena o por cierre, `failed`). Añadir campos es compatible (§8) |
+| `admin.status` | `{}` | `{ version, proto, pid, uptime_ms, db_path, sessions, embedder, hive, http, unload_idle, turn_log }`. `pid` permite a `engram servicio stop` la parada dura si el cierre limpio no responde. `embedder` lleva metadatos reales de disco y entorno, calculados SIN cargar el modelo (`loaded`, `backend`, `model`, `quant`, `dim`, `gguf`, `gguf_bytes`, `runtime`, `device`), más el estado del reranker. `hive` es el estado del enlace con la Colmena; `http` dice si el panel está activo y su puerto; `unload_idle` informa de la descarga por cero clientes (`enabled`, `grace_min`, `armed`); `turn_log` cuenta las medidas de los turnos desde el arranque (`pending`, `recorded`, `dropped` por cola llena o por cierre, `failed`). Añadir campos es compatible (§8) |
 | `admin.tools` | `{}` | `{ tools: <catálogo de herramientas, forma MCP> }`, para que el cliente MCP sirva `ListTools` sin copia local |
 | `admin.snapshot` | `{ recent_limit?: <int=10>, project_scope?: <string\|null> }` | Datos ESTRUCTURADOS para la interfaz (panel y extensión): estadísticas, topics completos, Sparks recientes, pendientes, preferencias, handoff y los contadores de la Colmena (`share`, `hive_activity`). No es el texto humano de las herramientas MCP: así las superficies enseñan lo mismo |
 | `admin.list` | `{ topic?, limit?: <int=50>, offset?: <int=0>, visibility?: "team"\|"private" }` | `{ sparks: [...] }`: lista paginada de Sparks (con `hive_serves`), opcionalmente de un `topic` exacto; `"(sin topic)"` = los que no lo tienen |
@@ -173,14 +173,14 @@ Algoritmo del cliente de la tubería (`motor::tuberia::cliente`), común al serv
 4. Timeout por llamada (tras conectar): **30 s** por defecto; el primer `tool.call` o `hook.event` que necesite un modelo tolera la carga perezosa (~10-20 s la primera vez), con **60 s**.
 5. Conexión caída a mitad de sesión: una reconexión transparente (pasos 1-2) conservando `session_id`; si falla, el comportamiento del paso 3. Los intentos de conexión simultáneos de un mismo cliente comparten uno solo en vuelo, y un socket nunca se descarta sin rechazar antes sus peticiones pendientes (ninguna llamada queda colgada hasta su timeout).
 
-**Orden destructiva de esquema** (`engram almacen migrar`, `reindexar`, `reparar`, `engram actualizar`): necesitan la base libre. Si hay demonio vivo le piden `admin.shutdown` (o piden parar el servicio) antes de tocarla.
+**Orden destructiva de esquema** (`engram almacen migrar`, `reindexar`, `reparar`, `engram actualizar`): necesitan la base libre. Si hay demonio vivo le piden `admin.shutdown` antes de tocarla.
 
 ## 7. Ciclo de vida del demonio
 
 - Arranque: enlazar el extremo (candado) → escribir el token → abrir la base (con las migraciones) → aceptar conexiones. Los modelos se cargan **de forma perezosa** (en la primera petición que los necesita) salvo `ENGRAM_WARMUP=1` (precalentamiento en segundo plano tras el enlace, sin bloquear el saludo).
 - Colmena: con `ENGRAM_HIVE=1` y una identidad dada de alta, el demonio mantiene el enlace con el relé en segundo plano y reconecta con espera creciente y aleatoria. Sin esa activación, cero red saliente.
 - Cierre limpio (SIGINT, SIGTERM o `admin.shutdown`): dejar de aceptar, responder `shutting_down` a lo pendiente, hacer la limpieza de la base, borrar el token y (en Unix) el `.sock`, salir con 0.
-- Fallo inesperado: se anota en `data/daemon.log` y el proceso sale con error; lo relanza el supervisor del sistema (LaunchAgent, systemd) o el siguiente cliente que lo necesite.
+- Fallo inesperado: se anota en `data/daemon.log` y el proceso sale con error; lo relanza el siguiente cliente que lo necesite.
 - Registro: salida de errores y `data/daemon.log` (rotación simple a 5 MiB, una generación `.1`).
 
 ## 8. Compatibilidad y versionado

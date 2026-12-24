@@ -1,4 +1,4 @@
-//! Los programas que trae Windows (`reg`, `cmd`, `rundll32`, `wscript`) y su ruta completa: dueño
+//! Los programas que trae Windows (`reg`, `cmd`, `rundll32`) y su ruta completa: dueño
 //! ÚNICO de dónde están.
 //!
 //! Lanzados por su nombre, Windows los busca antes en la carpeta del ejecutable que en la suya: un
@@ -11,7 +11,7 @@
 //!
 //! La prueba `motor/tests/programas_del_sistema.rs` impide nombrarlos o lanzarlos en otro sitio.
 //!
-//! Puerta (para el resto del crate): [`REG`], [`CMD`], [`RUNDLL32`], [`WSCRIPT`] y, en Windows, [`ruta`].
+//! Puerta (para el resto del crate): [`REG`], [`CMD`], [`RUNDLL32`] y, en Windows, [`ruta`].
 
 #![cfg_attr(
     windows,
@@ -29,8 +29,6 @@ pub(crate) const CMD: &str = "cmd";
 /// Lanza una función de una biblioteca del sistema.
 #[cfg(windows)]
 pub(crate) const RUNDLL32: &str = "rundll32";
-/// Windows Script Host sin consola. Con extensión porque así se nombra en la entrada de arranque.
-pub(crate) const WSCRIPT: &str = "wscript.exe";
 
 /// Ruta completa del programa del sistema `nombre` (con o sin `.exe`). No mira si existe: que falte
 /// lo dice el lanzamiento, como con cualquier otro programa.
@@ -90,14 +88,13 @@ mod pruebas {
     fn cada_programa_sale_de_la_carpeta_del_sistema() {
         let sistema =
             std::path::Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32");
-        for nombre in [REG, CMD, RUNDLL32, WSCRIPT] {
+        for nombre in [REG, CMD, RUNDLL32] {
             let r = ruta(nombre).unwrap();
             assert!(r.is_absolute(), "{r:?}");
             let carpeta = r.parent().unwrap().to_string_lossy().to_lowercase();
             assert_eq!(carpeta, sistema.to_string_lossy().to_lowercase());
         }
         assert!(ruta(REG).unwrap().ends_with("reg.exe"));
-        assert!(ruta(WSCRIPT).unwrap().ends_with("wscript.exe"));
         assert!(ruta(CMD).unwrap().is_file());
     }
 
@@ -117,7 +114,6 @@ mod pruebas {
         );
         let r = sistema.ejecutar(REG, &["/?".to_string()]);
         assert!(r.ok(), "{r:?}");
-        assert!(sistema.ruta_de_programa(WSCRIPT).unwrap().contains('\\'));
     }
 
     /// Con ficheros de texto llamados como los programas de Windows junto al ejecutable y en la
@@ -129,7 +125,7 @@ mod pruebas {
         let (junto, actual) = (base.join("junto"), base.join("actual"));
         for carpeta in [&junto, &actual] {
             std::fs::create_dir_all(carpeta).unwrap();
-            for nombre in ["reg", "cmd", "rundll32", "wscript"] {
+            for nombre in ["reg", "cmd", "rundll32"] {
                 std::fs::write(carpeta.join(format!("{nombre}.exe")), "no soy un programa")
                     .unwrap();
             }

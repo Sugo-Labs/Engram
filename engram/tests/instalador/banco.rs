@@ -426,10 +426,8 @@ impl Banco {
         // instalador entiende que el usuario ya eligió y no sondea: el banco es siempre «sin GPU».
         // Los casos con GPU simulada son pruebas unitarias del `.env`.
         poner("ENGRAM_GPU", "off".into());
-        // La salud de la verificación mira en Windows si existe `wscript.exe` y si hay arranque
-        // registrado en el equipo. La puerta de pruebas del demonio («ninguno»: jamás el servicio
-        // del usuario) fija ese veredicto en «sin problema», y la salida deja de depender de la
-        // máquina.
+        // La puerta de pruebas del demonio («ninguno»): jamás el demonio ni la entrada de arranque
+        // del usuario, y la salida no depende de la máquina.
         poner("ENGRAM_DEMONIO_PRUEBAS", "ninguno".into());
         for (k, val) in &e.env {
             poner(k, val.into());

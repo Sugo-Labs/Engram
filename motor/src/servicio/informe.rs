@@ -1,6 +1,4 @@
 //! El informe de `status`: el texto humano en español con colores y la salida de máquina (JSON).
-//! Porte de `_imprimirStatus`, `_imprimirLog`, `formatearBytes` y `formatearUptime` de `base.js` y
-//! de la rama `--json` de `bin/service.js`.
 //!
 //! Todo son funciones puras sobre un [`Estado`]: pintar no consulta nada, así que se prueba sin
 //! sistema ni demonio. El JSON y el texto son salidas ALTERNATIVAS: mezclarlas
@@ -10,7 +8,7 @@
 //! [`aviso_sesiones_al_parar`]. El tamaño legible
 //! ([`crate::formato::formatear_bytes`]) vive en `formato`: lo usan también el relevo y el almacén.
 
-use super::contrato::Estado;
+use super::contrato::{Estado, Registro};
 use crate::colores::Paleta;
 use crate::compat_js::{a_cadena_js, es_verdadero_js};
 use crate::demonio::resumen_log::FichaLog;
@@ -82,17 +80,15 @@ fn verdadero(v: Option<&Valor>, nombre: &str) -> bool {
     v.and_then(|v| v.campo(nombre)).is_some_and(es_verdadero_js)
 }
 
-/// El informe de `status` tal como lo pintaba Node, con su línea final opcional (`recordatorio`).
-///
-/// `plataforma` es el nombre legible del sistema (`windows`, `linux`, `macos`). Las órdenes
-/// que nombra el texto son las de Rust (`engram servicio ...`); `arrancar` es cómo se teclea
-/// `engram servicio start` en este equipo.
+/// El informe de `status`. `plataforma` es el nombre legible del sistema (`windows`, `linux`,
+/// `macos`); `arrancar` e `instalar` son cómo se teclean `engram servicio start` y
+/// `engram instalar --apply` en este equipo.
 pub fn pintar_estado(
     p: &Paleta,
     plataforma: &str,
     estado: &Estado,
-    recordatorio: Option<&str>,
     arrancar: &str,
+    instalar: &str,
 ) -> String {
     let ok = format!("{}✓{}", p.green, p.reset);
     let no = format!("{}✗{}", p.red, p.reset);
@@ -101,17 +97,9 @@ pub fn pintar_estado(
         "\n{}SUGO Engram — servicio ({plataforma}){}\n",
         p.bold, p.reset
     ));
-    s.push_str(&format!(
-        "  {}Servicio en el SO:{} {} {}\n",
-        p.bold,
-        p.reset,
-        if estado.registro.es_propio() {
-            &ok
-        } else {
-            &no
-        },
-        estado.registro.detalle
-    ));
+    if let Some(linea) = linea_de_arranque(&estado.registro, instalar) {
+        s.push_str(&format!("  {}⚠{} {linea}\n", p.yellow, p.reset));
+    }
     match &estado.demonio {
         None => {
             s.push_str(&format!(
@@ -126,10 +114,23 @@ pub fn pintar_estado(
         Some(st) => pintar_demonio(&mut s, p, &ok, st),
     }
     pintar_log(&mut s, p, &estado.log);
-    if let Some(r) = recordatorio {
-        s.push_str(&format!("  {}{r}{}\n", p.dim, p.reset));
-    }
     s
+}
+
+/// Lo que hay que saber de la entrada de arranque que dejó una versión anterior, si queda algo.
+fn linea_de_arranque(registro: &Registro, instalar: &str) -> Option<String> {
+    match registro {
+        Registro::Ausente => None,
+        Registro::Propia => Some(format!(
+            "Queda un arranque automático de una versión anterior; se quita con: {instalar}"
+        )),
+        Registro::Ajena(ruta) => Some(format!(
+            "Hay un arranque automático de otra instalación (ruta {ruta}): no se toca."
+        )),
+        Registro::SinComprobar(causa) => Some(format!(
+            "No se pudo comprobar si queda un arranque automático: {causa}."
+        )),
+    }
 }
 
 /// El bloque del demonio vivo (versión, uptime, sesiones, embebedor, colmena y REST).
@@ -227,14 +228,13 @@ fn pintar_log(s: &mut String, p: &Paleta, log: &FichaLog) {
     s.push_str(&format!("     {}(en vivo: {seguir}){}\n", p.dim, p.reset));
 }
 
-/// La salida de máquina de `status --json`: UNA línea con `installed`, `running`, `detail`,
-/// `daemon_status` y `log`, sin el salto final. Las claves y su orden son las de Node: las
-/// consumen la extensión del IDE y el panel.
+/// La salida de máquina de `status --json`: UNA línea con `running`, `daemon_status` y `log`, sin
+/// el salto final. La consume la extensión del IDE.
 ///
 /// # Errors
 ///
-/// [`ErrorJson`] solo si el estado del demonio trae un número no finito, que `JSON.stringify`
-/// habría escrito como `null` y el escritor de `motor::json` rechaza; el demonio no lo envía.
+/// [`ErrorJson`] solo si el estado del demonio trae un número no finito, que el escritor de
+/// `motor::json` rechaza; el demonio no lo envía.
 pub fn estado_json(estado: &Estado) -> Result<String, ErrorJson> {
     let mut log = Objeto::new();
     log.insertar("ruta", Valor::Texto(estado.log.ruta.clone()));
@@ -246,19 +246,12 @@ pub fn estado_json(estado: &Estado) -> Result<String, ErrorJson> {
     );
     log.insertar("rotado", Valor::Booleano(estado.log.rotado));
     let mut o = Objeto::new();
-    // `installed` es «instalado para ESTA instalación»: la entrada de otra no cuenta.
-    o.insertar("installed", Valor::Booleano(estado.registro.es_propio()));
     o.insertar("running", Valor::Booleano(estado.demonio.is_some()));
-    o.insertar("detail", Valor::Texto(estado.registro.detalle.clone()));
     o.insertar(
         "daemon_status",
         estado.demonio.clone().unwrap_or(Valor::Nulo),
     );
     o.insertar("log", Valor::Objeto(log));
-    // Solo si la hay: sin otra instalación la salida es la de siempre, byte a byte.
-    if let Some(ruta) = &estado.registro.ajeno {
-        o.insertar("otra_instalacion", Valor::Texto(ruta.clone()));
-    }
     escribir(&Valor::Objeto(o))
 }
 
@@ -266,7 +259,6 @@ pub fn estado_json(estado: &Estado) -> Result<String, ErrorJson> {
 mod pruebas {
     use super::*;
     use crate::json::leer;
-    use crate::servicio::contrato::Registro;
 
     #[test]
     fn uptime_en_las_cuatro_escalas() {
@@ -290,39 +282,53 @@ mod pruebas {
         }
     }
 
-    fn registro() -> Registro {
-        Registro {
-            registrado: true,
-            detalle: "unit «engram.service» (enabled)".into(),
-            ajeno: None,
-            sin_comprobar: false,
+    fn estado(registro: Registro, demonio: Option<Valor>, log_existe: bool) -> Estado {
+        Estado {
+            registro,
+            demonio,
+            log: ficha(log_existe),
         }
+    }
+
+    fn pintar(e: &Estado) -> String {
+        pintar_estado(
+            &Paleta::SIN_COLOR,
+            "linux",
+            e,
+            "<engram> servicio start",
+            "<engram> instalar --apply",
+        )
     }
 
     #[test]
     fn el_demonio_caido_pinta_el_remedio_y_la_ficha() {
-        let e = Estado {
-            registro: registro(),
-            demonio: None,
-            log: ficha(false),
-        };
-        let arrancar = "<engram> servicio start";
-        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, None, arrancar);
-        assert!(t.starts_with("\nSUGO Engram — servicio (linux)\n"));
-        assert!(t.contains("  Daemon:            ✗ no responde por IPC\n"));
+        let t = pintar(&estado(Registro::Ausente, None, false));
+        assert!(t.starts_with(
+            "\nSUGO Engram — servicio (linux)\n  Daemon:            ✗ no responde por IPC\n"
+        ));
         assert!(t.contains("  (arráncalo con: <engram> servicio start)\n"));
         assert!(t.contains("     (aún no existe: el daemon no ha escrito nada todavía)\n"));
+    }
+
+    /// Sin entrada no hay línea; con la propia, la orden que la quita; con la ajena o sin poder
+    /// mirar, lo que hay.
+    #[test]
+    fn el_arranque_heredado_solo_se_menciona_si_queda_algo() {
+        let con = |r| pintar(&estado(r, None, false));
+        assert!(!con(Registro::Ausente).contains("arranque automático"));
+        assert!(con(Registro::Propia).contains(
+            "⚠ Queda un arranque automático de una versión anterior; se quita con: <engram> instalar --apply\n"
+        ));
+        assert!(con(Registro::Ajena("/opt/x".into()))
+            .contains("de otra instalación (ruta /opt/x): no se toca."));
+        assert!(con(Registro::SinComprobar("sin permiso".into()))
+            .contains("No se pudo comprobar si queda un arranque automático: sin permiso."));
     }
 
     #[test]
     fn el_demonio_vivo_pinta_su_ficha_con_los_valores_por_defecto() {
         let st = leer(r#"{"version":"4.22.0","uptime_ms":125000,"embedder":{"loaded":true,"backend":"qwen"},"hive":{"enabled":true,"connected":true,"peer_id":"p1"},"http":{"enabled":false}}"#).unwrap();
-        let e = Estado {
-            registro: registro(),
-            demonio: Some(st),
-            log: ficha(true),
-        };
-        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, Some("recuerda"), "");
+        let t = pintar(&estado(Registro::Ausente, Some(st), true));
         assert!(t.contains("  Daemon:            ✓ respondiendo\n"));
         assert!(t.contains("     versión   4.22.0\n"));
         assert!(t.contains("     uptime    2m 5s\n"));
@@ -332,31 +338,16 @@ mod pruebas {
         assert!(t.contains("     http      desactivado\n"));
         assert!(t.contains("     tamaño    17,4 KB · hay generación previa en /d/daemon.log.1\n"));
         assert!(t.contains("     última    2026 listo\n"));
-        assert!(t.ends_with("  recuerda\n"));
     }
 
     #[test]
-    fn el_json_es_una_sola_linea_con_las_claves_de_node_en_su_orden() {
-        let e = Estado {
-            registro: registro(),
-            demonio: Some(leer(r#"{"pid":7}"#).unwrap()),
-            log: ficha(true),
-        };
+    fn el_json_es_una_sola_linea_con_sus_tres_claves_en_orden() {
+        let e = estado(Registro::Propia, Some(leer(r#"{"pid":7}"#).unwrap()), true);
         assert_eq!(
             estado_json(&e).unwrap(),
-            r#"{"installed":true,"running":true,"detail":"unit «engram.service» (enabled)","daemon_status":{"pid":7},"log":{"ruta":"/d/daemon.log","existe":true,"bytes":17400,"ultima":"2026 listo","rotado":true}}"#
+            r#"{"running":true,"daemon_status":{"pid":7},"log":{"ruta":"/d/daemon.log","existe":true,"bytes":17400,"ultima":"2026 listo","rotado":true}}"#
         );
-        let caido = Estado {
-            registro: Registro {
-                registrado: false,
-                detalle: "x".into(),
-                ajeno: None,
-                sin_comprobar: false,
-            },
-            demonio: None,
-            log: ficha(false),
-        };
-        let t = estado_json(&caido).unwrap();
+        let t = estado_json(&estado(Registro::Ausente, None, false)).unwrap();
         assert!(t.contains(r#""running":false"#) && t.contains(r#""daemon_status":null"#));
         assert!(t.contains(r#""ultima":null"#));
     }

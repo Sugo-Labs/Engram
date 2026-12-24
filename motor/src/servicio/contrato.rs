@@ -1,75 +1,48 @@
-//! El contrato común del servicio por usuario y su despacho por sistema operativo (porte de
-//! `ServicioBase` y de `fabrica.js`).
+//! La entrada de arranque al iniciar sesión que registraban versiones anteriores, y su despacho por
+//! sistema operativo. El motor no registra ninguna: solo la reconoce y la quita.
 //!
-//! Cada sistema implementa [`Servicio`] en su módulo (`windows`, `linux`, `macos`); lo que es
-//! idéntico en los tres (`parar` y `arrancar` esperan y comprueban; `reiniciar` es parar y arrancar;
-//! `estado` es ¿registrado?, ¿demonio vivo? y la ficha del registro) vive aquí UNA vez como método
-//! por defecto. [`crear`] es el único sitio donde se reparte por plataforma.
+//! El supervisor es global por usuario y el nombre de la entrada no lleva la raíz, así que la que
+//! haya puede ser de otra instalación: solo se toca la que se reconoce como propia.
 //!
-//! Servicio SIEMPRE por usuario (sin root, `LocalSystem` ni administrador): la base y el corpus
-//! son datos del usuario.
-//!
-//! Puerta pública: [`Servicio`], [`PlataformaServicio`], [`Registro`], [`Estado`], [`crear`].
+//! Puerta pública: [`EntradaDeArranque`], [`PlataformaServicio`], [`Registro`], [`Estado`],
+//! [`estado`], [`crear`].
 
-use super::ciclo;
 use super::definicion::Definicion;
-use super::linux::ServicioLinux;
-use super::macos::ServicioMac;
+use super::linux::EntradaLinux;
+use super::macos::EntradaMac;
 use super::mensaje::{Emisor, Mensaje};
-use super::sistema::{Espera, Sistema};
-use super::windows::ServicioWindows;
+use super::sistema::Sistema;
+use super::windows::EntradaWindows;
 use crate::demonio::resumen_log::{resumir, FichaLog};
 use crate::error::ErrorServicio;
 use crate::json::Valor;
 use std::path::Path;
 
-/// ¿Está el servicio registrado en el supervisor del sistema? (independiente de que el demonio
-/// esté corriendo ahora mismo).
+/// Lo que hay registrado en el supervisor del sistema.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Registro {
-    /// Registrado o no.
-    pub registrado: bool,
-    /// Frase para el usuario (también sale en `status --json`, campo `detail`).
-    pub detalle: String,
-    /// Si la entrada existe pero la dejó OTRA instalación (el supervisor es global por usuario y
-    /// su nombre no incluye la raíz): la ruta de esa otra instalación. `None` si es de esta o si
-    /// no se pudo saber (ante la duda se trata como propia: no se acusa a nadie sin dato).
-    pub ajeno: Option<String>,
-    /// `true` si la consulta al supervisor NO llegó a hacerse (no se pudo lanzar `reg`, tiempo
-    /// agotado…): `registrado` y `ajeno` no dicen nada. Causa raíz: un fallo al lanzar se leía como
-    /// «no hay entrada» y el relevo concluía que Node no tenía arranque automático. Quien decide
-    /// algo según el registro debe tratar esto como «no se pudo comprobar», nunca como un no.
-    pub sin_comprobar: bool,
+pub enum Registro {
+    /// Ninguna entrada.
+    Ausente,
+    /// La entrada de esta instalación.
+    Propia,
+    /// La de OTRA instalación, en la ruta que se da.
+    Ajena(String),
+    /// Hay algo que no se pudo leer o no se pudo consultar: no se sabe de quién es ni si existe, así
+    /// que no vale como un «no» y no se toca.
+    SinComprobar(String),
 }
 
 impl Registro {
-    /// El registro de una entrada que dejó OTRA instalación en `ruta`. Único dueño de la frase y
-    /// de la forma `registrado + ajeno` (la usan los tres sistemas): si el texto cambiara en uno
-    /// solo, `status` diría cosas distintas según el sistema.
-    pub fn de_otra_instalacion(ruta: String) -> Self {
-        Self {
-            registrado: true,
-            detalle: format!(
-                "hay un servicio registrado por otra instalación (ruta {ruta}); esta instalación no ha registrado el suyo"
-            ),
-            ajeno: Some(ruta),
-            sin_comprobar: false,
-        }
-    }
-
-    /// ¿Hay un servicio registrado y es de ESTA instalación? Único dueño de esa regla: `status`
-    /// (texto y JSON) la usa para no llamar «instalado» a la entrada de otra instalación.
-    /// Instalar y desinstalar siguen mirando [`Registro::registrado`] (hay entrada): qué hacer con
-    /// una entrada ajena es decisión del dueño del producto, no de esta consulta.
+    /// ¿Hay una entrada y es de ESTA instalación? Único caso en que se quita por iniciativa propia.
     pub fn es_propio(&self) -> bool {
-        self.registrado && self.ajeno.is_none()
+        *self == Registro::Propia
     }
 }
 
 /// Lo que `status` averigua.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Estado {
-    /// Registro en el supervisor.
+    /// Entrada de arranque en el supervisor.
     pub registro: Registro,
     /// `admin.status` del demonio si responde; `None` si no.
     pub demonio: Option<Valor>,
@@ -78,217 +51,88 @@ pub struct Estado {
     pub log: FichaLog,
 }
 
-/// Servicio de arranque del demonio en un sistema concreto.
-///
-/// Las operaciones solo hablan con el sistema a través de [`Sistema`] y cuentan lo que hacen por
-/// el [`Emisor`]; los artefactos que generan se calculan aparte y sin tocar nada.
-pub trait Servicio {
-    /// Lo que se calculó para este servicio.
+/// Primero el registro, luego el demonio y por último la ficha del registro del demonio.
+pub fn estado(entrada: &dyn EntradaDeArranque, sistema: &dyn Sistema) -> Estado {
+    let registro = entrada.consultar(sistema);
+    let demonio = sistema.consultar_demonio();
+    let log = resumir(Path::new(&entrada.definicion().log_demonio));
+    Estado {
+        registro,
+        demonio,
+        log,
+    }
+}
+
+/// La entrada de arranque de un sistema concreto. Solo habla con él a través de [`Sistema`].
+pub trait EntradaDeArranque {
+    /// Lo que se sabe de la instalación que se mira.
     fn definicion(&self) -> &Definicion;
 
     /// Nombre legible del sistema (`windows`, `linux`, `macos`), para el informe.
     fn plataforma(&self) -> &'static str;
 
-    /// Registra el servicio en el supervisor.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio`] si el supervisor rechaza el registro o no se puede escribir su artefacto
-    /// (unidad, agente o lanzador).
-    fn instalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+    /// ¿Qué hay registrado? Cada sistema lo averigua con su consulta nativa.
+    fn consultar(&self, sistema: &dyn Sistema) -> Registro;
 
-    /// Lo elimina del supervisor y detiene el demonio vivo; en Windows, si no responde al apagado
-    /// limpio, lo mata por PID (es la orden explícita `servicio uninstall`).
+    /// Quita la entrada del sistema, sea de quien sea, y nada más. Quien decide si se debe quitar es
+    /// quien llama (ver [`EntradaDeArranque::quitar_si_es_propia`]).
     ///
     /// # Errors
     ///
-    /// [`ErrorServicio`] si el supervisor rechaza la baja o no se puede borrar su artefacto.
-    fn desinstalar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
+    /// [`ErrorServicio`] si no se puede consultar el supervisor, rechaza la baja o no se puede
+    /// borrar su fichero.
+    fn quitar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio>;
 
-    /// Quita SOLO la entrada de arranque: no para el demonio ni lo mata jamás (ni por PID ni por
-    /// nombre). Es lo que usa el desinstalador del producto, que ya lo paró por su cauce limpio y
-    /// comprueba después si sigue vivo: [`Servicio::desinstalar`] puede matarlo, y un cliente que
-    /// lo relanzó entre la parada y la retirada habría muerto terminado por PID sin aviso.
+    /// Borra lo que la entrada dejaba en la carpeta de la instalación. Solo con la baja confirmada:
+    /// una entrada viva que apunta a un fichero borrado falla en cada inicio de sesión.
+    fn limpiar_restos(&self, _sistema: &dyn Sistema) {}
+
+    /// ¿El sistema es el padre del demonio? Entonces quitar la entrada lo para (y dejarla lo relanza
+    /// al cerrarse).
+    fn supervisa(&self) -> bool;
+
+    /// Cómo quitarla a mano cuando no se ha podido.
+    fn como_quitarla_a_mano(&self) -> String;
+
+    /// Quita la entrada, con sus restos, solo si es de esta instalación; `true` si la quitó. Una
+    /// entrada ajena o que no se puede leer no se toca jamás.
     ///
     /// # Errors
     ///
-    /// [`ErrorServicio`] si no se puede borrar la entrada de arranque.
-    fn quitar_entrada(
+    /// Los de [`EntradaDeArranque::quitar`].
+    fn quitar_si_es_propia(
         &self,
         sistema: &dyn Sistema,
         emitir: Emisor<'_>,
-    ) -> Result<(), ErrorServicio>;
-
-    /// PIDE el arranque por el mecanismo del sistema, sin esperar a que el demonio responda: lo
-    /// que pasa a continuación (comprobarlo) es de [`Servicio::arrancar`]. Devuelve el mensaje de
-    /// éxito, que solo se dice si el demonio llega a responder.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
-    fn pedir_arranque(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio>;
-
-    /// PIDE la detención por el cauce de cada sistema (limpio si se puede), sin esperar a que el
-    /// demonio haya salido: eso es de [`Servicio::parar`]. Devuelve el mensaje que resume lo
-    /// pedido, que solo se dice una vez confirmada la salida.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio`] si el supervisor rechaza la orden o no está disponible.
-    fn pedir_parada(&self, sistema: &dyn Sistema) -> Result<Mensaje, ErrorServicio>;
-
-    /// Arranca el demonio y COMPRUEBA, con tope, que responde por su tubería antes de decir que está
-    /// lanzado. Común a los tres sistemas ([`ciclo::arrancar_comprobado`]).
-    ///
-    /// # Errors
-    ///
-    /// Los de [`pedir_arranque`](Servicio::pedir_arranque);
-    /// [`ErrorServicio::DemonioNoResponde`] si no contesta a tiempo.
-    fn arrancar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
-        let m = ciclo::arrancar_comprobado(sistema, Espera::ARRANQUE, &mut || {
-            self.pedir_arranque(sistema)
-        })?;
-        emitir(m);
-        Ok(())
-    }
-
-    /// Detiene el demonio y ESPERA, con tope, a que haya salido de verdad (tubería muda y proceso
-    /// terminado) antes de decir que está apagado. Común a los tres sistemas
-    /// ([`ciclo::parar_de_verdad`]); la espera no mata al que aceptó el cierre y tarda.
-    ///
-    /// # Errors
-    ///
-    /// Los de [`pedir_parada`](Servicio::pedir_parada);
-    /// [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer el tope.
-    fn parar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
-        let m =
-            ciclo::parar_de_verdad(sistema, Espera::PARADA, &mut || self.pedir_parada(sistema))?;
-        emitir(m);
-        Ok(())
-    }
-
-    /// ¿Registrado? Cada sistema lo averigua con su consulta nativa.
-    fn esta_registrado(&self, sistema: &dyn Sistema) -> Registro;
-
-    /// Línea que `status` añade al final del informe humano (nunca al JSON). Solo Linux la usa.
-    fn recordatorio_estado(&self) -> Option<&'static str> {
-        None
-    }
-
-    /// Registra el servicio SOLO si no hay entrada ajena. Es lo que ejecuta `engram servicio
-    /// install`.
-    ///
-    /// Causa raíz: el supervisor es global por usuario y el nombre de la entrada no lleva la raíz,
-    /// así que `instalar` sobrescribía en silencio la de otra instalación (la de Node, por
-    /// ejemplo). Sustituirla es una decisión del usuario que solo toma el relevo, que lo anuncia, y
-    /// por eso llama a [`Servicio::instalar`] directamente.
-    ///
-    /// # Errors
-    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
-    /// de [`Servicio::instalar`].
-    fn registrar_propio(
-        &self,
-        sistema: &dyn Sistema,
-        emitir: Emisor<'_>,
-    ) -> Result<(), ErrorServicio> {
-        self.negarse_si_es_ajena(sistema)?;
-        self.instalar(sistema, emitir)
-    }
-
-    /// Retira el servicio SOLO si la entrada es de esta instalación (ver
-    /// [`Servicio::registrar_propio`]): desinstalar borraba la entrada de arranque de otra
-    /// instalación y paraba su demonio.
-    ///
-    /// # Errors
-    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
-    /// de [`Servicio::desinstalar`].
-    fn retirar_propio(
-        &self,
-        sistema: &dyn Sistema,
-        emitir: Emisor<'_>,
-    ) -> Result<(), ErrorServicio> {
-        self.negarse_si_es_ajena(sistema)?;
-        self.desinstalar(sistema, emitir)
-    }
-
-    /// Como [`Servicio::retirar_propio`] pero con [`Servicio::quitar_entrada`]: sin tocar el demonio.
-    ///
-    /// # Errors
-    /// [`ErrorServicio::EntradaAjena`] si la entrada registrada es de otra instalación; si no, los
-    /// de [`Servicio::quitar_entrada`].
-    fn retirar_entrada_propia(
-        &self,
-        sistema: &dyn Sistema,
-        emitir: Emisor<'_>,
-    ) -> Result<(), ErrorServicio> {
-        self.negarse_si_es_ajena(sistema)?;
-        self.quitar_entrada(sistema, emitir)
-    }
-
-    /// Única comprobación de «¿la entrada registrada es mía?» de las órdenes que mutan.
-    ///
-    /// # Errors
-    /// [`ErrorServicio::EntradaAjena`] con la raíz de la otra instalación.
-    fn negarse_si_es_ajena(&self, sistema: &dyn Sistema) -> Result<(), ErrorServicio> {
-        match self.esta_registrado(sistema).ajeno {
-            Some(ruta) => Err(ErrorServicio::EntradaAjena { ruta }),
-            None => Ok(()),
+    ) -> Result<bool, ErrorServicio> {
+        if !self.consultar(sistema).es_propio() {
+            return Ok(false);
         }
+        self.quitar(sistema, emitir)?;
+        self.limpiar_restos(sistema);
+        Ok(true)
     }
 
-    /// Autorreparación: retira una entrada de arranque PROPIA que quedó rota, es decir, que apunta
-    /// al lanzador de esta instalación cuando ese fichero ya no existe.
-    ///
-    /// Causa raíz: con el valor de `Run` vivo y el lanzador borrado, Windows Script Host muestra un
-    /// aviso («no se encuentra el archivo de comandos») en cada inicio de sesión. Quitar la entrada
-    /// rota es lo único que lo calla y no pierde nada: sin lanzador no arrancaba nada. Se avisa de
-    /// cómo volver a registrarla (`engram servicio install`).
-    ///
-    /// No toca nada en los demás casos: sin entrada, entrada de OTRA instalación (jamás se retira),
-    /// lanzador presente o registro ilegible (sin lectura no se sabe de quién es). Por defecto no
-    /// hace nada: solo Windows tiene un estado equivalente evidente (en systemd y launchd una unidad
-    /// o un agente con binario ausente falla en silencio, sin diálogo, y decidir si es «rota» o un
-    /// binario aún por instalar no es evidente). Es de MEJOR ESFUERZO para quien la llama: un fallo
-    /// no debe abortar el arranque, la instalación ni la actualización.
+    /// [`EntradaDeArranque::quitar_si_es_propia`] porque el motor ya no la usa: en vez de los
+    /// detalles de cada sistema dice una sola frase, y solo si había algo que quitar.
     ///
     /// # Errors
     ///
-    /// [`ErrorServicio`] si no se puede borrar la entrada rota o no se puede confirmar su baja.
-    fn sanear_entrada_huerfana(
+    /// Los de [`EntradaDeArranque::quitar`].
+    fn retirar_obsoleta(
         &self,
-        _sistema: &dyn Sistema,
-        _emitir: Emisor<'_>,
-    ) -> Result<(), ErrorServicio> {
-        Ok(())
-    }
-
-    /// `restart` = `stop` y luego `start`, cada uno con su comprobación: no se lanza el nuevo hasta
-    /// que el viejo ha salido de verdad, ni se dice «lanzado» hasta que responde. Común a los tres
-    /// sistemas.
-    ///
-    /// # Errors
-    ///
-    /// Los de [`parar`](Servicio::parar) y [`arrancar`](Servicio::arrancar).
-    fn reiniciar(&self, sistema: &dyn Sistema, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
-        self.parar(sistema, emitir)?;
-        self.arrancar(sistema, emitir)
-    }
-
-    /// Estado: primero el registro, luego el demonio, por último la ficha del registro (el orden
-    /// de `ServicioBase.status`).
-    fn estado(&self, sistema: &dyn Sistema) -> Estado {
-        let registro = self.esta_registrado(sistema);
-        let demonio = sistema.consultar_demonio();
-        let log = resumir(Path::new(&self.definicion().log_demonio));
-        Estado {
-            registro,
-            demonio,
-            log,
+        sistema: &dyn Sistema,
+        emitir: Emisor<'_>,
+    ) -> Result<bool, ErrorServicio> {
+        let quitada = self.quitar_si_es_propia(sistema, &mut |_| {})?;
+        if quitada {
+            emitir(Mensaje::arranque_retirado());
         }
+        Ok(quitada)
     }
 }
 
-/// Sistemas con servicio de arranque por usuario.
+/// Sistemas soportados.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlataformaServicio {
     /// Clave `Run` de HKCU y lanzador VBS oculto.
@@ -305,7 +149,7 @@ impl PlataformaServicio {
     /// # Errors
     ///
     /// [`ErrorServicio::PlataformaNoSoportada`] en cualquier sistema que no sea Windows, Linux o
-    /// macOS (los servicios de usuario solo existen en esos tres).
+    /// macOS.
     pub fn del_sistema() -> Result<Self, ErrorServicio> {
         Self::desde_nombre(std::env::consts::OS)
     }
@@ -328,7 +172,7 @@ impl PlataformaServicio {
     }
 }
 
-/// Crea el servicio de `plataforma`. Es el ÚNICO despacho por sistema.
+/// Crea la entrada de `plataforma`. Es el ÚNICO despacho por sistema.
 ///
 /// # Errors
 ///
@@ -337,30 +181,12 @@ impl PlataformaServicio {
 pub fn crear(
     plataforma: PlataformaServicio,
     definicion: Definicion,
-) -> Result<Box<dyn Servicio>, ErrorServicio> {
+) -> Result<Box<dyn EntradaDeArranque>, ErrorServicio> {
     Ok(match plataforma {
-        PlataformaServicio::Windows => Box::new(ServicioWindows::nuevo(definicion)),
-        PlataformaServicio::Linux => Box::new(ServicioLinux::nuevo(definicion)?),
-        PlataformaServicio::Mac => Box::new(ServicioMac::nuevo(definicion)?),
+        PlataformaServicio::Windows => Box::new(EntradaWindows::nueva(definicion)),
+        PlataformaServicio::Linux => Box::new(EntradaLinux::nueva(definicion)?),
+        PlataformaServicio::Mac => Box::new(EntradaMac::nueva(definicion)?),
     })
-}
-
-/// Escribe `contenido` en `ruta` creando antes su carpeta (Linux y macOS: ni `~/.config/systemd/user`
-/// ni `~/Library/LaunchAgents` tienen por qué existir). Con `modo`, el fichero queda con ese modo
-/// exacto de Unix; sin él, con los permisos normales del sistema.
-pub(super) fn escribir_con_carpetas(
-    sistema: &dyn Sistema,
-    ruta: &Path,
-    contenido: &str,
-    modo: Option<u32>,
-) -> Result<(), ErrorServicio> {
-    if let Some(carpeta) = ruta.parent() {
-        sistema.crear_carpetas(carpeta)?;
-    }
-    match modo {
-        Some(m) => sistema.escribir_fichero_con_modo(ruta, contenido, m),
-        None => sistema.escribir_fichero(ruta, contenido),
-    }
 }
 
 #[cfg(test)]

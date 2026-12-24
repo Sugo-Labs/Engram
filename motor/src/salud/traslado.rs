@@ -178,7 +178,6 @@ mod pruebas {
                 faltan: Ok(Some(0)),
                 sin_cambios: false,
             }),
-            arranque: Arc::new(|| super::super::arranque::Arranque::SinProblema),
             medicion: Arc::new(|| None),
             permisos: Arc::new(Vec::new),
             base_en_disco_de_windows: None,

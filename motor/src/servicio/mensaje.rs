@@ -57,6 +57,11 @@ impl Mensaje {
         }
     }
 
+    /// El único texto de «se ha quitado el arranque automático».
+    pub fn arranque_retirado() -> Self {
+        Self::exito("se ha quitado el arranque automático de Engram: ya no hace falta, porque arranca solo cuando un cliente lo usa.")
+    }
+
     /// La línea tal como la imprimía Node (`✓ ...`, `⚠ ...` o `  ...` atenuado), con su salto.
     pub fn pintar(&self, p: &Paleta) -> String {
         match self.nivel {

@@ -1,6 +1,6 @@
 # Problemas con el MCP: SUGO Engram
 
-Diagnóstico rápido cuando las herramientas MCP (`recall`, `remember`, `get_adn`, etc.) no responden o se comportan raro. Todos los clientes hablan con el **demonio** (`engram demonio`) por una tubería local (tubería con nombre en Windows, socket Unix en macOS y Linux), en lugar de abrir cada uno la base y los modelos. El proceso que lanza el cliente, `engram mcp`, es un relé fino sin motor propio. Contrato completo en [daemon-ipc.md](daemon-ipc.md); operación del servicio en [DAEMON.md](DAEMON.md).
+Diagnóstico rápido cuando las herramientas MCP (`recall`, `remember`, `get_adn`, etc.) no responden o se comportan raro. Todos los clientes hablan con el **demonio** (`engram demonio`) por una tubería local (tubería con nombre en Windows, socket Unix en macOS y Linux), en lugar de abrir cada uno la base y los modelos. El proceso que lanza el cliente, `engram mcp`, es un relé fino sin motor propio. Contrato completo en [daemon-ipc.md](daemon-ipc.md); operación del demonio en [DAEMON.md](DAEMON.md).
 
 ---
 
@@ -12,10 +12,10 @@ Diagnóstico rápido cuando las herramientas MCP (`recall`, `remember`, `get_adn
 engram servicio status
 ```
 
-Si no está registrado o no responde, arráncalo:
+Si no responde, arráncalo (cualquier cliente MCP o gancho también lo arranca al usarlo):
 
 ```bash
-engram servicio start     # o, a mano y sin servicio: engram demonio
+engram servicio start     # o, en primer plano: engram demonio
 ```
 
 ### 2. Autodiagnóstico de la instalación
@@ -59,12 +59,12 @@ engram servicio restart
 
 ## Lista de comprobación
 
-- [ ] `engram servicio status`: ¿registrado en el sistema y respondiendo?
+- [ ] `engram servicio status`: ¿respondiendo?
 - [ ] `engram verificar` y `engram doctor`: ¿entorno coherente?
 - [ ] Herramienta `health`: ¿base, vectores y hooks del cliente en orden?
 - [ ] `data/daemon.log`: ¿algún error reciente?
 - [ ] ¿Cambiaste el ejecutable a mano? Reinicia con `engram servicio restart`.
-- [ ] Si nada de esto lo resuelve, reinstala el servicio: `engram servicio uninstall` y luego `engram servicio install`.
+- [ ] Si nada de esto lo resuelve, repite la instalación: `engram instalar --apply`.
 
 ---
 
@@ -76,7 +76,7 @@ engram servicio restart
 
 ## Referencias
 
-- [DAEMON.md](DAEMON.md): instalación y operación del servicio por usuario.
+- [DAEMON.md](DAEMON.md): operación del demonio.
 - [daemon-ipc.md](daemon-ipc.md): contrato IPC.
 - [HOOK-CONFIG-PROTOCOL.md](HOOK-CONFIG-PROTOCOL.md): protocolo de configuración de hooks.
 - [MODELS-IDES-MATRIX.md](MODELS-IDES-MATRIX.md): qué carril (PUSH o PULL) usa cada cliente.

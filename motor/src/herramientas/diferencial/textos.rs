@@ -3,7 +3,7 @@
 //! por [`a_texto_de_rust`]: así una divergencia declarada tiene UN sitio donde vivir, con su
 //! número de decisión D, y no una lista propia por prueba.
 //!
-//! Solo usa `std`: las pruebas de integración (`tests/servicio_diferencial.rs`) la incluyen con
+//! Solo usa `std`: las pruebas de integración de `motor/tests` la incluyen con
 //! `#[path]`, porque este módulo es `cfg(test)` del motor y desde `tests/` no se ve.
 
 /// (D, texto de Node, texto de Rust). Más específicos primero: se aplican en orden y un texto ya

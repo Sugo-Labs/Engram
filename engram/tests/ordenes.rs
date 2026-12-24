@@ -121,8 +121,7 @@ fn la_entrada_sin_cerrar_no_cuelga_al_hook() {
 }
 
 /// `engram servicio` solo se prueba con lo que NO toca el sistema (ayuda y errores de uso): las
-/// órdenes que registran, paran o arrancan el servicio real del usuario nunca se ejecutan desde una
-/// prueba; su secuencia se verifica con un doble en `motor/tests/servicio_secuencias.rs`.
+/// órdenes que paran o arrancan el demonio real del usuario nunca se ejecutan desde una prueba; su secuencia se verifica con un doble en `motor/tests/servicio_secuencias.rs`.
 #[test]
 fn servicio_sin_orden_o_con_orden_desconocida_da_uso_y_codigo_2() {
     let cajon = cajon();
@@ -157,5 +156,5 @@ fn servicio_help_sale_con_0() {
         comun::proceso::PLAZO_ORDEN,
     );
     assert_eq!(s.status.code(), Some(0));
-    assert!(String::from_utf8_lossy(&s.stdout).contains("Mecanismo por SO"));
+    assert!(String::from_utf8_lossy(&s.stdout).contains("No hay arranque al iniciar sesión"));
 }

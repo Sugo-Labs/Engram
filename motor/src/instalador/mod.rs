@@ -32,7 +32,7 @@
 //! base de datos) y la verificación posterior corre la salud de [`crate::salud`]. [`vscode`] es
 //! `engram preparar-vscode` (porte de `bin/setup-vscode.js`); `engram preparar` vive en
 //! [`crate::preparacion`]. No es un relevo completo del instalador de Node: el actualizador y el
-//! registro del servicio del sistema (que Node solo hace al actualizar) no se han portado.
+//! registro de un arranque automático no existe.
 //!
 //! Puerta pública: [`ejecutar_proceso`], [`flujo::ejecutar`], [`plan::planificar`],
 //! [`aplicar::aplicar_plan`], [`entorno::Entorno`], [`consola::Consola`] y los tipos de plan de

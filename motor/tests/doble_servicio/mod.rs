@@ -1,12 +1,8 @@
-#![expect(
-    clippy::panic,
-    reason = "código de pruebas: un pánico es el fallo de la prueba"
-)]
-//! Doble de la frontera `Sistema` del servicio de arranque: anota lo que se le pide y contesta lo
-//! que dicta el escenario. NO toca el disco, el registro, `systemctl`/`launchctl` ni el demonio.
+//! Doble de la frontera `Sistema` del servicio: anota lo que se le pide y contesta lo que dicta el
+//! escenario. NO toca el disco, el registro, `systemctl`/`launchctl` ni el demonio.
 //!
-//! Lo usan `servicio_secuencias.rs` (expectativas fijas) y `servicio_diferencial.rs` (contra Node).
-//! Es la razón de que ninguna prueba de esta pieza registre, pare o arranque el servicio real.
+//! Lo usa `servicio_secuencias.rs`. Es la razón de que ninguna prueba de esta pieza toque la entrada
+//! de arranque, ni pare o arranque el demonio real.
 #![expect(
     dead_code,
     reason = "andamiaje de pruebas: cada prueba usa solo parte de sus ayudantes"
@@ -14,9 +10,10 @@
 
 use engram_motor::error::ErrorServicio;
 use engram_motor::json::Valor;
-use engram_motor::servicio::{pid_declarado, Ejecucion, Espera, Sistema};
+use engram_motor::servicio::{pid_declarado, Cerrojo, Ejecucion, Espera, Sistema};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Respuesta fijada para los programas cuya línea (`programa arg arg ...`) empieza por `prefijo`.
 #[derive(Debug, Clone)]
@@ -49,8 +46,7 @@ pub struct Escenario {
     pub sondeos_hasta_responder: u32,
     /// El demonio nuevo no llega a responder.
     pub no_responde: bool,
-    /// Anota cada sondeo de las esperas. Apagado por defecto: Node no espera y su oráculo congelado
-    /// no tiene esas llamadas, así que las secuencias comparadas con él no pueden llevarlas.
+    /// Anota cada sondeo de las esperas. Apagado por defecto: estorban a quien no las mira.
     pub anotar_esperas: bool,
     /// Qué contesta `reg query` DESPUÉS de un `reg delete` que salió bien. `None` = el valor ya no
     /// existe (código 1), que es lo que hace el registro de verdad; `Some` simula un valor que
@@ -58,27 +54,36 @@ pub struct Escenario {
     pub tras_borrar: Option<Ejecucion>,
 }
 
-/// Doble que anota cada petición como una lista de textos (`["ejecutar", "reg", "add", ...]`), el
-/// mismo formato que anota el oráculo de Node.
+/// Doble que anota cada petición como una lista de textos (`["ejecutar", "reg", "delete", ...]`).
+/// Los clones comparten lo anotado y el estado: la consola se queda con uno y la prueba mira otro.
+#[derive(Clone)]
 pub struct SistemaDoble {
     escenario: Escenario,
-    anotaciones: RefCell<Vec<Vec<String>>>,
+    anotaciones: Rc<RefCell<Vec<Vec<String>>>>,
     /// ¿Hubo ya un `reg delete` con éxito? Desde entonces `reg query` contesta `tras_borrar`.
-    borrado: Cell<bool>,
+    borrado: Rc<Cell<bool>>,
+    /// El demonio dejó de contestar (aceptó el cierre o se quitó la entrada que lo supervisaba).
+    callado: Rc<Cell<bool>>,
 }
 
 impl SistemaDoble {
     pub fn nuevo(escenario: Escenario) -> Self {
         Self {
             escenario,
-            anotaciones: RefCell::new(Vec::new()),
-            borrado: Cell::new(false),
+            anotaciones: Rc::default(),
+            borrado: Rc::default(),
+            callado: Rc::default(),
         }
     }
 
     /// Lo anotado hasta ahora.
     pub fn anotaciones(&self) -> Vec<Vec<String>> {
         self.anotaciones.borrow().clone()
+    }
+
+    /// Lo anotado, una línea por petición.
+    pub fn lineas(&self) -> Vec<String> {
+        self.anotaciones().iter().map(|a| a.join(" ")).collect()
     }
 
     fn anotar(&self, partes: Vec<String>) {
@@ -136,17 +141,14 @@ impl Sistema for SistemaDoble {
         if linea.starts_with("reg delete") && respuesta.ok() {
             self.borrado.set(true);
         }
+        // Quitar la entrada de un demonio supervisado lo para.
+        if respuesta.ok()
+            && (linea.starts_with("systemctl --user disable")
+                || linea.starts_with("launchctl bootout"))
+        {
+            self.callado.set(true);
+        }
         respuesta
-    }
-
-    fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
-        self.anotar(vec!["escribir".into(), texto(ruta), contenido.to_string()]);
-        Ok(())
-    }
-
-    fn crear_carpetas(&self, ruta: &Path) -> Result<(), ErrorServicio> {
-        self.anotar(vec!["crear_carpetas".into(), texto(ruta)]);
-        Ok(())
     }
 
     fn borrar_fichero(&self, ruta: &Path) -> Result<(), ErrorServicio> {
@@ -160,7 +162,6 @@ impl Sistema for SistemaDoble {
     }
 
     fn leer_fichero(&self, ruta: &Path) -> Option<String> {
-        // Sin anotar: es una consulta que Node no hace y las secuencias se comparan con las suyas.
         self.escenario
             .contenidos
             .iter()
@@ -175,20 +176,28 @@ impl Sistema for SistemaDoble {
 
     fn consultar_demonio(&self) -> Option<Valor> {
         self.anotar(vec!["consultar_demonio".into()]);
-        self.escenario.demonio.clone()
+        self.escenario
+            .demonio
+            .clone()
+            .filter(|_| !self.callado.get())
     }
 
     fn apagar_demonio(&self, motivo: &str) -> bool {
         self.anotar(vec!["apagar_demonio".into(), motivo.to_string()]);
-        self.escenario.apagado_ok
+        let aceptado = self.escenario.apagado_ok && !self.callado.get();
+        if aceptado {
+            self.callado.set(true);
+        }
+        aceptado
     }
 
-    fn lanzar_demonio(&self) -> Result<(), ErrorServicio> {
-        self.anotar(vec!["lanzar_demonio".into()]);
+    fn lanzar_demonio(&self, cerrojo: Cerrojo) -> Result<(), ErrorServicio> {
+        self.anotar(vec!["lanzar_demonio".into(), format!("{cerrojo:?}")]);
+        self.callado.set(false);
         Ok(())
     }
 
-    /// Sin anotar: Node no consulta el PID antes de pedir el cierre.
+    /// Sin anotar: es la lectura del PID previa al cierre.
     fn pid_del_demonio(&self) -> Option<u32> {
         self.escenario.demonio.as_ref().and_then(pid_declarado)
     }
@@ -210,8 +219,7 @@ impl Sistema for SistemaDoble {
         })
     }
 
-    /// Node terminaba el proceso con `taskkill` y sus escenarios declaran ese fallo como el de ese
-    /// programa: un `taskkill` que falla en el escenario es una terminación que falla.
+    /// Una respuesta fallida de `taskkill` en el escenario es una terminación que falla.
     fn terminar_proceso(&self, pid: u32) -> bool {
         self.anotar(vec!["terminar_proceso".into(), pid.to_string()]);
         !self
@@ -224,8 +232,7 @@ impl Sistema for SistemaDoble {
 
 use engram_motor::colores::Paleta;
 use engram_motor::instalador::orden_en_path::orden_del_proceso;
-use engram_motor::servicio::informe::pintar_estado;
-use engram_motor::servicio::{Definicion, Mensaje, OrdenLanzada, Servicio};
+use engram_motor::servicio::{consola, crear, Definicion, PlataformaServicio};
 
 /// Cómo dicta el producto `engram <resto>` para la instalación `raiz`: se compara contra el mismo
 /// dueño, nunca contra el PATH de quien corre la prueba.
@@ -233,51 +240,33 @@ pub fn orden_en_esta_maquina(raiz: &str, resto: &str) -> String {
     orden_del_proceso(std::path::Path::new(raiz), resto)
 }
 
-/// Definición de prueba con rutas y orden dadas (home siempre presente).
-pub fn definicion(
-    raiz: &str,
-    home: &str,
-    xdg: Option<&str>,
-    orden: OrdenLanzada,
-    log: &str,
-) -> Definicion {
+/// Definición de prueba con las rutas dadas (home siempre presente).
+pub fn definicion(raiz: &str, home: &str, log: &str) -> Definicion {
     Definicion {
         raiz: raiz.to_string(),
-        orden,
         home: Some(home.to_string()),
-        xdg_config: xdg.map(str::to_string),
+        xdg_config: None,
         log_demonio: log.to_string(),
     }
 }
 
-/// Ejecuta `orden` (`install`, `uninstall`, `start`, `stop`, `restart`, `status`) y devuelve lo que
-/// habría impreso (sin color) y el error, si lo hubo.
+/// `engram servicio <args>` de verdad sobre el doble: código de salida, stdout y stderr.
 pub fn correr(
-    servicio: &dyn Servicio,
-    orden: &str,
+    plataforma: PlataformaServicio,
+    def: &Definicion,
+    args: &[&str],
     doble: &SistemaDoble,
-) -> (String, Option<String>) {
-    let p = Paleta::SIN_COLOR;
-    let mut salida = String::new();
-    let mut emitir = |m: Mensaje| salida.push_str(&m.pintar(&p));
-    let resultado = match orden {
-        "install" => servicio.instalar(doble, &mut emitir),
-        "uninstall" => servicio.desinstalar(doble, &mut emitir),
-        "start" => servicio.arrancar(doble, &mut emitir),
-        "stop" => servicio.parar(doble, &mut emitir),
-        "restart" => servicio.reiniciar(doble, &mut emitir),
-        "status" => {
-            let estado = servicio.estado(doble);
-            let texto = pintar_estado(
-                &p,
-                servicio.plataforma(),
-                &estado,
-                servicio.recordatorio_estado(),
-                &orden_en_esta_maquina(&servicio.definicion().raiz, "servicio start"),
-            );
-            return (texto, None);
-        }
-        otro => panic!("orden desconocida en la prueba: {otro}"),
+) -> (i32, String, String) {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+    let fabrica = || {
+        let entrada = crear(plataforma, def.clone())?;
+        Ok((entrada, Box::new(doble.clone()) as Box<dyn Sistema>))
     };
-    (salida, resultado.err().map(|e| e.to_string()))
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let codigo = consola::ejecutar_con(&args, &Paleta::SIN_COLOR, &fabrica, &mut out, &mut err);
+    (
+        codigo,
+        String::from_utf8_lossy(&out).into_owned(),
+        String::from_utf8_lossy(&err).into_owned(),
+    )
 }

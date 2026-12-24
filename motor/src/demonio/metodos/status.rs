@@ -1,4 +1,4 @@
-//! `admin.status`: la foto del demonio para la consola, la extensión y el servicio de arranque.
+//! `admin.status`: la foto del demonio para la consola y la extensión.
 //!
 //! Forma idéntica a la de Node (mismas claves y mismo orden). Lo que el demonio no tiene lo dice
 //! tal como es, sin fingir: el bloque `hive` es el del puente con la Colmena (ver [`crate::demonio::colmena`]) y el panel REST dice su puerto solo si está en marcha.

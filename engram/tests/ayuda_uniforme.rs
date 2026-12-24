@@ -194,7 +194,7 @@ fn la_ayuda_gana_a_las_opciones_que_escriben() {
         &["desinstalar", "--apply", "--borrar-datos", "-h"],
         &["relevo", "--apply", "--help"],
         &["preparar", "--checkpoint", "-h"],
-        &["servicio", "install", "--help"],
+        &["servicio", "stop", "--help"],
     ];
     for args in casos {
         let s = lanzar(&cajon.0, args);

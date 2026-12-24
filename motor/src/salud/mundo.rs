@@ -9,7 +9,6 @@
 //! Puerta pública (del módulo padre): [`Mundo`], [`LectorDeVersion`], [`LectorDeTraslado`],
 //! [`Traslado`].
 
-use super::arranque::LectorDeArranque;
 use super::medicion::LectorDeMedicion;
 use super::privacidad::LectorDePermisos;
 use crate::actualizador::intercambio::version_del_ejecutable;
@@ -86,10 +85,6 @@ pub struct Mundo {
     pub revisa_traslado: bool,
     /// Quien lee el sello del traslado.
     pub traslado: LectorDeTraslado,
-    /// Quien mira el arranque automático del demonio (solo Windows): si falta el programa que
-    /// ejecuta su lanzador. El oráculo de Node no tiene esta comprobación y la diferencial inyecta
-    /// «sin problema».
-    pub arranque: LectorDeArranque,
     /// Quien pregunta al demonio cuántos turnos dejó sin medir. Sin dato por defecto: solo la orden
     /// `engram verificar` lo enchufa.
     pub medicion: LectorDeMedicion,
@@ -138,13 +133,6 @@ impl Mundo {
                 let base = ruta_bd.to_path_buf();
                 Arc::new(move |raiz: &Path| super::origen_trasladado::leer(raiz, &base))
             },
-            arranque: {
-                let raiz = raiz.clone();
-                super::arranque::lector_del_proceso(
-                    &config,
-                    Arc::new(move || super::arranque::del_sistema(&raiz)),
-                )
-            },
             medicion: Arc::new(|| None),
             permisos: super::privacidad::lector_del_proceso(&raiz, ruta_bd),
             base_en_disco_de_windows: en_disco_de_windows(ruta_bd).then(|| ruta_bd.to_path_buf()),
@@ -154,7 +142,7 @@ impl Mundo {
     }
 
     /// Mundo mínimo para pruebas de UNA comprobación: raíz y hogar vacíos dentro de `base`, sin
-    /// traslado, sin editores y con un arranque sin problema. La prueba cambia el campo que ejerce.
+    /// traslado y sin editores. La prueba cambia el campo que ejerce.
     #[cfg(test)]
     pub(super) fn de_prueba(base: &Path) -> Mundo {
         Mundo {
@@ -170,7 +158,6 @@ impl Mundo {
             proyectos_extra: Vec::new(),
             revisa_traslado: false,
             traslado: Arc::new(|_| Traslado::SinSello),
-            arranque: Arc::new(|| super::arranque::Arranque::SinProblema),
             medicion: Arc::new(|| None),
             permisos: Arc::new(Vec::new),
             base_en_disco_de_windows: None,

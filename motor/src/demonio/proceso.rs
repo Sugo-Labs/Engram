@@ -1,14 +1,14 @@
 //! El demonio como PROCESO (`engram demonio`): primer plano, señales y salida con código.
 //!
 //! Hace lo que `bin/engramd.js`, en el mismo orden: cargar el `.env` sin pisar el entorno, resolver
-//! la base de datos, enchufar los modelos reales ([`super::modelos`]), arrancar y esperar al cierre. No acepta argumentos ni órdenes (la gestión del
-//! servicio de arranque es del instalador, no del demonio). Stdout no se usa jamás; el registro va
+//! la base de datos, enchufar los modelos reales ([`super::modelos`]), arrancar y esperar al cierre. No acepta argumentos ni órdenes (pararlo y
+//! consultarlo es de `engram servicio`). Stdout no se usa jamás; el registro va
 //! a `daemon.log` y a stderr.
 //!
 //! Códigos de salida (los de Node): 0 tras un cierre limpio y también cuando ya había un demonio
 //! propio vivo (no es una avería); 1 si no pudo arrancar; [`CODIGO_BASE_OCUPADA`] (3) si otro
-//! demonio posee ya esa base por otra ruta o con otro usuario (el servicio de arranque no lo
-//! relanza: reintentar no lo arregla). Con un relevo en curso sobre la instalación sale con 1 sin
+//! demonio posee ya esa base por otra ruta o con otro usuario (un gestor de servicios no debe
+//! relanzarlo: reintentar no lo arregla). Con un relevo en curso sobre la instalación sale con 1 sin
 //! abrir la base, a propósito: así el gestor de servicios lo reintenta y vuelve al acabar el relevo.
 //!
 //! Un pánico en cualquier hilo se registra (con su ubicación) en `daemon.log` además de stderr:
@@ -117,7 +117,7 @@ fn servir(opciones: Opciones) -> i32 {
         }
     };
     let estado = std::sync::Arc::clone(demonio.estado());
-    sanear_arranque_en_segundo_plano(&raiz, &estado.registro);
+    quitar_arranque_en_segundo_plano(&raiz, &estado.registro);
     // Vía SIN bloqueo: el pánico puede estar desenrollando desde dentro del propio registro con su
     // cerrojo tomado, y `Mutex` no es reentrante (ver `Registro::escribir_sin_bloqueo`).
     std::panic::set_hook(Box::new(move |info| {
@@ -137,31 +137,32 @@ fn servir(opciones: Opciones) -> i32 {
     0
 }
 
-/// Autorreparación de la entrada de arranque rota (ver
-/// [`crate::servicio::entorno::sanear_entrada_huerfana`]), fuera del camino de la puesta en
+/// Retira la entrada de arranque heredada (ver
+/// [`crate::servicio::entorno::quitar_al_arrancar_el_demonio`]) fuera del camino de la puesta en
 /// servicio: consultar el registro lanza procesos del sistema con tope de tiempo y el demonio ya
-/// está aceptando conexiones, así que no debe esperar a esto. Hilo de un solo uso (acaba al
-/// terminar la consulta; si el demonio cierra antes, el proceso lo arrastra sin daño: la baja es
-/// idempotente y la repetirá el siguiente arranque). Mejor esfuerzo: todo desenlace va al registro
-/// y nunca cambia el código de salida ni retrasa el cierre.
-fn sanear_arranque_en_segundo_plano(raiz: &std::path::Path, registro: &std::sync::Arc<Registro>) {
+/// está aceptando conexiones, así que no debe esperar a esto. Hilo de un solo uso (si el demonio
+/// cierra antes, el proceso lo arrastra sin daño: la baja es idempotente y la repetirá el siguiente
+/// arranque). Mejor esfuerzo: todo desenlace va al registro y no cambia el código de salida.
+fn quitar_arranque_en_segundo_plano(raiz: &std::path::Path, registro: &std::sync::Arc<Registro>) {
     let raiz = raiz.to_path_buf();
     let registro_hilo = std::sync::Arc::clone(registro);
     let lanzado = std::thread::Builder::new()
-        .name("engram-saneo-arranque".to_string())
+        .name("engram-arranque-heredado".to_string())
         .spawn(move || {
             let mut emitir = |m: crate::servicio::Mensaje| {
                 registro_hilo.escribir(&format!("[engramd] {}", m.texto))
             };
-            if let Err(e) = crate::servicio::entorno::sanear_entrada_huerfana(&raiz, &mut emitir) {
+            if let Err(e) =
+                crate::servicio::entorno::quitar_al_arrancar_el_demonio(&raiz, &mut emitir)
+            {
                 registro_hilo.escribir(&format!(
-                    "[engramd] no se pudo sanear la entrada de arranque: {e}"
+                    "[engramd] no se pudo quitar la entrada de arranque: {e}"
                 ));
             }
         });
     if let Err(e) = lanzado {
         registro.escribir(&format!(
-            "[engramd] no se pudo lanzar el saneo de la entrada de arranque: {e}"
+            "[engramd] no se pudo revisar la entrada de arranque: {e}"
         ));
     }
 }

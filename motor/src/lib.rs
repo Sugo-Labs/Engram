@@ -47,8 +47,8 @@
 //! - [`colmena`]: parte sin red de la colmena (protocolo, reconexión, carnet, canónicos, gate y sección del recall).
 //! - [`consola`]: órdenes de consola de nivel superior (`buscar`, `importar`, `verificar`, `doctor`).
 //! - [`colores`]: paleta ANSI de las órdenes de consola (`src/cli/colors.js`).
-//! - [`servicio`]: servicio de arranque del demonio por usuario en Windows, Linux y macOS
-//!   (porte de `bin/service.js` y `src/daemon/servicio/`).
+//! - [`servicio`]: arrancar, parar y consultar el demonio, y quitar la entrada de arranque que
+//!   registraban versiones anteriores (Windows, Linux y macOS).
 //! - [`inferencia`]: lo común a cualquier modelo GGUF (lector, cuantización, núcleos, hilos, atención).
 //! - [`embeddings`]: inferencia propia de Qwen3-Embedding (tokenizador, red, `Embebedor`).
 //! - [`modelos`]: dueño de cargar los modelos desde la configuración (demonio y consola).
@@ -59,7 +59,7 @@
 //! - [`pendientes`]: cómo de cerca está un pendiente de la carpeta en la que se trabaja.
 //! - [`red`]: salida a red (URL, TLS del sistema por FFI propia, cliente HTTP/1.1 y WebSocket).
 //! - [`relevo`]: relevo desde una instalación de Node 4.x (copia verificada del corpus y de los
-//!   modelos, `.env`, arranque automático; la carpeta de Node no se toca).
+//!   modelos, `.env`, baja de su arranque automático; la carpeta de Node no se toca).
 //! - [`actualizador`]: `engram actualizar`, sustitución del ejecutable por uno publicado y firmado.
 //! - [`argumentos`]: análisis de los argumentos de línea de órdenes.
 //! - [`canario`]: órdenes de medición del canario (registro de actividad de hooks y herramientas).

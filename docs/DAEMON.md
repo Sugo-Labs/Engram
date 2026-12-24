@@ -1,82 +1,70 @@
-# SUGO Engram como demonio (servicio por usuario)
+# El demonio de SUGO Engram
 
-Guía práctica para instalar y operar el demonio de SUGO Engram como **servicio por usuario** en Windows, macOS y Linux. Es el proceso `engram demonio`, del mismo ejecutable único (`bin/engram`) que usas para todo lo demás.
+Guía práctica para operar el demonio de SUGO Engram en Windows, macOS y Linux. Es el proceso `engram demonio`, del mismo ejecutable único (`bin/engram`) que usas para todo lo demás.
 
 > El demonio es el único dueño de la base SQLite y de los modelos (embebedor y reranker). Los clientes (servidor MCP de cada IDE, hooks, órdenes de consola) hablan con él por una tubería local. Contrato completo en [daemon-ipc.md](daemon-ipc.md).
 
 ---
 
-## 1. Una sola orden
+## 1. Las órdenes
 
 ```bash
-engram servicio install     # registra el servicio en el supervisor del sistema
-engram servicio uninstall   # lo elimina (parándolo antes)
 engram servicio start       # arranca el demonio ya
 engram servicio stop        # lo detiene (limpio si se puede)
 engram servicio restart     # stop + start
-engram servicio status      # ¿registrado? ¿demonio respondiendo? (--json para máquinas)
+engram servicio status      # ¿demonio respondiendo? (--json para máquinas)
 ```
 
-La orden detecta el sistema operativo y usa el mecanismo nativo de cada uno. Es **por usuario**: nada de administrador ni root, porque la base y el corpus son datos tuyos.
+Funcionan igual en los tres sistemas, por la tubería local, y son **por usuario**: nada de administrador ni root, porque la base y el corpus son datos tuyos.
 
-Para arrancar el demonio **a mano** (sin servicio, por ejemplo para depurar): `engram demonio`. Corre en primer plano, no escribe nada por la salida estándar y deja su registro en `data/daemon.log` y en la salida de errores.
+Para arrancar el demonio **a mano** en primer plano (por ejemplo para depurar): `engram demonio`. No escribe nada por la salida estándar y deja su registro en `data/daemon.log` y en la salida de errores.
 
 ---
 
-## 2. Mecanismo por sistema operativo
+## 2. No arranca al iniciar sesión
 
-| SO | Mecanismo | Fichero / registro | ¿Relanza si muere? |
-|----|-----------|--------------------|--------------------|
-| **Windows** | Clave `Run` de HKCU + lanzador VBS oculto | `HKCU\...\Run`, valor «SUGO Engram Daemon», que apunta a `data\daemon-launcher.vbs` | **No** (ver §5) |
-| **macOS** | LaunchAgent | `~/Library/LaunchAgents/es.sugo.engram.plist` | Sí (`KeepAlive`) |
-| **Linux** | Unidad de usuario de systemd | `~/.config/systemd/user/engram.service` | Sí (`Restart=on-failure`) |
+Engram arranca solo: **lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code**. No registra nada en el arranque del sistema, así que un día sin usarlo no hay ningún proceso en marcha. La primera llamada tras encender el equipo tarda uno o dos segundos más.
 
-Los tres fijan `ENGRAM_WARMUP=1` en el entorno del servicio: un demonio que vive 24/7 conviene que precargue los modelos (el saludo de la tubería se contesta antes del precalentamiento, así que arrancar es instantáneo; los modelos se calientan en segundo plano).
+Una consecuencia: **un nodo de la Colmena solo contesta a sus compañeros mientras el demonio está en marcha**.
 
-### Windows (sin administrador)
+**Si vienes de una versión anterior**, que sí registraba un arranque automático (clave `Run` de Windows, unidad `engram.service` de systemd o agente `es.sugo.engram` de launchd), Engram lo quita solo al instalar o actualizar, y te lo dice. Solo quita el de su propia instalación: el de otra carpeta no lo toca. En Linux y macOS, como el sistema supervisaba el demonio, quitarlo lo para y el instalador lo vuelve a lanzar.
 
-```powershell
-engram servicio install     # escribe data\daemon-launcher.vbs y el valor en HKCU\...\Run
-engram servicio status
+### Un servidor siempre encendido
+
+Si una máquina tiene que contestar sin que nadie abra un cliente (un nodo de la Colmena en un servidor), crea un servicio propio que ejecute `engram demonio`, con dos condiciones:
+
+- **Otro nombre** que `engram.service` y `es.sugo.engram`: con esos, la siguiente actualización lo quitaría.
+- **Sin relanzarlo tras una salida limpia** (`Restart=on-failure` en systemd; `KeepAlive` con `SuccessfulExit` a `false` en launchd), para que `engram servicio stop` y las actualizaciones puedan pararlo.
+
+Por ejemplo, en `~/.config/systemd/user/engram-servidor.service` (con tu ruta):
+
+```ini
+[Service]
+ExecStart=%h/.local/share/engram/bin/engram demonio
+Environment=ENGRAM_WARMUP=1
+Restart=on-failure
+RestartPreventExitStatus=3
+
+[Install]
+WantedBy=default.target
 ```
-
-No necesita elevación. El arranque al iniciar sesión se registra en la clave `Run` del usuario, apuntando a un lanzador `.vbs` que arranca el demonio **con la ventana oculta** (sin parpadeo de consola) y sin esperar. `stop` apaga el demonio limpiamente por la tubería; `uninstall` borra el valor de `Run` y el `.vbs`.
-
-> Por qué no una tarea programada «al iniciar sesión»: crear ese disparador exige privilegios en Windows («Acceso denegado» en una cuenta estándar). La clave `Run` es el mecanismo por usuario que arranca al iniciar sesión sin administrador.
-
-### macOS
 
 ```bash
-engram servicio install     # escribe el plist y lo carga en la sesión gráfica del usuario
-engram servicio status
+systemctl --user enable --now engram-servidor
+loginctl enable-linger $USER    # para que siga en marcha sin sesión abierta
 ```
 
-`stop` descarga el agente de la sesión actual (con `KeepAlive`, un simple SIGTERM lo relanzaría). El plist queda en disco, así que **vuelve a arrancar en el próximo inicio de sesión**. `uninstall` lo descarga y borra el plist.
-
-### Linux
-
-```bash
-engram servicio install     # escribe la unidad, recarga systemd y la habilita y arranca
-engram servicio status
-```
-
-Para mantener el demonio **24/7 sin sesión de escritorio abierta** (servidores):
-
-```bash
-loginctl enable-linger $USER    # opcional, lo decides tú; el instalador NO lo ejecuta
-```
+Tras actualizar, el demonio que queda en marcha puede no ser el de tu servicio: reinícialo con `systemctl --user restart engram-servidor`.
 
 ---
 
 ## 3. Cómo arranca y qué pasa si se cae
 
-El servicio garantiza el **arranque inicial** (al iniciar sesión o al cargar el agente). A partir de ahí, los clientes se comportan así:
-
 1. Un cliente (servidor MCP, hook, orden de consola) intenta conectar con la tubería local.
 2. Si no hay demonio, lo **levanta** él mismo (lanza `<raíz>/bin/engram demonio` desligado, sin ventana) y reintenta durante unos 3 s.
 3. Si aún no responde, no hay modo directo: el servidor MCP sigue vivo y contesta con un error claro (reintentará en la siguiente petición) y el hook calla con un aviso por la salida de errores. La memoria sigue intacta en la base: vuelve en cuanto el demonio responde.
 
-En la práctica: aunque no tengas el servicio instalado, o el demonio se haya caído, la siguiente llamada de cualquier cliente lo revive. El servicio solo añade el arranque automático al iniciar sesión y, en macOS y Linux, la supervisión.
+En la práctica: si el demonio se ha caído o lo has parado, la siguiente llamada de cualquier cliente lo revive.
 
 **Sesiones abiertas tras una actualización.** El proceso MCP de cada sesión de IDE sobrevive al reinicio del demonio y reconecta solo. Como el IDE conserva la lista de herramientas que leyó al abrir, tras cada caída no voluntaria de la conexión el servidor MCP avisa al IDE (`notifications/tools/list_changed`, una vez por caída) para que la relea cuando vuelva a haber demonio.
 
@@ -100,17 +88,14 @@ No hay recarga en caliente: para que el demonio use un ejecutable nuevo hay que 
 
 ## 5. Resolución de problemas
 
-**Windows: el demonio no se relanza si se cae a mitad de sesión.**
-Es lo esperado: la clave `Run` no tiene supervisión. La red de seguridad es el arranque desde el cliente (§3): la siguiente llamada lo revive. Para forzarlo: `engram servicio start`.
-
-**Windows: `start` no parece hacer nada visible.**
-Correcto: el lanzador abre el demonio con la ventana **oculta**. Compruébalo con `engram servicio status` (debe decir que el demonio responde); el proceso `engram.exe` aparece en el Administrador de tareas.
+**`start` no parece hacer nada visible.**
+Correcto: el demonio se abre sin ventana. Compruébalo con `engram servicio status` (debe decir que responde); el proceso `engram` aparece en el Administrador de tareas.
 
 **El demonio dice «ya corriendo».**
 Es la instancia única: el propio enlace a la tubería es el candado. Ya hay un demonio vivo para ese corpus; no arranques otro. Compruébalo con `engram servicio status`.
 
-**Linux/WSL: «Failed to connect to bus» o no existe `systemctl`.**
-No hay systemd de usuario (típico en WSL sin systemd o en contenedores). Actívalo (`/etc/wsl.conf` con `[boot]` y `systemd=true`, y reinicia la distribución) o arranca el demonio a mano con `engram demonio` (o deja que lo levante el arranque desde el cliente).
+**Linux/WSL: «Failed to connect to bus» al quitar el arranque automático antiguo.**
+No hay systemd de usuario en esa sesión (típico en WSL sin systemd, contenedores o sesiones ssh mínimas). Engram no lo necesita para funcionar; el aviso dice cómo quitar la entrada a mano.
 
 **«Esta base ya la sirve otro demonio de Engram».**
 Un corpus lo sirve un solo demonio. Otro lo tiene abierto: con otro usuario, por otra ruta o desde el otro sistema, si usas Engram a la vez en Windows y en WSL con la misma base. Windows y Linux no ven los cerrojos el uno del otro y escribir desde los dos pierde memorias, así que el segundo se niega. Usa la base desde uno solo, o dale a WSL la suya, dentro de Linux, con `MCP_MEMORY_DB`. Actualiza Engram en los dos lados: la 5.2.0 y las anteriores no ven al otro sistema y abren la base igual.
@@ -122,7 +107,7 @@ Si el proceso murió sin limpiar su `.sock`, el siguiente arranque detecta que e
 `engram actualizar` y `engram instalar` ya lo reinician; si no pueden, lo avisan y dicen qué orden repetir. Si cambiaste el ejecutable a mano: `engram servicio restart`.
 
 **¿Está vivo? ¿Qué versión?**
-`engram servicio status` dice si el servicio está registrado y, si el demonio responde, su versión, tiempo en marcha, sesiones y estado del embebedor, de la Colmena y del panel. Cierra siempre con la ficha del **registro** (ruta, tamaño y última línea), que es lo primero que hace falta cuando el demonio NO responde (ver §6).
+`engram servicio status` dice, si el demonio responde, su versión, tiempo en marcha, sesiones y estado del embebedor, de la Colmena y del panel. Si queda un arranque automático de una versión anterior, lo avisa. Cierra siempre con la ficha del **registro** (ruta, tamaño y última línea), que es lo primero que hace falta cuando el demonio NO responde (ver §6).
 
 ---
 
@@ -131,8 +116,6 @@ Si el proceso murió sin limpiar su `.sock`, el siguiente arranque detecta que e
 **`data/daemon.log`**: lo escribe el propio demonio y es el que interesa. Vive **junto a la base** (no en la instalación): si tu corpus está en otra carpeta (`MCP_MEMORY_DB`), el registro se va con él. `engram servicio status` canta la ruta, el tamaño y la última línea.
 
 Escriben ahí todas las piezas: arranque y cierre, precalentamiento del embebedor y del reranker, panel REST, descargas por inactividad, fallos y los eventos del nodo de la Colmena. Una línea por evento: `<marca ISO> <mensaje>`.
-
-**`data/daemon-service.log`**: aquí redirige el supervisor del sistema la salida del proceso en macOS y Linux. Es el sitio donde mirar si el demonio **no llega a arrancar**. En Windows el lanzador no redirige nada: usa `daemon.log`.
 
 **Rotación**: al pasar de **5 MiB**, `daemon.log` se renombra a `daemon.log.1` (se conserva **una** generación). No hay nada que configurar ni limpiar. Si el fichero no se puede escribir (permisos, disco lleno) el demonio **no se cae**: sigue solo por la salida de errores.
 
@@ -158,5 +141,5 @@ Contrato de los mensajes en [daemon-ipc.md §4.4](daemon-ipc.md). Aquí, el comp
 - **Oídos**: cada sesión abierta de Claude Code deja un proceso «oído» (`engram hook oido`) conectado y registrado por `session_id`. El reloj entrega el toque por esa conexión como mensaje empujado; sin oído vivo no se pierde nada, la pendiente aflora en el siguiente prompt.
 - **Conexiones pasivas**: la conexión de un oído no cuenta como cliente activo, así que no impide la descarga de modelos por inactividad (`ENGRAM_UNLOAD_IDLE`): con todos los IDEs cerrados salvo oídos dormidos, los modelos se siguen soltando.
 - **Tope de conexiones**: cada sesión abierta ocupa una conexión más contra el máximo de 64 del servidor.
-- **Espera de reconexión del oído**: si el demonio cae, el oído reintenta con espera creciente y aleatoria, empezando entre 10 y 20 s (tope 60 s). Es deliberadamente larga: al final de una actualización el instalador para el demonio y lo relanza por el servicio del sistema, y un oído que reconectase al instante ganaría esa carrera y dejaría un demonio colgado de un proceso de hook en lugar de su supervisor.
+- **Espera de reconexión del oído**: si el demonio cae, el oído reintenta con espera creciente y aleatoria, empezando entre 10 y 20 s (tope 60 s). Es deliberadamente larga: al final de una actualización el instalador para el demonio y lo vuelve a lanzar, y un oído que reconectase al instante ganaría esa carrera.
 - **Interruptores**: `ENGRAM_WAKE=0` y `ENGRAM_WAKE_ON_LIMIT=0`.

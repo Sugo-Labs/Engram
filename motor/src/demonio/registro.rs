@@ -50,7 +50,7 @@ pub struct Registro {
 
 impl Registro {
     /// Registro sobre `ruta` (`daemon.log`). `a_stderr` replica cada línea por la salida de
-    /// errores (el servicio de arranque la redirige a su propio fichero); las pruebas lo apagan.
+    /// errores (quien lo supervise puede redirigirla a su propio fichero); las pruebas lo apagan.
     pub fn nuevo(ruta: PathBuf, a_stderr: bool) -> Self {
         Self::con_umbral(ruta, a_stderr, UMBRAL_ROTACION)
     }

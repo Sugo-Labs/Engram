@@ -275,6 +275,10 @@ fn recorrer(
         consola.log(Nivel::Aviso, aviso);
     }
     imprimir_plan(consola, &plan);
+    let config = Config::desde_pares(&entorno.variables);
+    let base = Rutas::desde_raiz(raiz).base_con_env(&config);
+    let mando = Mando::nuevo(raiz, &base, &config);
+    arranque::anunciar_retirada(&mando, consola);
     if opciones.dry_run {
         consola.log(Nivel::Exito, "\nDry-run: no se ha escrito nada.");
         return Ok(0);
@@ -339,19 +343,11 @@ fn recorrer(
         let mut cx = Contexto { entorno, consola };
         let resumen = aplicar_plan(&mut cx, &plan);
         if !resumen.detenido {
-            let config = Config::desde_pares(&entorno.variables);
-            let base = Rutas::desde_raiz(raiz).base_con_env(&config);
             let colocado = opciones.recien_colocado || coloca_ejecutable(&plan);
-            arranque::reiniciar_demonio_anterior(
-                &Mando::nuevo(raiz, &base, &config),
-                colocado,
-                &mut cx,
-            );
+            arranque::poner_al_dia_demonio(&mando, colocado, &mut cx);
         }
         resumen
     };
-    // Mejor esfuerzo: el servicio es quien sabe si hay una entrada de arranque rota.
-    arranque::sanear_entrada_huerfana(raiz, consola);
 
     // 5) Verificar y cerrar. Lo que sigue en la 4.x se mira DESPUÉS de aplicar y con las mismas
     // reglas que el plan: es lo que de verdad queda.

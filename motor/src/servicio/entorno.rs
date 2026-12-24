@@ -1,17 +1,14 @@
-//! Del proceso en marcha a un servicio listo para usar: raíz de instalación, orden que lanza el
-//! supervisor, directorio personal, base de datos y el sistema real. Es lo único del servicio que
-//! lee el entorno; los artefactos y las operaciones reciben ya el resultado.
+//! Del proceso en marcha a la entrada de arranque de una instalación, lista para mirar: raíz,
+//! directorio personal, base de datos y el sistema real. Es lo único del servicio que lee el entorno
+//! y el `.env`.
 //!
-//! Como `bin/service.js`, NO carga el `.env` de la raíz: la ruta de la base sale solo del entorno
-//! del proceso (`MCP_MEMORY_DB`), así que `status` mira el demonio de la base por defecto aunque el
-//! `.env` fije otra (rareza R-29 de la especificación, replicada).
-//!
-//! Puerta pública: [`construir`], [`construir_para`], [`montaje_para`], [`orden_del_producto`],
-//! [`sanear_entrada_huerfana`].
+//! Puerta pública: [`construir`], [`construir_para`], [`montaje_para`],
+//! [`quitar_al_arrancar_el_demonio`].
 
 use super::consola::Montaje;
-use super::contrato::{crear, PlataformaServicio, Servicio};
-use super::definicion::{Definicion, OrdenLanzada};
+use super::contrato::{crear, EntradaDeArranque, PlataformaServicio};
+use super::definicion::Definicion;
+use super::mando::puerta_de_pruebas;
 use super::mensaje::Emisor;
 use super::sistema_real::SistemaReal;
 use crate::config::Config;
@@ -21,45 +18,30 @@ use crate::tuberia::extremo::ruta_registro;
 use crate::tuberia::ContextoRutas;
 use std::path::Path;
 
-/// La ruta como texto UTF-8 para escribirla en un artefacto de arranque.
+/// La ruta como texto UTF-8 para compararla con la que cita una entrada de arranque.
 ///
-/// Causa raíz (M7-18): `to_string_lossy` cambiaba los bytes inválidos por `U+FFFD` y la unidad, el
-/// plist o el lanzador quedaban apuntando a una ruta que no existe. Se rechaza antes de escribir
-/// nada; único dueño de la conversión del servicio.
+/// `to_string_lossy` cambiaría los bytes inválidos por `U+FFFD` y la comparación mentiría. Único
+/// dueño de la conversión del servicio.
 fn texto_de_ruta(ruta: &Path) -> Result<&str, ErrorServicio> {
     ruta.to_str().ok_or_else(|| ErrorServicio::RutaNoUtf8 {
         ruta: ruta.to_string_lossy().into_owned(),
     })
 }
 
-/// La orden que el servicio registra: la del demonio que decide `Rutas::demonio` para `raiz` (el
-/// MISMO que auto-arranca el cliente): el ejecutable de Rust de su `bin/` con `demonio`, en ruta
-/// absoluta porque el supervisor no hereda el PATH de la sesión. No pide nada del PATH.
-///
-/// # Errors
-///
-/// [`ErrorServicio::RutaNoUtf8`] si la ruta del ejecutable no es texto válido.
-pub fn orden_del_producto(raiz: &str) -> Result<OrdenLanzada, ErrorServicio> {
-    let demonio = Rutas::desde_raiz(raiz).demonio();
-    Ok(OrdenLanzada::demonio_de_rust(texto_de_ruta(
-        &demonio.ejecutable,
-    )?))
-}
-
-/// Construye el servicio del sistema en el que se corre y el [`SistemaReal`] con el que se aplica.
+/// Construye la entrada de arranque del sistema en el que se corre y el [`SistemaReal`] con el que
+/// se la mira.
 ///
 /// # Errors
 ///
 /// [`ErrorServicio`] si la plataforma no está soportada, falta el directorio personal en Linux o
 /// macOS, o una ruta no es UTF-8.
-pub fn construir() -> Result<(Box<dyn Servicio>, SistemaReal), ErrorServicio> {
+pub fn construir() -> Result<(Box<dyn EntradaDeArranque>, SistemaReal), ErrorServicio> {
     let rutas = Rutas::detectar().map_err(|e| ErrorServicio::SinRaiz(e.to_string()))?;
     construir_para(rutas.raiz(), Config::desde_proceso())
 }
 
-/// Como [`construir`] pero para una raíz YA conocida y con la configuración que se le pase: es la
-/// puerta del relevo, que registra el arranque de la instalación que acaba de crear mientras
-/// corre desde otra. Único dueño de cómo se monta una [`Definicion`] (el resto la pide aquí).
+/// Como [`construir`] pero para una raíz YA conocida y con la configuración que se le pase. Único
+/// dueño de cómo se monta una [`Definicion`] (el resto la pide aquí).
 ///
 /// # Errors
 ///
@@ -67,15 +49,14 @@ pub fn construir() -> Result<(Box<dyn Servicio>, SistemaReal), ErrorServicio> {
 pub fn construir_para(
     raiz: &Path,
     config: Config,
-) -> Result<(Box<dyn Servicio>, SistemaReal), ErrorServicio> {
+) -> Result<(Box<dyn EntradaDeArranque>, SistemaReal), ErrorServicio> {
     let plataforma = PlataformaServicio::del_sistema()?;
     let rutas = Rutas::desde_raiz(raiz);
     let raiz = texto_de_ruta(rutas.raiz())?.to_string();
-    let ruta_bd = rutas.ruta_bd(config.texto("MCP_MEMORY_DB"));
+    let ruta_bd = rutas.base_con_env(&config);
     let ctx = ContextoRutas::del_proceso();
     let log_demonio = texto_de_ruta(&ruta_registro(&ctx, texto_de_ruta(&ruta_bd)?))?.to_string();
     let definicion = Definicion {
-        orden: orden_del_producto(&raiz)?,
         raiz,
         home: directorio_personal(&config),
         xdg_config: config
@@ -85,29 +66,35 @@ pub fn construir_para(
         log_demonio,
     };
     let sistema = SistemaReal::nuevo(rutas.raiz().to_path_buf(), ruta_bd, config);
-    Ok((crear(plataforma, definicion)?, sistema))
+    let entrada = crear(plataforma, definicion)?;
+    Ok((entrada, sistema))
 }
 
-/// El servicio y su sistema de la instalación `raiz`, con la configuración del proceso; `None` si el
-/// sistema no tiene servicio de usuario o falta el directorio personal. Es la puerta de quien tiene
-/// que mirar o tocar el arranque de una instalación concreta (el relevo y la desinstalación) y la
-/// prueba la sustituye por un doble.
+/// La entrada de arranque y el sistema de la instalación `raiz`, con la configuración del proceso;
+/// `None` si el sistema no tiene entradas de arranque o falta el directorio personal. Es la puerta de
+/// quien mira o toca la de una instalación concreta (el relevo y la desinstalación) y la prueba la
+/// sustituye por un doble.
 pub fn montaje_para(raiz: &Path) -> Option<Montaje> {
-    let (servicio, sistema) = construir_para(raiz, Config::desde_proceso()).ok()?;
-    Some((servicio, Box::new(sistema)))
+    let (entrada, sistema) = construir_para(raiz, Config::desde_proceso()).ok()?;
+    Some((entrada, Box::new(sistema)))
 }
 
-/// Autorreparación de la entrada de arranque de la instalación `raiz` (ver
-/// [`Servicio::sanear_entrada_huerfana`]). ÚNICA puerta para quien la pide (demonio, instalador y
-/// actualizador): ninguno lee el registro ni decide qué es una entrada rota, solo llaman aquí y
-/// cuentan lo que `emitir` diga. Es de mejor esfuerzo: el llamador registra el error y sigue.
+/// Quita la entrada de arranque propia de `raiz` al arrancar el demonio. Solo donde el sistema no lo
+/// supervisa (Windows): en Linux y macOS quitarla mataría al propio demonio.
 ///
 /// # Errors
 ///
-/// Los de [`construir_para`] y los de [`Servicio::sanear_entrada_huerfana`].
-pub fn sanear_entrada_huerfana(raiz: &Path, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
-    let (servicio, sistema) = construir_para(raiz, Config::desde_proceso())?;
-    servicio.sanear_entrada_huerfana(&sistema, emitir)
+/// Los de [`construir_para`] y los de [`EntradaDeArranque::retirar_obsoleta`].
+pub fn quitar_al_arrancar_el_demonio(raiz: &Path, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+    let config = Config::desde_proceso();
+    if puerta_de_pruebas(&config).is_some() {
+        return Ok(());
+    }
+    let (entrada, sistema) = construir_para(raiz, config)?;
+    if !entrada.supervisa() {
+        entrada.retirar_obsoleta(&sistema, emitir)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -123,28 +110,25 @@ mod pruebas {
         d
     }
 
-    /// La orden es el ejecutable de Rust de `bin/` con `demonio`, con repositorio o sin él.
+    /// La base que fija el `.env` de la raíz es la que se mira: el demonio que sirve esa base es el
+    /// que hay que parar, arrancar y consultar.
     #[test]
-    fn la_orden_es_el_ejecutable_de_rust_con_repositorio_o_sin_el() {
-        let exe = if cfg!(windows) {
-            "engram.exe"
-        } else {
-            "engram"
-        };
-        for (nombre, repositorio) in [("orden-5", false), ("orden-repo", true)] {
-            let raiz = raiz_5(nombre);
-            if repositorio {
-                std::fs::write(raiz.join("package.json"), "{\"name\":\"sugo-labs-engram\"}")
-                    .unwrap();
-            }
-            let orden = orden_del_producto(&raiz.to_string_lossy()).unwrap();
-            let elementos: Vec<&str> = orden.elementos().collect();
-            let ejecutable = raiz.join("bin").join(exe);
-            assert_eq!(
-                elementos,
-                [ejecutable.to_string_lossy().as_ref(), "demonio"]
-            );
-            std::fs::remove_dir_all(&raiz).unwrap();
-        }
+    fn respeta_la_base_del_env_de_la_instalacion() {
+        let raiz = raiz_5("base-env");
+        let base = raiz.join("otra").join("base.db");
+        std::fs::write(
+            raiz.join(".env"),
+            format!("MCP_MEMORY_DB={}\n", base.display()),
+        )
+        .unwrap();
+        let config = Config::desde_pares(Vec::<(String, String)>::new());
+        let (entrada, _) = construir_para(&raiz, config).unwrap();
+        let ctx = ContextoRutas::del_proceso();
+        let esperado = ruta_registro(&ctx, &base.to_string_lossy());
+        assert_eq!(
+            Path::new(&entrada.definicion().log_demonio),
+            esperado.as_path()
+        );
+        std::fs::remove_dir_all(&raiz).unwrap();
     }
 }

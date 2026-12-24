@@ -1,6 +1,5 @@
-//! `engram servicio <orden>`: registra el arranque automático del demonio por usuario y lo
-//! arranca, para, reinicia o consulta (`install`, `uninstall`, `start`, `stop`, `restart`,
-//! `status [--json]`). Equivale a `node bin/service.js`.
+//! `engram servicio <orden>`: arranca, para, reinicia o consulta el demonio (`start`, `stop`,
+//! `restart`, `status [--json]`).
 //!
 //! Toda la lógica vive en `engram_motor::servicio`; aquí solo se entrega la línea de órdenes.
 //! Código de salida: 0 hecho, 1 falló la operación, 2 error de uso.

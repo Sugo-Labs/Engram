@@ -270,7 +270,7 @@ impl Cliente {
     ///
     /// Es el reintento proactivo del servidor MCP tras una caída (porte de `cli.conectar()`
     /// de la fachada de Node, que tampoco hacía `ensureDaemon`): no debe resucitar un demonio
-    /// que alguien paró a propósito ni ganarle la carrera al servicio del sistema que lo
+    /// que alguien paró a propósito ni ganarle la carrera al instalador que lo
     /// relanza tras actualizar. Si ya hay una sesión viva (otro hilo reconectó antes) no
     /// hace nada.
     ///
@@ -496,7 +496,6 @@ impl Drop for Cliente {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::servicio::entorno::orden_del_producto;
 
     fn raiz_temporal(nombre: &str, repositorio: bool) -> PathBuf {
         let d = std::env::temp_dir().join(format!("engram-plan-{nombre}-{}", std::process::id()));
@@ -569,24 +568,6 @@ mod pruebas {
             tiempo_del_contrato("tool.call", &recall, &testigo),
             Duration::from_secs(30)
         );
-    }
-
-    /// Cliente y servicio piden la orden al MISMO dueño: en una raíz sin repositorio coinciden
-    /// programa y argumentos (si uno compusiera la suya, divergirían).
-    #[test]
-    fn cliente_y_servicio_lanzan_lo_mismo_en_una_raiz_sin_repositorio() {
-        let raiz = raiz_temporal("sin-repo", false);
-        let opciones = Opciones::nuevas("x.db", TipoCliente::Cli);
-        let plan = plan_para(&opciones, raiz.clone());
-        let servicio = orden_del_producto(&raiz.to_string_lossy()).unwrap();
-        let del_servicio: Vec<std::ffi::OsString> =
-            servicio.elementos().map(std::ffi::OsString::from).collect();
-        let mut del_cliente = vec![plan.programa.clone()];
-        del_cliente.extend(plan.argumentos.clone());
-        assert_eq!(del_cliente, del_servicio);
-        assert_eq!(plan.directorio, raiz);
-        assert_ne!(plan.programa, OsString::from("node"));
-        std::fs::remove_dir_all(&raiz).unwrap();
     }
 
     /// Con el diario del actualizador ilegible el motivo que llega al cliente nombra la

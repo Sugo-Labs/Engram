@@ -1,16 +1,12 @@
 //! La frontera estrecha entre calcular y tocar el sistema.
 //!
-//! Los artefactos (texto y rutas) se calculan sin tocar nada; aplicarlos (escribir ficheros,
-//! lanzar `reg`, `systemctl` o `launchctl`, hablar con el demonio) pasa SOLO por [`Sistema`]. En
-//! producción lo implementa `SistemaReal`; en las pruebas, un doble que anota lo que se le pide.
-//! Por eso ninguna prueba necesita (ni puede) tocar el registro de Windows, la carpeta de
-//! configuración del usuario ni el demonio en marcha.
+//! Todo lo que toca el mundo (lanzar `reg`, `systemctl` o `launchctl`, borrar ficheros, hablar con
+//! el demonio) pasa SOLO por [`Sistema`]. En producción lo implementa `SistemaReal`; en las
+//! pruebas, un doble que anota lo que se le pide. Por eso ninguna prueba necesita (ni puede) tocar
+//! el registro de Windows, la carpeta de configuración del usuario ni el demonio en marcha.
 //!
-//! Cada método es una de las operaciones que hacía `base.js` con `fs`, `spawnSync` o el cliente de
-//! la tubería, con el mismo orden de llamada en los servicios.
-//!
-//! Puerta pública: [`Sistema`], [`Ejecucion`], [`LecturaRegistro`], [`Espera`], [`pid_declarado`],
-//! [`demonio_sigue_vivo`].
+//! Puerta pública: [`Sistema`], [`Ejecucion`], [`LecturaRegistro`], [`Cerrojo`], [`Espera`],
+//! [`pid_declarado`], [`demonio_sigue_vivo`].
 
 use crate::compat_js::{es_entero_js, recortar_js};
 use crate::error::ErrorServicio;
@@ -20,6 +16,15 @@ use crate::programas_sistema::REG;
 use std::cell::Cell;
 use std::path::Path;
 use std::time::Duration;
+
+/// Si al lanzar el demonio se respeta el cerrojo de mantenimiento de la instalación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cerrojo {
+    /// No se lanza mientras dure el mantenimiento (la orden del usuario).
+    Respetar,
+    /// Quien lanza es quien tiene el cerrojo (instalador y actualizador): se salta el aviso.
+    Tomado,
+}
 
 /// Lo que hay en un valor del registro de Windows. Tres desenlaces y no dos: un fallo al consultar
 /// no es un «no existe» (el relevo concluía que Node no tenía arranque automático).
@@ -72,63 +77,11 @@ pub trait Sistema {
     /// describen en la [`Ejecucion`].
     fn ejecutar(&self, programa: &str, args: &[String]) -> Ejecucion;
 
-    /// Cómo hay que escribir el programa del sistema `nombre` en una orden que Windows guarda y
-    /// ejecuta después. Por defecto, tal cual (lo que anotan los dobles y registraba Node); la
-    /// implementación de producción en Windows da su ruta completa.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio::Comando`] si el sistema no dice dónde está.
-    fn ruta_de_programa(&self, nombre: &str) -> Result<String, ErrorServicio> {
-        Ok(nombre.to_string())
-    }
-
-    /// Escribe `contenido` (UTF-8, sin marca de orden de bytes, tal cual) en `ruta`,
-    /// reemplazando lo que hubiera.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
-    fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio>;
-
-    /// Como [`Sistema::escribir_fichero`] pero dejando el fichero con el modo exacto `modo` de Unix
-    /// (p. ej. `0o644`), sin depender de la máscara del proceso ni de los permisos del destino
-    /// previo. Por defecto delega en [`Sistema::escribir_fichero`]: los dobles de prueba anotan el
-    /// TEXTO escrito; la implementación de producción fija el modo de verdad.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
-    fn escribir_fichero_con_modo(
-        &self,
-        ruta: &Path,
-        contenido: &str,
-        _modo: u32,
-    ) -> Result<(), ErrorServicio> {
-        self.escribir_fichero(ruta, contenido)
-    }
-
-    /// Escribe `contenido` en UTF-16 LE con marca de orden de bytes en `ruta`, reemplazando lo que
-    /// hubiera. Es la codificación que Windows Script Host lee igual en cualquier página de códigos:
-    /// sin marca, WSH interpreta el `.vbs` con la página ANSI del sistema y una ruta con «é» o «ñ»
-    /// se convierte en otra.
-    ///
-    /// Por defecto delega en [`Sistema::escribir_fichero`]: los dobles de prueba anotan el TEXTO
-    /// (que es lo que se compara con Node), no los bytes. La implementación de producción la
-    /// sustituye por la codificación de verdad.
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio::Escritura`] si no se puede crear o escribir el fichero.
-    fn escribir_fichero_utf16(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
-        self.escribir_fichero(ruta, contenido)
-    }
-
     /// El valor `nombre` de la clave `clave` del registro de Windows (`clave` en la notación de
     /// `reg.exe`: `HKCU\...`).
     ///
     /// Por defecto lo pregunta a `reg query` por [`Sistema::ejecutar`] e interpreta su texto: es lo
-    /// que contestan los dobles de prueba y el oráculo de Node. La implementación de producción en
+    /// que contestan los dobles de prueba. La implementación de producción en
     /// Windows la sustituye por la API del registro en UTF-16, porque `reg.exe` escribe por tubería
     /// en la página de códigos de la consola (850 o 1252 en un Windows en español, no UTF-8) y una
     /// ruta con «é» o «ñ» llegaba rota: la entrada propia se tomaba por la de otra instalación.
@@ -145,13 +98,6 @@ pub trait Sistema {
         lectura_de_reg_query(&r, nombre)
     }
 
-    /// Crea `ruta` y sus padres (como `mkdir -p`).
-    ///
-    /// # Errors
-    ///
-    /// [`ErrorServicio::Escritura`] si no se puede crear alguna carpeta.
-    fn crear_carpetas(&self, ruta: &Path) -> Result<(), ErrorServicio>;
-
     /// Borra el fichero `ruta`; que ya no exista no es un error.
     ///
     /// # Errors
@@ -164,9 +110,7 @@ pub trait Sistema {
 
     /// Contenido de texto de `ruta` (con tope de tamaño), o `None` si no se puede leer. Solo lo
     /// usa el reconocimiento de DE QUIÉN es una entrada de arranque ya registrada (la unidad de
-    /// systemd y el plist citan su raíz). Por defecto no sabe leer: quien no lo implementa hace
-    /// que la entrada se trate como propia, que es el comportamiento anterior (ante la duda no se
-    /// acusa a otra instalación).
+    /// systemd y el plist citan su raíz). Por defecto no sabe leer, y lo que no se lee no se toca.
     fn leer_fichero(&self, _ruta: &Path) -> Option<String> {
         None
     }
@@ -188,13 +132,12 @@ pub trait Sistema {
     fn apagar_demonio(&self, motivo: &str) -> bool;
 
     /// Lanza el demonio de la instalación como lo lanza un cliente de la tubería y espera a que
-    /// salude; si ya responde uno, no lanza otro. Es de quien tiene el cerrojo de la instalación: se
-    /// salta el aviso de «en mantenimiento» que frena a los demás clientes.
+    /// salude; si ya responde uno, no lanza otro. `cerrojo` dice si le frena el mantenimiento.
     ///
     /// # Errors
     ///
     /// [`ErrorServicio::SinArrancar`] con el motivo si no se pudo lanzar o no respondió a tiempo.
-    fn lanzar_demonio(&self) -> Result<(), ErrorServicio>;
+    fn lanzar_demonio(&self, cerrojo: Cerrojo) -> Result<(), ErrorServicio>;
 
     /// Termina el proceso `pid` (el demonio que no atendió el apagado limpio y declaró su PID) y
     /// confirma que ha muerto. `false` si no había tal proceso o no se pudo terminar. El dueño de
@@ -203,8 +146,7 @@ pub trait Sistema {
 
     /// PID que declara el demonio vivo en su `admin.status`; `None` si no responde o no lo trae.
     /// Se lee ANTES de pedirle el cierre: tras dejar de contestar ya no hay a quién preguntárselo
-    /// y el proceso todavía cierra la base. Los dobles lo sustituyen para no anotar una consulta
-    /// que Node no hace.
+    /// y el proceso todavía cierra la base.
     fn pid_del_demonio(&self) -> Option<u32> {
         self.consultar_demonio().as_ref().and_then(pid_declarado)
     }

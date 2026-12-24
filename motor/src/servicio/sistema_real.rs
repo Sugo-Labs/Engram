@@ -1,16 +1,15 @@
 //! La implementación de producción de la frontera [`Sistema`]: toca de verdad el disco, lanza
 //! los programas del sistema y habla con el demonio por la tubería.
 //!
-//! Las pruebas NO usan esta pieza (usan un doble que anota lo que se le pide): ejecutar sus
-//! operaciones registra, desregistra y para el servicio real del usuario. Solo el ejecutable
-//! (`engram servicio`) la construye.
+//! Las pruebas NO usan sus operaciones de supervisor (usan un doble que anota lo que se le pide):
+//! tocarían la entrada de arranque y el demonio reales del usuario.
 //!
 //! Puerta pública: [`SistemaReal`].
 
 use super::proceso::{lanzar, TOPE};
 #[cfg(windows)]
 use super::sistema::LecturaRegistro;
-use super::sistema::{Ejecucion, Espera, Sistema};
+use super::sistema::{Cerrojo, Ejecucion, Espera, Sistema};
 use crate::config::Config;
 use crate::error::ErrorServicio;
 use crate::json::{Objeto, Valor};
@@ -75,49 +74,11 @@ impl Sistema for SistemaReal {
         lanzar(programa, args, cwd, TOPE)
     }
 
-    #[cfg(windows)]
-    fn ruta_de_programa(&self, nombre: &str) -> Result<String, ErrorServicio> {
-        ruta_completa(nombre).map_err(|detalle| ErrorServicio::Comando {
-            orden: nombre.to_string(),
-            codigo: None,
-            detalle,
-        })
-    }
-
-    fn escribir_fichero(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
-        escribir_bytes(ruta, contenido.as_bytes())
-    }
-
-    fn escribir_fichero_con_modo(
-        &self,
-        ruta: &Path,
-        contenido: &str,
-        modo: u32,
-    ) -> Result<(), ErrorServicio> {
-        crate::escritura_atomica::escribir_con_modo(ruta, contenido.as_bytes(), modo).map_err(|e| {
-            ErrorServicio::Escritura {
-                ruta: ruta.to_string_lossy().into_owned(),
-                detalle: e.to_string(),
-            }
-        })
-    }
-
-    fn escribir_fichero_utf16(&self, ruta: &Path, contenido: &str) -> Result<(), ErrorServicio> {
-        escribir_bytes(ruta, &utf16_con_marca(contenido))
-    }
-
     /// La API del registro en UTF-16, no el texto de `reg query` (ver [`Sistema::leer_valor_registro`]).
     /// Fuera de Windows queda la de por defecto: `reg` no existe y la lectura sale «sin leer».
     #[cfg(windows)]
     fn leer_valor_registro(&self, clave: &str, nombre: &str) -> LecturaRegistro {
         super::registro_windows::leer_valor(clave, nombre)
-    }
-
-    fn crear_carpetas(&self, ruta: &Path) -> Result<(), ErrorServicio> {
-        std::fs::create_dir_all(ruta).map_err(|e| ErrorServicio::Escritura {
-            ruta: ruta.to_string_lossy().into_owned(),
-            detalle: e.to_string(),
-        })
     }
 
     fn borrar_fichero(&self, ruta: &Path) -> Result<(), ErrorServicio> {
@@ -173,12 +134,12 @@ impl Sistema for SistemaReal {
         ok
     }
 
-    fn lanzar_demonio(&self) -> Result<(), ErrorServicio> {
+    fn lanzar_demonio(&self, cerrojo: Cerrojo) -> Result<(), ErrorServicio> {
         let mut opciones = self.opciones();
         opciones.arrancar_demonio = true;
         // El presupuesto de un hook (3 s) no basta: aquí arranca en frío, quizá tras una migración.
         opciones.presupuesto_arranque = Espera::ARRANQUE.tope;
-        opciones.bajo_cerrojo_del_actualizador = true;
+        opciones.bajo_cerrojo_del_actualizador = cerrojo == Cerrojo::Tomado;
         let cliente = Cliente::conectar(opciones).map_err(|e| ErrorServicio::SinArrancar {
             detalle: e.to_string(),
         })?;
@@ -205,24 +166,6 @@ fn ruta_completa(programa: &str) -> Result<String, String> {
     ruta.into_os_string()
         .into_string()
         .map_err(|r| format!("la ruta de {programa} no es texto válido: {r:?}"))
-}
-
-/// Escribe `bytes` en `ruta` de forma atómica: una definición de servicio o un lanzador truncados
-/// impedirían arrancar el demonio.
-fn escribir_bytes(ruta: &Path, bytes: &[u8]) -> Result<(), ErrorServicio> {
-    crate::escritura_atomica::escribir(ruta, bytes).map_err(|e| ErrorServicio::Escritura {
-        ruta: ruta.to_string_lossy().into_owned(),
-        detalle: e.to_string(),
-    })
-}
-
-/// `texto` en UTF-16 LE precedido de la marca de orden de bytes (`FF FE`).
-fn utf16_con_marca(texto: &str) -> Vec<u8> {
-    [0xFEFF_u16]
-        .into_iter()
-        .chain(texto.encode_utf16())
-        .flat_map(u16::to_le_bytes)
-        .collect()
 }
 
 #[cfg(test)]
@@ -268,120 +211,34 @@ mod pruebas {
     }
 
     #[test]
-    fn escribe_crea_y_borra_ficheros_en_una_carpeta_temporal() {
+    fn borra_un_fichero_y_que_ya_no_este_no_es_un_error() {
         let d = temporal("ficheros");
         let s = sistema(&d);
-        let anidada = d.join("a").join("b");
-        s.crear_carpetas(&anidada).unwrap();
-        let f = anidada.join("x.txt");
-        // UTF-8 sin marca de orden de bytes y con `\r\n` intactos: la unidad de systemd y el plist
-        // lo necesitan así.
-        s.escribir_fichero(&f, "a\r\nb\r\n").unwrap();
-        assert_eq!(std::fs::read(&f).unwrap(), b"a\r\nb\r\n");
+        let f = d.join("x.txt");
+        std::fs::write(&f, "a").unwrap();
         assert!(s.existe(&f));
-        // El lanzador de Windows: UTF-16 LE con marca, `\r\n` intactos y la «ñ» en una unidad.
-        s.escribir_fichero_utf16(&f, "ñ\r\n").unwrap();
-        assert_eq!(
-            std::fs::read(&f).unwrap(),
-            [0xFF, 0xFE, 0xF1, 0x00, 0x0D, 0x00, 0x0A, 0x00]
-        );
+        assert_eq!(s.leer_fichero(&f).as_deref(), Some("a"));
         s.borrar_fichero(&f).unwrap();
         assert!(!s.existe(&f));
-        // Borrar lo que ya no está no es un error (`rmSync` con `force`).
         s.borrar_fichero(&f).unwrap();
         std::fs::remove_dir_all(&d).unwrap();
     }
 
-    /// Borra la carpeta de una prueba al soltarse, también si la prueba falla a medias.
-    #[cfg(windows)]
-    struct Borrar(PathBuf);
-
-    #[cfg(windows)]
-    impl Drop for Borrar {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// Validación real del lanzador: el `.vbs` de `servicio install` (plantilla real, escrito en
-    /// UTF-16 con marca) bajo una carpeta con «ñ», «ú» y «é» lo ejecuta Windows Script Host y lanza
-    /// la orden con la ruta íntegra; la orden es aquí un `.cmd` propio que deja un marcador junto a
-    /// sí. Con UTF-8 como página ANSI (la máquina de desarrollo) un `.vbs` sin marca también
-    /// funciona: lo que se comprueba es que WSH acepta el UTF-16 con marca y resuelve la ruta.
-    #[cfg(windows)]
+    /// Arrancar a mano respeta el mantenimiento; quien tiene el cerrojo, no. Con él tomado, el
+    /// segundo llega a intentar el lanzamiento y falla porque en la raíz no hay ejecutable.
     #[test]
-    fn wsh_ejecuta_el_lanzador_utf16_bajo_una_ruta_con_acentos() {
-        use crate::programas_sistema::WSCRIPT;
-        use crate::servicio::definicion::{Definicion, OrdenLanzada};
-        use crate::servicio::windows::artefactos;
-        use std::time::{Duration, Instant};
-        let base = temporal("vbs");
-        let _borrar = Borrar(base.clone());
-        let raiz = base.join("Peña ñandú José");
-        std::fs::create_dir_all(raiz.join("data")).unwrap();
-        let marca = raiz.join("marca.cmd");
-        std::fs::write(&marca, "@echo ok> \"%~dp0marcador.txt\"\r\n").unwrap();
-        let def = Definicion {
-            raiz: raiz.to_string_lossy().into_owned(),
-            orden: OrdenLanzada::nueva(marca.to_string_lossy(), Vec::new()),
-            home: None,
-            xdg_config: None,
-            log_demonio: String::new(),
-        };
-        let a = artefactos(&def, WSCRIPT);
-        sistema(&base)
-            .escribir_fichero_utf16(Path::new(&a.ruta_vbs), &a.contenido_vbs)
-            .unwrap();
-        assert!(std::fs::read(&a.ruta_vbs)
-            .unwrap()
-            .starts_with(&[0xFF, 0xFE]));
-        let r = sistema(&base).ejecutar(
-            "cscript",
-            &["//nologo".into(), "//B".into(), a.ruta_vbs.clone()],
-        );
-        if r.no_encontrado {
-            eprintln!("AVISO: este Windows no tiene cscript; prueba omitida");
-            return;
-        }
-        assert!(r.ok(), "{r:?}");
-        // `Run(..., 0, False)` no espera a la orden: se sondea el marcador con tope.
-        // Se espera al texto completo y no a que exista: así `cmd` ya lo soltó al borrar la carpeta.
-        let marcador = raiz.join("marcador.txt");
-        let escrito = || std::fs::read_to_string(&marcador).is_ok_and(|t| t.trim() == "ok");
-        let limite = Instant::now() + Duration::from_secs(30);
-        while !escrito() && Instant::now() < limite {
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        assert!(escrito(), "WSH no lanzó {}", marca.display());
-    }
-
-    #[test]
-    fn escribir_en_una_carpeta_inexistente_da_error_tipado() {
-        let d = temporal("sin-carpeta");
-        let e = sistema(&d)
-            .escribir_fichero(&d.join("no").join("x"), "")
-            .unwrap_err();
-        assert!(matches!(e, ErrorServicio::Escritura { .. }));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
-
-    /// Causa raíz: el plist del LaunchAgent se escribía con los permisos que dejara la máscara del
-    /// proceso, o con los del fichero previo si existía: un destino privado (0600) lo dejaba ilegible
-    /// para launchd cuando el servicio corre en otra sesión. Debe quedar siempre en 0644.
-    #[cfg(unix)]
-    #[test]
-    fn el_plist_queda_en_0644_aunque_el_destino_previo_fuese_privado() {
-        use super::super::contrato::escribir_con_carpetas;
-        use std::os::unix::fs::PermissionsExt;
-        let d = temporal("plist-0644");
-        let ruta = d.join("LaunchAgents").join("agente.plist");
+    fn lanzar_respeta_el_cerrojo_salvo_que_se_tenga() {
+        use crate::servicio::sistema::Cerrojo;
+        let d = temporal("cerrojo");
         let s = sistema(&d);
-        escribir_con_carpetas(&s, &ruta, "uno", Some(0o644)).unwrap();
-        std::fs::set_permissions(&ruta, std::fs::Permissions::from_mode(0o600)).unwrap();
-        escribir_con_carpetas(&s, &ruta, "dos", Some(0o644)).unwrap();
-        let modo = std::fs::metadata(&ruta).unwrap().permissions().mode() & 0o777;
-        assert_eq!(modo, 0o644);
-        assert_eq!(std::fs::read_to_string(&ruta).unwrap(), "dos");
+        let testigo =
+            crate::actualizador::cerrojo::tomar(&crate::rutas::Rutas::desde_raiz(&d).datos())
+                .unwrap();
+        let frenado = s.lanzar_demonio(Cerrojo::Respetar).unwrap_err().to_string();
+        assert!(frenado.contains("en mantenimiento"), "{frenado}");
+        let intentado = s.lanzar_demonio(Cerrojo::Tomado).unwrap_err().to_string();
+        assert!(intentado.contains("no se pudo lanzar"), "{intentado}");
+        drop(testigo);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

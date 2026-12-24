@@ -116,7 +116,7 @@ impl Opciones {
 /// Lo que la desinstalación toma del mundo exterior, inyectable para probarla sin tocar el servicio
 /// real del sistema.
 pub struct Mundo<'a> {
-    /// Monta el servicio de arranque y el demonio de la instalación (`None` si el sistema no lo
+    /// Monta la entrada de arranque y el demonio de la instalación (`None` si el sistema no lo
     /// admite).
     pub arranque: &'a dyn Fn(&Path) -> Option<Montaje>,
     /// Plazos de la parada del demonio.
@@ -175,9 +175,11 @@ const PALABRA_DE_CONFIRMACION: &str = "borrar";
 /// y de cualquier espacio razonable alrededor, y muy por debajo de lo que agotaría la memoria.
 const TOPE_RESPUESTA: u64 = 256;
 
-/// El error de que el sistema no trae servicio de arranque (parar el demonio o retirar su arranque).
+/// El error de que aquí no se puede parar el demonio ni mirar su arranque automático.
 fn sin_servicio() -> ErrorInstalador {
-    ErrorInstalador::Entorno("este sistema no tiene servicio de arranque".to_string())
+    ErrorInstalador::Entorno(
+        "en este sistema no se puede gestionar el demonio ni su arranque automático".to_string(),
+    )
 }
 
 /// La confirmación expresa de `--borrar-datos`, ANTES de la primera acción del plan: enseña qué se
@@ -508,7 +510,7 @@ mod pruebas {
     }
     use crate::instalador::entorno::Reloj;
     use crate::servicio::doble::SistemaFalso;
-    use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
+    use crate::servicio::{crear, Definicion, PlataformaServicio};
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
@@ -634,9 +636,6 @@ mod pruebas {
         let arranque = move |raiz: &Path| -> Option<Montaje> {
             let def = Definicion {
                 raiz: raiz.to_string_lossy().into_owned(),
-                orden: OrdenLanzada::demonio_de_rust(
-                    &raiz.join("bin").join("engram").to_string_lossy(),
-                ),
                 home: None,
                 xdg_config: None,
                 log_demonio: String::new(),

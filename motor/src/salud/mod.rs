@@ -20,7 +20,6 @@
 //! - `motor`: contadores internos (GPU, tokenizador, anclajes, tubería), solo si no son cero.
 //! - `cableado` y `clientes`: configuración de los clientes, órdenes propias y ejecutable.
 //! - `traslado`: lo que queda de la 4.x tras un traslado (clientes que la siguen arrancando).
-//! - `arranque`: el programa que ejecuta el lanzador del arranque automático (solo Windows).
 //! - `skills_enlazadas`: skills de un proyecto enlazadas para todos (solo si las hay).
 //! - `privacidad`: si otras cuentas del equipo pueden entrar en la carpeta.
 //! - `disco`: la base en un disco de Windows usada desde Linux (solo si es así).
@@ -38,7 +37,6 @@
 //! Puerta pública: [`diagnosticar`], [`HechosCorpus`], [`Mundo`], [`LectorDeVersion`], [`LectorDeMedicion`],
 //! [`LectorDePermisos`], [`Informe`], [`Comprobacion`], [`Estado`], [`Remedio`].
 
-pub mod arranque;
 mod cableado;
 mod clientes;
 pub mod corpus;
@@ -53,7 +51,6 @@ pub mod privacidad;
 mod skills_enlazadas;
 mod traslado;
 
-pub use arranque::{Arranque, LectorDeArranque};
 pub use corpus::HechosCorpus;
 pub use informe::{Comprobacion, Estado, Informe, Remedio};
 pub use medicion::LectorDeMedicion;
@@ -89,7 +86,6 @@ pub fn diagnosticar(hechos: &HechosCorpus, mundo: &Mundo, ahora: i64) -> Informe
     clientes::clientes(mundo, &mut informe);
     traslado::traslado(mundo, &mut informe);
     skills_enlazadas::skills_enlazadas(mundo, &mut informe);
-    arranque::arranque(mundo, &mut informe);
     medicion::medicion(mundo, &mut informe);
     instalacion::canario(mundo, ahora, &mut informe);
     instalacion::actualizador(mundo, &mut informe);

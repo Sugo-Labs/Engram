@@ -188,7 +188,7 @@ pub struct Opciones {
     pub limites: Limites,
     /// Descarga por inactividad.
     pub descarga: ConfigDescarga,
-    /// ¿Replicar el registro por stderr? El servicio de arranque lo redirige a su propio
+    /// ¿Replicar el registro por stderr? Quien lo supervise puede redirigirlo a su propio
     /// fichero; las pruebas lo apagan.
     pub registro_a_stderr: bool,
     /// Quien embebe para las herramientas que escriben.

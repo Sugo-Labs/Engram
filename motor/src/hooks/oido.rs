@@ -66,9 +66,8 @@ use std::time::{Duration, Instant};
 /// mitad y el total del tope vigente).
 ///
 /// La inicial es larga (10-20 s) A PROPÓSITO: al final de una actualización el instalador para
-/// el demonio y lo relanza por el servicio del sistema; un oído que reconectase en 2 s ganaría
-/// esa carrera y dejaría un demonio arrancado desde el proceso de un hook en lugar de por su
-/// supervisor. Al oído no le corre prisa: un toque unos segundos tarde es irrelevante.
+/// el demonio y lo vuelve a lanzar; un oído que reconectase en 2 s ganaría
+/// esa carrera. Al oído no le corre prisa: un toque unos segundos tarde es irrelevante.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Esperas {
     /// Tope de la primera espera.

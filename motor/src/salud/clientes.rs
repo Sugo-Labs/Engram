@@ -612,7 +612,6 @@ mod pruebas {
             proyectos_extra: Vec::new(),
             revisa_traslado: false,
             traslado: std::sync::Arc::new(|_| super::super::mundo::Traslado::SinSello),
-            arranque: std::sync::Arc::new(|| super::super::arranque::Arranque::SinProblema),
             medicion: std::sync::Arc::new(|| None),
             permisos: std::sync::Arc::new(Vec::new),
             base_en_disco_de_windows: None,

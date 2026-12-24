@@ -33,7 +33,7 @@ Esto funciona igual en cualquier cliente.
 ```bash
 engram verificar        # autodiagnóstico de coherencia de la instalación (veredicto verde o rojo)
 engram doctor           # versión, embebedor y modelo, GPU NVIDIA, dispositivo y estado del corpus
-engram servicio status  # ¿está el demonio registrado y respondiendo?
+engram servicio status  # ¿está el demonio respondiendo?
 engram almacen estado   # esquema, tamaños, memorias, vectores y demonio (solo lectura)
 engram buscar "algo que sepas que guardaste"   # recall desde la terminal
 ```

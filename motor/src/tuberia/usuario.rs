@@ -30,7 +30,7 @@ pub fn nombre_usuario() -> Result<String, ErrorTuberia> {
 /// UID real del proceso (`process.getuid()` de Node). Solo Unix.
 ///
 /// Por qué vive aquí: lo necesitan la validación del directorio del socket
-/// ([`super::extremo`]) y el dominio `gui/<uid>` de `launchctl` (servicio de arranque de
+/// ([`super::extremo`]) y el dominio `gui/<uid>` de `launchctl` (la entrada de arranque de
 /// macOS); una sola declaración FFI en vez de una por llamador.
 #[cfg(unix)]
 pub fn uid_real() -> u32 {

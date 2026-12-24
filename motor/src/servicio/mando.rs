@@ -1,27 +1,24 @@
-//! Cómo se para y se arranca el demonio de UNA instalación, por el camino que le toca:
-//! - con el servicio registrado en el supervisor, por él (pararlo por la tubería haría que el
-//!   supervisor lo resucitara);
-//! - sin servicio, por la tubería: `admin.shutdown` y, para arrancar, como lo arranca un hook. QUÉ se
-//!   lanza no se decide aquí: es de `rutas::demonio::Demonio`.
+//! El demonio de UNA instalación, parado y arrancado por su tubería ([`super::ciclo`]), y la
+//! retirada de la entrada de arranque que dejaron versiones anteriores. QUÉ se lanza no se decide
+//! aquí: es de `rutas::demonio::Demonio`.
 //!
-//! Dueño único de esa elección para quien sustituye el ejecutable (el actualizador y el instalador).
-//! Parar es esperar a que TERMINE y arrancar, a que RESPONDA ([`super::ciclo`]); al que acepta el
-//! cierre y tarda en salir no se le mata.
+//! Lo piden quienes sustituyen el ejecutable (el actualizador y el instalador). Parar es esperar a
+//! que TERMINE y arrancar, a que RESPONDA; al que acepta el cierre y tarda en salir no se le mata.
 //!
 //! Quien reinicia tiene ANTES el cerrojo de la instalación: sin él, un cliente relanzaría el demonio
 //! entre la parada y el arranque y la espera de la parada vería vivo al nuevo.
 //!
 //! Solo para las pruebas de proceso, con la característica `canal-de-pruebas` (que el producto no
-//! activa), `ENGRAM_DEMONIO_PRUEBAS` elige el camino sin tocar el supervisor real del usuario: `rust`
-//! (la tubería) o `ninguno` (como si no hubiera demonio, y arrancarlo falla).
+//! activa), `ENGRAM_DEMONIO_PRUEBAS` impide tocar la entrada de arranque real del usuario: `rust`
+//! (se usa la tubería) o `ninguno` (como si no hubiera demonio, y arrancarlo falla).
 //!
-//! Puerta pública: [`Mando`].
+//! Puerta pública: [`Mando`], [`version_declarada`].
 
-use super::ciclo::{arrancar_comprobado, parar_por_tuberia};
-use super::contrato::Servicio;
+use super::ciclo::{self, AlNoCerrar};
+use super::contrato::EntradaDeArranque;
 use super::entorno::construir_para;
-use super::mensaje::Mensaje;
-use super::sistema::{pid_declarado, Espera, Sistema};
+use super::mensaje::Emisor;
+use super::sistema::{pid_declarado, Cerrojo, Espera, Sistema};
 use super::sistema_real::SistemaReal;
 use crate::config::Config;
 use crate::error::ErrorServicio;
@@ -32,64 +29,54 @@ use crate::rutas::identidad::misma_ruta;
 use std::cell::OnceCell;
 use std::path::{Path, PathBuf};
 
-/// Por dónde se arranca y para el demonio.
-enum Camino {
-    /// El servicio registrado en el supervisor del sistema.
-    Servicio(Box<dyn Servicio>),
-    /// La tubería.
-    Tuberia,
-    /// Sin demonio (solo pruebas).
-    #[cfg_attr(
-        not(feature = "canal-de-pruebas"),
-        expect(dead_code, reason = "solo lo construye la puerta de pruebas")
-    )]
-    Ninguno,
-}
-
 /// El mando del demonio de una instalación.
 pub struct Mando {
     raiz: PathBuf,
     config: Config,
     sistema: Box<dyn Sistema>,
-    /// Se elige la primera vez que hace falta: consultar el supervisor del sistema solo tiene
-    /// sentido si se llega a mover el demonio.
-    camino: OnceCell<Camino>,
+    /// Sin demonio (solo pruebas).
+    sin_demonio: bool,
+    /// La entrada de arranque de la instalación, que se mira la primera vez que hace falta. `None`
+    /// donde no la hay o no se puede saber.
+    entrada: OnceCell<Option<Box<dyn EntradaDeArranque>>>,
 }
 
 impl Mando {
     /// El de la instalación `raiz` cuya base es `base`, con el entorno `config`.
     pub fn nuevo(raiz: &Path, base: &Path, config: &Config) -> Mando {
-        let camino = OnceCell::new();
-        if let Some(fijado) = camino_de_pruebas(config) {
-            let _ = camino.set(fijado);
+        let entrada = OnceCell::new();
+        let puerta = puerta_de_pruebas(config);
+        if puerta.is_some() {
+            let _ = entrada.set(None);
         }
         Mando {
             raiz: raiz.to_path_buf(),
             config: config.clone(),
+            sin_demonio: puerta == Some("ninguno"),
             sistema: Box::new(SistemaReal::nuevo(
                 raiz.to_path_buf(),
                 base.to_path_buf(),
                 config.clone(),
             )),
-            camino,
+            entrada,
         }
     }
 
-    /// El de un servicio y un sistema ya montados.
+    /// El de una entrada y un sistema ya montados.
     #[cfg(test)]
-    pub(crate) fn de_montaje((servicio, sistema): super::consola::Montaje) -> Mando {
-        let camino = OnceCell::from(camino_de(servicio, sistema.as_ref()));
+    pub(crate) fn de_montaje((entrada, sistema): super::consola::Montaje) -> Mando {
         Mando {
             raiz: PathBuf::new(),
             config: Config::desde_pares(Vec::<(String, String)>::new()),
             sistema,
-            camino,
+            sin_demonio: false,
+            entrada: OnceCell::from(Some(entrada)),
         }
     }
 
     /// `admin.status` del demonio en marcha, sin arrancarlo; `None` si no responde ninguno.
     pub fn consultar(&self) -> Option<Valor> {
-        if matches!(self.camino.get(), Some(Camino::Ninguno)) {
+        if self.sin_demonio {
             return None;
         }
         self.sistema.consultar_demonio()
@@ -105,44 +92,58 @@ impl Mando {
         programa_ajeno(proceso, &Demonio::de_la_raiz(&self.raiz).ejecutable)
     }
 
-    /// Para el demonio, si responde alguno, y espera a que haya terminado. `motivo` va a su registro.
+    /// La entrada de arranque de esta instalación que aún queda registrada, si queda alguna.
+    pub fn arranque_heredado(&self) -> Option<&dyn EntradaDeArranque> {
+        self.entrada()
+            .filter(|e| e.consultar(self.sistema.as_ref()).es_propio())
+    }
+
+    /// Quita la entrada de arranque propia, si la hay, y lo dice; `true` si la quitó.
     ///
     /// # Errors
     ///
-    /// [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer el plazo; los del supervisor si lo
-    /// para él.
-    pub fn parar(&self, motivo: &str) -> Result<(), ErrorServicio> {
-        if self.consultar().is_none() {
-            return Ok(());
-        }
-        let sistema = self.sistema.as_ref();
-        match self.camino() {
-            Camino::Servicio(s) => s.parar(sistema, &mut |_| {}),
-            Camino::Tuberia | Camino::Ninguno => parar_por_tuberia(sistema, Espera::PARADA, motivo),
+    /// Los de [`EntradaDeArranque::quitar`].
+    pub fn retirar_arranque(&self, emitir: Emisor<'_>) -> Result<bool, ErrorServicio> {
+        match self.entrada() {
+            Some(e) => e.retirar_obsoleta(self.sistema.as_ref(), emitir),
+            None => Ok(false),
         }
     }
 
-    /// Arranca el demonio, espera a que responda y devuelve la versión que declara.
+    /// Para el demonio, si responde alguno, y espera a que haya terminado. `motivo` va a su registro.
+    /// Donde el sistema lo supervisa quita antes la entrada de arranque propia ([`ciclo::parar`]).
     ///
     /// # Errors
     ///
-    /// [`ErrorServicio::DemonioNoResponde`] si no contesta a tiempo; los de lanzarlo por su camino.
-    pub fn arrancar(&self) -> Result<String, ErrorServicio> {
-        let sistema = self.sistema.as_ref();
-        match self.camino() {
-            Camino::Ninguno => {
-                return Err(ErrorServicio::SinArrancar {
-                    detalle: "no hay demonio que arrancar en estas pruebas".to_string(),
-                })
-            }
-            Camino::Servicio(s) => s.arrancar(sistema, &mut |_| {})?,
-            Camino::Tuberia => {
-                arrancar_comprobado(sistema, Espera::ARRANQUE, &mut || {
-                    sistema.lanzar_demonio()?;
-                    Ok(Mensaje::detalle("lanzado por la tubería"))
-                })?;
-            }
+    /// [`ErrorServicio::DemonioNoSalio`] si sigue vivo al vencer el plazo.
+    pub fn parar(&self, motivo: &str, emitir: Emisor<'_>) -> Result<(), ErrorServicio> {
+        if self.consultar().is_none() {
+            return Ok(());
         }
+        ciclo::parar(
+            self.sistema.as_ref(),
+            self.entrada(),
+            AlNoCerrar::Esperar,
+            Espera::PARADA,
+            motivo,
+            emitir,
+        )
+    }
+
+    /// Arranca el demonio, espera a que responda y devuelve la versión que declara. Es de quien
+    /// tiene el cerrojo de la instalación.
+    ///
+    /// # Errors
+    ///
+    /// Los de [`ciclo::arrancar`].
+    pub fn arrancar(&self) -> Result<String, ErrorServicio> {
+        if self.sin_demonio {
+            return Err(ErrorServicio::SinArrancar {
+                detalle: "no hay demonio que arrancar en estas pruebas".to_string(),
+            });
+        }
+        let sistema = self.sistema.as_ref();
+        ciclo::arrancar(sistema, Cerrojo::Tomado, &mut |_| {})?;
         let Espera { tope, sondeo } = Espera::ARRANQUE;
         let mut version = None;
         // Ya respondió una vez: un solo fallo suelto al preguntarle la versión no es que no arranque.
@@ -158,14 +159,25 @@ impl Mando {
         })
     }
 
-    fn camino(&self) -> &Camino {
-        self.camino.get_or_init(|| {
-            // Un fallo al construir el servicio (plataforma sin él...) es «sin servicio».
-            match construir_para(&self.raiz, self.config.clone()) {
-                Ok((servicio, _)) => camino_de(servicio, self.sistema.as_ref()),
-                Err(_) => Camino::Tuberia,
-            }
-        })
+    fn entrada(&self) -> Option<&dyn EntradaDeArranque> {
+        self.entrada
+            .get_or_init(|| {
+                construir_para(&self.raiz, self.config.clone())
+                    .ok()
+                    .map(|(entrada, _)| entrada)
+            })
+            .as_deref()
+    }
+}
+
+/// El valor de la puerta de pruebas del demonio; el producto no la tiene.
+pub(crate) fn puerta_de_pruebas(config: &Config) -> Option<&str> {
+    #[cfg(any(test, feature = "canal-de-pruebas"))]
+    return config.definida("ENGRAM_DEMONIO_PRUEBAS");
+    #[cfg(not(any(test, feature = "canal-de-pruebas")))]
+    {
+        let _ = config;
+        None
     }
 }
 
@@ -196,70 +208,9 @@ pub fn version_declarada(estado: &Valor) -> Option<String> {
         .map(str::to_string)
 }
 
-#[cfg(feature = "canal-de-pruebas")]
-fn camino_de_pruebas(config: &Config) -> Option<Camino> {
-    match config.definida("ENGRAM_DEMONIO_PRUEBAS")? {
-        "rust" => Some(Camino::Tuberia),
-        _ => Some(Camino::Ninguno),
-    }
-}
-
-#[cfg(not(feature = "canal-de-pruebas"))]
-fn camino_de_pruebas(_: &Config) -> Option<Camino> {
-    None
-}
-
-/// `Servicio` solo si la entrada del supervisor es de ESTA instalación.
-///
-/// La entrada de arranque es global por usuario y no lleva la raíz en su nombre: elegir por «hay
-/// entrada» pararía y arrancaría el demonio de OTRA instalación a través de ella.
-/// `Registro::es_propio` es el dueño de esa distinción; sin servicio propio se usa la tubería, que sí
-/// actúa sobre el demonio de esta raíz.
-fn camino_de(servicio: Box<dyn Servicio>, sistema: &dyn Sistema) -> Camino {
-    if servicio.esta_registrado(sistema).es_propio() {
-        Camino::Servicio(servicio)
-    } else {
-        Camino::Tuberia
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::servicio::doble::SistemaFalso;
-    use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
-    use std::rc::Rc;
-
-    fn camino_con_entrada(raiz: Option<&str>) -> Camino {
-        let servicio = crear(
-            PlataformaServicio::Windows,
-            Definicion {
-                raiz: r"C:\Esta".to_string(),
-                orden: OrdenLanzada::demonio_de_rust(r"C:\Esta\bin\engram.exe"),
-                home: None,
-                xdg_config: None,
-                log_demonio: r"C:\Esta\data\daemon.log".to_string(),
-            },
-        )
-        .unwrap();
-        let entrada = raiz.map(|r| format!(r"{r}\data\daemon-launcher.vbs"));
-        camino_de(servicio, &SistemaFalso::nuevo(entrada, Rc::default()))
-    }
-
-    /// Sin entrada o con la de otra instalación no hay servicio propio: tubería. Con la propia,
-    /// servicio.
-    #[test]
-    fn solo_la_entrada_propia_elige_el_camino_por_servicio() {
-        assert!(matches!(camino_con_entrada(None), Camino::Tuberia));
-        assert!(matches!(
-            camino_con_entrada(Some(r"D:\Otra")),
-            Camino::Tuberia
-        ));
-        assert!(matches!(
-            camino_con_entrada(Some(r"C:\Esta")),
-            Camino::Servicio(_)
-        ));
-    }
 
     /// Solo es de esta instalación el demonio lanzado con su ejecutable, también si la ruta lleva
     /// espacios y el sistema da la línea sin separar; el de Node o el de otra carpeta, no.

@@ -31,7 +31,7 @@ use crate::servicio::consola::Montaje;
 use std::path::{Path, PathBuf};
 
 /// Calcula el plan de desinstalación del workspace `entorno.cwd` y de la instalación
-/// `entorno.raiz`. `montaje` es el servicio del sistema (`None` si no lo hay); con `sin_arranque`
+/// `entorno.raiz`. `montaje` es la entrada de arranque y su sistema (`None` si no lo hay); con `sin_arranque`
 /// no se mira la entrada de arranque (el demonio sí se para: no depende de ella). `borrar_datos`
 /// es la orden expresa de borrar `data/` y el `.env`; sin ella se enseñan como «se conservan».
 pub fn planificar(

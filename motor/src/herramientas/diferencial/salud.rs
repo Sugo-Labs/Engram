@@ -254,8 +254,6 @@ fn mundo_del_caso(caso: &Valor, config: Config) -> Mundo {
         revisa_traslado: false,
         proyectos_extra: Vec::new(),
         traslado: Arc::new(|_: &Path| crate::salud::mundo::Traslado::SinSello),
-        // Ni el arranque automático de Windows (comprobación nueva de Rust).
-        arranque: Arc::new(|| crate::salud::arranque::Arranque::SinProblema),
         // Ni la medición de los turnos (no la hay en Node: medía dentro del turno).
         medicion: Arc::new(|| None),
         // Ni los permisos de la carpeta (comprobación nueva de Rust).

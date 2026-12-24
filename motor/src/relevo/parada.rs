@@ -62,8 +62,8 @@ pub const CIERRA_LAS_SESIONES: &str = "Cierra las sesiones de los clientes que u
 /// Cómo PARAR (no desinstalar) el servicio del sistema que relanza el demonio de la 4.x, con la orden
 /// del propio sistema, que no necesita Node. Solo macOS lo relanza al morir (`KeepAlive` de launchd);
 /// en Linux la unidad solo relanza tras un fallo, pero pararla es igual de inocuo. Parar y no
-/// desinstalar: sin su entrada de arranque, la siguiente pasada del relevo creería que la 4.x no
-/// tenía arranque automático y la 5.0 no registraría el suyo. Vacío donde no hay nada que parar.
+/// desinstalar: la entrada la quita el propio relevo al terminar, y sin ella antes de tiempo la
+/// siguiente pasada no la vigilaría como a un arranque automático. Vacío donde no hay nada que parar.
 pub fn parar_su_servicio() -> String {
     if cfg!(target_os = "macos") {
         format!(

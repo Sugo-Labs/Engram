@@ -49,8 +49,6 @@ use std::time::Duration;
 /// valor con que los tres generadores de servicio la fijan y con que el demonio la lee, para que
 /// no puedan discrepar (auditoría 09/12, M7-25).
 pub const VARIABLE_PRECALENTAMIENTO: &str = "ENGRAM_WARMUP";
-/// Valor con que los servicios del sistema encienden [`VARIABLE_PRECALENTAMIENTO`].
-pub const VALOR_PRECALENTAMIENTO: &str = "1";
 
 /// Los dos modelos del demonio y lo que se decide de ellos al arrancar.
 pub struct Modelos {

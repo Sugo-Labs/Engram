@@ -1,27 +1,18 @@
-//! Servicio de arranque del demonio por usuario en Windows, Linux y macOS, y las órdenes de
-//! arrancar, parar, reiniciar y consultar su estado. Porte de `bin/service.js` y de
-//! `src/daemon/servicio/` (`base`, `fabrica`, `ServicioWindows`, `ServicioLinux`, `ServicioMac`).
+//! El demonio visto desde fuera (arrancar, parar, reiniciar y consultar su estado) y la entrada de
+//! arranque al iniciar sesión que registraban versiones anteriores, que el motor ya no crea: solo
+//! la reconoce y la quita.
 //!
-//! Dos mitades que no se mezclan:
-//!
-//! - CALCULAR (puro, sin tocar nada): [`windows::artefactos`], [`linux::artefactos`] y
-//!   [`macos::artefactos`] devuelven el texto y la ruta de lo que se instala (valor del registro,
-//!   lanzador VBS, unidad de systemd, plist). Se prueban en cualquier sistema, byte a byte contra
-//!   los que genera Node.
-//! - APLICAR: las operaciones de [`Servicio`] solo tocan el sistema por la frontera estrecha
-//!   [`Sistema`] (escribir ficheros, lanzar `reg`/`systemctl`/`launchctl`, hablar con el demonio).
-//!   En producción es [`SistemaReal`]; en las pruebas, un doble que anota lo que se le pide.
-//!
-//! La ORDEN que lanza el supervisor es un parámetro ([`OrdenLanzada`]): `<raíz>/bin/engram
-//! demonio`, que elige `rutas::demonio` para cualquier raíz.
+//! Todo lo que toca el mundo pasa por [`Sistema`]: en producción, [`SistemaReal`]; en las pruebas,
+//! un doble que anota lo que se le pide.
 //!
 //! Un módulo por cometido:
 //!
-//! - [`definicion`]: qué es un servicio (orden, rutas) y `path.join` de Node.
 //! - [`ciclo`]: dueño de parar de verdad (esperar a que el demonio salga) y de arrancar comprobado.
-//! - [`mando`]: por qué camino (supervisor o tubería) se para y arranca el demonio de una instalación.
-//! - [`contrato`]: el trait [`Servicio`], el estado y el único despacho por sistema ([`crear`]).
-//! - [`windows`], [`linux`], [`macos`]: artefactos y operaciones de cada sistema.
+//! - [`mando`]: el demonio de una instalación para quien sustituye su ejecutable.
+//! - [`contrato`]: el trait [`EntradaDeArranque`], el estado y el único despacho por sistema
+//!   ([`crear`]).
+//! - [`windows`], [`linux`], [`macos`]: la entrada de cada sistema.
+//! - [`definicion`]: lo que hay que saber de la instalación que se mira.
 //! - [`sistema`] y [`sistema_real`]: la frontera y su implementación de producción.
 //! - `registro_windows` (solo Windows): lectura y escritura de valores de texto del registro con
 //!   la API en UTF-16 (la lectura la usa [`SistemaReal`]; el resto, el PATH del usuario que deja el
@@ -29,10 +20,10 @@
 //! - [`proceso`]: adaptador de `crate::proceso` (lanzar con tope) a [`sistema::Ejecucion`].
 //! - [`mensaje`]: lo que cada operación cuenta al usuario, como datos.
 //! - [`informe`]: el informe de `status` (texto y JSON).
-//! - [`entorno`]: del proceso en marcha a un servicio listo (única pieza que lee el entorno).
+//! - [`entorno`]: del proceso en marcha a una entrada lista (única pieza que lee el entorno).
 //! - [`consola`]: `engram servicio <orden>`.
 //!
-//! Puerta pública: [`ejecutar_proceso`], [`Servicio`], [`Sistema`], [`Definicion`], [`OrdenLanzada`],
+//! Puerta pública: [`ejecutar_proceso`], [`EntradaDeArranque`], [`Sistema`], [`Definicion`],
 //! [`PlataformaServicio`], [`crear`].
 
 pub mod ciclo;
@@ -54,10 +45,13 @@ pub mod sistema;
 pub mod sistema_real;
 pub mod windows;
 
+pub use ciclo::AlNoCerrar;
 pub use consola::{ejecutar_con, ejecutar_proceso};
-pub use contrato::{crear, Estado, PlataformaServicio, Registro, Servicio};
-pub use definicion::{Definicion, OrdenLanzada};
+pub use contrato::{crear, estado, EntradaDeArranque, Estado, PlataformaServicio, Registro};
+pub use definicion::Definicion;
 pub use mando::Mando;
 pub use mensaje::{Emisor, Mensaje, Nivel};
-pub use sistema::{demonio_sigue_vivo, pid_declarado, Ejecucion, Espera, LecturaRegistro, Sistema};
+pub use sistema::{
+    demonio_sigue_vivo, pid_declarado, Cerrojo, Ejecucion, Espera, LecturaRegistro, Sistema,
+};
 pub use sistema_real::SistemaReal;
