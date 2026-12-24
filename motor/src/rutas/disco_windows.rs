@@ -12,8 +12,13 @@ use std::path::Path;
 /// sistemas, y si no se puede saber, no.
 #[cfg(target_os = "linux")]
 pub fn en_disco_de_windows(ruta: &Path) -> bool {
-    std::fs::read_to_string("/proc/self/mounts")
-        .is_ok_and(|tabla| segun_montajes(&tabla, &super::identidad::canonica(ruta)))
+    // Un punto de montaje ajeno puede llevar bytes que no son UTF-8.
+    std::fs::read("/proc/self/mounts").is_ok_and(|tabla| {
+        segun_montajes(
+            &String::from_utf8_lossy(&tabla),
+            &super::identidad::canonica(ruta),
+        )
+    })
 }
 
 /// ¿Está `ruta` en un disco de Windows montado en este Linux? Este sistema no es Linux: no.

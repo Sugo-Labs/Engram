@@ -1,8 +1,8 @@
 //! Reintento acotado de una operación de disco ante un rechazo que puede ser transitorio.
 //!
 //! Dueño único de la política: lo usan el intercambio del ejecutable del actualizador (renombrar y
-//! enlazar en `bin/`), el renombrado de la escritura atómica y el traslado de modelos y ficheros del
-//! relevo. Causa raíz que lo origina: un antivirus (o el indexador del sistema) que tiene abierto un
+//! enlazar en `bin/`), el renombrado de la escritura atómica, el traslado de modelos y ficheros del
+//! relevo y los registros en los que escriben varios procesos. Causa raíz que lo origina: un antivirus (o el indexador del sistema) que tiene abierto un
 //! fichero recién escrito lo rechaza un instante con «acceso denegado» o «uso compartido», y sin
 //! reintento esa colisión rompía una operación que habría salido bien medio segundo después.
 //!
@@ -23,6 +23,10 @@ const PAUSA_INICIAL: Duration = Duration::from_millis(20);
 
 /// Violación de uso compartido de Windows (`ERROR_SHARING_VIOLATION`).
 const ERROR_USO_COMPARTIDO: i32 = 32;
+
+/// Otro proceso tiene tomado el cerrojo del fichero (`ERROR_LOCK_VIOLATION`): en Windows un
+/// `File::lock` ajeno no solo avisa, rechaza la lectura y la escritura.
+const ERROR_CERROJO_AJENO: i32 = 33;
 
 /// Repite `op` mientras falle con un rechazo que puede ser transitorio ([`transitorio`]), hasta
 /// [`INTENTOS`] veces. Devuelve el primer éxito o el último error.
@@ -48,15 +52,22 @@ pub fn con_reintento<T>(op: impl Fn() -> io::Result<T>) -> io::Result<T> {
     }
 }
 
-/// Acceso denegado o (en Windows) uso compartido: lo que da un fichero retenido un instante por
-/// otro proceso. El código 32 solo significa eso en Windows (en POSIX es otra cosa).
+/// Acceso denegado o (en Windows) uso compartido o cerrojo ajeno: lo que da un fichero retenido un
+/// instante por otro proceso.
 pub fn transitorio(e: &io::Error) -> bool {
-    e.kind() == io::ErrorKind::PermissionDenied || uso_compartido(e)
+    e.kind() == io::ErrorKind::PermissionDenied
+        || uso_compartido(e)
+        || de_windows(e, ERROR_CERROJO_AJENO)
 }
 
 /// En Windows, el fichero lo tiene abierto otro proceso de un modo incompatible con el pedido.
 pub fn uso_compartido(e: &io::Error) -> bool {
-    cfg!(windows) && e.raw_os_error() == Some(ERROR_USO_COMPARTIDO)
+    de_windows(e, ERROR_USO_COMPARTIDO)
+}
+
+/// Los códigos de Windows significan otra cosa en los demás sistemas.
+fn de_windows(e: &io::Error, codigo: i32) -> bool {
+    cfg!(windows) && e.raw_os_error() == Some(codigo)
 }
 
 #[cfg(test)]
@@ -91,9 +102,30 @@ mod pruebas {
         });
         assert_eq!(r.unwrap(), 7, "devuelve el valor del intento que sale bien");
         assert_eq!(veces.get(), 3);
-        assert_eq!(
-            transitorio(&io::Error::from_raw_os_error(ERROR_USO_COMPARTIDO)),
-            cfg!(windows)
-        );
+        for codigo in [ERROR_USO_COMPARTIDO, ERROR_CERROJO_AJENO] {
+            assert_eq!(
+                transitorio(&io::Error::from_raw_os_error(codigo)),
+                cfg!(windows)
+            );
+        }
+    }
+
+    /// El rechazo por un cerrojo ajeno es el de verdad, no un código supuesto.
+    #[cfg(windows)]
+    #[test]
+    fn escribir_en_un_fichero_con_cerrojo_ajeno_es_transitorio() {
+        use std::io::Write;
+        let ruta = std::env::temp_dir().join(format!("engram-reintento-{}", std::process::id()));
+        std::fs::write(&ruta, "x").unwrap();
+        let ajeno = std::fs::File::open(&ruta).unwrap();
+        ajeno.lock().unwrap();
+        let mut mio = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&ruta)
+            .unwrap();
+        let e = mio.write_all(b"x").unwrap_err();
+        assert!(transitorio(&e), "{e}");
+        drop((ajeno, mio));
+        std::fs::remove_file(&ruta).unwrap();
     }
 }

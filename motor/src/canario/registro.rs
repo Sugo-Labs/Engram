@@ -50,12 +50,16 @@ pub fn leer_texto(texto: &str) -> Registro {
 /// # Errors
 /// El fallo de E/S al leer cualquiera de los dos, o `FileTooLarge` si uno supera el tope.
 pub fn leer_archivo(ruta: &Path) -> std::io::Result<Registro> {
-    let mut registro = match leer_texto_laxo(generacion_anterior(ruta), TOPE_REGISTRO) {
-        Ok(texto) => leer_texto(&texto),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Registro::default(),
+    // Los dos se leen antes de analizar ninguno: si otro proceso rota entre las dos lecturas, lo que
+    // había en el vigente no se ve.
+    let anterior = match leer_texto_laxo(generacion_anterior(ruta), TOPE_REGISTRO) {
+        Ok(texto) => texto,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
-    let vigente = leer_texto(&leer_texto_laxo(ruta, TOPE_REGISTRO)?);
+    let vigente = leer_texto_laxo(ruta, TOPE_REGISTRO)?;
+    let mut registro = leer_texto(&anterior);
+    let vigente = leer_texto(&vigente);
     registro.eventos.extend(vigente.eventos);
     registro.omitidas = registro.omitidas.saturating_add(vigente.omitidas);
     Ok(registro)

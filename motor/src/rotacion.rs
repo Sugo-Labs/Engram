@@ -5,9 +5,12 @@
 //! Rotar es mejor esfuerzo: si no se puede, quien escribe sigue en el fichero vigente.
 //!
 //! Puerta pública: [`generacion_anterior`], [`rotar`] (registro de un solo escritor) y
-//! [`rotar_si_pasa`] (registro en el que escriben varios procesos).
+//! [`anadir`] (registro en el que escriben varios procesos).
 
+use crate::escritura_atomica::abrir_para_anadir;
+use crate::reintento::con_reintento;
 use std::fs::{metadata, rename, File};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// `registro.log` -> `registro.log.1`.
@@ -18,13 +21,22 @@ pub(crate) fn generacion_anterior(ruta: &Path) -> PathBuf {
 }
 
 /// Pasa el fichero vigente a generación anterior. `false` si no se pudo (un antivirus lo retiene).
-/// Con varios escritores se usa [`rotar_si_pasa`].
+/// Con varios escritores se usa [`anadir`].
 pub(crate) fn rotar(ruta: &Path) -> bool {
     rename(ruta, generacion_anterior(ruta)).is_ok()
 }
 
-/// Rota `ruta` si con `ancho` bytes más pasaría de `umbral`.
-pub(crate) fn rotar_si_pasa(ruta: &Path, ancho: u64, umbral: u64) {
+/// Añade `bytes` al registro, rotándolo antes si con ellos pasaría de `umbral`. Se reintenta porque
+/// en Windows el cerrojo de quien rota rechaza la escritura de los demás mientras dura.
+///
+/// # Errors
+/// El del sistema al abrir o escribir.
+pub(crate) fn anadir(ruta: &Path, bytes: &[u8], umbral: u64) -> std::io::Result<()> {
+    rotar_si_pasa(ruta, bytes.len() as u64, umbral);
+    con_reintento(|| abrir_para_anadir(ruta)?.write_all(bytes))
+}
+
+fn rotar_si_pasa(ruta: &Path, ancho: u64, umbral: u64) {
     if pasa(ruta, ancho, umbral) {
         rotar_si_sigue_pasando(ruta, ancho, umbral);
     }
@@ -52,8 +64,9 @@ mod pruebas {
     use crate::almacen::pruebas_comunes::Carpeta;
     use std::sync::Barrier;
 
-    /// Varios escritores a la vez sobre un registro que ya pasa del tope: rota UNO, y lo que había
-    /// queda entero en la generación anterior.
+    /// Varios escritores a la vez sobre un registro que ya pasa del tope: rota UNO, lo que había
+    /// queda entero en la generación anterior y no se pierde ninguna línea nueva. Alguna puede acabar
+    /// detrás de lo viejo: la de quien abrió el fichero justo antes de que otro lo rotara.
     #[test]
     fn varios_a_la_vez_no_pisan_la_generacion_anterior() {
         const HILOS: usize = 8;
@@ -67,19 +80,16 @@ mod pruebas {
                 for _ in 0..HILOS {
                     s.spawn(|| {
                         salida.wait();
-                        rotar_si_pasa(&ruta, 10, 100);
-                        // El que rota estrena el vigente; los demás ya lo ven pequeño.
-                        let _ = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(&ruta)
-                            .and_then(|mut f| std::io::Write::write_all(&mut f, b"x\n"));
+                        anadir(&ruta, b"x\n", 100).unwrap();
                     });
                 }
             });
+            let anterior = std::fs::read_to_string(generacion_anterior(&ruta)).unwrap();
+            let rezagadas = anterior.strip_prefix(&viejo).expect("lo viejo, entero");
+            let nuevas = std::fs::read_to_string(&ruta).unwrap_or_default();
             assert_eq!(
-                std::fs::read_to_string(generacion_anterior(&ruta)).unwrap(),
-                viejo,
+                format!("{rezagadas}{nuevas}"),
+                "x\n".repeat(HILOS),
                 "vuelta {vuelta}"
             );
         }

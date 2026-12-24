@@ -21,8 +21,6 @@
 use crate::cifra::{hex_codificar, sha256};
 use crate::compat_js::{ahora_ms, iso_desde_ms, longitud_utf16};
 use crate::json::{escribir, Objeto, Valor};
-use crate::rotacion::rotar_si_pasa;
-use std::io::Write;
 use std::path::Path;
 
 /// Tamaño del registro vigente a partir del cual se estrena otro. Las medidas que miran todo el
@@ -98,9 +96,7 @@ fn anexar_con_umbral(ruta: &Path, linea: Objeto, umbral: u64) -> std::io::Result
     let mut texto = escribir(&Valor::Objeto(linea))
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()))?;
     texto.push('\n');
-    rotar_si_pasa(ruta, texto.len() as u64, umbral);
-    crate::escritura_atomica::abrir_para_anadir(ruta)
-        .and_then(|mut f| f.write_all(texto.as_bytes()))
+    crate::rotacion::anadir(ruta, texto.as_bytes(), umbral)
 }
 
 /// Campo de la entrada de un hook como valor de registro: el texto si es una cadena y `null`

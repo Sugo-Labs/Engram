@@ -17,8 +17,9 @@
 //!
 //! Windows y Linux (WSL) sobre la misma base: ningún cerrojo de un sistema llega al otro, ni los de
 //! SQLite, y dos demonios se borran lo guardado sin un solo error. Lo único que ven los dos es quién
-//! tiene ABIERTO el fichero: por eso Windows lo abre en exclusiva. Si lo tiene Linux, esa apertura se
-//! rechaza por uso compartido; si lo tiene Windows, a Linux se le deniega el permiso.
+//! tiene ABIERTO el fichero para escribir: por eso Windows lo abre sin dejar que nadie más escriba
+//! (leerlo sí, para no estorbar a quien copie la carpeta de datos). Si lo tiene Linux, esa apertura
+//! se rechaza por uso compartido; si lo tiene Windows, a Linux se le deniega el permiso.
 //!
 //! Solo lo toma el demonio. La consola, el instalador y los lectores no lo piden: su acceso a la
 //! base se coordina con SQLite, no con la posesión del corpus.
@@ -87,17 +88,25 @@ fn la_tiene_otro(e: &std::io::Error, ruta: &Path) -> bool {
     uso_compartido(e) || (e.kind() == ErrorKind::PermissionDenied && en_disco_de_windows(ruta))
 }
 
-/// Abre (o crea) el fichero del cerrojo, en Windows en exclusiva. Si lo creó otro usuario y no se
-/// puede escribir, vale abrirlo de solo lectura: el cerrojo consultivo no necesita escribir.
+/// `FILE_SHARE_READ`: mientras esté abierto, los demás solo pueden abrirlo para leer.
+#[cfg(windows)]
+const SOLO_DEJAR_LEER: u32 = 1;
+
+/// Abre (o crea) el fichero del cerrojo, en Windows sin dejar que otro lo abra para escribir. Si lo
+/// creó otro usuario y no se puede escribir, vale abrirlo de solo lectura: el cerrojo consultivo no
+/// necesita escribir. En un disco de Windows visto desde Linux no vale: el permiso denegado es la
+/// única señal de que lo tiene un demonio de Windows, y leerlo sí se puede.
 fn abrir(ruta: &Path) -> std::io::Result<File> {
     let mut lectura = OpenOptions::new();
     lectura.read(true);
     #[cfg(windows)]
-    std::os::windows::fs::OpenOptionsExt::share_mode(&mut lectura, 0);
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut lectura, SOLO_DEJAR_LEER);
     let mut escritura = lectura.clone();
     escritura.write(true).create(true).truncate(false);
     match escritura.open(ruta) {
-        Err(e) if e.kind() == ErrorKind::PermissionDenied => lectura.open(ruta),
+        Err(e) if e.kind() == ErrorKind::PermissionDenied && !en_disco_de_windows(ruta) => {
+            lectura.open(ruta)
+        }
         otro => otro,
     }
 }
@@ -128,7 +137,8 @@ mod pruebas {
     }
 
     /// Un demonio de Linux (WSL) solo se nota en Windows por tener el fichero abierto, sin cerrojo
-    /// alguno, y él solo nota al de Windows porque no le deja abrirlo.
+    /// alguno, y él solo nota al de Windows porque no le deja abrirlo para escribir. Leerlo sí se
+    /// puede con el demonio en marcha: si no, copiar la carpeta de datos fallaría.
     #[cfg(windows)]
     #[test]
     fn el_fichero_abierto_desde_otro_sistema_es_una_base_ocupada() {
@@ -137,14 +147,19 @@ mod pruebas {
         let bd = dir.join("memories.db");
         let reg = registro(&dir);
         let ruta = Rutas::cerrojo_de_base(&bd);
-        std::fs::write(&ruta, "").unwrap();
-        let de_linux = File::open(&ruta).unwrap();
+        let como_linux = || {
+            let mut o = OpenOptions::new();
+            o.read(true).write(true).create(true).truncate(false);
+            o.open(&ruta)
+        };
+        let de_linux = como_linux().unwrap();
         let e = CerrojoDeBase::tomar(&bd, &reg).unwrap_err();
         assert!(matches!(e, ErrorDemonio::BaseOcupada(_)), "{e}");
         drop(de_linux);
         let tomado = CerrojoDeBase::tomar(&bd, &reg).unwrap();
         assert!(tomado.is_some());
-        assert!(uso_compartido(&File::open(&ruta).unwrap_err()));
+        assert!(uso_compartido(&como_linux().unwrap_err()));
+        std::fs::copy(&ruta, dir.join("copia")).unwrap();
         drop(tomado);
         std::fs::remove_dir_all(&dir).unwrap();
     }
