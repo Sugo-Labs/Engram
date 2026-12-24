@@ -60,6 +60,9 @@ pub mod modelo;
 #[forbid(unsafe_code)]
 pub mod muestreo;
 #[forbid(unsafe_code)]
+/// Nombres de proyecto unidos (`nombres_proyecto.rs`).
+pub mod nombres_proyecto;
+#[forbid(unsafe_code)]
 pub mod pendientes;
 #[forbid(unsafe_code)]
 pub(crate) mod poda;
