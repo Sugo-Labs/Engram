@@ -245,7 +245,7 @@ fn recorrer(
 
     // 2b) Datos del producto y marcador de raíz: NO se escriben antes de confirmar. El plan lee el
     // genoma por `datos_producto::adn_para_plan` (el incrustado si falta en disco), así que
-    // planificar no necesita ficheros y un «no» deja el disco intacto (D-704).
+    // planificar no necesita ficheros y un «no» deja el disco intacto.
     let raiz = Path::new(&entorno.raiz);
     let privada = carpeta_privada::Ambito::de_la_instalacion(raiz);
     if opciones.dry_run || !opciones.apply {

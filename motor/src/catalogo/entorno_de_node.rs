@@ -1,4 +1,4 @@
-//! D-731: cómo leía Node cada variable numérica del `.env`, como DATO por variable, para llevar
+//! Cómo leía Node cada variable numérica del `.env`, como DATO por variable, para llevar
 //! el entorno de los oráculos congelados de Node al texto que da a Rust el mismo efecto. Es el
 //! único dueño de esa traducción; lo usan todas las pruebas diferenciales que fijan entornos.
 //! Solo existe en pruebas (o con `volcados-de-pruebas`, como el resto de lo congelado de Node).
@@ -256,7 +256,7 @@ pub fn traducir(clave: &str, valor: &str) -> Traduccion {
     let texto = numero_a_texto(n);
     match leer_numero(clave, &texto) {
         Ok(LecturaNumero::Valida(x)) if x == n => Traduccion::Texto(texto),
-        // Una entrada que recorta da otro número, pero el mismo que daba Rust antes (D-713).
+        // Una entrada que recorta da otro número, pero el mismo que daba Rust antes.
         Ok(LecturaNumero::Recortada { .. }) => Traduccion::Texto(texto),
         _ => Traduccion::NoComparable,
     }

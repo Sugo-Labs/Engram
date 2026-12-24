@@ -15,7 +15,7 @@
 //! - `forzar`: instalar es el acto deliberado de fijar la base y la única vía que sustituye un
 //!   espejo declarado por otro corpus (el runtime nunca lo hace).
 //!
-//! Divergencia con Node (D-250): la carpeta de datos que falte se crea (Node no la creaba y un
+//! Divergencia con Node: la carpeta de datos que falte se crea (Node no la creaba y un
 //! `MCP_MEMORY_DB` en una carpeta inexistente caía al espejo vacío).
 //!
 //! Puerta pública: [`planificar`], [`aplicar`], [`planificar_retirada`].

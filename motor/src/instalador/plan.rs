@@ -118,7 +118,7 @@ pub fn planificar(
     if cablea_claude {
         ejecutable_exigido = true;
         let toque = decidir_toque(entorno);
-        // Sin escribir el genoma: el instalador lo materializa solo tras confirmar (D-704).
+        // Sin escribir el genoma: el instalador lo materializa solo tras confirmar.
         let adn = datos_producto::adn_para_plan(Path::new(&entorno.raiz))?;
         let hooks = hooks_claude_code(entorno, &adn, toque.activo);
         let settings = ruta_settings(entorno, entradas.ambito, workspace);
@@ -399,7 +399,7 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&base);
     }
 
-    /// D-704: sin genoma en disco se planifica con el incrustado (el que se escribirá al aplicar) y
+    /// Sin genoma en disco se planifica con el incrustado (el que se escribirá al aplicar) y
     /// el plan es el mismo; un genoma de disco corrupto sigue sin dar plan.
     #[test]
     fn sin_genoma_en_disco_el_plan_es_el_mismo_y_uno_corrupto_no_da_plan() {

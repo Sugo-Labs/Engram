@@ -234,7 +234,7 @@ pub enum EstadoHook {
 /// que cuenta como no cableado. Vive junto al escritor para que lector y escritor no puedan
 /// divergir (el antipatrón que dejó a `health` auditando dos eventos de cuatro hasta 4.19).
 ///
-/// Divergencia D-367: Node daba por cableado un handler cuyo ejecutable no admite el host (ruta
+/// Divergencia con Node: daba por cableado un handler cuyo ejecutable no admite el host (ruta
 /// con espacios, sin comillas); el comando real no se puede lanzar, así que aquí no cuenta.
 pub fn estado_de(bloque: Option<&Valor>, hook: &HookAntigravity) -> EstadoHook {
     let mut estado = EstadoHook::Ausente;

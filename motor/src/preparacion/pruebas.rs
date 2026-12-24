@@ -2,7 +2,7 @@
 //! `tests/datos/gen_consola.mjs`: salida, código y estado de las tablas después) y pruebas solo de
 //! Rust (checkpoint, ajustes de la descarga, ayuda).
 //!
-//! Qué se normaliza al comparar y por qué (todo ello son divergencias documentadas, D-253): el
+//! Qué se normaliza al comparar y por qué (todo ello son divergencias a propósito): el
 //! tiempo del calentamiento, la raíz de la instalación (cada ejecución usa una carpeta propia),
 //! los textos que nombraban Node, `node_modules`, `sqlite-vec` o las órdenes `npm run …`, y los
 //! párrafos de ayuda y atajos del paso 6. El resto de la salida —pasos 3, 4, 5, 5.5 y 7, los
@@ -128,7 +128,7 @@ fn sin_tiempo(l: &str) -> String {
     l.to_owned()
 }
 
-/// Neutraliza las líneas cuyo texto diverge a propósito (D-253) y deja el resto intacto.
+/// Neutraliza las líneas cuyo texto diverge a propósito y deja el resto intacto.
 fn neutralizar(texto: &str) -> String {
     let mut fuera = false;
     let mut v: Vec<String> = Vec::new();
@@ -212,7 +212,7 @@ fn correr_desde(
     };
     let (mut consola, memoria) = Consola::en_memoria();
     // La lectura de argumentos es de `crate::argumentos`: la ayuda sale antes de ejecutar nada y
-    // lo desconocido se rechaza (Node lo ignoraba, D-670).
+    // lo desconocido se rechaza (Node lo ignoraba).
     let opciones = match crate::preparacion::opciones::GRAMATICA.analizar(&c.args) {
         crate::argumentos::Lectura::Leidos(l) => Opciones::de(&l),
         crate::argumentos::Lectura::Ayuda(texto) => return (0, texto, e, base),
@@ -254,14 +254,14 @@ fn preparar_da_lo_mismo_que_setup_js() {
     let banco = Banco::cargar();
     for c in banco.casos("preparar") {
         let (codigo, out, e, base) = correr(&banco, &c);
-        // D-670: lo desconocido es un error de uso (2) en todas las órdenes; `setup.js` lo ignoraba.
+        // Lo desconocido es un error de uso (2) en todas las órdenes; `setup.js` lo ignoraba.
         if c.nombre == "preparar-bandera-desconocida-se-ignora" {
             assert_eq!(codigo, 2, "{}: {out}", c.nombre);
             assert!(out.contains("--nada"), "{}: {out}", c.nombre);
             continue;
         }
         assert_eq!(codigo, c.codigo, "{}: código\n{out}", c.nombre);
-        // La ayuda es un texto propio (D-253): solo se exige que salga con 0 y sea la de Rust.
+        // La ayuda es un texto propio: solo se exige que salga con 0 y sea la de Rust.
         if c.args.iter().any(|a| a == "-h" || a == "--help") {
             assert!(out.contains("engram preparar"), "{}: {out}", c.nombre);
             continue;

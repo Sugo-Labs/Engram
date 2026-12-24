@@ -16,7 +16,7 @@
 //!
 //! Puerta pública: las funciones `planificar_*` y `aplicar_*` de cada acción.
 //!
-//! D-702: desinstalar devuelve al usuario su `.claude/CLAUDE.md` original (la copia que dejó la
+//! Desinstalar devuelve al usuario su `.claude/CLAUDE.md` original (la copia que dejó la
 //! instalación) en vez de borrar el generado y dejar la copia huérfana.
 
 use super::accion::{Accion, Efecto, Tipo};
@@ -383,8 +383,8 @@ fn planificar_retirada_de_bloque(titulo: &str, ruta: &str) -> Option<Accion> {
 }
 
 /// Planifica la retirada del `.claude/CLAUDE.md` del workspace. El instalador lo reescribe ENTERO
-/// con su plantilla (sin marcadores) dejando antes una copia `.bak-<fecha>` del fichero del usuario
-/// (D-702), así que:
+/// con su plantilla (sin marcadores) dejando antes una copia `.bak-<fecha>` del fichero del usuario,
+/// así que:
 /// - idéntico a la plantilla y con un original del usuario en las copias
 ///   ([`original_del_usuario`]): se RESTAURA ese original byte a byte y se retira la copia ya
 ///   consumida;

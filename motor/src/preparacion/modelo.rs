@@ -11,7 +11,7 @@
 //! recall iba sin reordenar en silencio).
 //!
 //! Por qué se asegura el fichero ANTES de embeber: el embebedor perezoso trata un modelo ausente
-//! como un fallo de carga (D-107) y nunca lo descarga; sin este paso el primer recall de una
+//! como un fallo de carga y nunca lo descarga; sin este paso el primer recall de una
 //! máquina nueva fallaría.
 
 use super::{Numeracion, Preparacion};

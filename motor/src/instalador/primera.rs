@@ -1,4 +1,4 @@
-//! Primera instalación desde un ejecutable suelto: `engram instalar --en <carpeta>` (D-548 a).
+//! Primera instalación desde un ejecutable suelto: `engram instalar --en <carpeta>`.
 //!
 //! Por qué existe: un ejecutable recién descargado (en descargas, en un USB) no tiene raíz: nada la
 //! ha creado, y `instalar` la necesita antes de actuar. Esta orden la crea y le traspasa el relevo

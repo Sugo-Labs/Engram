@@ -133,7 +133,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
         return primera::escribir_ruta_por_defecto(&mut consola);
     }
     // `--en <carpeta>`: primera instalación desde un ejecutable suelto, que crea la raíz que el
-    // resto de la orden necesita (D-548 a). Va antes de buscar la raíz: todavía no existe.
+    // resto de la orden necesita. Va antes de buscar la raíz: todavía no existe.
     if let Some(carpeta) = l.valor("en") {
         if carpeta.is_empty() {
             return opciones::GRAMATICA

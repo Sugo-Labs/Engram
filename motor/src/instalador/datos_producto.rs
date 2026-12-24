@@ -1,9 +1,9 @@
 //! Datos del producto que una instalación sin repositorio necesita en disco: el genoma y el
 //! anclaje semilla de recall.
 //!
-//! Por qué existe (B2 del relevo): ambos se LEEN DEL DISCO en ejecución (el genoma, para que
-//! editarlo lo reemplace sin recompilar, D-23; los anclajes, por su dueño `recall::anclajes`),
-//! pero hasta ahora solo existían porque el repositorio los trae. Aquí el ejecutable lleva la
+//! Por qué existe: ambos se LEEN DEL DISCO en ejecución (el genoma, para que
+//! editarlo lo reemplace sin recompilar; los anclajes, por su dueño `recall::anclajes`),
+//! pero solo el repositorio los trae. Aquí el ejecutable lleva la
 //! versión por defecto, incrustada en compilación DEL MISMO fichero del repositorio (una sola
 //! fuente), y el instalador es el único que la escribe: cuando el fichero FALTA y, solo en el
 //! genoma, cuando el del disco declara una versión ANTERIOR a la incrustada (si no, un equipo

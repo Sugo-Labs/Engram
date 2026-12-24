@@ -13,7 +13,7 @@
 //! 2. Se sube desde el directorio del ejecutable hasta el primer `package.json` cuyo `"name"`
 //!    sea el de Engram (clon de desarrollo: `target/<perfil>/engram` resuelve la raíz del clon).
 //!    En la 5.0 ese `package.json` es solo el guardián que frena el `npm run upgrade` de una 4.22
-//!    o anterior (D-725) y conserva el nombre a propósito para seguir marcando el clon.
+//!    o anterior y conserva el nombre a propósito para seguir marcando el clon.
 //!
 //! Sin ninguna de las dos, el error dice qué falta ([`ErrorRutas::RaizNoEncontrada`]).
 //!
@@ -208,7 +208,7 @@ impl Rutas {
     }
 
     /// ¿Es la raíz un clon de desarrollo (lleva el `package.json` de Engram)? Un clon recibe
-    /// también el marcador de instalación al aplicar `instalar` (D-514), así que el marcador no
+    /// también el marcador de instalación al aplicar `instalar`, así que el marcador no
     /// basta para distinguirlo; el actualizador lo pregunta aquí para no sustituir nunca el
     /// ejecutable de un repositorio, que se actualiza con git.
     pub fn es_repositorio(&self) -> bool {

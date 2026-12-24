@@ -266,7 +266,7 @@ pub fn es_claude_md_de_engram(texto: &str) -> bool {
 /// Cuerpo del bloque de `AGENTS.md` y `GEMINI.md`: el carril PULL agnóstico.
 ///
 /// Fuente ÚNICA = `docs/universal-agent-rules.md`, incrustada en el ejecutable
-/// ([`recursos::reglas_del_agente`], D-603): así una instalación sin repositorio (por paquete,
+/// ([`recursos::reglas_del_agente`]): así una instalación sin repositorio (por paquete,
 /// que excluye `docs/`) lleva las reglas completas y no la versión condensada del `CLAUDE.md`
 /// a la que Node degradaba. Los REFLEJOS se vuelcan desde el genoma
 /// (`recursos/adn.json`), no se escriben a mano: así el carril PULL lleva el MISMO bloque que el

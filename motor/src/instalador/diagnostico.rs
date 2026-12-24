@@ -133,7 +133,7 @@ fn informe_texto(d: &Deteccion, instalar: &str) -> String {
         linea("   1. Memory-in-the-loop is active. No additional setup needed.");
         linea("   2. Claude will see memories in context automatically.");
     } else if d.puede_tirar {
-        // D-732: la plantilla PULL no es un fichero que copiar: la genera el instalador.
+        // La plantilla PULL no es un fichero que copiar: la genera el instalador.
         linea(&format!(
             "   1. Run `{instalar}` to generate .claude/CLAUDE.md (PULL strategy)."
         ));

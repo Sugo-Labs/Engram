@@ -14,7 +14,7 @@
 //! Códigos de salida: 0 al terminar; 1 en cualquier fallo de los pasos 2, 3 o 4 (`setup abortado`).
 //! Los pasos 5.5 y 7 informan sus errores y no abortan.
 //!
-//! Divergencias con Node (D-253): el paso 0 no comprueba Node ni `node_modules` (el ejecutable no
+//! Divergencias con Node: el paso 0 no comprueba Node ni `node_modules` (el ejecutable no
 //! los usa); el 2 abre la base propia; la descarga del modelo la hace [`crate::modelos::descarga`]
 //! con progreso por líneas; los textos que nombraban ficheros u órdenes de Node nombran los de
 //! Rust.

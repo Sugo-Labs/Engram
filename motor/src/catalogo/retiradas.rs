@@ -1,4 +1,4 @@
-//! D-732: las entradas del catálogo de Node que Rust retiró por no tener lector (nadie las lee en
+//! Las entradas del catálogo de Node que Rust retiró por no tener lector (nadie las lee en
 //! el motor, el ejecutable, la extensión ni la web). Solo existe para las pruebas diferenciales
 //! contra los oráculos CONGELADOS de Node, que listan el catálogo de 135 entradas: es el ÚNICO
 //! dueño de la lista y de cómo se lleva una respuesta de Node a la forma de Rust.
@@ -124,7 +124,7 @@ fn quitar_filas(
 
 /// El catálogo de Node (las 135 entradas, con sus textos), cargado con el MISMO cargador que el de
 /// Rust desde su copia congelada (`motor/tests/datos/env_catalog_node.json`, el
-/// `recursos/env-catalog.json` anterior a D-732). Con él las pruebas diferenciales ejercen la
+/// `recursos/env-catalog.json` anterior a esa retirada). Con él las pruebas diferenciales ejercen la
 /// lógica de Rust (validar, proyectar, listar y aplicar) sobre los datos que tenía Node, y la
 /// diferencia de datos queda aparte, declarada aquí.
 ///

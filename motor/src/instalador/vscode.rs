@@ -7,13 +7,13 @@
 //! [`crate::escritura_atomica`]; la raíz, de [`crate::rutas`]. Aquí solo se ordena la secuencia de
 //! Node con sus textos.
 //!
-//! Divergencias con Node (D-252): un `settings.json` que no se puede interpretar (comentarios, comas
+//! Divergencias con Node: un `settings.json` que no se puede interpretar (comentarios, comas
 //! finales, truncado, raíz que no es un objeto, no UTF-8) NO se regenera desde `{}` (Node lo hacía
 //! sin copia y perdía los ajustes del usuario): se sale con error y código 1 y el fichero queda
-//! intacto, como en el instalador (D-62). Un fichero vacío o de solo espacios sí parte de `{}`
+//! intacto, como en el instalador. Un fichero vacío o de solo espacios sí parte de `{}`
 //! (nada que perder, con el mismo aviso que Node). La escritura es atómica.
 //!
-//! Divergencia con Node (D-717, M8-09, decisión de diseño): una entrada `engram` que no es de Engram
+//! Divergencia con Node (decisión de diseño): una entrada `engram` que no es de Engram
 //! (ni forma 4.x `node …/src/server.js` ni 5.0 `…/bin/engram mcp`) NO se sobrescribe: se avisa y el
 //! fichero queda intacto. La regla es de [`super::mcp::registrar_en_servidores`], la del `.mcp.json`.
 //!
@@ -109,7 +109,7 @@ fn leer_ajustes(
 /// Registra el servidor en los ajustes (idempotente) y retira la clave antigua.
 ///
 /// La regla «¿es nuestra la entrada `engram`?» es de [`registrar_en_servidores`], la misma del
-/// `.mcp.json` (M8-09, D-717). Causa raíz: Node y el porte inicial sobrescribían una entrada
+/// `.mcp.json`. Causa raíz: Node y el porte inicial sobrescribían una entrada
 /// `engram` ajena de los ajustes del usuario. Ahora una ajena queda intacta ([`Registro::Ajeno`]) y
 /// las nuestras, en forma 4.x (`node …/src/server.js`) o 5.0, se actualizan: actualizar no deja a
 /// nadie sin Engram en VS Code. Divergencia adoptada con Node por decisión de diseño (protege la

@@ -9,7 +9,7 @@
 //! DÓNDE VIVEN LOS DATOS: las entradas, los 13 grupos, los tipos y los niveles de edición
 //! son dato común a Node y a Rust en `recursos/env-catalog.json` (el campo `_nota` de algunas
 //! entradas guarda el porqué que antes eran comentarios del código). Se INCRUSTAN al compilar
-//! ([`crate::recursos`], decisión D-23): el ejecutable debe funcionar suelto y el catálogo cambia
+//! ([`crate::recursos`]): el ejecutable debe funcionar suelto y el catálogo cambia
 //! con la versión del producto, no con el gusto del usuario. Una sola copia de la tabla; lo que
 //! queda duplicado en código en los dos lados es solo la lógica (normalizar, validar,
 //! proyectar), que no es dato.
@@ -146,7 +146,7 @@ pub struct Entrada {
     pub triestado: Option<Triestado>,
     /// Si el tipo, default y rango se derivaron de los diales del hook.
     pub deriva_de_diales: bool,
-    /// Qué hace el lector con un número fuera de `[minimo, maximo]` (D-731).
+    /// Qué hace el lector con un número fuera de `[minimo, maximo]`.
     pub fuera_de_rango: FueraDeRango,
 }
 
@@ -158,7 +158,7 @@ pub struct Entrada {
 pub enum FueraDeRango {
     /// Se descarta: rige el valor por defecto y se avisa (lo de siempre si la entrada no dice nada).
     Descartar,
-    /// Se recorta al extremo del rango y se avisa (diales de la Colmena, D-713).
+    /// Se recorta al extremo del rango y se avisa (diales de la Colmena).
     Recortar,
 }
 
@@ -622,7 +622,7 @@ mod pruebas {
             hallados.len() > 100,
             "el barrido apenas encuentra literales"
         );
-        // `catalogo::retiradas` nombra a propósito las claves que D-732 sacó del catálogo.
+        // `catalogo::retiradas` nombra a propósito las claves que se sacaron del catálogo.
         let mut sin_catalogar: Vec<String> = hallados
             .iter()
             .filter(|(_, f)| f != "retiradas.rs")
@@ -650,8 +650,7 @@ mod pruebas {
         // como `GEMINI_API_KEY`, son para los clientes: el instalador la pide y el motor no la lee).
         // Las que derivan de los diales del hook las lee `diales::resolver` por la clave del
         // esquema (dato, no literal de código).
-        // Una entrada sin lector promete en el panel un ajuste que no hace nada (D-732 retiró
-        // nueve así).
+        // Una entrada sin lector promete en el panel un ajuste que no hace nada.
         // El ejecutable `engram` también lee alguna (sus órdenes), así que cuenta su fuente.
         let mut del_ejecutable = Vec::new();
         literales_de_variables(
@@ -696,7 +695,7 @@ mod pruebas {
         }
     }
 
-    /// D-731, cerrojo del lector único: ninguna variable NUMÉRICA del catálogo se lee como texto
+    /// Cerrojo del lector único: ninguna variable NUMÉRICA del catálogo se lee como texto
     /// (`.texto(…)` o `.definida(…)`, que es donde nacía cada `parse` propio); se piden a
     /// `Config::numero`, que aplica el tipo y el rango del catálogo. Mira el literal en la misma
     /// línea de la lectura y también las constantes que lo guardan.

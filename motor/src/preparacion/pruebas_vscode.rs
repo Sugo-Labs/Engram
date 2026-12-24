@@ -14,7 +14,7 @@ const AJUSTES: &str = ".vscode/settings.json";
 /// llevan un `command` de relleno (`viejo`, `c`) que ni es `node …/src/server.js` (forma 4.x) ni
 /// `…/bin/engram mcp` (5.0): una instalación real nunca escribió eso.
 const CASOS_ENTRADA_AJENA: [&str; 2] = ["vscode-con-ajustes-ajenos", "vscode-segunda-pasada"];
-/// Caso que diverge de Node solo en el texto del aviso (M8-16, D-717): con el fichero vacío Node
+/// Caso que diverge de Node solo en el texto del aviso: con el fichero vacío Node
 /// decía «corrupto, regenerando» y Rust dice que está vacío. El resto se compara byte a byte.
 const CASOS_TEXTO_VACIO: [&str; 1] = ["vscode-solo-espacios"];
 const AVISO_VACIO_NODE: &str = "settings.json corrupto, regenerando...";
@@ -56,7 +56,7 @@ fn preparar_vscode_da_lo_mismo_que_setup_vscode_js() {
         let rust = std::fs::read_to_string(e.raiz.join(AJUSTES)).ok();
         let marcadores = e.marcadores();
         if CASOS_ENTRADA_AJENA.contains(&c.nombre.as_str()) {
-            // Divergencia ADOPTADA con Node (M8-09, D-717), acotada a estos casos: su `engram` previo
+            // Divergencia ADOPTADA con Node, acotada a estos casos: su `engram` previo
             // no es de Engram, Node lo sobrescribía y Rust lo respeta y avisa. Se exige
             // el fichero intacto y el aviso; el resto de los casos sigue byte a byte.
             let previo = &c.raiz_previa[0].1;

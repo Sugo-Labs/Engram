@@ -6,8 +6,8 @@
 //! herramientas `recall`/`remember` a quien abre sus propios proyectos. El registro correcto es el
 //! de NIVEL USUARIO y se hace con la orden oficial `claude mcp add --scope user engram -- <exe>
 //! mcp`, lanzada por la costura [`crate::instalador::entorno::EjecutorClaude`] (sin `claude` real en
-//! las pruebas). El `~/.claude.json` guarda estado propio del cliente y NO se escribe a mano jamás
-//! (D-16, D-17): solo se LEE para saber qué hay ya registrado.
+//! las pruebas). El `~/.claude.json` guarda estado propio del cliente y NO se escribe a mano jamás:
+//! solo se LEE para saber qué hay ya registrado.
 //!
 //! Idempotente: si el `engram` de usuario ya es el de esta instalación no se ejecuta nada; si es
 //! nuestro pero con otra ruta o en la forma vieja (`node …/src/server.js`) se sustituye con
@@ -17,7 +17,7 @@
 //! workspace (formato de Claude Code), que se fusiona conservando el `env` del usuario y renombra la
 //! clave del nombre anterior (`miura-recall`).
 //!
-//! La sustitución nunca deja al cliente sin servidor (D-703): si tras el `remove` falla el `add` se
+//! La sustitución nunca deja al cliente sin servidor: si tras el `remove` falla el `add` se
 //! repone el registro anterior y la acción sale como error con las órdenes manuales.
 //!
 //! La desinstalación ([`planificar_retirada`], [`aplicar_retirada`], [`aplicar_retirada_usuario`])
@@ -139,7 +139,7 @@ pub enum Registro {
 ///
 /// Causa raíz de que viva aquí: el instalador de Node sobrescribía a ciegas una entrada `engram`
 /// ajena y, al llevar la regla de «respetar lo ajeno» solo al `.mcp.json`, VS Code seguía pisando
-/// la configuración del usuario (M8-09, D-717). Entrada ausente o reconocible
+/// la configuración del usuario. Entrada ausente o reconocible
 /// ([`reconocer_servidor_mcp`], que cubre la forma 4.x `node …/src/server.js` y la 5.0
 /// `…/bin/engram mcp`): se crea o actualiza. Ajena: intacta.
 ///
@@ -403,7 +403,7 @@ fn claves_de_env(anterior: &Valor) -> Vec<String> {
 
 /// Sustituye el registro de nivel usuario (`remove` + `add`) sin dejar al cliente sin servidor.
 ///
-/// Causa raíz que cierra (D-703): `claude mcp add` se niega a pisar un nombre existente, así que
+/// Causa raíz que cierra: `claude mcp add` se niega a pisar un nombre existente, así que
 /// sustituir exige retirar primero; si el alta fallaba tras la retirada solo se avisaba y el
 /// instalador seguía como si nada, con `engram` desaparecido del cliente. Ahora, si el alta falla,
 /// se repone el registro anterior (con `anterior`, leído ANTES de retirar: no hay segundo camino de

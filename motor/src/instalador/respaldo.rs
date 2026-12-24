@@ -107,7 +107,7 @@ fn es_claude_md_de_workspace(entorno: &Entorno, ruta: &str) -> bool {
 /// antiguas primero). No borra nada.
 ///
 /// Excepción: en el `CLAUDE.md` de workspace se libra el ORIGINAL del usuario
-/// ([`original_del_usuario`]). Causa raíz (D-702): cada reinstalación con cambios respalda la
+/// ([`original_del_usuario`]). Causa raíz: cada reinstalación con cambios respalda la
 /// plantilla anterior y, con retención 2, a la tercera caía la copia del fichero del usuario, que
 /// es justo la que la desinstalación devuelve; quedan como mucho tres copias.
 pub fn respaldos_sobrantes(entorno: &Entorno, ruta: &str) -> Vec<String> {
@@ -357,7 +357,7 @@ impl Formato {
     /// finales de línea, pero no la marca de orden de bytes y siempre deja salto final.
     ///
     /// Por qué no la marca ni el salto tal cual: son las reglas de los vectores de paridad con
-    /// Node (D-369) y de [`sin_bom`] (el instalador quita la marca al reescribir: el lector de
+    /// Node y de [`sin_bom`] (el instalador quita la marca al reescribir: el lector de
     /// ajustes de la verificación no la tolera). La desinstalación sí devuelve los tres rasgos
     /// ([`Formato::de`]) porque quitar lo nuestro no debe cambiar nada más.
     pub fn para_instalar(self) -> Self {
