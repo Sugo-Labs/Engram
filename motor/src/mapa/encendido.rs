@@ -96,14 +96,15 @@ pub fn encender(
 mod pruebas {
     use super::*;
 
-    fn sin_unir(c: &Config, rutas: &[String], p: &BTreeSet<String>) -> Encendido {
-        encender(c, rutas, p, &NombresDeProyecto::default())
-    }
     use crate::almacen::pruebas_comunes::Carpeta;
     use crate::rutas::ajena::MAX_CARACTERES_RUTA;
     use crate::rutas::clave_directorio_personal;
     use std::fs;
     use std::path::PathBuf;
+
+    fn sin_unir(c: &Config, rutas: &[String], p: &BTreeSet<String>) -> Encendido {
+        encender(c, rutas, p, &NombresDeProyecto::default())
+    }
 
     fn proyectos(nombres: &[&str]) -> BTreeSet<String> {
         nombres.iter().map(|n| clave_de_casado(n)).collect()

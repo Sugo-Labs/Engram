@@ -7,7 +7,8 @@
 //! pide el registro y traduce con él.
 //!
 //! Invariantes del registro: no hay cadenas (un nombre viejo lleva a uno actual en un solo paso) y
-//! cada fila movida figura como mucho en la lista de una unión, la de su nombre original.
+//! una fila que ya trajo una unión no se apunta también en la siguiente: vuelve a su nombre
+//! original. Si después se le cambió el proyecto a mano, cuenta el que se le puso.
 //!
 //! Los traspasos (`handoff`) no se mueven ni se traducen: hay un hueco por nombre y unir dos
 //! borraría uno; además su `content_hash` lleva el nombre.
@@ -171,7 +172,7 @@ impl Movidas {
 
 fn danado(detalle: &str) -> ErrorAlmacen {
     ErrorAlmacen::regla(format!(
-        "el registro de nombres de proyecto unidos está dañado ({detalle}): no se ha cambiado nada"
+        "el registro de nombres de proyecto unidos está dañado ({detalle}): no se ha cambiado nada. Para arreglarlo, con Engram parado, vuelve a poner una copia anterior de la base"
     ))
 }
 
@@ -414,10 +415,13 @@ fn planificar_union(
         retirada = Some(kn);
     }
 
-    // Lo que ya figura en otra lista (la que se retira incluida) es de su nombre original.
+    // Solo cuentan las uniones que traen filas a `viejo` (la que se retira incluida): lo apuntado
+    // en las demás que ahora esté aquí llegó a mano y es de este nombre.
     let mut ajenas = Vec::new();
-    for clave in nombres.por_clave.keys().filter(|k| **k != kv) {
-        ajenas.push(leer_movidas(l, clave)?);
+    for (clave, u) in &nombres.por_clave {
+        if clave_de_ambito(Some(&u.nuevo)).as_deref() == Some(kv.as_str()) {
+            ajenas.push(leer_movidas(l, clave)?);
+        }
     }
     let mut movidas = leer_movidas(l, &kv)?;
     let barrido = filas_de(l, &kv)?;

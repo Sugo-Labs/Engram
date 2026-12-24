@@ -187,6 +187,23 @@ fn una_fila_cambiada_a_mano_no_vuelve_al_separar() {
 }
 
 #[test]
+fn una_fila_cambiada_a_mano_es_de_la_union_que_la_mueve_despues() {
+    let c = Carpeta::nueva();
+    let mut a = almacen_vacio(&c);
+    let fila = memoria(&mut a, "movida a mano", "A");
+    unidos(&mut a, "A", "B");
+    sql(
+        &mut a,
+        "UPDATE memories SET project_scope = 'D' WHERE trigger = 'movida a mano'",
+    );
+    unidos(&mut a, "D", "E");
+    assert_eq!(separados(&mut a, "D").memorias, 1);
+    assert_eq!(ambito_de(&mut a, fila), "D");
+    assert_eq!(separados(&mut a, "A").memorias, 0);
+    assert_eq!(ambito_de(&mut a, fila), "D");
+}
+
+#[test]
 fn unir_al_reves_da_la_vuelta() {
     let c = Carpeta::nueva();
     let mut a = almacen_vacio(&c);
