@@ -1015,16 +1015,26 @@ fn tras_unir_dos_nombres_las_herramientas_llevan_el_viejo_al_nuevo() {
         Herramienta::Pending,
         r#"{"op":"list","project_scope":"cajón"}"#,
     );
-    assert!(lista.contains("Revisar el panel"), "{lista}");
-    for (h, args) in [
-        (Herramienta::ListMemories, r#"{"project_scope":"Cajón"}"#),
+    // Sin resultados se listarían igual, como de otro proyecto.
+    assert!(
+        lista.contains("Revisar el panel") && !lista.contains("OTROS proyectos"),
+        "{lista}"
+    );
+    // Se busca la lección y no el disparador: una respuesta vacía repite la consulta.
+    for (h, args, esperado) in [
+        (
+            Herramienta::ListMemories,
+            r#"{"project_scope":"Cajón"}"#,
+            "Al compilar el panel",
+        ),
         (
             Herramienta::Recall,
             r#"{"query":"Al compilar el panel","project_scope":"Cajón","threshold":0}"#,
+            "Primero las dependencias",
         ),
     ] {
         let r = pedir(h, args);
-        assert!(r.contains("Al compilar el panel"), "{args}: {r}");
+        assert!(r.contains(esperado), "{args}: {r}");
     }
 }
 

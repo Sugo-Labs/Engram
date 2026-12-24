@@ -17,6 +17,8 @@
 //!   RECIENTE del proyecto (en empate de milisegundos gana el insertado después). El proyecto se
 //!   casa por clave normalizada (caja y diacríticos): el scope del oído sale de la carpeta del IDE
 //!   y el de la pendiente lo tecleó una persona o un agente, y «Mi-Web» y «mi-web» son el mismo.
+//!   Los nombres unidos se traducen al BUSCAR, no al registrar: el oído vive lo que su sesión y
+//!   una unión o separación hecha mientras escucha tiene que valerle.
 //! - `entregar` da de baja el oído tras el empuje: el proceso termina al recibirlo y mantenerlo
 //!   registrado dejaría un destinatario muerto.
 //! - `despedir` (propio de Rust, sin gemelo en Node): al terminar una sesión su oído recibe
@@ -28,13 +30,13 @@
 //!
 //! Puerta pública: [`RegistroOidos`], [`Oido`], [`EstadoAlta`], [`EMPUJE_TOQUE`], [`EMPUJE_DESPEDIDA`].
 
+use crate::almacen::nombres_proyecto::NombresDeProyecto;
 use crate::compat_js::ahora_ms;
 use crate::json::{objeto, Valor};
 use crate::plazos::limite_tras;
 use crate::sincro::bloquear;
 use crate::tuberia::marco::codificar_linea;
 use crate::tuberia::transporte::Conexion;
-use crate::vocabulario::clave::clave_de_ambito;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -58,10 +60,8 @@ pub enum EstadoAlta {
 pub struct Oido {
     /// Sesión de IDE a la que despierta.
     pub session_id: String,
-    /// Proyecto de la sesión, en su forma de visualización.
+    /// Proyecto de la sesión, como lo dijo al registrarse.
     pub scope: Option<String>,
-    /// Clave normalizada del scope: es lo que se compara al buscar.
-    pub clave: Option<String>,
     /// Identificador de la conexión del oído.
     pub conexion_id: u64,
     /// Instante de alta (desempata «el más reciente»).
@@ -116,13 +116,11 @@ impl RegistroOidos {
         }
         d.contador += 1;
         let orden = d.contador;
-        let clave = clave_de_ambito(scope.as_deref());
         d.oidos.insert(
             session_id.to_string(),
             Oido {
                 session_id: session_id.to_string(),
                 scope,
-                clave,
                 conexion_id,
                 alta_ms,
                 orden,
@@ -140,16 +138,21 @@ impl RegistroOidos {
     }
 
     /// A quién despertar: el oído de esa sesión si existe; si no (o sin sesión), el de alta más
-    /// reciente cuya clave de proyecto iguale la de `scope` (`None` casa con oídos sin proyecto).
-    pub fn buscar(&self, session_id: Option<&str>, scope: Option<&str>) -> Option<Oido> {
+    /// reciente cuyo proyecto vigente sea el de `scope` (`None` casa con oídos sin proyecto).
+    pub fn buscar(
+        &self,
+        session_id: Option<&str>,
+        scope: Option<&str>,
+        nombres: &NombresDeProyecto,
+    ) -> Option<Oido> {
         if let Some(exacto) = session_id.and_then(|s| self.de_sesion(s)) {
             return Some(exacto);
         }
-        let clave = clave_de_ambito(scope);
+        let clave = nombres.clave_vigente(scope);
         bloquear(&self.datos)
             .oidos
             .values()
-            .filter(|o| o.clave == clave)
+            .filter(|o| nombres.clave_vigente(o.scope.as_deref()) == clave)
             // `>=` de Node: en empate de milisegundos gana el insertado después.
             .max_by_key(|o| (o.alta_ms, o.orden))
             .cloned()

@@ -338,7 +338,7 @@ impl Demonio {
         pending_id: Valor,
     ) -> bool {
         let e = &self.estado;
-        match e.oidos.buscar(session_id, scope) {
+        match e.oidos.buscar(session_id, scope, &e.nombres_de_proyecto()) {
             Some(oido) => e.oidos.entregar(
                 &oido,
                 texto,

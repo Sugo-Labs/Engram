@@ -7,15 +7,15 @@
 //! pide el registro y traduce con él.
 //!
 //! Invariantes del registro: no hay cadenas (un nombre viejo lleva a uno actual en un solo paso) y
-//! una fila que ya trajo una unión no se apunta también en la siguiente: vuelve a su nombre
-//! original. Si después se le cambió el proyecto a mano, cuenta el que se le puso.
+//! cada fila movida figura en la lista de una sola unión, la que la sacó de su nombre original. Si
+//! después se le cambió el proyecto a mano, cuenta el que se le puso.
 //!
 //! Los traspasos (`handoff`) no se mueven ni se traducen: hay un hueco por nombre y unir dos
 //! borraría uno; además su `content_hash` lleva el nombre.
 //!
 //! Puerta pública: [`NombresDeProyecto`], [`Union`], [`leer_nombres`], [`nombre_vigente`],
-//! [`unir`], [`separar`], [`prever_union`], [`prever_separacion`], [`nombres_en_uso`] y sus
-//! resúmenes.
+//! [`unir`], [`separar`], [`prever_union`], [`prever_separacion`], [`recoger_rezagadas`],
+//! [`nombres_en_uso`] y sus resúmenes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +24,7 @@ use super::id::IdMemoria;
 use super::meta;
 use super::modelo::{tipo_pendiente, tipo_relevo, CampoFila};
 use super::transaccion::{Lectura, Transaccion};
+use super::Almacen;
 use crate::compat_js::recortar_js;
 use crate::error::ErrorAlmacen;
 use crate::json::{self, objeto, Objeto, Valor};
@@ -45,6 +46,13 @@ const CERRADOS_DE: &str =
     "SELECT id FROM pendientes_cerradas WHERE engram_match_key(project_scope) = ?1 ORDER BY id";
 const RENOMBRAR_MEMORIA: &str = "UPDATE memories SET project_scope = ?1 WHERE id = ?2";
 const RENOMBRAR_CERRADO: &str = "UPDATE pendientes_cerradas SET project_scope = ?1 WHERE id = ?2";
+const NOMBRES_DE_MEMORIAS: &str = concat!(
+    "SELECT DISTINCT project_scope FROM memories WHERE project_scope IS NOT NULL AND COALESCE(type, 'memory') <> '",
+    tipo_relevo!(),
+    "'"
+);
+const NOMBRES_DE_CERRADOS: &str =
+    "SELECT DISTINCT project_scope FROM pendientes_cerradas WHERE project_scope IS NOT NULL";
 const HAY_MEMORIA: &str =
     "SELECT 1 FROM memories WHERE engram_match_key(project_scope) = ?1 LIMIT 1";
 const HAY_CERRADO: &str =
@@ -167,6 +175,14 @@ struct Movidas {
 impl Movidas {
     fn contiene(&self, id: i64) -> bool {
         self.memorias.contains(&id) || self.cerrados.contains(&id)
+    }
+
+    /// Olvida las filas que están en `otras`; dice si había alguna.
+    fn quitar(&mut self, otras: &Movidas) -> bool {
+        let antes = self.memorias.len() + self.cerrados.len();
+        self.memorias.retain(|id| !otras.contiene(*id));
+        self.cerrados.retain(|id| !otras.contiene(*id));
+        antes != self.memorias.len() + self.cerrados.len()
     }
 }
 
@@ -375,6 +391,8 @@ struct PlanDeUnion {
     clave: String,
     barrido: Barrido,
     movidas: Movidas,
+    /// Listas de otras uniones que pierden filas, por su clave.
+    cedidas: Vec<(String, Movidas)>,
     /// Unión inversa que se deshace al dar la vuelta.
     retirada: Option<String>,
     resumen: ResumenDeUnion,
@@ -415,12 +433,15 @@ fn planificar_union(
         retirada = Some(kn);
     }
 
-    // Solo cuentan las uniones que traen filas a `viejo` (la que se retira incluida): lo apuntado
-    // en las demás que ahora esté aquí llegó a mano y es de este nombre.
-    let mut ajenas = Vec::new();
-    for (clave, u) in &nombres.por_clave {
+    // Lo que trajo a `viejo` otra unión (la que se retira incluida) sigue siendo de ella. Lo apuntado
+    // en las demás que ahora esté aquí llegó a mano: pasa a ser de este nombre y ellas lo ceden.
+    let (mut ajenas, mut cedidas) = (Vec::new(), Vec::new());
+    for (clave, u) in nombres.por_clave.iter().filter(|(k, _)| **k != kv) {
+        let lista = leer_movidas(l, clave)?;
         if clave_de_ambito(Some(&u.nuevo)).as_deref() == Some(kv.as_str()) {
-            ajenas.push(leer_movidas(l, clave)?);
+            ajenas.push(lista);
+        } else {
+            cedidas.push((clave.clone(), lista));
         }
     }
     let mut movidas = leer_movidas(l, &kv)?;
@@ -441,6 +462,7 @@ fn planificar_union(
             .filter(|id| propia(id))
             .map(|id| id.valor()),
     );
+    cedidas.retain_mut(|(_, lista)| lista.quitar(&movidas));
 
     let resumen = ResumenDeUnion {
         viejo: viejo.to_owned(),
@@ -473,6 +495,7 @@ fn planificar_union(
         clave: kv,
         barrido,
         movidas,
+        cedidas,
         retirada,
         resumen,
     })
@@ -511,9 +534,60 @@ pub fn unir(
         if let Some(k) = &plan.retirada {
             meta::borrar(t, &clave_de_lista(k))?;
         }
+        for (clave, lista) in &plan.cedidas {
+            guardar_movidas(t, clave, lista)?;
+        }
         guardar_movidas(t, &plan.clave, &plan.movidas)?;
         guardar_registro(t, &plan.nombres)?;
         Ok(plan.resumen)
+    })
+}
+
+/// Lleva a su nombre actual las filas que sigan con uno antiguo y dice cuántas eran. Las deja ahí un
+/// programa anterior a las uniones que use la misma base; sin recogerlas no saldrían con ninguno de
+/// los dos nombres. Si no hay ninguna, no escribe.
+///
+/// # Errors
+///
+/// Los de [`unir`].
+pub fn recoger_rezagadas(almacen: &mut Almacen) -> Result<usize, ErrorAlmacen> {
+    let pendientes = almacen.leer(|l| {
+        let nombres = leer_nombres(l)?;
+        if nombres.por_clave.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut consultas = vec![NOMBRES_DE_MEMORIAS];
+        if tiene_vida_de_pendientes(l.conexion())? {
+            consultas.push(NOMBRES_DE_CERRADOS);
+        }
+        let mut rezagados = BTreeSet::new();
+        for sql in consultas {
+            let escritos = l
+                .conexion()
+                .preparar(sql)?
+                .filas(&[], |f| String::leer(f, 0))?;
+            rezagados.extend(
+                escritos
+                    .iter()
+                    .filter_map(|n| clave_de_ambito(Some(n)))
+                    .filter(|k| nombres.por_clave.contains_key(k)),
+            );
+        }
+        Ok(nombres
+            .por_clave
+            .into_iter()
+            .filter(|(k, _)| rezagados.contains(k))
+            .map(|(_, u)| u)
+            .collect())
+    })?;
+    if pendientes.is_empty() {
+        return Ok(0);
+    }
+    almacen.escribir(|t| {
+        pendientes.iter().try_fold(0, |total, u| {
+            let r = unir(t, &u.viejo, &u.nuevo)?;
+            Ok(total + r.memorias + r.pendientes + r.cerrados)
+        })
     })
 }
 

@@ -31,6 +31,7 @@ use super::oidos::{Oido, RegistroOidos};
 use crate::almacen::id::IdMemoria;
 use crate::almacen::memorias::borrar;
 use crate::almacen::modelo::PendienteVencida;
+use crate::almacen::nombres_proyecto::NombresDeProyecto;
 use crate::almacen::pendientes::{despertares_vencidos, limpiar_despertar, proximo_despertar};
 use crate::compat_js::ZonaHoraria;
 use crate::error::ErrorAlmacen;
@@ -70,6 +71,8 @@ pub trait Destinos {
 pub struct OidosConLimite<'a> {
     /// Los oídos vivos.
     pub oidos: &'a RegistroOidos,
+    /// Los nombres de proyecto unidos: el aviso puede llevar otro nombre que el del oído.
+    pub nombres: NombresDeProyecto,
     /// Tope de cada entrega.
     pub limite: Duration,
 }
@@ -77,7 +80,7 @@ pub struct OidosConLimite<'a> {
 impl Destinos for OidosConLimite<'_> {
     type Destino = Oido;
     fn buscar(&self, session_id: Option<&str>, scope: Option<&str>) -> Option<Oido> {
-        self.oidos.buscar(session_id, scope)
+        self.oidos.buscar(session_id, scope, &self.nombres)
     }
     fn sesion<'d>(&self, d: &'d Oido) -> &'d str {
         &d.session_id

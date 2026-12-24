@@ -13,7 +13,6 @@
 //! Puerta pública: [`registrar`].
 
 use super::texto_recortado;
-use crate::almacen::nombres_proyecto::nombre_vigente;
 use crate::demonio::oidos::EstadoAlta;
 use crate::demonio::reparto::{Peticion, Resultado};
 use crate::error::ErrorTuberia;
@@ -23,17 +22,10 @@ use crate::json::{objeto, Valor};
 ///
 /// # Errors
 ///
-/// [`ErrorTuberia::BadRequest`] si falta `params.session_id`; [`ErrorTuberia::Internal`] si no se
-/// pueden leer las uniones de nombres.
+/// [`ErrorTuberia::BadRequest`] si falta `params.session_id`.
 pub fn registrar(p: &Peticion) -> Resultado {
-    let dado = texto_recortado(p.params.campo("client_scope"));
+    let scope = texto_recortado(p.params.campo("client_scope"));
     let session_id = sesion_de(p)?;
-    // Los avisos programados llevan el nombre vigente: el oído tiene que casar con él.
-    let scope = p
-        .estado
-        .base
-        .con(|a| a.leer(|l| nombre_vigente(l, dado.as_deref())))
-        .map_err(|e| ErrorTuberia::Internal(e.mensaje_cliente()))?;
     let estado = p.estado.oidos.registrar(
         session_id,
         scope.clone(),

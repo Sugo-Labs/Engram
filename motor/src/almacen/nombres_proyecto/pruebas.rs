@@ -111,6 +111,12 @@ fn unir_mueve_las_filas_sin_tocar_fechas_ni_huellas_y_deja_el_traspaso() {
         .escribir(|t| guardar_handoff(t, "a medias", None, Some("Cajón")))
         .unwrap()
         .id;
+    // Otra fecha que la del reloj de las pruebas, que está parado: si unir pusiera la suya, se vería.
+    sql(&mut a, "UPDATE memories SET updated_at = 1000 + id");
+    sql(
+        &mut a,
+        "UPDATE pendientes_cerradas SET updated_at = 2000 + id",
+    );
     let antes = foto(&mut a);
 
     let previsto = a.leer(|l| prever_union(l, "Cajón", "Suite")).unwrap();
@@ -201,6 +207,53 @@ fn una_fila_cambiada_a_mano_es_de_la_union_que_la_mueve_despues() {
     assert_eq!(ambito_de(&mut a, fila), "D");
     assert_eq!(separados(&mut a, "A").memorias, 0);
     assert_eq!(ambito_de(&mut a, fila), "D");
+}
+
+/// La fila movida a mano acaba otra vez en el nombre de la primera unión: es de la segunda y vuelve
+/// al nombre que se le puso, se separe antes la que se separe.
+#[test]
+fn una_fila_esta_en_la_lista_de_una_sola_union() {
+    for primero in ["A", "Z"] {
+        let c = Carpeta::nueva();
+        let mut a = almacen_vacio(&c);
+        let fila = memoria(&mut a, "movida a mano", "A");
+        let otra = memoria(&mut a, "la otra", "A");
+        unidos(&mut a, "A", "B");
+        sql(
+            &mut a,
+            "UPDATE memories SET project_scope = 'Z' WHERE trigger = 'movida a mano'",
+        );
+        unidos(&mut a, "Z", "B");
+        assert_eq!(separados(&mut a, primero).memorias, 1, "{primero}");
+        separados(&mut a, if primero == "A" { "Z" } else { "A" });
+        assert_eq!(ambito_de(&mut a, fila), "Z", "{primero}");
+        assert_eq!(ambito_de(&mut a, otra), "A", "{primero}");
+    }
+}
+
+#[test]
+fn se_recoge_lo_que_escribe_con_el_nombre_viejo_un_programa_anterior() {
+    let c = Carpeta::nueva();
+    let mut a = almacen_vacio(&c);
+    let vieja = memoria(&mut a, "de siempre", "A");
+    assert_eq!(recoger_rezagadas(&mut a).unwrap(), 0);
+    unidos(&mut a, "A", "B");
+    assert_eq!(recoger_rezagadas(&mut a).unwrap(), 0);
+
+    let nueva = memoria(&mut a, "del programa anterior", "B");
+    let hecho = cerrado(&mut a, "cerrado con él", "B");
+    sql(
+        &mut a,
+        "UPDATE memories SET project_scope = 'a' WHERE trigger = 'del programa anterior'",
+    );
+    sql(&mut a, "UPDATE pendientes_cerradas SET project_scope = 'A'");
+    assert_eq!(recoger_rezagadas(&mut a).unwrap(), 2);
+    for id in [vieja, nueva, hecho] {
+        assert_eq!(ambito_de(&mut a, id), "B");
+    }
+    assert_eq!(recoger_rezagadas(&mut a).unwrap(), 0);
+    let r = separados(&mut a, "A");
+    assert_eq!((r.memorias, r.cerrados), (2, 1));
 }
 
 #[test]

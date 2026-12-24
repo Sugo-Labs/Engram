@@ -451,22 +451,23 @@ fn el_reloj_de_toques_despierta_al_oido() {
     let (texto, pendiente) = toque(&mut tarde);
     assert!(texto.contains("Enviar la factura"), "{texto}");
     assert_eq!(pendiente, id as f64);
-    // 3. El oído de un nombre unido se registra con el vigente, que es el que llevan los avisos.
-    let (mut almacen, _) = Almacen::abrir(Opciones::nuevas(&a.bd)).unwrap();
-    almacen.escribir(|t| unir(t, "Antiguo", "Vigente")).unwrap();
-    drop(almacen);
+    // 3. Un oído que ya escuchaba con un nombre que después se une recibe lo que vence en el vigente.
     let mut unido = a.cruda_autenticada();
-    let r = unido.llamar(
+    unido.llamar(
         1.0,
         "oido.registrar",
         json(r#"{"session_id":"S-unido","client_scope":"antiguo"}"#),
     );
-    assert_eq!(
-        r.campo("result")
-            .and_then(|x| x.campo("scope"))
-            .and_then(Valor::como_texto),
-        Some("Vigente"),
-        "{r:?}"
+    let (mut almacen, _) = Almacen::abrir(Opciones::nuevas(&a.bd)).unwrap();
+    almacen.escribir(|t| unir(t, "Antiguo", "Vigente")).unwrap();
+    drop(almacen);
+    let args = format!(
+        r#"{{"op":"add","action":"Regar las plantas","cue_kind":"time","due_at":{},"wake":true,"project_scope":"Vigente"}}"#,
+        ahora_ms() + 300
     );
+    let (t, error) = herramienta(&mut c, 4.0, "S1", "pending", &args);
+    assert!(!error, "{t}");
+    let (texto, _) = toque(&mut unido);
+    assert!(texto.contains("Regar las plantas"), "{texto}");
     assert!(!a.log().contains("[reloj-toques]"), "{}", a.log());
 }

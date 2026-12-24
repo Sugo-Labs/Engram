@@ -20,6 +20,7 @@
 
 use super::estado::Estado;
 use super::reloj_toques::{Entrega, OidosConLimite};
+use crate::almacen::nombres_proyecto::{leer_nombres, NombresDeProyecto};
 use crate::compat_js::{ahora_ms, ZonaHoraria};
 use crate::tuberia::extremo::carpeta_de_los_hooks;
 use crate::tuberia::ContextoRutas;
@@ -61,6 +62,18 @@ impl Estado {
         self.temporizador_toques.detener();
     }
 
+    /// Los nombres de proyecto unidos. Si no se pueden leer se registra y se sigue sin ellos: el
+    /// aviso aún llega a su sesión exacta y a quien use el mismo nombre.
+    pub(super) fn nombres_de_proyecto(&self) -> NombresDeProyecto {
+        self.base.con(|a| a.leer(leer_nombres)).unwrap_or_else(|e| {
+            self.log(&format!(
+                "[reloj-toques] no pude leer los nombres de proyecto unidos (no crítico): {}",
+                e.mensaje_cliente()
+            ));
+            NombresDeProyecto::default()
+        })
+    }
+
     /// Vencido el temporizador: entrega lo vencido y rearma.
     pub(super) fn vencer_toques(&self) {
         if !self.toques_activos() {
@@ -72,6 +85,7 @@ impl Estado {
         );
         let destinos = OidosConLimite {
             oidos: &self.oidos,
+            nombres: self.nombres_de_proyecto(),
             limite: self.opciones.limites.tiempo_escritura,
         };
         let entrega = Entrega {

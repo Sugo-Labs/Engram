@@ -20,6 +20,7 @@
 
 use super::opciones::Opciones;
 use super::registro::Registro;
+use crate::almacen::nombres_proyecto::recoger_rezagadas;
 use crate::almacen::{Almacen, ModoAlmacen, Opciones as OpcionesAlmacen};
 use crate::error::{ErrorAlmacen, ErrorDemonio};
 use crate::herramientas::Base;
@@ -90,6 +91,17 @@ impl BaseDelDemonio {
         }
         for aviso in &apertura.avisos {
             registro.escribir(&format!("[engramd] aviso del almacén: {aviso}"));
+        }
+        // Un fallo aquí no impide servir: esas filas siguen en la base y se reintenta al arrancar.
+        match recoger_rezagadas(&mut almacen) {
+            Ok(0) => {}
+            Ok(n) => registro.escribir(&format!(
+                "[engramd] {n} filas que seguían con un nombre de proyecto antiguo han pasado al actual"
+            )),
+            Err(e) => registro.escribir(&format!(
+                "[engramd] aviso: no se pudieron recoger las filas con un nombre de proyecto antiguo: {}",
+                e.mensaje_cliente()
+            )),
         }
         Ok(Self {
             almacen: Mutex::new(Some(almacen)),
@@ -168,6 +180,45 @@ mod pruebas {
             "{}",
             log(&c)
         );
+    }
+
+    /// Caza: un programa anterior a las uniones deja filas con el nombre viejo, que no saldrían con
+    /// ninguno de los dos nombres.
+    #[test]
+    fn al_arrancar_recoge_lo_que_sigue_con_un_nombre_de_proyecto_antiguo() {
+        use crate::almacen::memorias::{alta, NuevaMemoria};
+        use crate::almacen::nombres_proyecto::unir;
+        let c = Carpeta::nueva();
+        let base = BaseDelDemonio::abrir(&opciones(&c, &[]), &registro(&c)).unwrap();
+        base.con(|a| {
+            a.escribir(|t| {
+                alta(
+                    t,
+                    &NuevaMemoria {
+                        trigger: "una".to_owned(),
+                        lesson: "lección".to_owned(),
+                        project_scope: Some("Viejo".to_owned()),
+                        vector: crate::almacen::pruebas_comunes::vector_de_semilla(
+                            1,
+                            crate::almacen::PERFIL_POR_DEFECTO.dimension,
+                        ),
+                        ..Default::default()
+                    },
+                )?;
+                unir(t, "Viejo", "Nuevo")?;
+                t.conexion()
+                    .preparar("UPDATE memories SET project_scope = 'Viejo'")?
+                    .ejecutar(&[])?;
+                Ok(())
+            })
+        })
+        .unwrap();
+        drop(base);
+        let aviso = "1 filas que seguían con un nombre de proyecto antiguo";
+        drop(BaseDelDemonio::abrir(&opciones(&c, &[]), &registro(&c)).unwrap());
+        assert_eq!(log(&c).matches(aviso).count(), 1, "{}", log(&c));
+        drop(BaseDelDemonio::abrir(&opciones(&c, &[]), &registro(&c)).unwrap());
+        assert_eq!(log(&c).matches(aviso).count(), 1, "{}", log(&c));
     }
 
     #[test]
