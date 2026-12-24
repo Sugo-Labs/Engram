@@ -11,6 +11,7 @@ use super::entradas::Ambito;
 use super::estilo_ruta::norm_path;
 use super::inventario_node::{inventariar, Alcance};
 use super::opciones::Opciones;
+use super::orden_en_path::orden;
 use super::plan::planificar;
 use super::plan_retirada;
 use super::pruebas_node::{aplicar, copias, entrada_node, escribir_en, js, una, Maquina};
@@ -37,6 +38,8 @@ fn un_json_roto_solo_cuenta_si_menciona_el_origen_y_el_ejecutable_va_primero() {
     let plan = m.plan_node(Ambito::Global);
     assert_eq!(plan.len(), 1);
     assert!(plan[0].tipo == Tipo::Manual && plan[0].descripcion.contains("no se puede leer"));
+    let repetir = format!("repite {}.", orden(&m.entorno, "instalar --apply"));
+    assert!(plan[0].descripcion.contains(&repetir), "{plan:?}");
     escribir_en(&p1.join(".mcp.json"), "{ roto");
     assert!(m.plan_node(Ambito::Global).is_empty());
     let ws = Path::new(&m.entorno.cwd).join(".mcp.json");

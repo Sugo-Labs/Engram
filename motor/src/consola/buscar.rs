@@ -381,8 +381,12 @@ pub fn ejecutar(
         } else {
             let _ = write!(
                 out,
-                "{}Corpus vacío.{}\nUsa {}engram almacen migrar{} para sembrar la BD o llama a la tool MCP `remember` desde un cliente compatible.\n\n",
-                p.yellow, p.reset, p.cyan, p.reset
+                "{}Corpus vacío.{}\nUsa {}{}{} para sembrar la BD o llama a la tool MCP `remember` desde un cliente compatible.\n\n",
+                p.yellow,
+                p.reset,
+                p.cyan,
+                entorno.orden("almacen migrar"),
+                p.reset
             );
         }
         return 0;

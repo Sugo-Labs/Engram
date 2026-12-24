@@ -8,7 +8,9 @@
 //!
 //! Puerta pública: [`Accion`], [`Cierre`], [`Efecto`], [`Plan`], [`Tipo`].
 
+use super::entorno::Entorno;
 use super::hooks_claude::{DecisionToque, DefinicionHook};
+use super::orden_en_path::orden;
 use super::respaldo::Calculo;
 
 /// Qué hace una acción sobre su ruta (el `kind` de Node).
@@ -302,6 +304,7 @@ impl Accion {
     /// acción; si el fichero no se puede leer y menciona esta instalación, la acción es
     /// [`Accion::retenida`].
     pub fn de_retirada(
+        entorno: &Entorno,
         titulo: &str,
         ruta: &str,
         descripcion: &str,
@@ -317,7 +320,9 @@ impl Accion {
                 descripcion: descripcion.to_string(),
                 efecto,
             }),
-            Calculo::Ilegible { causa, bin } => Some(Accion::retenida(titulo, ruta, &causa, &bin)),
+            Calculo::Ilegible { causa, bin } => {
+                Some(Accion::retenida(entorno, titulo, ruta, &causa, &bin))
+            }
         }
     }
 
@@ -329,9 +334,10 @@ impl Accion {
     /// raíz de 3 y 4): `~/.claude.json` ilegible salía como un «revisar a mano» que contaba como
     /// bien (se borraba el motor con el registro vivo), y cualquier otro ilegible bloqueaba aunque
     /// no tuviera nada nuestro.
-    pub fn retenida(titulo: &str, ruta: &str, causa: &str, bin: &str) -> Accion {
+    pub fn retenida(entorno: &Entorno, titulo: &str, ruta: &str, causa: &str, bin: &str) -> Accion {
         let motivo = format!(
-            "{ruta} no se puede leer ({causa}) y menciona esta instalación ({bin}): no se toca. Quita a mano de ese fichero lo que apunta a {bin} (o arréglalo) y repite engram desinstalar --apply; hasta entonces no se borran el motor ni tus datos."
+            "{ruta} no se puede leer ({causa}) y menciona esta instalación ({bin}): no se toca. Quita a mano de ese fichero lo que apunta a {bin} (o arréglalo) y repite {}; hasta entonces no se borran el motor ni tus datos.",
+            orden(entorno, "desinstalar --apply")
         );
         Accion {
             titulo: titulo.to_string(),

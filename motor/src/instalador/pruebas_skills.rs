@@ -6,6 +6,7 @@
 use super::accion::{Accion, Tipo};
 use super::enlace::crear_enlace_de_carpeta;
 use super::estilo_ruta::norm_path;
+use super::orden_en_path::orden;
 use super::plan_retirada;
 use super::pruebas_node::{aplicar, escribir_en, Maquina};
 use super::skills::{planificar_incrustadas, planificar_retirada_incrustadas};
@@ -120,6 +121,8 @@ fn lo_del_usuario_no_se_toca_y_se_enseña_a_mano() {
     let acciones = plan(&m);
     assert_eq!(acciones.len(), 2, "{acciones:?}");
     assert_eq!(acciones[1].tipo, Tipo::Manual);
+    let repetir = format!("repite {}", orden(&m.entorno, "instalar --apply"));
+    assert!(acciones[1].descripcion.ends_with(&repetir), "{acciones:?}");
     assert_eq!(
         norm_path(&acciones[1].ruta),
         norm_path(&enlace_global(&m).to_string_lossy())

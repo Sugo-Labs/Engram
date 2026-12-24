@@ -415,6 +415,7 @@ pub fn planificar_retirada(entorno: &Entorno) -> Vec<Accion> {
         }
     }
     acciones.extend(Accion::de_retirada(
+        entorno,
         TITULO_RETIRADA,
         &ruta,
         "quitar el bloque «engram-bootloader»; los bloques de otros plugins no se tocan (copia previa a .bak-<fecha>)",

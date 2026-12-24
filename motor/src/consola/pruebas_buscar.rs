@@ -11,10 +11,11 @@
 use std::path::Path;
 
 use super::buscar;
-use crate::almacen::consola::banco::{correr, estado_de, igual, Banco};
+use crate::almacen::consola::banco::{con_raiz_de_prueba, correr, estado_de, igual, Banco};
 use crate::almacen::diferencial::estado::{diferencias, Estado};
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::SinEmbebedor;
+use crate::instalador::orden_en_path::orden_del_proceso;
 use crate::recall::FuenteDeConsulta;
 
 fn traducir(a: &str) -> String {
@@ -103,6 +104,25 @@ fn buscar_da_lo_mismo_que_search_js() {
         let d = diferencias(&node, &estado_de(&ruta));
         assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);
     }
+}
+
+/// Con el corpus vacío, la orden que se pide teclear viene de su dueño.
+#[test]
+fn buscar_sin_memorias_dicta_la_orden_tal_como_se_teclea_en_este_equipo() {
+    let banco = Banco::cargar();
+    let (carpeta, ruta) = banco.montar_base("vacia");
+    let (_, out, err) = con_raiz_de_prueba(
+        &crate::config::Config::default(),
+        carpeta.ruta(),
+        1_780_003_600_000,
+        &SinEmbebedor,
+        &SinEmbebedor,
+        |entorno, out, err| {
+            buscar::ejecutar(&con_db(&ruta, &["algo".to_owned()]), entorno, out, err)
+        },
+    );
+    let migrar = orden_del_proceso(carpeta.ruta(), "almacen migrar");
+    assert!(out.contains(&format!("Usa {migrar} para")), "{out}{err}");
 }
 
 #[test]

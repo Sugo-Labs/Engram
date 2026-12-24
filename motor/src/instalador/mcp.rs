@@ -671,6 +671,7 @@ pub(super) fn planificar_retirada_en(
         }
     }
     acciones.extend(Accion::de_retirada(
+        entorno,
         titulo,
         ruta,
         "quitar la entrada «engram» de esta instalación; los demás servidores no se tocan (copia previa a .bak-<fecha>)",
@@ -709,6 +710,7 @@ pub fn planificar_retirada_de_usuario(entorno: &Entorno) -> Vec<Accion> {
             let bin = entorno.bin();
             if menciona_la_instalacion(&leer_texto_laxo(&usuario), &bin) {
                 acciones.push(Accion::retenida(
+                    entorno,
                     "Registro MCP de nivel usuario",
                     &usuario,
                     "no es un JSON legible",

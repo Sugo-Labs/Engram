@@ -107,8 +107,13 @@ fn json_listado(cuentas: &[ConteoDeTopic], clusters: &[ClusterDeTopics]) -> Valo
     ])
 }
 
-/// Texto humano del listado (acaba en un solo salto de línea, como el de Node).
-fn texto_listado(cuentas: &[ConteoDeTopic], clusters: &[ClusterDeTopics]) -> String {
+/// Texto humano del listado (acaba en un solo salto de línea, como el de Node). `fusionar` es cómo
+/// se teclea `engram almacen topics --fusionar` en este equipo.
+fn texto_listado(
+    cuentas: &[ConteoDeTopic],
+    clusters: &[ClusterDeTopics],
+    fusionar: &str,
+) -> String {
     let mut o: Vec<String> = vec![
         String::new(),
         "🏷️ SUGO Engram — topics · distribución y clusters de casi-duplicados".to_owned(),
@@ -157,10 +162,7 @@ fn texto_listado(cuentas: &[ConteoDeTopic], clusters: &[ClusterDeTopics]) -> Str
             // el shell expande `$(..)` y los acentos graves). No se escapa porque cada shell
             // (POSIX, PowerShell, cmd) escapa distinto: se avisa y se fusiona a mano.
             if apto_para_pegar(&t.topic) && apto_para_pegar(&cl.raiz) {
-                o.push(format!(
-                    "      engram almacen topics --fusionar \"{}\" \"{}\"",
-                    t.topic, cl.raiz
-                ));
+                o.push(format!("      {fusionar} \"{}\" \"{}\"", t.topic, cl.raiz));
             } else {
                 o.push(format!(
                     "      # «{}»: lleva caracteres que un terminal interpretaría; fusiónalo a mano",
@@ -266,7 +268,8 @@ fn trabajar(
             linea_json_sangrada(&json_listado(&cuentas, &clusters))
         )
     } else {
-        write!(out, "{}", texto_listado(&cuentas, &clusters))
+        let fusionar = entorno.orden("almacen topics --fusionar");
+        write!(out, "{}", texto_listado(&cuentas, &clusters, &fusionar))
     };
     Ok(i32::from(!clusters.is_empty()))
 }

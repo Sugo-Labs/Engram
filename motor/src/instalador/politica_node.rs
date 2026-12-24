@@ -23,6 +23,7 @@ use super::clientes_mcp::{ruta_corta, FormatoFichero, TratoCliente};
 use super::entorno::Entorno;
 use super::estilo_ruta::norm_path;
 use super::inventario_node::{Ilegible, Inventario, Lugar, Rastro};
+use super::orden_en_path::orden;
 use super::origen::Origen;
 use crate::json::{escribir, Valor};
 use std::collections::HashSet;
@@ -220,14 +221,14 @@ fn fragmento(r: &Rastro, exe: &str) -> String {
     }
 }
 
-/// El texto de un motivo para el rastro `r` (`exe`: el ejecutable de esta instalación).
-fn texto_motivo(m: &Motivo, r: &Rastro, exe: &str) -> String {
+/// El texto de un motivo para el rastro `r`, dicho para la instalación de `entorno`.
+fn texto_motivo(m: &Motivo, r: &Rastro, entorno: &Entorno) -> String {
     let raiz = &r.raiz;
     match m {
         Motivo::OtraInstalacion => format!("arranca otra instalación 4.x ({raiz}) que no es la trasladada: no se toca. Si ya no la usas, quita esa entrada «engram»."),
         Motivo::AmbitoLocal => format!("en {} Claude Code arranca la 4.x en lugar de la 5.0 (esta entrada manda sobre la de usuario). El instalador no edita ~/.claude.json: abre un terminal en esa carpeta y ejecuta  claude mcp remove engram --scope local", r.carpeta.as_deref().unwrap_or("")),
-        Motivo::Ilegible(causa) => texto_ilegible(causa, raiz),
-        Motivo::SoloAvisar => format!("{} sigue arrancando la 4.x ({raiz}). El instalador no modifica este fichero: deja la entrada «engram» así: {}", que(r), fragmento(r, exe)),
+        Motivo::Ilegible(causa) => texto_ilegible(causa, raiz, entorno),
+        Motivo::SoloAvisar => format!("{} sigue arrancando la 4.x ({raiz}). El instalador no modifica este fichero: deja la entrada «engram» así: {}", que(r), fragmento(r, &entorno.ejecutable_instalado())),
         Motivo::DentroDeLaCuatro => texto_dentro(raiz),
         Motivo::HooksSinUsuario => format!("estos hooks lanzan la 4.x ({raiz}) y los de la 5.0 no están a nivel de usuario, así que no se quitan solos: reinstala eligiendo ámbito global o quita a mano los que contienen \"{raiz}/bin/hook-\"."),
         Motivo::AjustesVscode => format!("estos ajustes de VS Code arrancan la 4.x ({raiz}): quita la entrada «engram» de «claude.mcp.servers»."),
@@ -241,8 +242,8 @@ fn texto_dentro(raiz: &str) -> String {
 }
 
 /// Texto de un fichero ilegible que menciona la 4.x `raiz`.
-fn texto_ilegible(causa: &str, raiz: &str) -> String {
-    format!("no se puede leer ({causa}) y menciona la 4.x ({raiz}): no se toca. Arréglalo o quita la entrada «engram» y repite engram instalar --apply.")
+fn texto_ilegible(causa: &str, raiz: &str, entorno: &Entorno) -> String {
+    format!("no se puede leer ({causa}) y menciona la 4.x ({raiz}): no se toca. Arréglalo o quita la entrada «engram» y repite {}.", orden(entorno, "instalar --apply"))
 }
 
 /// Título de un aviso.
@@ -300,7 +301,6 @@ pub fn planificar(
     origen: Option<&Origen>,
     cx: &ContextoPlan,
 ) -> Vec<Accion> {
-    let exe = entorno.ejecutable_instalado();
     let mut acciones = Vec::new();
     let mut vistos = HashSet::new();
     for r in &inventario.rastros {
@@ -315,7 +315,7 @@ pub fn planificar(
                 }
             }
             (Trato::Manual(m), _) => {
-                let texto = texto_motivo(&m, r, &exe);
+                let texto = texto_motivo(&m, r, entorno);
                 if vistos.insert(format!("{}\n{texto}", norm_path(&r.ruta))) {
                     acciones.push(aviso(&que(r), &r.ruta, &texto));
                 }
@@ -327,7 +327,7 @@ pub fn planificar(
     for i in &inventario.ilegibles {
         let texto = match trato_ilegible(i, origen, cx) {
             None => continue,
-            Some(Motivo::Ilegible(causa)) => texto_ilegible(&causa, raiz),
+            Some(Motivo::Ilegible(causa)) => texto_ilegible(&causa, raiz, entorno),
             Some(_) => texto_dentro(raiz),
         };
         acciones.push(aviso(QUE_ILEGIBLE, &i.ruta, &texto));

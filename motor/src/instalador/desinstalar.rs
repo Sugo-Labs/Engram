@@ -1266,6 +1266,11 @@ mod pruebas {
             texto.contains("no se puede leer (no es un JSON legible) y menciona esta instalación"),
             "{texto}"
         );
+        let repetir = format!(
+            "repite {}; hasta entonces",
+            orden(&e, "desinstalar --apply")
+        );
+        assert!(texto.contains(&repetir), "{texto}");
         assert!(texto.contains(&e.bin()), "{texto}");
         assert!(
             texto.contains("Desinstalación detenida antes de borrar el motor"),

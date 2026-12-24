@@ -37,6 +37,7 @@ use super::enlace::{crear_enlace_de_carpeta, retirar_enlace};
 use super::entorno::Entorno;
 use super::error::ErrorInstalador;
 use super::estilo_ruta::{norm_path, resolver};
+use super::orden_en_path::orden;
 use crate::compat_js::nombres_de_carpeta;
 use crate::escritura_atomica;
 use crate::lectura_acotada::{leer_acotado, TOPE_CONFIGURACION};
@@ -281,7 +282,7 @@ pub fn planificar_incrustadas(entorno: &Entorno) -> Vec<Accion> {
             acciones.push(Accion::manual(
                 "Skills de Engram (~/.claude/skills)",
                 &enlace,
-                &format!("«{nombre}» ya existe y no es un enlace a una skill de Engram (una carpeta tuya o un enlace a otra cosa): no se toca; si quieres la de Engram, quítala y repite engram instalar --apply"),
+                &format!("«{nombre}» ya existe y no es un enlace a una skill de Engram (una carpeta tuya o un enlace a otra cosa): no se toca; si quieres la de Engram, quítala y repite {}", orden(entorno, "instalar --apply")),
             ));
         }
     }

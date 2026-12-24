@@ -9,11 +9,12 @@
 use std::path::Path;
 
 use super::{ejecutar_con, Entorno};
-use crate::almacen::consola::banco::{igual, Banco};
+use crate::almacen::consola::banco::{con_raiz_de_prueba, igual, Banco};
 use crate::almacen::diferencial::estado::{diferencias, Estado};
 use crate::almacen::diferencial::jugador::{fijar_reloj, reloj_del_arnes};
 use crate::almacen::{Almacen, ModoAlmacen, Opciones};
 use crate::colores::Paleta;
+use crate::instalador::orden_en_path::orden_del_proceso;
 
 fn traducir(args: &[String], db: &Path) -> Vec<String> {
     // `--db` va ANTES: `--fusionar` consume los dos operandos que le siguen, sean lo que sean.
@@ -98,6 +99,24 @@ fn topics_da_lo_mismo_que_topics_js() {
         let d = diferencias(&node, &estado_de(&ruta));
         assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);
     }
+}
+
+/// Las líneas de fusión se pegan en el terminal: con `engram` fuera del PATH dan la ruta completa.
+#[test]
+fn topics_dicta_la_fusion_tal_como_se_teclea_en_este_equipo() {
+    let banco = Banco::cargar();
+    let (carpeta, ruta) = banco.montar_base("topics");
+    let args = traducir(&[], &ruta);
+    let (_, out, err) = con_raiz_de_prueba(
+        &crate::config::Config::default(),
+        carpeta.ruta(),
+        1_780_003_600_000,
+        &crate::herramientas::SinEmbebedor,
+        &crate::herramientas::SinEmbebedor,
+        |entorno, out, err| ejecutar_con(&args, entorno, out, err),
+    );
+    let fusionar = orden_del_proceso(carpeta.ruta(), "almacen topics --fusionar");
+    assert!(out.contains(&format!("      {fusionar} \"")), "{out}{err}");
 }
 
 #[test]

@@ -23,6 +23,7 @@ use super::error::ErrorInstalador;
 use super::hooks_claude::{
     hooks_de_usuario_puestos, migrar_status_line, retirar_hooks_de_origen, ruta_settings,
 };
+use super::orden_en_path::orden;
 use super::origen::Origen;
 use super::respaldo::{escribir_json_con_formato, examinar_json, Examen};
 use crate::json::Valor;
@@ -47,8 +48,9 @@ pub(super) fn aplicar(
     // (puestos en esta pasada o ya presentes) y, si no están, se retienen y se dice.
     if !hooks_de_usuario_puestos(cx.entorno) {
         return Err(ErrorInstalador::Manual(format!(
-            "no se quitan los hooks de la 4.x de {ruta}: los de la 5.0 no están en tus ajustes de usuario ({}) y el proyecto se quedaría sin ninguno. Corrige el paso de los hooks de Claude Code y repite engram instalar --apply.",
-            ruta_settings(cx.entorno, Ambito::Global, "")
+            "no se quitan los hooks de la 4.x de {ruta}: los de la 5.0 no están en tus ajustes de usuario ({}) y el proyecto se quedaría sin ninguno. Corrige el paso de los hooks de Claude Code y repite {}.",
+            ruta_settings(cx.entorno, Ambito::Global, ""),
+            orden(cx.entorno, "instalar --apply")
         )));
     }
     let quitados = retirar_hooks_de_origen(ruta, &mut ajustes, origen)?;

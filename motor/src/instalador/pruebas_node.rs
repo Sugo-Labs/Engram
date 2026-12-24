@@ -9,6 +9,7 @@ use super::deteccion::detectar;
 use super::entorno::{Entorno, Reloj};
 use super::entradas::{Ambito, Entradas};
 use super::estilo_ruta::norm_path;
+use super::orden_en_path::orden;
 use super::plan::planificar;
 use crate::json::{escribir, leer, Valor};
 use crate::relevo::sello::{self, Sello};
@@ -550,7 +551,11 @@ fn sin_los_hooks_de_usuario_puestos_los_del_proyecto_se_retienen() {
     assert_eq!(r.errores, 1, "{salida}");
     assert!(
         salida.contains("no se quitan los hooks de la 4.x")
-            && salida.contains("el proyecto se quedaría sin ninguno"),
+            && salida.contains("el proyecto se quedaría sin ninguno")
+            && salida.contains(&format!(
+                "repite {}.",
+                orden(&m.entorno, "instalar --apply")
+            )),
         "{salida}"
     );
     assert_eq!(std::fs::read_to_string(&ajustes).unwrap(), texto);

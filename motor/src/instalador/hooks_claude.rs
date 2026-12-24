@@ -809,6 +809,7 @@ fn retirar_de_ajustes(
 pub fn planificar_retirada(entorno: &Entorno, ruta: &str) -> Option<Accion> {
     let bin = entorno.bin();
     Accion::de_retirada(
+        entorno,
         "Hooks y línea de estado de Claude Code",
         ruta,
         "quitar los hooks de engram (engram hook …) y la línea de estado de esta instalación; los hooks y ajustes del usuario no se tocan (copia previa a .bak-<fecha>)",
