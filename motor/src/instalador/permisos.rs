@@ -155,20 +155,12 @@ mod pruebas {
         std::fs::create_dir_all(&dir).unwrap();
         let d = dir.to_string_lossy().into_owned();
         let entorno = Entorno {
-            plataforma: crate::tuberia::Plataforma::actual(),
             home: d.clone(),
             cwd: d.clone(),
             cwd_origen: d.clone(),
             raiz: d,
-            variables: Default::default(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         };
         let ruta = dir.join("settings.json");
         let original =

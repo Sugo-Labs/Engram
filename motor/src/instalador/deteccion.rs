@@ -236,14 +236,11 @@ pub fn detectar(entorno: &Entorno) -> Deteccion {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::instalador::entorno::Reloj;
-    use crate::tuberia::Plataforma;
 
     fn entorno(vars: &[(&str, &str)]) -> Entorno {
         let base = std::env::temp_dir().join(format!("engram-det-{}", std::process::id()));
         let b = base.to_string_lossy().into_owned();
         Entorno {
-            plataforma: Plataforma::actual(),
             home: format!("{b}-home-inexistente"),
             cwd: format!("{b}-cwd-inexistente"),
             cwd_origen: format!("{b}-cwd-inexistente"),
@@ -252,14 +249,8 @@ mod pruebas {
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

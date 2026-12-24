@@ -21,7 +21,7 @@ use crate::almacen::pruebas_comunes::Carpeta;
 use crate::config::Config;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::instalador::consola::Consola;
-use crate::instalador::entorno::{Entorno, Reloj};
+use crate::instalador::entorno::Entorno;
 use crate::red::http::Opciones as OpcionesRed;
 use crate::tuberia::Plataforma;
 use std::collections::HashMap;
@@ -95,13 +95,8 @@ impl Escenario {
                 .into_owned(),
             raiz,
             variables,
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             version: "0.0.0-prueba".to_owned(),
+            ..Entorno::de_prueba()
         }
     }
 }

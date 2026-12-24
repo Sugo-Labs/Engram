@@ -557,20 +557,12 @@ mod pruebas_retirada {
     fn entorno(base: &std::path::Path) -> Entorno {
         let s = |p: &str| base.join(p).to_string_lossy().into_owned();
         Entorno {
-            plataforma: crate::tuberia::Plataforma::actual(),
             home: s("home"),
             cwd: s("ws"),
             cwd_origen: s("ws"),
             raiz: s("raiz"),
-            variables: Default::default(),
             reloj: crate::instalador::entorno::Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

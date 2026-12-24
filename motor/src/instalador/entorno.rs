@@ -156,6 +156,33 @@ impl Entorno {
         self.unir(&[&self.raiz, "bin", self.nombre_ejecutable()])
     }
 
+    /// Base de los entornos de prueba: cada prueba dice solo lo suyo con
+    /// `..Entorno::de_prueba()`. Nada de lo que trae toca el equipo real: las carpetas cuelgan de una
+    /// temporal que no se crea y ningún mundo exterior es el de producción.
+    #[cfg(test)]
+    pub(crate) fn de_prueba() -> Self {
+        let nada = std::env::temp_dir()
+            .join("engram-entorno-de-prueba")
+            .to_string_lossy()
+            .into_owned();
+        Self {
+            plataforma: Plataforma::actual(),
+            home: nada.clone(),
+            cwd: nada.clone(),
+            cwd_origen: nada.clone(),
+            raiz: nada,
+            variables: HashMap::new(),
+            reloj: Reloj::Sistema,
+            ejecutor_claude: Box::new(|_| None),
+            sonda_gpu: Box::new(Sondeo::default),
+            nombre_corto: Box::new(|_| None),
+            editores: MundoEditores::de_prueba(),
+            path_usuario: MundoPath::de_prueba(),
+            exe_actual: String::new(),
+            version: "0.0.0".into(),
+        }
+    }
+
     /// Entorno del proceso en marcha. `raiz` es la raíz de la instalación ya resuelta por quien
     /// llama (la deducción por marcador vive en [`crate::rutas`]).
     ///
@@ -245,13 +272,9 @@ mod pruebas {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
             reloj: Reloj::escalonado(1000, 5),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: "/r/bin/engram".into(),
             version: "1.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

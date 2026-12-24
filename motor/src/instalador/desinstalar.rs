@@ -509,7 +509,6 @@ mod pruebas {
     use crate::instalador::entorno::Reloj;
     use crate::servicio::doble::SistemaFalso;
     use crate::servicio::{crear, Definicion, OrdenLanzada, PlataformaServicio};
-    use crate::tuberia::Plataforma;
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
@@ -555,20 +554,14 @@ mod pruebas {
         )
         .unwrap();
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: s(&home),
             cwd: s(&ws),
             cwd_origen: s(&ws),
             raiz: s(&raiz),
-            variables: Default::default(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: s(&exe),
             version: "9.9.9".into(),
+            ..Entorno::de_prueba()
         };
         (entorno, base)
     }

@@ -635,16 +635,11 @@ mod pruebas {
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
             sonda_gpu: Box::new(move || {
                 cuenta.set(cuenta.get() + 1);
                 sondeo.clone()
             }),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         };
         (entorno, dir, llamadas)
     }

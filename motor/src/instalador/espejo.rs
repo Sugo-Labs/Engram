@@ -184,7 +184,6 @@ mod pruebas {
     use super::*;
     use crate::instalador::consola::Consola;
     use crate::instalador::entorno::Reloj;
-    use crate::tuberia::Plataforma;
     use std::collections::HashMap;
 
     /// Entorno en una carpeta temporal con una base que NO es SQLite (el corpus no abre).
@@ -197,7 +196,6 @@ mod pruebas {
         std::fs::write(&base, b"esto no es una base SQLite, ni de lejos").unwrap();
         let d = dir.to_string_lossy().into_owned();
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: d.clone(),
             cwd: d.clone(),
             cwd_origen: d.clone(),
@@ -207,13 +205,7 @@ mod pruebas {
                 base.to_string_lossy().into_owned(),
             )]),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(Default::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         };
         (entorno, dir)
     }

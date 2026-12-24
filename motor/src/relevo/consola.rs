@@ -483,20 +483,13 @@ mod pruebas {
         std::fs::create_dir_all(&ws).unwrap();
         let texto = |p: &Path| p.to_string_lossy().into_owned();
         let entorno = Entorno {
-            plataforma: crate::tuberia::Plataforma::actual(),
             home: texto(&home),
             cwd: texto(&ws),
             cwd_origen: texto(&ws),
             raiz: texto(&c.fichero("raiz")),
-            variables: Default::default(),
             reloj: crate::instalador::entorno::Reloj::escalonado(0, 1),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "5.0.0".into(),
+            ..Entorno::de_prueba()
         };
         let h = buscar(&Pistas {
             entradas_de_cliente: pistas_de_clientes(&entorno).raices,

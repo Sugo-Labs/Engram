@@ -324,8 +324,6 @@ mod pruebas {
     use super::*;
     use crate::argumentos::Lectura;
     use crate::instalador::entorno::Reloj;
-    use crate::tuberia::Plataforma;
-    use std::collections::HashMap;
 
     fn a(args: &[&str]) -> Vec<String> {
         args.iter().map(|s| s.to_string()).collect()
@@ -351,20 +349,12 @@ mod pruebas {
     fn entorno_en(dir: &std::path::Path) -> Entorno {
         let d = dir.to_string_lossy().into_owned();
         Entorno {
-            plataforma: Plataforma::actual(),
             home: d.clone(),
             cwd: d.clone(),
             cwd_origen: d.clone(),
             raiz: d,
-            variables: HashMap::new(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(Default::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

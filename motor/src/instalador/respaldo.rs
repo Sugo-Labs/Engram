@@ -576,24 +576,15 @@ pub fn aplicar_retirada_json(
 mod pruebas {
     use super::*;
     use crate::instalador::entorno::Reloj;
-    use crate::tuberia::Plataforma;
 
     fn entorno(dir: &Path) -> Entorno {
         Entorno {
-            plataforma: Plataforma::actual(),
             home: dir.to_string_lossy().into_owned(),
             cwd: dir.to_string_lossy().into_owned(),
             cwd_origen: dir.to_string_lossy().into_owned(),
             raiz: dir.to_string_lossy().into_owned(),
-            variables: Default::default(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

@@ -18,10 +18,9 @@ fn ejecutar_con(args: &[String], entorno: &Entorno, out: &mut Vec<u8>, err: &mut
         }
     }
 }
-use super::entorno::{Entorno, Reloj};
+use super::entorno::Entorno;
 use crate::almacen::consola::banco::{igual, Banco};
 use crate::almacen::pruebas_comunes::Carpeta;
-use crate::tuberia::Plataforma;
 
 /// Escribe los ficheros del caso: `cwd/...` en el directorio de trabajo y `hogar/...` en el personal.
 fn escribir(cwd: &std::path::Path, hogar: &std::path::Path, archivos: &[(String, String, i64)]) {
@@ -46,20 +45,13 @@ fn detectar_da_lo_mismo_que_detect_ide() {
         std::fs::create_dir_all(&hogar).unwrap();
         escribir(&cwd, &hogar, &c.archivos);
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: hogar.display().to_string(),
             cwd: cwd.display().to_string(),
             cwd_origen: cwd.display().to_string(),
             raiz: dir.fichero("raiz").display().to_string(),
             variables: c.env.iter().filter(|(k, _)| k != "PATH").cloned().collect(),
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "0".into(),
+            ..Entorno::de_prueba()
         };
         let mut args = vec!["--detectar".to_owned()];
         args.extend(c.args.iter().cloned());
@@ -76,20 +68,12 @@ fn detectar_da_lo_mismo_que_detect_ide() {
 fn detectar_rechaza_argumentos_desconocidos() {
     let dir = Carpeta::nueva();
     let entorno = Entorno {
-        plataforma: Plataforma::actual(),
         home: dir.fichero("h").display().to_string(),
         cwd: dir.fichero("c").display().to_string(),
         cwd_origen: dir.fichero("c").display().to_string(),
         raiz: String::new(),
-        variables: Default::default(),
-        reloj: Reloj::Sistema,
-        ejecutor_claude: Box::new(|_| None),
-        sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-        nombre_corto: Box::new(|_| None),
-        editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-        path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-        exe_actual: String::new(),
         version: "0".into(),
+        ..Entorno::de_prueba()
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let args = ["--detectar".to_owned(), "--rara".to_owned()];

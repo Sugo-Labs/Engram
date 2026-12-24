@@ -3,7 +3,6 @@
 
 use super::*;
 use crate::instalador::consola::Consola;
-use crate::instalador::entorno::Reloj;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -101,14 +100,10 @@ fn entorno(
             .map(|p| ("PATH".to_string(), p.to_string()))
             .into_iter()
             .collect(),
-        reloj: Reloj::Sistema,
-        ejecutor_claude: Box::new(|_| None),
-        sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-        editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
         path_usuario: mundo,
-        nombre_corto: Box::new(|_| None),
         exe_actual: exe,
         version: "9.9.9".into(),
+        ..Entorno::de_prueba()
     }
 }
 

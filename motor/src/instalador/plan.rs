@@ -226,9 +226,7 @@ mod pruebas {
     use super::*;
     use crate::instalador::accion::{Efecto, Tipo};
     use crate::instalador::deteccion::detectar;
-    use crate::instalador::entorno::Reloj;
     use crate::instalador::entradas::Ambito;
-    use crate::tuberia::Plataforma;
 
     /// Una máquina de pruebas en una carpeta temporal con el genoma mínimo.
     fn maquina(nombre: &str, con_claude: bool) -> (Entorno, std::path::PathBuf) {
@@ -255,20 +253,14 @@ mod pruebas {
             "engram"
         }));
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: s(&home),
             cwd: s(&ws),
             cwd_origen: s(&ws),
             raiz: s(&raiz),
-            variables: Default::default(),
-            reloj: Reloj::Sistema,
             ejecutor_claude: Box::new(|_| Some("2.1.400 (Claude Code)".to_string())),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
             exe_actual: exe,
             version: "9.9.9".into(),
+            ..Entorno::de_prueba()
         };
         (entorno, base)
     }

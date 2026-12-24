@@ -645,7 +645,6 @@ mod pruebas {
     use crate::actualizador::extension::Descargada;
     use crate::instalador::consola::Consola;
     use crate::instalador::editores::{extensiones_de, EDITORES};
-    use crate::instalador::entorno::Reloj;
     use crate::instalador::lector_vsix::fabrica::vsix_de_version;
     use crate::tuberia::Plataforma;
     use std::cell::RefCell;
@@ -685,7 +684,6 @@ mod pruebas {
 
         fn entorno(&self, mundo: MundoEditores) -> Entorno {
             Entorno {
-                plataforma: Plataforma::actual(),
                 home: self.home().to_string_lossy().into_owned(),
                 cwd: String::new(),
                 cwd_origen: String::new(),
@@ -695,14 +693,9 @@ mod pruebas {
                     self.base.join("bin").to_string_lossy().into_owned(),
                 )]
                 .into(),
-                reloj: Reloj::Sistema,
-                ejecutor_claude: Box::new(|_| None),
-                sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-                nombre_corto: Box::new(|_| None),
                 editores: mundo,
-                path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-                exe_actual: String::new(),
                 version: "5.0.0".into(),
+                ..Entorno::de_prueba()
             }
         }
     }
@@ -1614,8 +1607,6 @@ mod pruebas {
 mod pruebas_reales {
     use super::*;
     use crate::instalador::editores::EDITORES;
-    use crate::instalador::entorno::Reloj;
-    use crate::tuberia::Plataforma;
 
     /// Lanzamiento REAL de `code` contra una caja aislada: valida el entrecomillado de `cmd` con una
     /// VSIX en una ruta con espacios y acentos. Se salta sola sin las dos variables de entorno:
@@ -1641,20 +1632,14 @@ mod pruebas_reales {
         std::fs::create_dir_all(&ext).unwrap();
         std::fs::create_dir_all(&ud).unwrap();
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: caja.join("home").to_string_lossy().into_owned(),
             cwd: String::new(),
             cwd_origen: String::new(),
             raiz: String::new(),
             variables: std::env::vars().collect(),
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
             editores: MundoEditores::real(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "5.0.0".into(),
+            ..Entorno::de_prueba()
         };
         let orden = localizar_orden(&entorno, &EDITORES[0]).expect("code no localizable");
         let (e, u) = (ext.to_string_lossy(), ud.to_string_lossy());

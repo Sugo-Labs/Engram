@@ -757,22 +757,15 @@ mod pruebas {
 
     /// Entorno del instalador sobre la raíz `C:\Engram`: lo mínimo para pedirle los hooks que cablearía.
     fn entorno_de_instalacion() -> crate::instalador::entorno::Entorno {
-        use crate::instalador::entorno::{Entorno, Reloj};
+        use crate::instalador::entorno::Entorno;
         Entorno {
             plataforma: crate::tuberia::Plataforma::Windows,
             home: "C:\\h".into(),
             cwd: "C:\\w".into(),
             cwd_origen: "C:\\w".into(),
             raiz: "C:\\Engram".into(),
-            variables: Default::default(),
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "1".into(),
+            ..Entorno::de_prueba()
         }
     }
 

@@ -791,7 +791,6 @@ mod pruebas {
     use super::*;
     use crate::instalador::consola::Consola;
     use crate::instalador::entorno::{EjecutorClaude, Reloj};
-    use crate::tuberia::Plataforma;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -829,20 +828,13 @@ mod pruebas {
         std::fs::create_dir_all(base.join("ws")).unwrap();
         let s = |p: &str| base.join(p).to_string_lossy().into_owned();
         let entorno = Entorno {
-            plataforma: Plataforma::actual(),
             home: s("home"),
             cwd: s("ws"),
             cwd_origen: s("ws"),
             raiz: s("raiz"),
-            variables: Default::default(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
             ejecutor_claude: ejecutor,
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         };
         (entorno, base)
     }

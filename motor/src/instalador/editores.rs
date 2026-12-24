@@ -385,12 +385,9 @@ pub fn extensiones_con_prefijo(home: &str, prefijo: &str) -> Vec<Extension> {
 mod pruebas {
     use super::*;
     #[cfg(windows)]
-    use crate::instalador::entorno::Reloj;
-
     #[cfg(windows)]
     fn entorno(home: &Path, variables: &[(&str, &str)]) -> Entorno {
         Entorno {
-            plataforma: Plataforma::actual(),
             home: home.to_string_lossy().into_owned(),
             cwd: String::new(),
             cwd_origen: String::new(),
@@ -399,14 +396,8 @@ mod pruebas {
                 .iter()
                 .map(|(k, v)| (k.to_string(), v.to_string()))
                 .collect(),
-            reloj: Reloj::Sistema,
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: super::super::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "5.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 

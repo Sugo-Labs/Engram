@@ -73,8 +73,6 @@ pub fn pistas_de_clientes(entorno: &Entorno) -> PistasDeClientes {
 mod pruebas {
     use super::*;
     use crate::instalador::entorno::{Entorno, Reloj};
-    use crate::tuberia::Plataforma;
-    use std::collections::HashMap;
     use std::path::Path;
 
     /// Entorno de juguete: `home`, `cwd` y `origen` bajo `base`, sin tocar nada real.
@@ -84,20 +82,13 @@ mod pruebas {
             std::fs::create_dir_all(d).unwrap();
         }
         Entorno {
-            plataforma: Plataforma::actual(),
             home: home.to_string_lossy().into_owned(),
             cwd: cwd.to_string_lossy().into_owned(),
             cwd_origen: origen.to_string_lossy().into_owned(),
             raiz: base.join("raiz").to_string_lossy().into_owned(),
-            variables: HashMap::new(),
             reloj: Reloj::escalonado(0, 1),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
             version: "5.0.0".to_string(),
+            ..Entorno::de_prueba()
         }
     }
 

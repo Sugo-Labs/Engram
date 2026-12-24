@@ -139,7 +139,6 @@ mod pruebas {
     use crate::instalador::entorno::Reloj;
     use crate::instalador::ordenes_propias::servidor_mcp;
     use crate::json::leer;
-    use crate::tuberia::Plataforma;
     use std::path::{Path, PathBuf};
 
     const VIEJA: &str = r#"{"command":"node","args":["C:\\viejo\\Engram\\src\\server.js"]}"#;
@@ -154,20 +153,12 @@ mod pruebas {
     fn entorno(base: &Path) -> Entorno {
         let s = |p: &str| base.join(p).to_string_lossy().into_owned();
         Entorno {
-            plataforma: Plataforma::actual(),
             home: s("home"),
             cwd: s("ws"),
             cwd_origen: s("ws"),
             raiz: s("raiz"),
-            variables: Default::default(),
             reloj: Reloj::escalonado(1_700_000_000_000, 1000),
-            ejecutor_claude: Box::new(|_| None),
-            sonda_gpu: Box::new(crate::inferencia::dispositivo::Sondeo::default),
-            nombre_corto: Box::new(|_| None),
-            editores: crate::instalador::extension_editor::MundoEditores::de_prueba(),
-            path_usuario: crate::instalador::orden_en_path::MundoPath::de_prueba(),
-            exe_actual: String::new(),
-            version: "0.0.0".into(),
+            ..Entorno::de_prueba()
         }
     }
 
