@@ -11,6 +11,9 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **Une los nombres de proyecto que son el mismo** con `engram almacen proyectos`: sus memorias y pendientes pasan a uno solo, y lo que se apunte o se busque con el nombre viejo va al nuevo.
 - Simula antes de cambiar nada (se hace con `--aplicar`) y se puede deshacer; los traspasos conservan su nombre.
 
+### Cambiado
+- El mapa del corpus ocupa todo el ancho, en el panel y en VS Code. La lista de proyectos flota en una esquina y empieza resumida: los encendidos y los más grandes. **Ver los N** la despliega entera.
+
 ### Retirado
 - **Engram ya no arranca al iniciar sesión, en Windows, macOS ni Linux.** Lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code. Las órdenes `engram servicio install` y `uninstall` ya no existen.
 - Si tenías el arranque automático, se quita solo al instalar o actualizar y se te dice. Solo se quita el de tu instalación; en Linux y macOS el demonio en marcha se reinicia al quitarlo.

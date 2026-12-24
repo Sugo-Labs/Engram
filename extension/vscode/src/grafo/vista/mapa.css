@@ -9,19 +9,26 @@ body { background: var(--vscode-editor-background, #1e1e1e); color: var(--vscode
 .gv-nota { color: var(--vscode-descriptionForeground, #9d9d9d); font-size: 0.85em; opacity: 0.85; }
 .gv-boton { background: var(--vscode-button-secondaryBackground, #3a3d41); color: var(--vscode-button-secondaryForeground, #ffffff); border: 0; padding: 4px 10px; cursor: pointer; border-radius: 2px; }
 .gv-boton:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
-.gv-cuerpo { display: flex; flex: 1; min-height: 0; }
+.gv-cuerpo { position: relative; display: flex; flex: 1; min-height: 0; }
 .gv-caja { position: relative; flex: 1; min-width: 0; }
 .gv-lienzo { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; transition: opacity 0.3s ease; }
 /* Cambio de pintor (el de GPU llega cuando el equipo lo tiene listo): el nuevo entra con un fundido. */
 .gv-lienzo.gv-entrando, .gv-lienzo.gv-saliendo { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .gv-lienzo { transition: none; } }
-.gv-info { position: absolute; max-width: 320px; padding: 6px 8px; pointer-events: none; background: var(--vscode-editorHoverWidget-background, #252526); color: var(--vscode-editorHoverWidget-foreground, #cccccc); border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; }
+/* Por encima de la lista: un punto junto a ella enseña su etiqueta entera. */
+.gv-info { position: absolute; z-index: 2; max-width: 320px; padding: 6px 8px; pointer-events: none; background: var(--vscode-editorHoverWidget-background, #252526); color: var(--vscode-editorHoverWidget-foreground, #cccccc); border: 1px solid var(--vscode-editorHoverWidget-border, #454545); border-radius: 3px; }
 .gv-info-id { font-weight: 600; margin-bottom: 2px; }
 .gv-info-trigger { margin-bottom: 4px; }
 .gv-info-dato { opacity: 0.8; font-size: 0.9em; }
 .gv-velo { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: var(--vscode-editor-background, #1e1e1e); }
-.gv-velo[hidden], .gv-info[hidden], .gv-aviso[hidden], .gv-nota[hidden], .gv-boton[hidden] { display: none; }
-.gv-lateral { width: 240px; overflow-y: auto; padding: 8px 10px; border-left: 1px solid var(--vscode-panel-border, #80808059); }
+.gv-velo[hidden], .gv-info[hidden], .gv-aviso[hidden], .gv-nota[hidden], .gv-boton[hidden], .gv-lateral[hidden], .gv-alternar[hidden] { display: none; }
+/* Flota sobre el mapa, que ocupa todo el ancho; con la lista entera solo se desplazan los proyectos. */
+.gv-lateral { position: absolute; z-index: 1; top: 8px; right: 8px; display: flex; flex-direction: column; box-sizing: border-box; width: 220px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow-y: auto; padding: 8px 10px; background: var(--vscode-editor-background, #1e1e1e); border: 1px solid var(--vscode-panel-border, #80808059); border-radius: 3px; }
+.gv-lateral > * { flex: none; }
+.gv-lateral > .gv-proyectos { flex: 0 1 auto; min-height: 96px; overflow-y: auto; }
+.gv-cabecera { display: flex; align-items: baseline; justify-content: space-between; margin-top: 10px; }
+.gv-alternar { padding: 0; background: transparent; color: var(--vscode-textLink-foreground, #3794ff); border: 0; font: inherit; font-size: 0.9em; cursor: pointer; }
+.gv-alternar:hover { text-decoration: underline; }
 .gv-titulo { margin: 10px 0 6px; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.8; }
 .gv-titulo:first-child { margin-top: 0; }
 .gv-lista { display: flex; flex-direction: column; gap: 2px; }

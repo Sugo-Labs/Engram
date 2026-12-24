@@ -16,6 +16,7 @@ body.engram-oscuro {
     --vscode-editorHoverWidget-foreground: #e6e8ec;
     --vscode-editorHoverWidget-border: #2a2e37;
     --vscode-list-hoverBackground: #2a2e37;
+    --vscode-textLink-foreground: #f0b429;
     --vscode-font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --vscode-font-size: 13px;
 }
