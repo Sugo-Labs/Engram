@@ -1,7 +1,6 @@
 //! Qué demonio lanza una instalación: la ÚNICA regla, con un solo dueño. La usan el auto-arranque
 //! del cliente (`tuberia::cliente`) y quien distingue el demonio de otra instalación
-//! (`servicio::mando`); ninguno decide
-//! por su cuenta, así que no pueden discrepar.
+//! (`servicio::mando`); ninguno decide por su cuenta, así que no pueden discrepar.
 //!
 //! Regla: el demonio de una raíz es SIEMPRE el ejecutable de Rust de su `bin/`
 //! (`<raíz>/bin/engram[.exe] demonio`), sea una instalación 5.0 o un clon de desarrollo. No hay

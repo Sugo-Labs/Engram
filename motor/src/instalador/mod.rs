@@ -31,8 +31,7 @@
 //! Además de las acciones de fichero, el plan incluye el espejo de preferencias ([`espejo`], con la
 //! base de datos) y la verificación posterior corre la salud de [`crate::salud`]. [`vscode`] es
 //! `engram preparar-vscode` (porte de `bin/setup-vscode.js`); `engram preparar` vive en
-//! [`crate::preparacion`]. No es un relevo completo del instalador de Node: el actualizador y el
-//! registro de un arranque automático no existe.
+//! [`crate::preparacion`]. No registra ningún arranque automático.
 //!
 //! Puerta pública: [`ejecutar_proceso`], [`flujo::ejecutar`], [`plan::planificar`],
 //! [`aplicar::aplicar_plan`], [`entorno::Entorno`], [`consola::Consola`] y los tipos de plan de

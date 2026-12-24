@@ -8,7 +8,8 @@
 //!
 //! Reglas, cada una con su porqué:
 //! - El demonio se para ANTES de tocar nada más, por el cauce limpio y NUNCA por PID ni por nombre.
-//!   Si no se deja parar en plazo, el plan se detiene sin haber tocado nada (acción [`Tipo::Parar`]).
+//!   Si no se deja parar en plazo, el plan se detiene (acción [`Tipo::Parar`]) sin haber tocado más
+//!   que la entrada de arranque donde el sistema lo supervisa, y eso se dice.
 //! - Se para aunque no haya entrada de arranque: un cliente que lo lanza a demanda lo deja vivo con
 //!   el ejecutable y los modelos abiertos, y en Windows eso impide borrarlos.
 //! - Solo se retira una entrada que es de ESTA instalación
@@ -74,16 +75,19 @@ pub fn planificar_retirada(montaje: Option<&Montaje>) -> Option<Accion> {
     }
 }
 
-/// Aplica la parada: pide el cierre limpio y espera, con tope, a que deje de responder.
+/// Aplica la parada: pide el cierre limpio y espera, con tope, a que deje de responder. Donde el
+/// sistema supervisa al demonio quita antes la entrada propia, porque launchd lo relanzaría; con
+/// `sin_arranque` (el usuario pide no tocarla) no.
 ///
 /// # Errors
 /// [`ErrorInstalador::Externo`] si sigue respondiendo pasado el plazo.
 pub fn aplicar_parada(
     montaje: &Montaje,
+    sin_arranque: bool,
     espera: Espera,
     cx: &mut Contexto,
 ) -> Result<(), ErrorInstalador> {
-    let (_, sistema) = montaje;
+    let (entrada, sistema) = montaje;
     if sistema.consultar_demonio().is_none() {
         return Ok(());
     }
@@ -94,12 +98,13 @@ pub fn aplicar_parada(
     // La espera a que el demonio haya salido (tubería muda y proceso muerto) es del dueño de la parada.
     ciclo::parar(
         sistema.as_ref(),
-        None,
+        (!sin_arranque).then_some(entrada.as_ref()),
         AlNoCerrar::Esperar,
         espera,
         "desinstalar",
-        &mut |_| {},
+        &mut |m| contar(cx.consola, &m),
     )
+    .map(|_| ())
     .map_err(|_| {
         ErrorInstalador::Externo(format!(
             "El demonio sigue en marcha tras {} s: no lo mato. Cierra los clientes que lo usan (Claude Code, tu editor) y repite la desinstalación. No se ha tocado nada más.",
@@ -268,22 +273,28 @@ mod pruebas {
         colocado: bool,
         demonio: impl FnOnce(SistemaFalso) -> SistemaFalso,
     ) -> (String, Vec<String>) {
-        correr_en(PlataformaServicio::Windows, nombre, colocado, demonio)
+        correr_en(PlataformaServicio::Windows, nombre, colocado, |s, _| {
+            demonio(s)
+        })
     }
 
-    /// [`correr`] en el sistema `plataforma`. Las consultas al registro no se devuelven.
+    /// [`correr`] en el sistema `plataforma`; `demonio` recibe además la raíz de la máquina. Las
+    /// consultas al registro no se devuelven.
     fn correr_en(
         plataforma: PlataformaServicio,
         nombre: &str,
         colocado: bool,
-        demonio: impl FnOnce(SistemaFalso) -> SistemaFalso,
+        demonio: impl FnOnce(SistemaFalso, &str) -> SistemaFalso,
     ) -> (String, Vec<String>) {
         let m = Maquina::nueva(nombre, false);
         assert_eq!(m.entorno.version, INSTALADA);
         let datos = datos_de(Path::new(&m.entorno.raiz));
         std::fs::create_dir_all(&datos).unwrap();
         let notas = Rc::new(RefCell::new(Vec::new()));
-        let sistema = demonio(SistemaFalso::nuevo(None, notas.clone()).vigilando_cerrojo(datos));
+        let sistema = demonio(
+            SistemaFalso::nuevo(None, notas.clone()).vigilando_cerrojo(datos),
+            &m.entorno.raiz,
+        );
         let definicion = Definicion {
             raiz: m.entorno.raiz.clone(),
             home: Some(m.entorno.raiz.clone()),
@@ -305,6 +316,14 @@ mod pruebas {
             .cloned()
             .collect();
         (memoria.texto(), pedido)
+    }
+
+    /// El fichero de una entrada de arranque de la instalación `raiz`, como lo escribe cada sistema.
+    fn fichero_de_arranque(plataforma: PlataformaServicio, raiz: &str) -> String {
+        match plataforma {
+            PlataformaServicio::Linux => format!("[Service]\nWorkingDirectory={raiz}\n"),
+            _ => format!("<key>WorkingDirectory</key>\n<string>{raiz}</string>\n"),
+        }
     }
 
     /// La versión de [`Maquina`], que es la instalada.
@@ -382,9 +401,9 @@ mod pruebas {
         for plataforma in [PlataformaServicio::Linux, PlataformaServicio::Mac] {
             for vivo in [true, false] {
                 let nombre = format!("supervisa-{plataforma:?}-{vivo}");
-                let (texto, pedido) = correr_en(plataforma, &nombre, false, |s| {
+                let (texto, pedido) = correr_en(plataforma, &nombre, false, |s, raiz| {
                     let s = s
-                        .con_unidad(String::new())
+                        .con_unidad(fichero_de_arranque(plataforma, raiz))
                         .con_versiones(INSTALADA, Some(INSTALADA));
                     if vivo {
                         s.con_demonio(true)
@@ -405,6 +424,54 @@ mod pruebas {
                 assert_eq!(
                     texto.contains("ya funciona con la versión"),
                     vivo,
+                    "{nombre}: {texto}"
+                );
+            }
+        }
+    }
+
+    /// Al desinstalar, la entrada que supervisa se quita ANTES de pedir el cierre (launchd relanzaría
+    /// el demonio y la parada no acabaría nunca), salvo que el usuario pida no tocarla.
+    #[test]
+    fn al_desinstalar_la_entrada_que_supervisa_se_quita_antes_de_parar() {
+        for plataforma in [PlataformaServicio::Linux, PlataformaServicio::Mac] {
+            for sin_arranque in [false, true] {
+                let nombre = format!("parada-{plataforma:?}-{sin_arranque}");
+                let m = Maquina::nueva(&nombre, false);
+                let raiz = m.entorno.raiz.clone();
+                let notas = Rc::new(RefCell::new(Vec::new()));
+                let sistema = SistemaFalso::nuevo(None, notas.clone())
+                    .con_unidad(fichero_de_arranque(plataforma, &raiz))
+                    .con_demonio(true);
+                let definicion = Definicion {
+                    home: Some(raiz.clone()),
+                    raiz,
+                    xdg_config: None,
+                    log_demonio: String::new(),
+                };
+                let montaje: Montaje = (crear(plataforma, definicion).unwrap(), Box::new(sistema));
+                let (mut consola, memoria) = Consola::en_memoria();
+                let mut cx = Contexto {
+                    entorno: &m.entorno,
+                    consola: &mut consola,
+                };
+                let espera = Espera {
+                    tope: std::time::Duration::ZERO,
+                    sondeo: std::time::Duration::ZERO,
+                };
+                aplicar_parada(&montaje, sin_arranque, espera, &mut cx).unwrap();
+                let (pedido, texto) = (notas.borrow().clone(), memoria.texto());
+                let quitada = pedido.iter().any(|n| n.starts_with("borrar "));
+                let pedida = pedido.iter().any(|n| n == "apagar_demonio desinstalar");
+                assert_eq!(
+                    (quitada, pedida),
+                    (!sin_arranque, sin_arranque),
+                    "{nombre}: {pedido:?} {texto}"
+                );
+                // La retirada posterior ya no la encuentra: si no se dice aquí, no se dice.
+                assert_eq!(
+                    texto.contains("arranque automático"),
+                    !sin_arranque,
                     "{nombre}: {texto}"
                 );
             }

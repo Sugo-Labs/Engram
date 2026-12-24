@@ -45,10 +45,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
-/// Variable que pide precargar el embebedor al arrancar el demonio. Dueño único del nombre y del
-/// valor con que los tres generadores de servicio la fijan y con que el demonio la lee, para que
-/// no puedan discrepar (auditoría 09/12, M7-25).
-pub const VARIABLE_PRECALENTAMIENTO: &str = "ENGRAM_WARMUP";
+/// Variable que pide precargar el embebedor al arrancar el demonio.
+const VARIABLE_PRECALENTAMIENTO: &str = "ENGRAM_WARMUP";
 
 /// Los dos modelos del demonio y lo que se decide de ellos al arrancar.
 pub struct Modelos {

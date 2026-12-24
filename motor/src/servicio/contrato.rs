@@ -132,6 +132,32 @@ pub trait EntradaDeArranque {
     }
 }
 
+/// De quién es la entrada que vive en el fichero `ruta` (la unidad de systemd o el plist). Su nombre
+/// es el mismo para todas las instalaciones del usuario, así que lo dice la raíz que cita, que saca
+/// `raiz_citada` del texto. La que no se puede leer o no cita ninguna no es de nadie conocido: puede
+/// haberla escrito el usuario.
+pub(super) fn registro_en_fichero(
+    sistema: &dyn Sistema,
+    ruta: &str,
+    definicion: &Definicion,
+    raiz_citada: fn(&str) -> Option<String>,
+) -> Registro {
+    let fichero = Path::new(ruta);
+    if !sistema.existe(fichero) {
+        return Registro::Ausente;
+    }
+    let Some(texto) = sistema.leer_fichero(fichero) else {
+        return Registro::SinComprobar(format!("no se pudo leer {ruta}"));
+    };
+    let Some(citada) = raiz_citada(&texto) else {
+        return Registro::SinComprobar(format!("{ruta} no dice de qué instalación es"));
+    };
+    match definicion.raiz_ajena(&citada) {
+        Some(otra) => Registro::Ajena(otra),
+        None => Registro::Propia,
+    }
+}
+
 /// Sistemas soportados.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlataformaServicio {

@@ -198,6 +198,10 @@ fn lo_ajeno_lo_ilegible_y_lo_ausente_no_se_tocan() {
         let mut ilegible = con_entrada(plataforma);
         ilegible.contenidos.clear();
         casos.push((plataforma, ilegible));
+        // La que no dice de qué carpeta es pudo escribirla el usuario.
+        let mut sin_raiz = con_entrada(plataforma);
+        sin_raiz.contenidos[0].1 = "ExecStart=engram demonio\n".to_string();
+        casos.push((plataforma, sin_raiz));
         casos.push((plataforma, Escenario::default()));
     }
     for (plataforma, e) in casos {

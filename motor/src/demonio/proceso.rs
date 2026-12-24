@@ -1,9 +1,9 @@
 //! El demonio como PROCESO (`engram demonio`): primer plano, señales y salida con código.
 //!
 //! Hace lo que `bin/engramd.js`, en el mismo orden: cargar el `.env` sin pisar el entorno, resolver
-//! la base de datos, enchufar los modelos reales ([`super::modelos`]), arrancar y esperar al cierre. No acepta argumentos ni órdenes (pararlo y
-//! consultarlo es de `engram servicio`). Stdout no se usa jamás; el registro va
-//! a `daemon.log` y a stderr.
+//! la base de datos, enchufar los modelos reales ([`super::modelos`]), arrancar y esperar al cierre.
+//! No acepta argumentos ni órdenes (pararlo y consultarlo es de `engram servicio`). Stdout no se usa
+//! jamás; el registro va a `daemon.log` y a stderr.
 //!
 //! Códigos de salida (los de Node): 0 tras un cierre limpio y también cuando ya había un demonio
 //! propio vivo (no es una avería); 1 si no pudo arrancar; [`CODIGO_BASE_OCUPADA`] (3) si otro

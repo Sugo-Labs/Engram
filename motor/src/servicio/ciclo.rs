@@ -27,8 +27,8 @@ pub enum AlNoCerrar {
 }
 
 /// Pide el cierre limpio, con `motivo` para el registro del demonio, y espera a que haya SALIDO.
-/// `entrada` es la de arranque de la instalación, que se quita antes si es propia y supervisa.
-/// Lo que pasó se emite DESPUÉS de la espera (decir «apagado» antes sería mentir).
+/// `entrada` es la de arranque de la instalación, que se quita antes si es propia y supervisa; solo
+/// eso se emite. Cómo se paró se devuelve, para quien quiera contarlo, cuando ya ha salido.
 ///
 /// # Errors
 ///
@@ -41,7 +41,7 @@ pub fn parar(
     espera: Espera,
     motivo: &str,
     emitir: Emisor<'_>,
-) -> Result<(), ErrorServicio> {
+) -> Result<Mensaje, ErrorServicio> {
     // El PID se lee antes de pedir: tras dejar de contestar ya no hay a quién preguntárselo.
     let pid = sistema.pid_del_demonio();
     let mut retirada = false;
@@ -67,8 +67,7 @@ pub fn parar(
             segundos: espera.tope.as_secs(),
         });
     }
-    emitir(dicho);
-    Ok(())
+    Ok(dicho)
 }
 
 /// Lo que se hace y se cuenta cuando nadie aceptó el cierre.

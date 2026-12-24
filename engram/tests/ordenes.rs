@@ -121,7 +121,8 @@ fn la_entrada_sin_cerrar_no_cuelga_al_hook() {
 }
 
 /// `engram servicio` solo se prueba con lo que NO toca el sistema (ayuda y errores de uso): las
-/// órdenes que paran o arrancan el demonio real del usuario nunca se ejecutan desde una prueba; su secuencia se verifica con un doble en `motor/tests/servicio_secuencias.rs`.
+/// órdenes que paran o arrancan el demonio real del usuario nunca se ejecutan desde una prueba; su
+/// secuencia se verifica con un doble en `motor/tests/servicio_secuencias.rs`.
 #[test]
 fn servicio_sin_orden_o_con_orden_desconocida_da_uso_y_codigo_2() {
     let cajon = cajon();

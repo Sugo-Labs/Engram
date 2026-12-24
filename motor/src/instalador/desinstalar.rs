@@ -332,7 +332,7 @@ pub fn ejecutar(
         // desinstalación (con el servicio o el cerrojo, que solo ella tiene) o el aplicador común.
         let mut propias = |cx: &mut Contexto, efecto: &Efecto| match efecto {
             Efecto::PararDemonio => Some(match montaje.as_ref() {
-                Some(m) => arranque::aplicar_parada(m, mundo.espera, cx),
+                Some(m) => arranque::aplicar_parada(m, opciones.sin_arranque, mundo.espera, cx),
                 None => Err(sin_servicio()),
             }),
             Efecto::RetirarArranque => Some(match montaje.as_ref() {

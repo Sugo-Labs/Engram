@@ -1163,6 +1163,7 @@ fn si_no_se_puede_consultar_el_arranque_se_dice_en_vez_de_negarlo() {
         "{texto}"
     );
 }
+
 /// La entrada de Node se quita (anunciándolo) sin registrar otra ni arrancar nada, y su lanzador se
 /// queda en la carpeta de la 4.x.
 #[test]

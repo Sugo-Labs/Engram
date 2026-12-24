@@ -125,10 +125,10 @@ fn aplicar_accion(cx: &mut Contexto, accion: &Accion) -> Result<Cierre, ErrorIns
         Efecto::OlvidarCarpetas { raiz } => carpetas_cableadas::aplicar_olvido(raiz),
         Efecto::RetirarMotor => ejecutable::aplicar_retirada(cx),
         Efecto::BorrarDatos { ruta } => datos_producto::aplicar_retirada(ruta),
-        // Necesitan el servicio del sistema, que no es del entorno: los aplica quien lo monta
+        // Necesitan el demonio y su entrada de arranque, que no son del entorno: los aplica quien los monta
         // (`aplicar_plan_con` con su cierre). Llegar aquí es un error de montaje, no del usuario.
         Efecto::PararDemonio | Efecto::RetirarArranque => Err(ErrorInstalador::Entorno(
-            "esta acción necesita el servicio del sistema y solo la aplica el desinstalador"
+            "esta acción toca el demonio o su arranque automático y solo la aplica el desinstalador"
                 .to_string(),
         )),
     };
@@ -145,8 +145,8 @@ pub fn aplicar_plan(cx: &mut Contexto, plan: &Plan) -> ResumenAplicacion {
 }
 
 /// Como [`aplicar_plan`], pero antes de cada acción pregunta a `propias` si ella aplica el efecto
-/// (el desinstalador, que monta el servicio del sistema, atiende así la parada del demonio y la
-/// entrada de arranque sin que el contexto de todas las acciones tenga que cargar con él).
+/// (el desinstalador atiende así la parada del demonio y la entrada de arranque sin que el contexto
+/// de todas las acciones tenga que cargar con ellos).
 pub fn aplicar_plan_con(cx: &mut Contexto, plan: &Plan, propias: Propias<'_>) -> ResumenAplicacion {
     let mut resumen = ResumenAplicacion::default();
     for (indice, accion) in plan.acciones.iter().enumerate() {

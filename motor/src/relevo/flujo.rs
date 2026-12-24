@@ -618,9 +618,9 @@ fn instalar_y_confirmar(
         Ok(c) => c,
         Err(codigo) => return tras(codigo),
     };
-    // Confirmado (todo copiado, instalado, el arranque de Node quitado si procede y la 4.x quieta): Node
-    // ya no tiene nada que esperar. Si la marca no se puede retirar no se da por terminado: dejarla
-    // bloquearía el demonio de Node para siempre y repetir el relevo la reintenta.
+    // Confirmado (todo copiado, instalado y la 4.x quieta): Node ya no tiene nada que esperar. Si la
+    // marca no se puede retirar no se da por terminado: dejarla bloquearía el demonio de Node para
+    // siempre y repetir el relevo la reintenta.
     if let Err(e) = marca::retirar(cx.nodo) {
         consola.log(Nivel::Error, &format!("{e}"));
         return tras(1);
@@ -735,8 +735,8 @@ fn soltar_marca_propia(nodo: &InstalacionNode, propia: bool, consola: &mut Conso
 /// Cómo volver a arrancar el demonio de Node que el relevo ha parado, tras un fallo ANTERIOR a la
 /// primera instalación. Cada consejo solo se da si es verdad AHORA: `node bin/service.js start` solo
 /// si Node tenía arranque automático (este fallo llega antes de quitarlo), y «se arranca solo» solo
-/// si algún cliente sigue
-/// apuntando a la 4.x (en una repetición tras un relevo hecho ya apuntan a la 5.0).
+/// si algún cliente sigue apuntando a la 4.x (en una repetición tras un relevo hecho ya apuntan a la
+/// 5.0).
 fn volver_a_arrancar_node(tenia_arranque: bool, clientes_en_la_4x: bool) -> String {
     let mut t = "El demonio de Node sigue parado: el relevo no lo relanza.".to_string();
     if tenia_arranque {

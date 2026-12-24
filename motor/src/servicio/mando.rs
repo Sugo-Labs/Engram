@@ -111,7 +111,8 @@ impl Mando {
     }
 
     /// Para el demonio, si responde alguno, y espera a que haya terminado. `motivo` va a su registro.
-    /// Donde el sistema lo supervisa quita antes la entrada de arranque propia ([`ciclo::parar`]).
+    /// Donde el sistema lo supervisa quita antes la entrada de arranque propia ([`ciclo::parar`]), y es
+    /// lo único que emite.
     ///
     /// # Errors
     ///
@@ -128,6 +129,7 @@ impl Mando {
             motivo,
             emitir,
         )
+        .map(|_| ())
     }
 
     /// Arranca el demonio, espera a que responda y devuelve la versión que declara. Es de quien

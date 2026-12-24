@@ -54,7 +54,7 @@ systemctl --user enable --now engram-servidor
 loginctl enable-linger $USER    # para que siga en marcha sin sesión abierta
 ```
 
-Tras actualizar, el demonio que queda en marcha puede no ser el de tu servicio: reinícialo con `systemctl --user restart engram-servidor`.
+Tras actualizar, el demonio en marcha lo ha lanzado el actualizador, no tu servicio. Devuélveselo parando el que hay y arrancando el tuyo: `engram servicio stop` y `systemctl --user restart engram-servidor`.
 
 ---
 

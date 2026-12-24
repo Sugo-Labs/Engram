@@ -55,7 +55,7 @@
 /// hacer otra cosa con Node, se cambia aquí y en ningún otro sitio.
 macro_rules! la_4x_queda {
     () => {
-        "Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes pasan a usar la instalación nueva; su arranque automático (si lo tenía) se quita y no se pone otro."
+        "Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; sus clientes pasan a usar la instalación nueva; y su arranque automático (si lo tenía) se quita, sin poner otro."
     };
 }
 

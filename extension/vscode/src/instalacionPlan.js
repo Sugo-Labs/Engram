@@ -72,8 +72,8 @@ function leerHallazgo(texto) {
 /**
  * Textos del modal de una 4.x. Mismo sentido que la pregunta del motor (`LA_4X_QUEDA` en
  * `motor/src/relevo/mod.rs`, su única redacción): qué se traslada, que los datos de la 4.x se copian
- * sin borrarse ni cambiarse y que lo único que se le hace es cerrar su demonio, pasar sus clientes a la instalación nueva
- * y quitar su arranque automático. No puede afirmar más: la carpeta SÍ cambia en eso.
+ * sin borrarse ni cambiarse y que lo único que se le hace es cerrar su demonio, pasar sus clientes a
+ * la instalación nueva y quitar su arranque automático. No puede afirmar más: la carpeta SÍ cambia en eso.
  * @param {{raiz: string, version: string}} nodo
  * @returns {{mensaje: string, detalle: string}}
  */
@@ -81,7 +81,7 @@ function textosTraslado(nodo) {
   const donde = 'He encontrado tu Engram 4.x en ' + nodo.raiz + ' (versión ' + nodo.version + ').';
   return {
     mensaje: donde + ' ¿Traslado tus memorias, modelos y configuración a la instalación nueva?',
-    detalle: 'Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; y sus clientes pasan a usar la instalación nueva; su arranque automático (si lo tenía) se quita y no se pone otro.',
+    detalle: 'Tus memorias, modelos y ficheros de la 4.x no se borran ni se cambian: se copian. Lo que sí se le hace a la 4.x: si su demonio está en marcha se le pide un cierre limpio y, si los hay, se cierran sus procesos que quedan a la escucha (nunca se mata nada); se deja en su carpeta de datos una marca temporal que se retira al terminar; sus clientes pasan a usar la instalación nueva; y su arranque automático (si lo tenía) se quita, sin poner otro.',
   };
 }
 

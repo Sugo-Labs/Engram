@@ -105,6 +105,7 @@ pub fn ejecutar_con(
                 "service stop",
                 emitir,
             )
+            .map(emitir)
         };
         match orden {
             "start" => ciclo::arrancar(s, Cerrojo::Respetar, &mut emitir),

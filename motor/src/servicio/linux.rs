@@ -7,7 +7,7 @@
 //!
 //! Puerta pública: [`EntradaLinux`], [`UNIDAD`].
 
-use super::contrato::{EntradaDeArranque, Registro};
+use super::contrato::{registro_en_fichero, EntradaDeArranque, Registro};
 use super::definicion::{unir, Definicion};
 use super::mensaje::{Emisor, Mensaje};
 use super::sistema::Sistema;
@@ -96,19 +96,7 @@ impl EntradaDeArranque for EntradaLinux {
     }
 
     fn consultar(&self, sistema: &dyn Sistema) -> Registro {
-        let ruta = self.ruta();
-        if !sistema.existe(Path::new(&ruta)) {
-            return Registro::Ausente;
-        }
-        // La unidad se llama igual para todas las instalaciones del usuario: su `WorkingDirectory`
-        // dice de quién es. La que no se puede leer no es de nadie conocido.
-        let Some(texto) = sistema.leer_fichero(Path::new(&ruta)) else {
-            return Registro::SinComprobar(format!("no se pudo leer {ruta}"));
-        };
-        match directorio_de_trabajo(&texto).and_then(|c| self.def.raiz_ajena(&c)) {
-            Some(otra) => Registro::Ajena(otra),
-            None => Registro::Propia,
-        }
+        registro_en_fichero(sistema, &self.ruta(), &self.def, directorio_de_trabajo)
     }
 
     // `disable --now` para el demonio por SIGTERM (cierre limpio) y quita el enlace de arranque.

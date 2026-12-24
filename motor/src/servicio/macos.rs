@@ -4,7 +4,7 @@
 //!
 //! Puerta pública: [`EntradaMac`], [`ETIQUETA`].
 
-use super::contrato::{EntradaDeArranque, Registro};
+use super::contrato::{registro_en_fichero, EntradaDeArranque, Registro};
 use super::definicion::{unir, Definicion};
 use super::mensaje::{Emisor, Mensaje};
 use super::sistema::Sistema;
@@ -14,7 +14,8 @@ use std::path::Path;
 /// Etiqueta (`Label`) del LaunchAgent: identifica la entrada en launchd.
 pub const ETIQUETA: &str = "es.sugo.engram";
 
-/// El valor de la clave `WorkingDirectory` de un plist (la `<string>` que sigue a su `<key>`).
+/// El valor de la clave `WorkingDirectory` de un plist (la `<string>` que sigue a su `<key>`), sin
+/// las entidades XML con que se escribió: si no, una raíz con `&` se vería «ajena».
 fn directorio_de_trabajo(plist: &str) -> Option<String> {
     let tras = plist.split("<key>WorkingDirectory</key>").nth(1)?;
     let valor = tras
@@ -23,7 +24,19 @@ fn directorio_de_trabajo(plist: &str) -> Option<String> {
         .split("</string>")
         .next()?
         .trim();
-    (!valor.is_empty()).then(|| valor.to_string())
+    // `&amp;` la última: antes, `&amp;lt;` acabaría en `<`.
+    let entidades = [
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&quot;", "\""),
+        ("&apos;", "'"),
+        ("&amp;", "&"),
+    ];
+    (!valor.is_empty()).then(|| {
+        entidades
+            .iter()
+            .fold(valor.to_string(), |t, (entidad, c)| t.replace(entidad, c))
+    })
 }
 
 /// La entrada de macOS.
@@ -94,19 +107,7 @@ impl EntradaDeArranque for EntradaMac {
     }
 
     fn consultar(&self, sistema: &dyn Sistema) -> Registro {
-        let ruta = self.ruta();
-        if !sistema.existe(Path::new(&ruta)) {
-            return Registro::Ausente;
-        }
-        // La etiqueta es la misma para todas las instalaciones del usuario: su `WorkingDirectory`
-        // dice de quién es. El que no se puede leer no es de nadie conocido.
-        let Some(texto) = sistema.leer_fichero(Path::new(&ruta)) else {
-            return Registro::SinComprobar(format!("no se pudo leer {ruta}"));
-        };
-        match directorio_de_trabajo(&texto).and_then(|c| self.def.raiz_ajena(&c)) {
-            Some(otra) => Registro::Ajena(otra),
-            None => Registro::Propia,
-        }
+        registro_en_fichero(sistema, &self.ruta(), &self.def, directorio_de_trabajo)
     }
 
     // `bootout` descarga el agente del dominio: no mata por PID.
@@ -127,5 +128,32 @@ impl EntradaDeArranque for EntradaMac {
     fn como_quitarla_a_mano(&self) -> String {
         let ruta = self.ruta();
         format!("launchctl unload «{ruta}» y borra ese fichero")
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_directorio_del_plist_sale_sin_las_entidades_con_que_se_escribio() {
+        let plist = |raiz: &str| {
+            format!("<key>WorkingDirectory</key>\n    <string>{raiz}</string>\n<key>X</key>")
+        };
+        for (escrito, raiz) in [
+            ("/Users/u/engram", "/Users/u/engram"),
+            (
+                "/Users/u/R&amp;D &lt;1&gt; &quot;a&quot; &apos;b&apos;",
+                "/Users/u/R&D <1> \"a\" 'b'",
+            ),
+            ("/Users/u/a&amp;lt;b", "/Users/u/a&lt;b"),
+        ] {
+            assert_eq!(
+                directorio_de_trabajo(&plist(escrito)).as_deref(),
+                Some(raiz)
+            );
+        }
+        assert_eq!(directorio_de_trabajo(&plist("")), None);
+        assert_eq!(directorio_de_trabajo("<key>Label</key>"), None);
     }
 }

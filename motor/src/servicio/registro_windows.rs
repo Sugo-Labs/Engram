@@ -8,11 +8,10 @@
 //!
 //! La entrada de arranque heredada se borra con `reg delete` (ver `windows.rs`): sus argumentos
 //! viajan en UTF-16 hasta `reg.exe` y su desenlace se mira por el código de salida, nunca por su
-//! texto. El PATH del usuario del instalador, que
-//! NO puede ir por `reg add`: esa orden reescribe el valor entero como `REG_SZ` (pierde el tipo
-//! `REG_EXPAND_SZ` y con él las `%variables%` de las entradas ajenas) y `setx` lo trunca a 1024
-//! caracteres. De ahí [`leer_tipado`], [`escribir_texto`] y [`difundir_entorno`], que conservan el
-//! tipo y no recortan.
+//! texto. El PATH del usuario, que escribe el instalador, NO puede ir por `reg add`: esa orden
+//! reescribe el valor entero como `REG_SZ` (pierde el tipo `REG_EXPAND_SZ` y con él las
+//! `%variables%` de las entradas ajenas) y `setx` lo trunca a 1024 caracteres. De ahí
+//! [`leer_tipado`], [`escribir_texto`] y [`difundir_entorno`], que conservan el tipo y no recortan.
 //!
 //! Solo se admite la raíz `HKCU`: jamás se toca nada de la máquina (`HKLM`).
 //!

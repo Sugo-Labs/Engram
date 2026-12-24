@@ -6,7 +6,7 @@
 //! `engram desinstalar` como PROCESO sobre el banco de juguete del instalador (`instalador::banco`):
 //! `HOME`, workspace, temporal y raíz propios, entorno construido desde vacío, un `claude` de
 //! mentira en el PATH y ninguna tubería ni entrada de arranque reales (toda prueba pasa
-//! `--sin-arranque`: la parte del servicio del sistema se prueba con dobles en el propio motor).
+//! `--sin-arranque`: la entrada de arranque se prueba con dobles en el propio motor).
 //!
 //! Criterio central: una máquina con ficheros del usuario que ya tenían contenido propio, tras
 //! `instalar --apply` y `desinstalar --apply`, deja esos ficheros IGUALES byte a byte (salvo las
