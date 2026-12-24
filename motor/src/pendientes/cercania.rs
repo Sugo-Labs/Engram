@@ -4,7 +4,8 @@
 //! Por qué no basta con «mismo proyecto»: el proyecto de un pendiente es el nombre de una carpeta, y
 //! se trabaja desde la carpeta que agrupa varios proyectos, desde una subcarpeta de uno o desde un
 //! árbol de trabajo de git con otro nombre. Cada caso es un [`Nivel`] y un pendiente se queda con el
-//! primero que cumpla. Los nombres se casan con [`clave_de_ambito`].
+//! primero que cumpla. Los nombres se casan por clave de casado y con los proyectos unidos ya
+//! traducidos ([`NombresDeProyecto`]).
 //!
 //! Lo que hay en el disco entra por [`Disco`]: el resto es puro. [`Lugar::nuevo`] lo mira UNA vez y
 //! después [`Lugar::nivel`] contesta sin tocar nada, así que medir cientos de pendientes no cuesta
@@ -16,8 +17,9 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::almacen::nombres_proyecto::NombresDeProyecto;
 use crate::lectura_acotada::leer_acotado;
-use crate::rutas::ajena::{es_ruta_de_red, subcarpetas};
+use crate::rutas::ajena::{es_ruta_de_red, subcarpetas, subcarpetas_del_proyecto};
 use crate::rutas::identidad::{clave, dentro_de_con};
 use crate::vocabulario::clave_de_ambito;
 
@@ -87,10 +89,12 @@ pub struct Lugar {
 
 impl Lugar {
     /// Mira alrededor de `carpeta` (ya validada con [`crate::rutas::ajena::carpeta_ajena`]).
-    /// `ambito` es el proyecto de la sesión y `personal`, el directorio personal del usuario.
+    /// `ambito` es el proyecto de la sesión, `personal` el directorio personal del usuario y
+    /// `nombres` las uniones, leídas antes: aquí no se toca el almacén.
     ///
     /// Sin carpeta solo se sabe el proyecto: todo lo demás queda lejano.
     pub fn nuevo(
+        nombres: &NombresDeProyecto,
         ambito: Option<&str>,
         carpeta: Option<&str>,
         personal: Option<&str>,
@@ -98,7 +102,7 @@ impl Lugar {
     ) -> Self {
         let mut lugar = Lugar {
             carpeta: carpeta.map(str::to_owned),
-            propios: clave_de_ambito(ambito).into_iter().collect(),
+            propios: nombres.clave_vigente(ambito).into_iter().collect(),
             ..Lugar::default()
         };
         let Some(carpeta) = carpeta else {
@@ -112,13 +116,23 @@ impl Lugar {
                 .and_then(|p| repositorio_principal(&p));
             lugar
                 .propios
-                .extend(clave_de_ambito(repositorio.as_deref()));
+                .extend(nombres.clave_vigente(repositorio.as_deref()));
             // En la carpeta personal y en la raíz de un disco cuelga de todo: no agrupan proyectos.
             if !es_personal && ruta.parent().is_some() {
-                lugar.dentro = claves(disco.subcarpetas(ruta));
+                let dentro = subcarpetas_del_proyecto(
+                    ruta,
+                    |c| disco.subcarpetas(c),
+                    |n| {
+                        nombres
+                            .clave_vigente(Some(n))
+                            .is_some_and(|k| lugar.propios.contains(&k))
+                    },
+                );
+                lugar.dentro = claves(nombres, dentro);
             }
         }
         lugar.encima = claves(
+            nombres,
             ruta.ancestors()
                 .skip(1)
                 .take_while(|a| !personal.is_some_and(|p| contiene(&a.to_string_lossy(), p)))
@@ -151,10 +165,13 @@ impl Lugar {
     }
 }
 
-fn claves(nombres: impl IntoIterator<Item = String>) -> HashSet<String> {
-    nombres
+fn claves(
+    nombres: &NombresDeProyecto,
+    carpetas: impl IntoIterator<Item = String>,
+) -> HashSet<String> {
+    carpetas
         .into_iter()
-        .filter_map(|n| clave_de_ambito(Some(&n)))
+        .filter_map(|n| nombres.clave_vigente(Some(&n)))
         .collect()
 }
 
@@ -229,7 +246,13 @@ mod pruebas {
     }
 
     fn lugar(ambito: &str, carpeta: &str, disco: &Falso) -> Lugar {
-        Lugar::nuevo(Some(ambito), Some(&r(carpeta)), Some(&r("/u/ana")), disco)
+        Lugar::nuevo(
+            &NombresDeProyecto::default(),
+            Some(ambito),
+            Some(&r(carpeta)),
+            Some(&r("/u/ana")),
+            disco,
+        )
     }
 
     #[test]
@@ -288,7 +311,13 @@ mod pruebas {
         };
         let raiz = lugar("x", "/", &disco);
         assert_eq!(raiz.nivel(Some("motor"), None), Nivel::Lejano);
-        let red = Lugar::nuevo(Some("x"), Some(r"\\servidor\obras\Taller"), None, &disco);
+        let red = Lugar::nuevo(
+            &NombresDeProyecto::default(),
+            Some("x"),
+            Some(r"\\servidor\obras\Taller"),
+            None,
+            &disco,
+        );
         assert_eq!(red.nivel(Some("motor"), None), Nivel::Lejano);
         assert_eq!(red.nivel(Some("repo"), None), Nivel::Lejano);
         assert_eq!(disco.listadas(), 0);
@@ -297,7 +326,13 @@ mod pruebas {
     #[test]
     fn sin_carpeta_solo_se_sabe_el_proyecto() {
         let disco = Falso::con_hijas(&["Motor"]);
-        let l = Lugar::nuevo(Some("Taller"), None, None, &disco);
+        let l = Lugar::nuevo(
+            &NombresDeProyecto::default(),
+            Some("Taller"),
+            None,
+            None,
+            &disco,
+        );
         assert_eq!(l.nivel(Some("taller"), None), Nivel::Propio);
         assert_eq!(l.nivel(Some("motor"), Some(&r("/u"))), Nivel::Lejano);
         assert_eq!(disco.listadas(), 0);
@@ -348,5 +383,72 @@ mod pruebas {
         std::fs::remove_file(&git).unwrap();
         std::fs::create_dir(&git).unwrap();
         assert_eq!(DiscoReal.puntero_de_git(&raiz), None, "un repo normal");
+    }
+}
+
+#[cfg(test)]
+mod pruebas_de_uniones {
+    use super::*;
+    use crate::almacen::nombres_proyecto::{leer_nombres, unir};
+    use crate::almacen::pruebas_comunes::{almacen_vacio, Carpeta};
+
+    fn unidos(pares: &[(&str, &str)]) -> NombresDeProyecto {
+        let c = Carpeta::nueva();
+        let mut a = almacen_vacio(&c);
+        for (viejo, nuevo) in pares {
+            a.escribir(|t| unir(t, viejo, nuevo)).unwrap();
+        }
+        a.leer(leer_nombres).unwrap()
+    }
+
+    /// Una carpeta «Cajón» con «Suite» (que tiene dos piezas, y una nieta) y «Otra».
+    fn obra() -> Carpeta {
+        let dir = Carpeta::nueva();
+        for d in [
+            "Cajón/Suite/Pieza A/Nieta",
+            "Cajón/Suite/Pieza B",
+            "Cajón/Otra/Ajena",
+        ] {
+            std::fs::create_dir_all(dir.fichero(d)).unwrap();
+        }
+        dir
+    }
+
+    fn lugar(nombres: &NombresDeProyecto, ambito: &str, carpeta: &Path) -> Lugar {
+        let carpeta = carpeta.to_string_lossy();
+        Lugar::nuevo(nombres, Some(ambito), Some(&carpeta), None, &DiscoReal)
+    }
+
+    #[test]
+    fn una_carpeta_unida_ve_tambien_lo_de_su_subcarpeta_transparente() {
+        let dir = obra();
+        let cajon = dir.fichero("Cajón");
+        let sin = lugar(&NombresDeProyecto::default(), "Cajón", &cajon);
+        assert_eq!(sin.nivel(Some("Suite"), None), Nivel::Dentro);
+        assert_eq!(sin.nivel(Some("Pieza A"), None), Nivel::Lejano);
+
+        let nombres = unidos(&[("Cajón", "Suite")]);
+        let l = lugar(&nombres, "Cajón", &cajon);
+        assert_eq!(l.nivel(Some("suite"), None), Nivel::Propio);
+        for dentro in ["Pieza A", "Pieza B", "Otra"] {
+            assert_eq!(l.nivel(Some(dentro), None), Nivel::Dentro, "{dentro}");
+        }
+        for fuera in ["Nieta", "Ajena"] {
+            assert_eq!(l.nivel(Some(fuera), None), Nivel::Lejano, "{fuera}");
+        }
+    }
+
+    #[test]
+    fn los_nombres_de_dentro_de_encima_y_del_repositorio_se_traducen() {
+        let dir = obra();
+        let nombres = unidos(&[("Pieza A", "Motor"), ("Cajón", "Obra")]);
+        let suite = lugar(&nombres, "Suite", &dir.fichero("Cajón/Suite"));
+        assert_eq!(suite.nivel(Some("Motor"), None), Nivel::Dentro);
+        assert_eq!(suite.nivel(Some("Obra"), None), Nivel::Encima);
+
+        let arbol = dir.fichero("Cajón/Otra");
+        std::fs::write(arbol.join(".git"), "gitdir: /x/Pieza A/.git/worktrees/a").unwrap();
+        let l = lugar(&nombres, "Otra", &arbol);
+        assert_eq!(l.nivel(Some("motor"), None), Nivel::Propio);
     }
 }

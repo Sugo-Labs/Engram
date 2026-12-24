@@ -13,6 +13,7 @@ use super::{
     umbrales, EntornoEvento, Entrada,
 };
 use crate::almacen::marcas::ContextoDeMarcas;
+use crate::almacen::nombres_proyecto::nombre_vigente;
 use crate::almacen::pendientes::estado::{anotar_comprobadas, anotar_dichas};
 use crate::almacen::IdMemoria;
 use crate::compat_js::{longitud_utf16, recortar_js};
@@ -158,7 +159,13 @@ fn decirlos<B: Base>(
     let conviene = conviene_medir_parecido(&candidatos, e.ahora);
     let medido =
         conviene && se_puede_comparar(e, mensaje) && comparar_con(e, &mut candidatos, mensaje);
-    let proyecto = repaso::proyecto(ambito_de(e, entrada).as_deref());
+    let ambito = ambito_de(e, entrada);
+    // Lo ofrecido se recuerda por proyecto: dos nombres unidos son uno.
+    let ambito = e
+        .base
+        .con(|a| a.leer(|l| nombre_vigente(l, ambito.as_deref())))
+        .map_err(|x| x.to_string())?;
+    let proyecto = repaso::proyecto(ambito.as_deref());
     let ofrecido = if recuerdo.repaso.is_some() {
         // Se ofreció con la lista que no llegó a decir: tampoco se ha oído.
         None

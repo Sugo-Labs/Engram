@@ -1027,3 +1027,25 @@ fn tras_unir_dos_nombres_las_herramientas_llevan_el_viejo_al_nuevo() {
         assert!(r.contains("Al compilar el panel"), "{args}: {r}");
     }
 }
+
+#[test]
+fn una_sesion_con_el_nombre_viejo_lista_y_repasa_lo_del_nuevo() {
+    use crate::almacen::nombres_proyecto::unir;
+    let banco = Banco::nuevo();
+    banco.apuntar("Revisar el panel", r#","project_scope":"Suite""#);
+    *banco.ambito.borrow_mut() = Ambito::Proyecto("Cajón".into());
+    let listar = r#"{"op":"list"}"#;
+    let repasar = r#"{"op":"review","all":false}"#;
+    assert!(!banco.bien(listar).starts_with("📋 #"));
+    banco
+        .base
+        .lock()
+        .unwrap()
+        .escribir(|t| unir(t, "Cajón", "Suite"))
+        .unwrap();
+    for args in [listar, repasar] {
+        let r = banco.bien(args);
+        assert!(r.contains("Revisar el panel"), "{args}: {r}");
+        assert!(!r.contains("OTROS proyectos"), "{args}: {r}");
+    }
+}

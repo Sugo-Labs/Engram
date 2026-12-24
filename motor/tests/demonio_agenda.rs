@@ -15,6 +15,8 @@ mod comun;
 use comun::armado::Armado;
 use comun::cruda::{json, Cruda};
 use comun::herramientas::{con_variables, herramienta, UnCubo};
+use engram_motor::almacen::nombres_proyecto::unir;
+use engram_motor::almacen::{Almacen, Opciones};
 use engram_motor::compat_js::ahora_ms;
 use engram_motor::demonio::Documentos;
 use engram_motor::json::Valor;
@@ -449,5 +451,22 @@ fn el_reloj_de_toques_despierta_al_oido() {
     let (texto, pendiente) = toque(&mut tarde);
     assert!(texto.contains("Enviar la factura"), "{texto}");
     assert_eq!(pendiente, id as f64);
+    // 3. El oído de un nombre unido se registra con el vigente, que es el que llevan los avisos.
+    let (mut almacen, _) = Almacen::abrir(Opciones::nuevas(&a.bd)).unwrap();
+    almacen.escribir(|t| unir(t, "Antiguo", "Vigente")).unwrap();
+    drop(almacen);
+    let mut unido = a.cruda_autenticada();
+    let r = unido.llamar(
+        1.0,
+        "oido.registrar",
+        json(r#"{"session_id":"S-unido","client_scope":"antiguo"}"#),
+    );
+    assert_eq!(
+        r.campo("result")
+            .and_then(|x| x.campo("scope"))
+            .and_then(Valor::como_texto),
+        Some("Vigente"),
+        "{r:?}"
+    );
     assert!(!a.log().contains("[reloj-toques]"), "{}", a.log());
 }

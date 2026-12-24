@@ -33,6 +33,7 @@ mod pruebas;
 use std::collections::BTreeSet;
 
 use crate::almacen::grafo::{guardar_posiciones, leer_posiciones, redondear_milesimas, Posicion};
+use crate::almacen::nombres_proyecto::leer_nombres;
 use crate::config::Config;
 use crate::herramientas::Base;
 use crate::json::Valor;
@@ -81,7 +82,8 @@ pub fn obtener_mapa_medido<B: Base>(
     let mut tramos = Tramos::default();
     // Tramo 1, bajo el cerrojo y solo lectura: los datos y el valor guardado.
     let t = Cronometro::nuevo();
-    let (datos, guardado) = base.con(|a| a.leer(|l| Ok((leer_datos(l)?, leer_posiciones(l)?))))?;
+    let (datos, guardado, nombres) =
+        base.con(|a| a.leer(|l| Ok((leer_datos(l)?, leer_posiciones(l)?, leer_nombres(l)?))))?;
     tramos.lectura = t.fin();
 
     // Fuera del cerrojo: todo lo caro.
@@ -119,7 +121,7 @@ pub fn obtener_mapa_medido<B: Base>(
         .iter()
         .map(|p| p.clave.clone())
         .collect();
-    let enc = encender(config, carpetas, &claves);
+    let enc = encender(config, carpetas, &claves, &nombres);
     incidencias::contar_rutas_ignoradas(enc.rutas_ignoradas);
     incidencias::contar_listados_truncados(enc.listados_truncados);
     tramos.encendido = t.fin();

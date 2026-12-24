@@ -5,7 +5,8 @@
 //! personal incluidas: no se reimplementa); (2) cada subcarpeta DIRECTA cuyo nombre case, por
 //! clave de casado, con un proyecto del corpus (carpetas «cajón» como un workspace con un
 //! proyecto por subcarpeta). Solo un nivel: el nombre de lo que cuelga más abajo no es del
-//! proyecto abierto.
+//! proyecto abierto, salvo el de una subcarpeta que sea el mismo proyecto que la carpeta
+//! ([`subcarpetas_del_proyecto`]). Los nombres unidos se traducen antes de casarlos.
 //!
 //! La lectura de directorios es la única E/S del módulo y está acotada (reglas B.3): como mucho
 //! [`MAX_CARPETAS`] carpetas de [`MAX_CARACTERES_RUTA`] caracteres, [`MAX_ENTRADAS`] entradas
@@ -17,9 +18,11 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use crate::almacen::nombres_proyecto::NombresDeProyecto;
 use crate::config::Config;
-use crate::rutas::ajena::{carpeta_ajena, es_ruta_de_red, subcarpetas};
+use crate::rutas::ajena::{carpeta_ajena, es_ruta_de_red, subcarpetas, subcarpetas_del_proyecto};
 use crate::tuberia::{ambito_del_proceso, ContextoRutas, Plataforma};
+#[cfg(test)]
 use crate::vocabulario::clave::clave_de_casado;
 
 /// Máximo de carpetas que se atienden por petición.
@@ -45,7 +48,12 @@ pub struct Encendido {
 ///
 /// `config` aporta `ENGRAM_PROJECT_SCOPE` y el directorio personal, como en una sesión real; en
 /// pruebas se le pasa un entorno explícito. Nunca falla: lo que no se puede leer no enciende nada.
-pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<String>) -> Encendido {
+pub fn encender(
+    config: &Config,
+    carpetas: &[String],
+    proyectos: &BTreeSet<String>,
+    nombres: &NombresDeProyecto,
+) -> Encendido {
     let mut salida = Encendido {
         rutas_ignoradas: carpetas.len().saturating_sub(MAX_CARPETAS),
         ..Encendido::default()
@@ -56,20 +64,28 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
             continue;
         }
         let contexto = ContextoRutas::nuevo(Plataforma::actual(), carpeta.as_str());
-        if let Some(ambito) = ambito_del_proceso(config, &contexto) {
-            let clave = clave_de_casado(&ambito);
-            if proyectos.contains(&clave) {
-                salida.claves.insert(clave);
+        let propio = nombres.clave_vigente(ambito_del_proceso(config, &contexto).as_deref());
+        if let Some(clave) = propio.as_ref().filter(|k| proyectos.contains(*k)) {
+            salida.claves.insert(clave.clone());
+        }
+        let mut truncado = false;
+        let dentro = subcarpetas_del_proyecto(
+            Path::new(carpeta),
+            |c| {
+                let listado = subcarpetas(c, MAX_ENTRADAS);
+                truncado |= listado.truncado;
+                listado.nombres
+            },
+            |n| propio.is_some() && nombres.clave_vigente(Some(n)) == propio,
+        );
+        for nombre in &dentro {
+            if let Some(clave) = nombres.clave_vigente(Some(nombre)) {
+                if proyectos.contains(&clave) {
+                    salida.claves.insert(clave);
+                }
             }
         }
-        let listado = subcarpetas(Path::new(carpeta), MAX_ENTRADAS);
-        for nombre in &listado.nombres {
-            let clave = clave_de_casado(nombre);
-            if proyectos.contains(&clave) {
-                salida.claves.insert(clave);
-            }
-        }
-        if listado.truncado {
+        if truncado {
             salida.listados_truncados += 1;
         }
     }
@@ -79,6 +95,10 @@ pub fn encender(config: &Config, carpetas: &[String], proyectos: &BTreeSet<Strin
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    fn sin_unir(c: &Config, rutas: &[String], p: &BTreeSet<String>) -> Encendido {
+        encender(c, rutas, p, &NombresDeProyecto::default())
+    }
     use crate::almacen::pruebas_comunes::Carpeta;
     use crate::rutas::ajena::MAX_CARACTERES_RUTA;
     use crate::rutas::clave_directorio_personal;
@@ -109,7 +129,7 @@ mod pruebas {
         let t = Carpeta::nueva();
         let home = crear(t.ruta(), "casa");
         let carpeta = crear(t.ruta(), "Camión-Ñu");
-        let r = encender(
+        let r = sin_unir(
             &entorno(&home),
             &[texto(&carpeta)],
             &proyectos(&["camion-nu", "otro"]),
@@ -126,7 +146,7 @@ mod pruebas {
         crear(&cajon, "Alfa");
         crear(&cajon, "intermedia/beta");
         fs::write(cajon.join("gamma"), b"un fichero no es carpeta").unwrap();
-        let r = encender(
+        let r = sin_unir(
             &entorno(&home),
             &[texto(&cajon)],
             &proyectos(&["alfa", "beta", "gamma", "delta"]),
@@ -142,15 +162,15 @@ mod pruebas {
         let todos = proyectos(&["alfa"]);
         let cfg = entorno(&home);
         assert_eq!(
-            encender(&cfg, &[texto(&home)], &todos),
+            sin_unir(&cfg, &[texto(&home)], &todos),
             Encendido::default()
         );
         let falsa = t.ruta().join("no-existe");
         assert_eq!(
-            encender(&cfg, &[texto(&falsa)], &todos),
+            sin_unir(&cfg, &[texto(&falsa)], &todos),
             Encendido::default()
         );
-        assert_eq!(encender(&cfg, &[], &todos), Encendido::default());
+        assert_eq!(sin_unir(&cfg, &[], &todos), Encendido::default());
     }
 
     #[test]
@@ -165,7 +185,7 @@ mod pruebas {
             ),
             ("ENGRAM_PROJECT_SCOPE", "Forzado".to_owned()),
         ]);
-        let r = encender(&cfg, &[texto(&carpeta)], &proyectos(&["forzado"]));
+        let r = sin_unir(&cfg, &[texto(&carpeta)], &proyectos(&["forzado"]));
         assert_eq!(r.claves, proyectos(&["forzado"]));
     }
 
@@ -180,13 +200,13 @@ mod pruebas {
         // Más de 16 rutas: las sobrantes no se atienden aunque fueran buenas.
         let mut rutas = vec![texto(&home); MAX_CARPETAS];
         rutas.push(texto(&buena));
-        let r = encender(&cfg, &rutas, &todos);
+        let r = sin_unir(&cfg, &rutas, &todos);
         assert!(r.claves.is_empty());
         assert_eq!(r.rutas_ignoradas, 1);
 
         // Ruta demasiado larga y ruta relativa.
         let larga = format!("{}/{}", texto(t.ruta()), "x".repeat(MAX_CARACTERES_RUTA));
-        let r = encender(&cfg, &[larga, "alfa".to_owned(), texto(&buena)], &todos);
+        let r = sin_unir(&cfg, &[larga, "alfa".to_owned(), texto(&buena)], &todos);
         assert_eq!(r.rutas_ignoradas, 2);
         assert_eq!(r.claves, todos);
     }
@@ -205,7 +225,7 @@ mod pruebas {
             "//?/UNC/servidor/recurso/alfa",
         ];
         for ruta in de_red {
-            let r = encender(&cfg, &[ruta.to_owned()], &todos);
+            let r = sin_unir(&cfg, &[ruta.to_owned()], &todos);
             assert_eq!(r.rutas_ignoradas, 1, "{ruta} debía ignorarse");
             assert!(r.claves.is_empty());
         }
@@ -221,10 +241,31 @@ mod pruebas {
         let todos = proyectos(&["alfa"]);
         let normal = texto(&carpeta);
         for ruta in [normal.clone(), format!(r"\\?\{normal}")] {
-            let r = encender(&entorno(&home), std::slice::from_ref(&ruta), &todos);
+            let r = sin_unir(&entorno(&home), std::slice::from_ref(&ruta), &todos);
             assert_eq!(r.rutas_ignoradas, 0, "{ruta}");
             assert_eq!(r.claves, todos, "{ruta}");
         }
+    }
+
+    #[test]
+    fn una_carpeta_unida_enciende_el_proyecto_nuevo_y_lo_de_su_subcarpeta_gemela() {
+        use crate::almacen::nombres_proyecto::{leer_nombres, unir};
+        use crate::almacen::pruebas_comunes::almacen_vacio;
+        let t = Carpeta::nueva();
+        let home = crear(t.ruta(), "casa");
+        let cajon = crear(t.ruta(), "Cajón");
+        crear(&cajon, "Suite/Pieza A");
+        let todos = proyectos(&["suite", "pieza a"]);
+        let rutas = [texto(&cajon)];
+        assert_eq!(
+            sin_unir(&entorno(&home), &rutas, &todos).claves,
+            proyectos(&["suite"])
+        );
+        let mut a = almacen_vacio(&t);
+        a.escribir(|x| unir(x, "Cajón", "Suite")).unwrap();
+        let nombres = a.leer(leer_nombres).unwrap();
+        let r = encender(&entorno(&home), &rutas, &todos, &nombres);
+        assert_eq!(r.claves, todos);
     }
 
     #[test]
@@ -235,7 +276,7 @@ mod pruebas {
         for i in 0..=MAX_ENTRADAS {
             crear(&cajon, &format!("c{i:04}"));
         }
-        let r = encender(&entorno(&home), &[texto(&cajon)], &proyectos(&["no-esta"]));
+        let r = sin_unir(&entorno(&home), &[texto(&cajon)], &proyectos(&["no-esta"]));
         assert_eq!(r.listados_truncados, 1);
     }
 }

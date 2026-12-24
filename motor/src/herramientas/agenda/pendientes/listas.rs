@@ -7,6 +7,7 @@ use super::super::super::contexto::{Base, Contexto};
 use super::super::super::respuesta::Respuesta;
 use super::{marcado, FECHA_INVALIDA};
 use crate::almacen::modelo::Pendiente;
+use crate::almacen::nombres_proyecto::{leer_nombres, NombresDeProyecto};
 use crate::almacen::pendientes::cierre::listar_cerradas;
 use crate::almacen::pendientes::listar_pendientes;
 use crate::compat_js::recortar_js;
@@ -18,18 +19,26 @@ use crate::formato::agenda::{
 use crate::json::Valor;
 use crate::pendientes::cercania::{DiscoReal, Lugar, Nivel};
 use crate::pendientes::eleccion::{es_atrasado, se_puede_repasar};
-use crate::vocabulario::clave_de_ambito;
 
 /// Cuántos cerrados enseña `closed: true`.
 pub(crate) const CERRADOS_VISIBLES: u32 = 20;
 /// Tanda del repaso: lo que se comprueba de una sentada.
 const TANDA_DE_REPASO: usize = 10;
 
-/// Proyecto de la llamada: el pedido, el del canal o el del proceso.
-fn ambito_de<B: Base>(cx: &Contexto<'_, B>, args: &Valor) -> Option<String> {
-    cx.ambito.scope_de_llamada(args.campo("project_scope"), || {
+fn nombres_de<B: Base>(cx: &Contexto<'_, B>) -> Result<NombresDeProyecto, ErrorAlmacen> {
+    cx.base.con(|a| a.leer(leer_nombres))
+}
+
+/// Proyecto de la llamada (el pedido, el del canal o el del proceso), con su nombre vigente.
+fn ambito_de<B: Base>(
+    cx: &Contexto<'_, B>,
+    args: &Valor,
+    nombres: &NombresDeProyecto,
+) -> Option<String> {
+    let dado = cx.ambito.scope_de_llamada(args.campo("project_scope"), || {
         cx.entorno.ambito_local.clone()
-    })
+    });
+    nombres.vigente(dado.as_deref())
 }
 
 /// ¿Pide un proyecto concreto? Entonces la carpeta de la sesión no pinta nada.
@@ -41,11 +50,16 @@ fn pide_proyecto(args: &Valor) -> bool {
 
 /// El lugar de la sesión, si el canal dijo en qué carpeta está. Mira el disco: se llama fuera del
 /// almacén.
-fn lugar_de<B: Base>(cx: &Contexto<'_, B>, args: &Valor) -> Option<Lugar> {
+fn lugar_de<B: Base>(
+    cx: &Contexto<'_, B>,
+    args: &Valor,
+    nombres: &NombresDeProyecto,
+) -> Option<Lugar> {
     let carpeta = cx.origen.carpeta.as_deref()?;
     (!pide_proyecto(args)).then(|| {
         Lugar::nuevo(
-            ambito_de(cx, args).as_deref(),
+            nombres,
+            ambito_de(cx, args, nombres).as_deref(),
             Some(carpeta),
             cx.entorno.directorio_personal.as_deref(),
             &DiscoReal,
@@ -89,10 +103,10 @@ pub(super) fn list<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta
             Respuesta::Texto(render_todas(&filas))
         })
     } else {
-        match lugar_de(cx, args) {
-            Some(lugar) => de_esta_carpeta(cx, args, &lugar),
-            None => de_un_proyecto(cx, args),
-        }
+        nombres_de(cx).and_then(|nombres| match lugar_de(cx, args, &nombres) {
+            Some(lugar) => de_esta_carpeta(cx, args, &nombres, &lugar),
+            None => de_un_proyecto(cx, args, &nombres),
+        })
     };
     hecho.unwrap_or_else(|e| Respuesta::Error(format!("pending list: {}", e.mensaje_cliente())))
 }
@@ -107,6 +121,7 @@ fn cerrados<B: Base>(cx: &Contexto<'_, B>) -> Result<Respuesta, ErrorAlmacen> {
 fn de_esta_carpeta<B: Base>(
     cx: &Contexto<'_, B>,
     args: &Valor,
+    nombres: &NombresDeProyecto,
     lugar: &Lugar,
 ) -> Result<Respuesta, ErrorAlmacen> {
     let (mut cercanas, lejanas): (Vec<_>, Vec<_>) = todas(cx)?
@@ -119,7 +134,7 @@ fn de_esta_carpeta<B: Base>(
         .partition(|(nivel, _)| nivel.es_cercano());
     if cercanas.is_empty() {
         let lejanas: Vec<Pendiente> = lejanas.into_iter().map(|(_, f)| f).collect();
-        return Ok(ninguna_aqui(cx, args, &lejanas));
+        return Ok(ninguna_aqui(cx, args, nombres, &lejanas));
     }
     las_que_no_tocan_al_final(&mut cercanas, |(_, f)| f, cx.ahora);
     Ok(Respuesta::Texto(render_cercanas(
@@ -132,14 +147,18 @@ fn de_esta_carpeta<B: Base>(
 
 /// Las de un proyecto y las globales: lo que se pide con `project_scope`, y lo que hay cuando el
 /// canal no dice la carpeta.
-fn de_un_proyecto<B: Base>(cx: &Contexto<'_, B>, args: &Valor) -> Result<Respuesta, ErrorAlmacen> {
-    let ambito = ambito_de(cx, args);
+fn de_un_proyecto<B: Base>(
+    cx: &Contexto<'_, B>,
+    args: &Valor,
+    nombres: &NombresDeProyecto,
+) -> Result<Respuesta, ErrorAlmacen> {
+    let ambito = ambito_de(cx, args, nombres);
     let ahora = cx.ahora;
     let mut propias = cx
         .base
         .con(|a| a.leer(|l| listar_pendientes(l, ambito.as_deref(), ahora)))?;
     if propias.is_empty() {
-        return Ok(ninguna_aqui(cx, args, &todas(cx)?));
+        return Ok(ninguna_aqui(cx, args, nombres, &todas(cx)?));
     }
     las_que_no_tocan_al_final(&mut propias, |f| f, ahora);
     Ok(Respuesta::Texto(render_pendientes(
@@ -150,8 +169,13 @@ fn de_un_proyecto<B: Base>(cx: &Contexto<'_, B>, args: &Valor) -> Result<Respues
 }
 
 /// Sin nada aquí: el índice de los otros proyectos, para que no parezca que no hay nada en ninguno.
-fn ninguna_aqui<B: Base>(cx: &Contexto<'_, B>, args: &Valor, filas: &[Pendiente]) -> Respuesta {
-    let otros = otros_ambitos(filas, ambito_de(cx, args).as_deref());
+fn ninguna_aqui<B: Base>(
+    cx: &Contexto<'_, B>,
+    args: &Valor,
+    nombres: &NombresDeProyecto,
+    filas: &[Pendiente],
+) -> Respuesta {
+    let otros = otros_ambitos(filas, ambito_de(cx, args, nombres).as_deref());
     if otros.is_empty() {
         return Respuesta::Texto("📋 No hay acciones pendientes.".to_string());
     }
@@ -168,8 +192,12 @@ fn ninguna_aqui<B: Base>(cx: &Contexto<'_, B>, args: &Valor, filas: &[Pendiente]
 /// repaso; luego lo que nadie ha revisado y es más antiguo. Con `project_scope`, solo ese proyecto; sin
 /// él, los de esta carpeta; con `all`, todos, también los que hoy no toca repasar.
 pub(super) fn review<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respuesta {
-    let lugar = lugar_de(cx, args);
-    let clave = clave_de_ambito(ambito_de(cx, args).as_deref());
+    let nombres = match nombres_de(cx) {
+        Ok(n) => n,
+        Err(e) => return Respuesta::Error(format!("pending review: {}", e.mensaje_cliente())),
+    };
+    let lugar = lugar_de(cx, args, &nombres);
+    let clave = nombres.clave_vigente(ambito_de(cx, args, &nombres).as_deref());
     let ahora = cx.ahora;
     let entra = |f: &Pendiente| {
         if marcado(args, "all") {
@@ -181,9 +209,10 @@ pub(super) fn review<B: Base>(cx: &mut Contexto<'_, B>, args: &Valor) -> Respues
         let proyecto = f.project_scope.as_deref();
         match &lugar {
             Some(l) => l.nivel(proyecto, f.carpeta_origen.as_deref()).es_cercano(),
-            None if pide_proyecto(args) => clave_de_ambito(proyecto) == clave,
+            None if pide_proyecto(args) => nombres.clave_vigente(proyecto) == clave,
             None => {
-                Lugar::nuevo(clave.as_deref(), None, None, &DiscoReal).nivel(proyecto, None)
+                Lugar::nuevo(&nombres, clave.as_deref(), None, None, &DiscoReal)
+                    .nivel(proyecto, None)
                     == Nivel::Propio
             }
         }

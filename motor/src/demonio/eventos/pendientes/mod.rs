@@ -27,6 +27,7 @@ pub(super) use tras_commit::tras_commit;
 use super::arranque::ambito_de_arranque;
 use super::{EntornoEvento, Entrada};
 use crate::almacen::marcas::ContextoDeMarcas;
+use crate::almacen::nombres_proyecto::leer_nombres;
 use crate::almacen::pendientes::cadena::relevos;
 use crate::almacen::pendientes::listar_pendientes;
 use crate::almacen::recuperacion::candidatos_similares_entre;
@@ -81,13 +82,15 @@ fn ambito_de<B: Base>(e: &EntornoEvento<'_, B>, entrada: &Entrada<'_>) -> Option
     }
 }
 
-/// Todos los pendientes vivos, con su cercanía a la carpeta de la sesión. El disco se mira antes de
-/// pedir el almacén.
+/// Todos los pendientes vivos, con su cercanía a la carpeta de la sesión. El disco se mira sin tener
+/// tomado el almacén: antes solo se leen las uniones de nombres.
 fn candidatos<B: Base>(
     e: &EntornoEvento<'_, B>,
     entrada: &Entrada<'_>,
 ) -> Result<Vec<Candidato>, ErrorAlmacen> {
+    let nombres = e.base.con(|a| a.leer(leer_nombres))?;
     let lugar = Lugar::nuevo(
+        &nombres,
         ambito_de(e, entrada).as_deref(),
         carpeta_de(entrada),
         e.herramientas.directorio_personal.as_deref(),

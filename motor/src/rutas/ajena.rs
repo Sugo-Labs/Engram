@@ -2,8 +2,8 @@
 //! único de qué se acepta, qué no se debe ir a mirar al disco y cómo se listan sus subcarpetas con
 //! tope.
 //!
-//! Puerta pública: [`carpeta_ajena`], [`es_ruta_de_red`], [`subcarpetas`], [`Subcarpetas`] y
-//! [`MAX_CARACTERES_RUTA`].
+//! Puerta pública: [`carpeta_ajena`], [`es_ruta_de_red`], [`subcarpetas`], [`Subcarpetas`],
+//! [`subcarpetas_del_proyecto`] y [`MAX_CARACTERES_RUTA`].
 
 use std::path::Path;
 
@@ -74,6 +74,27 @@ pub fn subcarpetas(carpeta: &Path, max_entradas: usize) -> Subcarpetas {
     salida
 }
 
+/// Las carpetas de un proyecto abierto en `carpeta`: las directas y, si una de ellas es el mismo
+/// proyecto (`es_el_mismo`), también las suyas, porque es transparente. Un solo nivel más y como
+/// mucho una así (la menor por nombre, para no depender del orden del disco). `listar` pone los
+/// topes y no sigue enlaces.
+pub fn subcarpetas_del_proyecto(
+    carpeta: &Path,
+    mut listar: impl FnMut(&Path) -> Vec<String>,
+    es_el_mismo: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    let mut nombres = listar(carpeta);
+    let gemela = nombres
+        .iter()
+        .filter(|n| es_el_mismo(n))
+        .min()
+        .map(|n| carpeta.join(n));
+    if let Some(gemela) = gemela {
+        nombres.extend(listar(&gemela));
+    }
+    nombres
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -92,5 +113,29 @@ mod pruebas {
         ] {
             assert_eq!(carpeta_ajena(&mala), None, "{mala:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas_de_transparencia {
+    use super::subcarpetas_del_proyecto;
+    use std::path::Path;
+
+    #[test]
+    fn solo_una_subcarpeta_del_mismo_proyecto_aporta_las_suyas() {
+        let listar = |c: &Path| -> Vec<String> {
+            let hijas: &[&str] = match c.file_name().and_then(|n| n.to_str()) {
+                Some("raiz") => &["zeta", "gemela", "copia", "suelta"],
+                Some("copia") => &["de-copia"],
+                Some("gemela") => &["de-gemela"],
+                _ => &["nunca"],
+            };
+            hijas.iter().map(|h| (*h).to_owned()).collect()
+        };
+        let todas =
+            subcarpetas_del_proyecto(Path::new("raiz"), listar, |n| n == "gemela" || n == "copia");
+        assert_eq!(todas, ["zeta", "gemela", "copia", "suelta", "de-copia"]);
+        let ninguna = subcarpetas_del_proyecto(Path::new("raiz"), listar, |_| false);
+        assert_eq!(ninguna.len(), 4);
     }
 }
