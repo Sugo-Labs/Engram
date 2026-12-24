@@ -245,4 +245,5 @@ defina un proyecto se ignora. La extensión no se activa en carpetas sin confian
   termómetro `mark_useful` NO se dispara desde la UI (0.8.0): debe nacer del uso real del
   agente; un click humano de navegación falsearía la señal que auto-regula el corpus.
 - Sin bundler ni tests de integración con GUI; verificación por `test/smoke.js` (node puro).
-- El demonio y la instalación los gestiona el core; la extensión es un cliente.
+- El demonio y la instalación los gestiona el core; la extensión es un cliente. Al abrir VS Code
+  arranca el demonio una vez por ventana; si después lo paras, no lo vuelve a levantar por su cuenta.

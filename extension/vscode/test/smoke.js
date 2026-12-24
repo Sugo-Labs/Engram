@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 
 // ---------------- Stub mínimo del API de vscode ----------------
-const registered = { commands: [], views: [], webviews: [], webviewPanels: [], statusBars: 0, outputs: [] };
+const registered = { commands: [], views: [], webviews: [], webviewPanels: [], statusBars: 0, outputs: [], configListeners: [] };
 
 class EventEmitter {
   constructor() { this._l = []; }
@@ -132,7 +132,7 @@ const vscodeStub = {
       }),
       update: () => Promise.resolve(),
     }),
-    onDidChangeConfiguration: () => ({ dispose() {} }),
+    onDidChangeConfiguration: (fn) => { registered.configListeners.push(fn); return { dispose() {} }; },
   },
   commands: {
     registerCommand: (id, fn) => { registered.commands.push({ id, fn }); return { dispose() {} }; },
@@ -640,7 +640,7 @@ export class EngramCore extends EventEmitter {
   async descargarExtension(o) { llamadas.push(['descargarExtension', o && o.version]); return globalThis.__descarga; }
   async estadoDiario() { llamadas.push(['estadoDiario']); return globalThis.__diario || { abre: true, fase: 'reposo', aviso: null, motivo: null }; }
   async refrescarEstado() { return this.estado; }
-  async ensureDaemon() { llamadas.push(['ensureDaemon']); return true; }
+  async ensureDaemon() { llamadas.push(['ensureDaemon']); globalThis.__daemonVivo = true; return true; }
   async stopDaemon() { llamadas.push(['stopDaemon']); return true; }
   async admin(m, p) { llamadas.push(['admin', m, p]); return { success: true }; }
   async snapshot() { throw new Error('sin datos'); }
@@ -658,9 +658,24 @@ export class EngramCore extends EventEmitter {
     // Versión propia de la extensión (mutable por las pruebas de coherencia): la misma que dice el motor
     // falso, para que «todo coincide» sea el punto de partida de cada escenario.
     const ctx2 = { ...context, extensionPath: path.join(ext2, 'vscode'), subscriptions: [], extension: { packageJSON: { version: '5.0.0' } } };
+    globalThis.__daemonVivo = false;
     try { await ext.activate(ctx2); } catch (e) { console.error('❌ activate() con instalación lanzó:', e); process.exit(1); }
     await new Promise((r) => setTimeout(r, 300));
     const llamadas = globalThis.__llamadas;
+
+    // Abrir VS Code con el demonio parado lo arranca UNA vez y antes del primer refresco (que, de
+    // encontrarlo caído, preguntaría por el diario). Reinicializar el núcleo no lo resucita.
+    {
+      const veces = (nombre) => llamadas.filter((l) => l[0] === nombre).length;
+      assert(veces('ensureDaemon') === 1, 'al abrir VS Code se arranca el demonio una vez (' + veces('ensureDaemon') + ')');
+      assert(veces('estadoDiario') === 0, 'el demonio se arranca ANTES del primer refresco: el árbol no llega a verlo caído');
+      globalThis.__daemonVivo = false;
+      const nucleos = veces('construido');
+      await registered.configListeners.at(-1)({ affectsConfiguration: (s) => s === 'sugoEngram' });
+      assert(veces('construido') === nucleos + 1, 'cambiar un ajuste reinicializa el núcleo');
+      assert(veces('ensureDaemon') === 1, 'parado por el usuario, reinicializar el núcleo no lo resucita');
+      globalThis.__daemonVivo = true;
+    }
     const cmd = (id) => registered.commands.find((c) => c.id === id).fn;
 
     // Los modales se aceptan con su botón hasta que se restaura el diálogo.

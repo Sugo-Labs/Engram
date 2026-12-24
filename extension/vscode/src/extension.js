@@ -223,6 +223,15 @@ function avisarRaizInvalida(configurada, detectada) {
     .catch((e) => log(`no se pudo actualizar el ajuste projectRoot: ${e.message || e}`));
 }
 
+// Un solo intento por ventana, al abrir VS Code: `reinicializarCore` repite la inicialización con cada
+// cambio de ajustes o actualización, y repetirlo ahí resucitaría un daemon que el usuario paró.
+let _arranqueAlAbrirHecho = false;
+async function arrancarAlAbrir() {
+  if (_arranqueAlAbrirHecho) return;
+  _arranqueAlAbrirHecho = true;
+  if (!await core.ensureDaemon()) log('el daemon no arrancó al abrir VS Code: lo arrancará el primer cliente que lo use');
+}
+
 async function inicializarCore(context) {
   try {
     const mod = await cargarCore(context.extensionPath);
@@ -269,6 +278,9 @@ async function inicializarCore(context) {
 
     core.iniciarPolling();
     context.subscriptions.push({ dispose: () => core && core.pararPolling() });
+
+    // Antes del primer refresco: así el árbol no enseña «caído» mientras el daemon arranca.
+    await arrancarAlAbrir();
 
     // Primer refresco: estado + datos, cada uno tolerante a fallo por separado.
     await refrescarTodo();

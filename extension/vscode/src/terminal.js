@@ -72,8 +72,8 @@ function abrirTerminal({ nombre, lanzar, orden }) {
         escritura.fire(paraTerminal('\n[' + aviso + ' Cierra esta terminal cuando hayas leído la salida.]\n'));
       });
     },
-    // VS Code llama a close() cuando el usuario cierra la terminal: si el proceso seguía vivo se interrumpe, y quien esperaba el código lo recibe
-    // como «sin código» (fallo), no se queda colgado.
+    // VS Code llama a close() cuando el usuario cierra la terminal: si el proceso seguía vivo se
+    // interrumpe, y quien esperaba el código lo recibe como «sin código» (fallo), no se queda colgado.
     close() {
       if (!acabado) {
         acabar(undefined);
