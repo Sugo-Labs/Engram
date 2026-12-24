@@ -1,6 +1,6 @@
 'use strict';
 // Terminal PROPIA de la extensión para las órdenes de Engram que el usuario tiene que ver (instalar,
-// remedios de salud, servicio, recuperar). Dueño ÚNICO: nadie más llama a `createTerminal` ni
+// remedios de salud, recuperar). Dueño ÚNICO: nadie más llama a `createTerminal` ni
 // teclea texto en un shell.
 //
 // PORQUÉ una `Pseudoterminal` y no una terminal con `shellPath`: con `shellPath` el proceso ES el de
@@ -18,10 +18,8 @@ const { procesarTecleo, paraTerminal } = require('./terminalEntrada');
 /**
  * Abre y muestra una terminal que ejecuta lo que arranque `lanzar` y enseña su salida en vivo.
  *
- * Al acabar el proceso: con código 0 y `cerrarAlAcabarBien` la terminal se cierra sola; en cualquier
- * otro caso (fallo, o éxito sin cierre automático) escribe cómo terminó y se queda abierta hasta que
- * el usuario la cierre. El código se entrega en `terminado` en cuanto el proceso sale, sin esperar a
- * ese cierre.
+ * Al acabar el proceso escribe cómo terminó y la terminal se queda abierta hasta que el usuario la
+ * cierre. El código se entrega en `terminado` en cuanto el proceso sale, sin esperar a ese cierre.
  * @param {Object} o
  * @param {string} o.nombre Título de la terminal.
  * @param {(onSalida: (texto: string) => void) => {escribir: (t: string) => void, matar: () => void,
@@ -30,16 +28,13 @@ const { procesarTecleo, paraTerminal } = require('./terminalEntrada');
  *   proceso escribiera antes de que VS Code conecte el pty se perdería.
  * @param {string} [o.orden] Orden a enseñar en la primera línea (ver `textoOrden`): el usuario ve QUÉ se
  *   está ejecutando, que ya no lo dice el título de un proceso de shell.
- * @param {boolean} [o.cerrarAlAcabarBien=false] Cerrar la terminal si el proceso sale con 0. Lo decide
- *   quien la pide: si su salida tiene algo que leer aunque todo vaya bien (un aviso), no se cierra.
  * @returns {{terminal: object, terminado: Promise<{codigo: (number|undefined)}>, cerrar: () => void}}
  *   `terminado` resuelve con `codigo` numérico, o `undefined` si el proceso no llegó a lanzarse, lo
  *   mató una señal o el usuario cerró la terminal antes de que acabara: quien juzga debe tratarlo
  *   como fallo, nunca como éxito. `cerrar` descarta la terminal (y mata el proceso si seguía vivo).
  */
-function abrirTerminal({ nombre, lanzar, orden, cerrarAlAcabarBien = false }) {
+function abrirTerminal({ nombre, lanzar, orden }) {
   const escritura = new vscode.EventEmitter();
-  const cierre = new vscode.EventEmitter();
   let proceso = null;
   let acabado = false;
   let linea = '';
@@ -57,7 +52,6 @@ function abrirTerminal({ nombre, lanzar, orden, cerrarAlAcabarBien = false }) {
 
   const pty = {
     onDidWrite: escritura.event,
-    onDidClose: cierre.event,
     open() {
       if (orden) escritura.fire(paraTerminal('> ' + orden + '\n'));
       try {
@@ -70,10 +64,6 @@ function abrirTerminal({ nombre, lanzar, orden, cerrarAlAcabarBien = false }) {
       proceso.fin.then(({ codigo, error }) => {
         const numerico = Number.isInteger(codigo) ? codigo : undefined;
         if (!acabar(numerico)) return;
-        if (numerico === 0 && cerrarAlAcabarBien) {
-          cierre.fire(0);
-          return;
-        }
         let aviso;
         if (error) aviso = 'No se pudo lanzar el proceso: ' + error;
         else if (numerico === undefined) aviso = 'El proceso se interrumpió sin código de salida.';
@@ -82,8 +72,7 @@ function abrirTerminal({ nombre, lanzar, orden, cerrarAlAcabarBien = false }) {
         escritura.fire(paraTerminal('\n[' + aviso + ' Cierra esta terminal cuando hayas leído la salida.]\n'));
       });
     },
-    // VS Code llama a close() cuando el usuario cierra la terminal (y también tras nuestro cierre
-    // automático): si el proceso seguía vivo se interrumpe, y quien esperaba el código lo recibe
+    // VS Code llama a close() cuando el usuario cierra la terminal: si el proceso seguía vivo se interrumpe, y quien esperaba el código lo recibe
     // como «sin código» (fallo), no se queda colgado.
     close() {
       if (!acabado) {
@@ -91,7 +80,6 @@ function abrirTerminal({ nombre, lanzar, orden, cerrarAlAcabarBien = false }) {
         if (proceso) proceso.matar();
       }
       escritura.dispose();
-      cierre.dispose();
     },
     handleInput(datos) {
       if (acabado || !proceso) return;

@@ -31,6 +31,8 @@ test('textosConfirmacion: dice qué se toca y el aviso de espacios solo si proce
   assert.match(limpio.detalle, /base de datos y los modelos/);
   assert.match(limpio.detalle, /modelo de embeddings/);
   assert.match(limpio.detalle, /Claude Code, Antigravity y VS Code/);
+  assert.match(limpio.detalle, /No se añade ningún arranque al iniciar sesión/);
+  assert.match(limpio.detalle, /el primer cliente que lo necesita/);
   assert.doesNotMatch(limpio.detalle, /AVISO/);
   const conEspacios = textosConfirmacion('/opt/mi engram');
   assert.match(conEspacios.detalle, /AVISO: la ruta lleva espacios/);

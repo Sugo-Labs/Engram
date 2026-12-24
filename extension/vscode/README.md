@@ -13,7 +13,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Vista Buscar**: buscador unificado (Sparks por recall semántico, topics, preferencias y
   checks de health) con la lanzadera destacada **«🧠 Panel completo»** al Panel local.
 - **Vista Estado**: instalación, demonio (pid/uptime/embedder/http/sesiones), Colmena,
-  servicio del SO, health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
+  health checks con iconos ✅/❌ y entorno técnico (`engram doctor --json`:
   versión, backend, dispositivo, GPU, corpus).
 - **Vista Preferencias**: lista tus preferencias en un bloque plegable por capa (primero las generales, abiertas), con acciones inline editar/borrar y comando de nueva. Escribe por la puerta humana del demonio: no pide repaso ni confirmación, y cada cambio queda como revisión en el historial de preferencias con origen `extension`.
 - **Vista Pendientes**: los pendientes de cada proyecto y los últimos cerrados, con el texto completo y acciones para dar por hecho (pide qué lo demuestra), posponer, descartar y reabrir.
@@ -21,7 +21,7 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 - **Mapa del corpus**: una pestaña con tus Sparks en 3D y sus relaciones (con la tarjeta gráfica y respaldo en 2D); ver la sección «Mapa del corpus».
 - **Comandos** (categoría *Engram*): Refrescar, Doctor, Arrancar/Parar/Reiniciar demonio,
   Abrir panel Engram (dentro del IDE), Recall, Detalle de Spark,
-  nueva/editar/borrar preferencia, Estado del servicio, Ajustes del motor,
+  nueva/editar/borrar preferencia, Estado del demonio y su registro, Ajustes del motor,
   Actualizar Engram (motor y extensión) / Buscar actualizaciones / Recuperar una actualización cortada.
 
 > **Gestión de Sparks = Panel local (0.8.0).** La vista *Sparks* del lateral (topics, listado y
@@ -32,8 +32,8 @@ de VS Code, sin bundler: JavaScript CJS plano, cero dependencias de runtime.
 
 La extensión no implementa el protocolo del demonio: lanza el ejecutable `bin/engram` de la
 instalación (`engram puente` para el tráfico con el demonio, `engram doctor --json` y
-`engram servicio status --json` para el entorno y el servicio). El servicio se instala,
-reinicia y desinstala en la terminal integrada con `engram servicio <acción>`. La extensión no
+`engram servicio status --json` para el entorno y el estado del demonio). Engram no se añade al
+arranque del sistema: lo arranca solo el primer cliente que lo necesita. La extensión no
 necesita Node, git ni npm en tu máquina: todo lo que ejecuta es ese ejecutable. Quien lanza un
 proceso por ti es el núcleo (`extension/core`) o una terminal visible de la propia ventana.
 
@@ -52,8 +52,8 @@ instalación detectada, la vista *Estado* ofrece **«Instalar SUGO Engram…»**
    cuadro: **«Trasladar mis memorias»** o **«Instalar sin trasladar»** (cerrar el cuadro cancela la
    instalación). Instalar sin trasladar no cierra la puerta: mientras la instalación nueva siga sin
    memorias, puedes traerlas después con `engram relevo`. Tus datos de la 4.x (memorias, modelos y
-   ficheros) no se borran ni se cambian: se copian; se cierra su demonio y sus clientes y su arranque
-   pasan a la instalación nueva. Si hay
+   ficheros) no se borran ni se cambian: se copian; se cierra su demonio, sus clientes pasan a la
+   instalación nueva y su arranque automático (si lo tenía) se quita. Si hay
    varias, eliges cuál en una lista. Tu respuesta viaja en la orden y el motor no vuelve a
    preguntar.
 3. Abre una **terminal a la vista** cuyo proceso es ese ejecutable con
@@ -61,8 +61,7 @@ instalación detectada, la vista *Estado* ofrece **«Instalar SUGO Engram…»**
    una 4.x): copia el motor a `<carpeta>/bin/`, cablea Claude Code, Antigravity y VS Code,
    **descarga el modelo en el acto** y, si elegiste trasladar, pasa tu corpus, tus modelos y tu
    configuración a la instalación nueva. Es una terminal y no un proceso oculto para que veas el
-   progreso de la descarga y del traslado. No instala ningún servicio del sistema sin que lo
-   pidas.
+   progreso de la descarga y del traslado. No añade ningún arranque al iniciar sesión.
 4. Al cerrarse la terminal, la instalación se da por buena solo si el proceso salió con código 0
    **y** existe `<carpeta>/bin/engram[.exe]`. Entonces se guarda `sugoEngram.projectRoot` y el
    núcleo se reinicia **sin recargar la ventana**. Si falla, ofrece **«Reintentar»** (la orden es

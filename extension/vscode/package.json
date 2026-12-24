@@ -159,7 +159,7 @@
       },
       {
         "command": "sugoEngram.serviceStatus",
-        "title": "Estado del servicio del SO",
+        "title": "Estado del demonio y su registro",
         "category": "Engram"
       },
       {
@@ -203,21 +203,6 @@
         "title": "Editar preferencias…",
         "category": "Engram",
         "icon": "$(edit)"
-      },
-      {
-        "command": "sugoEngram.servicioInstalar",
-        "title": "Instalar servicio del SO (arranque al login)",
-        "category": "Engram"
-      },
-      {
-        "command": "sugoEngram.servicioReiniciar",
-        "title": "Reiniciar servicio del SO",
-        "category": "Engram"
-      },
-      {
-        "command": "sugoEngram.servicioDesinstalar",
-        "title": "Desinstalar servicio del SO",
-        "category": "Engram"
       },
       {
         "command": "sugoEngram.actualizarMotor",
@@ -352,21 +337,6 @@
           "command": "sugoEngram.prefBorrar",
           "when": "view == engramPrefs && viewItem == engramPref",
           "group": "inline"
-        },
-        {
-          "command": "sugoEngram.servicioInstalar",
-          "when": "view == engramStatus && viewItem == engramServicio",
-          "group": "servicio@1"
-        },
-        {
-          "command": "sugoEngram.servicioReiniciar",
-          "when": "view == engramStatus && viewItem == engramServicio",
-          "group": "servicio@2"
-        },
-        {
-          "command": "sugoEngram.servicioDesinstalar",
-          "when": "view == engramStatus && viewItem == engramServicio",
-          "group": "servicio@3"
         }
       ]
     },

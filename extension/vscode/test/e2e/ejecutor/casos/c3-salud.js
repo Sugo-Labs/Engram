@@ -4,7 +4,6 @@
 // propia con el ejecutable de la instalación y los argumentos que mandó Rust, y luego re-mide la salud
 // y enseña lo que ve (el aviso con el detalle del motor si la comprobación sigue en fallo).
 const assert = require('node:assert/strict');
-const { spawnSync } = require('child_process');
 
 /** Lista legible de las comprobaciones del árbol (las que lleva el nodo `Health checks`). */
 function comprobaciones(banco) {
@@ -110,22 +109,5 @@ module.exports = async function salud({ banco, caso, estado }) {
     assert.ok(despues.detail && aviso.mensaje.includes(String(despues.detail)), 'el aviso debe llevar el detalle del motor («' + despues.detail + '»): ' + aviso.mensaje);
   } else {
     assert.ok(finales.some((e) => e.tipo === 'Information' && e.mensaje.includes('Reparación aplicada')), 'el remedio arregló el check y no se confirmó: ' + banco.mostradoDesde(marca));
-  }
-  // El árbol dice «Servicio del SO · instalado» en un perfil y un hogar aislados donde nadie lo instaló.
-  const servicio = spawnSync(estado.exe, ['servicio', 'status', '--json'], { encoding: 'utf8', timeout: 30000 });
-  caso.paso({
-    pulsado: '(consulta de solo lectura: engram servicio status --json, el mismo que usa el árbol)',
-    mostrado: [String(servicio.stdout).trim().slice(0, 400)],
-    disco: [],
-  });
-  if (/"installed"s*:s*true/.test(servicio.stdout)) {
-    caso.hallazgo({
-      gravedad: 'cosmético',
-      titulo: 'El estado del servicio del SO no se aísla con la raíz: un cajón recién creado dice «instalado»',
-      reproduccion: 'Instalar en una carpeta nueva con hogar y datos de aplicación aislados y mirar el nodo «Servicio del SO».',
-      esperado: '«no instalado» para una raíz que nunca lo instaló',
-      observado: 'servicio status --json: installed=true, detail «arranque al logon (HKCU\…\Run «SUGO Engram Daemon»)»',
-      causa: 'hipótesis: el arranque al inicio de sesión es una entrada única por usuario (HKCU Run, nombre fijo) y el estado la lee del registro real, no de la raíz. Consecuencia para esta batería: NUNCA ejecutar servicio install/restart/uninstall aquí (actuaría sobre el servicio real)',
-    });
   }
 };

@@ -37,8 +37,9 @@ cajón: VS Code se lanza desde un entorno VACÍO con `USERPROFILE`, `HOME`, `LOC
 instalar nada, el ejecutor comprueba que la carpeta por defecto de la semilla cae dentro del cajón y ABORTA si
 no. El lanzador compara al final las fechas de `~/.claude/settings.json` y de la carpeta de la instalación real.
 
-Lo que NO está aislado y por tanto no se debe ejercitar: `engram servicio install|restart|uninstall` (el
-arranque al login es una entrada única por usuario en el registro real). No añadas casos que lo toquen.
+Lo que NO está aislado: las entradas de arranque al iniciar sesión que dejaron versiones anteriores de Engram
+son únicas por usuario. El motor solo quita la que apunta a su propia instalación; no añadas casos que
+las escriban ni las borren a mano.
 
 ## Cómo se contestan los diálogos (sin ganchos en el producto)
 

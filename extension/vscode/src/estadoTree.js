@@ -4,9 +4,9 @@ const { fmtUptime, fmtEdad } = require('./util');
 const doc = require('./docsEstado'); // tooltips-documentación (qué ES · de dónde SALE · qué significan)
 
 // TreeDataProvider de la vista "Estado". Responsabilidad única: pintar el snapshot
-// de estado del core (instalación + daemon + hive + servicio SO + health checks)
+// de estado del core (instalación + daemon + hive + health checks)
 // como un árbol. NO llama al core: consume lo que la extensión le inyecta vía
-// setState()/setDoctor()/setService(), para no bloquear el render con IO.
+// setState()/setDoctor()/setHealth(), para no bloquear el render con IO.
 class EstadoTreeProvider {
   constructor() {
     this._emitter = new vscode.EventEmitter();
@@ -15,7 +15,6 @@ class EstadoTreeProvider {
     this._doctor = null;   // resultado de core.doctor() (entorno)
     this._health = null;   // resultado de la tool health ({ok, summary, checks})
     this._healthTs = null; // ms epoch de la MEDICIÓN del health (sello de frescura, ver setHealth)
-    this._service = null;  // resultado de core.serviceStatus()
     this._share = null;    // { total, team, private } de admin.snapshot (Hive, B2)
     this._update = null;   // { hay, actual, latest } del chequeo de release del motor
     this._diario = null;   // estado del diario si el demonio NO puede abrir la base (actualización cortada), si no null
@@ -35,7 +34,6 @@ class EstadoTreeProvider {
     this._healthTs = health ? Date.now() : null;
     this.refresh();
   }
-  setService(service) { this._service = service; this.refresh(); }
   setShare(share) { this._share = share; this.refresh(); }
   // Chequeo de actualización del MOTOR (release nueva en origin): la extensión lo
   // inyecta; el nodo «Instalación» lo pinta como aviso clicable (DI, no llama al core).
@@ -218,13 +216,6 @@ class EstadoTreeProvider {
         tooltip: doc.hive(hive, sh),
         kids: hiveKids,
       }));
-    }
-
-    // --- Servicio del SO ---
-    if (this._service) {
-      const svc = this._service;
-      const label = `${svc.instalado ? 'instalado' : 'no instalado'} · ${svc.activo ? 'activo' : 'parado'}`;
-      roots.push(this._node('Servicio del SO', { desc: label, icon: 'gear', tooltip: doc.servicio(svc), ctx: 'engramServicio' }));
     }
 
     // --- Health checks (tool health) + Entorno (doctor --json) ---

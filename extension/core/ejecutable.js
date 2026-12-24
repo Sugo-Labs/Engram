@@ -95,7 +95,7 @@ export function rutaEjecutable(raiz) {
  * Ruta del ejecutable SEMILLA: el motor que viaja dentro de la VSIX en `<extensión>/motor/engram[.exe]`.
  * Solo sirve para la primera instalación (`instalar --en`, que lo copia a `<raíz>/bin/`): no se
  * ejecuta de forma permanente porque la carpeta de la extensión cambia de nombre en cada versión y
- * los hooks, el MCP y el servicio del SO necesitan una ruta estable. No comprueba que exista: quien
+ * los hooks y el MCP necesitan una ruta estable. No comprueba que exista: quien
  * la pide (la primera instalación) decide qué decir si falta.
  * @param {string} raizExtension Carpeta de la extensión (`context.extensionPath`).
  * @returns {string}
@@ -272,7 +272,7 @@ export class Puente {
 /**
  * Ejecuta UNA orden del ejecutable y captura su salida (`doctor --json`, `servicio status --json`).
  * Nunca rechaza: un fallo de lanzamiento o un plazo vencido salen en `stderr` y `code: null`, para
- * que el llamador decida (el estado del servicio, por ejemplo, degrada a `{ raw }`).
+ * que el llamador decida (juzgar el código y la salida es cosa suya).
  * @param {string} ejecutable Ruta del ejecutable `engram`.
  * @param {string[]} args Argumentos (la orden y sus opciones).
  * @param {Object} opts

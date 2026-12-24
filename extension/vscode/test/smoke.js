@@ -105,7 +105,8 @@ const vscodeStub = {
     createTerminal: (o) => {
       const t = { nombre: o.name, pty: o.pty, salida: '', cerrada: false, show() {}, dispose() { if (!t.cerrada) { t.cerrada = true; o.pty.close(); } } };
       o.pty.onDidWrite((x) => { t.salida += x; });
-      o.pty.onDidClose(() => { t.cerrada = true; });
+      // onDidClose es opcional en un pty: si el producto lo usa para cerrarse, se refleja aquí.
+      if (o.pty.onDidClose) o.pty.onDidClose(() => { t.cerrada = true; });
       terminalesAbiertas.push(t);
       setImmediate(() => o.pty.open());
       return t;
@@ -256,8 +257,6 @@ async function esperarSmoke(cond, que, ms = 3000) {
     'sugoEngram.repararCheck', 'sugoEngram.prefsEditor',
     // v0.3.1: botón «Quitar filtro» por vista (C).
     'sugoEngram.limpiarFiltroEstado', 'sugoEngram.limpiarFiltroPrefs',
-    // v0.4.0: gestión del servicio del SO (M5).
-    'sugoEngram.servicioInstalar', 'sugoEngram.servicioReiniciar', 'sugoEngram.servicioDesinstalar',
     // v0.6.0: actualización del motor + editor de ajustes (.env).
     'sugoEngram.actualizarMotor', 'sugoEngram.buscarActualizacionMotor', 'sugoEngram.ajustesMotor',
     // Recuperar una actualización cortada (banner del diario).
@@ -267,6 +266,7 @@ async function esperarSmoke(cond, que, ms = 3000) {
 
   // 0.8.0: comandos que murieron con la vista «Sparks» del lateral — no deben quedar registrados.
   const retirados = [
+    'sugoEngram.servicioInstalar', 'sugoEngram.servicioReiniciar', 'sugoEngram.servicioDesinstalar',
     'sugoEngram.sparksPagina', 'sugoEngram.filtrarSparks', 'sugoEngram.limpiarFiltroSparks',
     'sugoEngram.compartirSpark', 'sugoEngram.retirarSpark', 'sugoEngram.compartirTopic',
     // Una sola versión para todo: ya no hay comprobación aparte de la extensión (buscaba VSIX en el repo).
@@ -320,13 +320,6 @@ async function esperarSmoke(cond, que, ms = 3000) {
   const prefsEditor = registered.commands.find((c) => c.id === 'sugoEngram.prefsEditor');
   try { await prefsEditor.fn(); } catch (e) { console.error('❌ prefsEditor lanzó:', e); process.exit(1); }
   assert(true, 'comando prefsEditor tolera core ausente');
-
-  // M5: los comandos de servicio del SO no revientan (core ausente / diálogo cancelado).
-  for (const id of ['sugoEngram.servicioInstalar', 'sugoEngram.servicioReiniciar', 'sugoEngram.servicioDesinstalar']) {
-    const cmd = registered.commands.find((c) => c.id === id);
-    try { await cmd.fn(); } catch (e) { console.error(`❌ ${id} lanzó:`, e); process.exit(1); }
-    assert(true, `comando ${id} tolera core ausente / cancelación`);
-  }
 
   // v0.8.1: reiniciarDaemon exige core (requireCore) → con core ausente el guard captura y no revienta.
   const reiniciar = registered.commands.find((c) => c.id === 'sugoEngram.reiniciarDaemon');
@@ -479,26 +472,19 @@ async function esperarSmoke(cond, que, ms = 3000) {
       'fmtEdad: entrada no válida o negativa → «—» (nunca un número absurdo)');
   }
 
-  // ── Unidad: estadoTree — Entorno y Servicio con SALIDA REAL del ejecutable de Rust ──
-  // Las capturas de `engram doctor --json` y `engram servicio status --json` (core/test/fixtures,
-  // sin rutas de máquina) pasan por el normalizador del core (único dueño de las claves) y el árbol
+  // ── Unidad: estadoTree — Entorno con SALIDA REAL del ejecutable de Rust ──
+  // La captura de `engram doctor --json` (core/test/fixtures,
+  // sin rutas de máquina) pasa por el normalizador del core (único dueño de las claves) y el árbol
   // las pinta. Si el ejecutable cambia una clave o la vista lee una que no existe, esto cae.
   {
-    const { normalizarDoctor, normalizarServicio } = await import(
+    const { normalizarDoctor } = await import(
       require('url').pathToFileURL(path.join(__dirname, '..', '..', 'core', 'formas.js')).href);
     const fx = (n) => JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'core', 'test', 'fixtures', n), 'utf8'));
     const { EstadoTreeProvider } = require(path.join(__dirname, '..', 'src', 'estadoTree'));
     const p = new EstadoTreeProvider();
     p.setState({ instalado: true, daemonVivo: false, projectRoot: EMPTY_ROOT, status: {} });
     p.setDoctor(normalizarDoctor(fx('doctor-rust.json')));
-    p.setService(normalizarServicio(fx('servicio-rust.json')));
     const raices = p._roots();
-    const servicioNodo = raices.find((n) => n.label === 'Servicio del SO');
-    assert(servicioNodo && servicioNodo.description === 'instalado · parado',
-      `estadoTree: servicio real → «instalado · parado» (got «${servicioNodo && servicioNodo.description}»)`);
-    assert(/Run de HKCU/.test(servicioNodo.tooltip.value) && /arranque al logon/.test(servicioNodo.tooltip.value),
-      'estadoTree: el tooltip del servicio cuenta el mecanismo real (clave Run) y el detalle del ejecutable');
-    assert(!/schtasks/.test(servicioNodo.tooltip.value), 'estadoTree: el tooltip del servicio ya no habla de schtasks');
     const entorno = raices.find((n) => n.label === 'Entorno técnico');
     assert(entorno, 'estadoTree: con doctor real aparece el nodo «Entorno técnico»');
     const hijo = (etiqueta) => entorno._kids.find((k) => k.label === etiqueta);
@@ -600,8 +586,8 @@ async function esperarSmoke(cond, que, ms = 3000) {
   // el fichero — la gestión de Sparks vive ahora en el Panel local (web/panel), con su propio test.
 
   // ── Fase 2: núcleo FALSO que SÍ inicializa (instalación válida) ──────────────────────────────
-  // Cubre lo que la extensión hace con el ejecutable y el motor cuando hay instalación: el servicio
-  // del SO se lanza EN UNA TERMINAL cuyo proceso es el propio ejecutable (sin cadena de shell),
+  // Cubre lo que la extensión hace con el ejecutable y el motor cuando hay instalación: las órdenes
+  // se lanzan EN UNA TERMINAL cuyo proceso es el propio ejecutable (sin cadena de shell),
   // activar el REST escribe el .env por admin.envSet (no por un escritor propio) y ubicar una
   // instalación se valida por bin/engram. El núcleo real (puente, demonio) se prueba en
   // extension/core/test; aquí solo el cableado de la extensión.
@@ -661,7 +647,6 @@ export class EngramCore extends EventEmitter {
   async tool(n) { if (n === 'health' && globalThis.__health) return { data: globalThis.__health }; throw new Error('sin datos'); }
   async doctor() { throw new Error('sin datos'); }
   async comprobarMotor() { llamadas.push(['comprobarMotor']); return globalThis.__veredicto || { estado: 'al_dia', instalada: '5.0.0', nueva: null, motivo: null }; }
-  async serviceStatus() { throw new Error('sin datos'); }
   async urlPanel(carpetas) { llamadas.push(['urlPanel', carpetas]); return 'http://127.0.0.1:' + globalThis.__puerto + '/#vale=v' + llamadas.filter((l) => l[0] === 'urlPanel').length; }
 }
 `);
@@ -678,22 +663,9 @@ export class EngramCore extends EventEmitter {
     const llamadas = globalThis.__llamadas;
     const cmd = (id) => registered.commands.find((c) => c.id === id).fn;
 
-    // (1) Servicio del SO: terminal con shellPath/shellArgs, tras confirmación modal.
-    const procesos = globalThis.__procesos;
+    // Los modales se aceptan con su botón hasta que se restaura el diálogo.
     const origWarn = vscodeStub.window.showWarningMessage;
     vscodeStub.window.showWarningMessage = (_m, _o, boton) => Promise.resolve(boton);
-    for (const [id, accion] of [['servicioInstalar', 'install'], ['servicioReiniciar', 'restart'], ['servicioDesinstalar', 'uninstall']]) {
-      const antes = procesos.length;
-      await cmd('sugoEngram.' + id)();
-      await esperarProcesos(antes + 1);
-      const t = procesos[procesos.length - 1];
-      assert(t.ejecutable === '/instalacion/bin/engram' && JSON.stringify(t.args) === JSON.stringify(['servicio', accion]),
-        `${id}: la terminal ejecuta el ejecutable con «servicio ${accion}» (sin npm ni shell de por medio)`);
-      assert(terminalesAbiertas[terminalesAbiertas.length - 1].salida.startsWith('> /instalacion/bin/engram servicio ' + accion), `${id}: la terminal enseña la orden que ejecuta`);
-      t.terminar(0);
-      await new Promise((r) => setTimeout(r, 10));
-      assert(terminalesAbiertas[terminalesAbiertas.length - 1].cerrada, `${id}: el servicio acabó bien y su terminal se cierra sola`);
-    }
 
     // (1a) Buscar actualización (va antes de (1b): el flujo de actualizar deja una recarga pendiente a propósito): el veredicto del ejecutable manda; «no se pudo» (p. ej. comprobación
     // desactivada) se muestra con su motivo tal cual, sin tratarse como error propio.

@@ -63,12 +63,23 @@ test('normalizarDoctor: objeto vacío no revienta', () => {
 
 test('normalizarServicio: salida real del ejecutable', () => {
     const s = normalizarServicio(fixture('servicio-rust.json'));
-    assert.equal(s.instalado, true);
+    assert.deepEqual(Object.keys(s), ['activo', 'daemon', 'log']);
     assert.equal(s.activo, false);
-    assert.match(s.detalle, /arranque al logon/);
     assert.equal(s.daemon, null);
     assert.equal(s.log.existe, false);
     assert.equal(s.log.bytes, 0);
+});
+
+test('normalizarServicio: las claves de más de un motor 5.2.0 no pasan a la vista', () => {
+    const s = normalizarServicio({
+        installed: true, running: true, detail: 'arranque', otra_instalacion: 'x',
+        daemon_status: { version: '5.2.0' }, log: { ruta: '/r', existe: true, bytes: 7, ultima: 'u', rotado: false },
+    });
+    assert.deepEqual(s, {
+        activo: true,
+        daemon: { version: '5.2.0' },
+        log: { ruta: '/r', existe: true, bytes: 7, ultima: 'u', rotado: false },
+    });
 });
 
 test('normalizarComprobacion: «no se pudo» real (llavero vacío)', () => {

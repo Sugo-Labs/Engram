@@ -122,7 +122,7 @@ function textosConfirmacion(carpeta) {
   const lineas = [
     'Esa carpeta contendrá el motor, la base de datos y los modelos (cientos de MB).',
     'Se descargará el modelo de embeddings en el acto y se cablearán Claude Code, Antigravity y VS Code (configuración global del usuario).',
-    'No se instala ningún servicio del sistema sin que lo pidas.',
+    'No se añade ningún arranque al iniciar sesión: Engram lo arranca solo el primer cliente que lo necesita.',
   ];
   if (llevaEspacios(carpeta)) {
     lineas.push(

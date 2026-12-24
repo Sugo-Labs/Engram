@@ -62,18 +62,16 @@ export function normalizarDoctor(crudo) {
  * Normaliza la salida de `engram servicio status --json`.
  * @param {Object} crudo Objeto parseado tal cual lo imprime el ejecutable.
  * @returns {{
- *   instalado: boolean, activo: boolean, detalle: ?string, daemon: ?Object,
+ *   activo: boolean, daemon: ?Object,
  *   log: {ruta: ?string, existe: boolean, bytes: number, ultima: ?string, rotado: boolean}
- * }} `daemon` es el `admin.status` del demonio si responde (se usa para comprobar a qué base
+ * }} `daemon` es el `admin.status` del demonio si responde (dice a qué base
  *   está atado), `null` si no.
  */
 export function normalizarServicio(crudo) {
     const s = crudo || {};
     const l = s.log || {};
     return {
-        instalado: s.installed === true,
         activo: s.running === true,
-        detalle: s.detail ?? null,
         daemon: s.daemon_status ?? null,
         log: {
             ruta: l.ruta ?? null,

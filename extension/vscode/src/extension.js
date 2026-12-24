@@ -293,7 +293,7 @@ async function refrescarTodo() {
   let s = null;
   try { s = await core.refrescarEstado(); aplicarEstado(s); }
   catch (e) { log(`refrescarEstado falló: ${e.message || e}`); }
-  const tareas = [refrescarService()];
+  const tareas = [];
   if (s && s.daemonVivo) tareas.push(refrescarDatos(), refrescarDoctor());
   // Demonio caído: puede ser un diario de actualización a medias (el demonio se niega a abrir). Con
   // el demonio vivo la base se abrió, así que no hay nada que preguntar.
@@ -333,11 +333,6 @@ async function medirHealth() {
     if (h && h.data) { estadoProvider.setHealth(h.data); _ultimaHealth = h.data; return h.data; }
   } catch (e) { log(`health falló: ${e.message || e}`); }
   return null;
-}
-
-async function refrescarService() {
-  try { estadoProvider.setService(await core.serviceStatus()); }
-  catch (e) { log(`serviceStatus falló: ${e.message || e}`); }
 }
 
 let _ultimoSnapshot = null;
@@ -482,9 +477,8 @@ function registrarComandos(context) {
     requireCore();
     const svc = await core.serviceStatus();
     out.show(true);
-    out.appendLine('== Estado del servicio del SO ==');
+    out.appendLine('== Estado del demonio y su registro ==');
     out.appendLine(JSON.stringify(svc, null, 2));
-    estadoProvider.setService(svc);
   });
 
   reg('sugoEngram.recall', async () => {
@@ -621,11 +615,6 @@ function registrarComandos(context) {
   // compartición por Spark sigue viva en el detalle (webview) vía onShare; la compartición por
   // topic y los filtros de topic viven ahora en el Panel local.
 
-  // --- M5: gestión del servicio del SO (arranque al login) ---
-  reg('sugoEngram.servicioInstalar', () => gestionarServicio('install'));
-  reg('sugoEngram.servicioReiniciar', () => gestionarServicio('restart'));
-  reg('sugoEngram.servicioDesinstalar', () => gestionarServicio('uninstall'));
-
   // --- Actualización de Engram (motor y extensión, con la versión del motor como referencia) ---
   reg('sugoEngram.actualizarMotor', () => actualizarEngram(false));
   reg('sugoEngram.recuperarActualizacion', () => actualizarEngram(true));
@@ -744,59 +733,14 @@ function argsValidos(args) {
  * @param {string[]} o.args Argumentos para el ejecutable, tal cual.
  * @param {string} [o.ejecutable] Otro ejecutable de la misma instalación (la orden de recuperación puede
  *        venir de una copia anterior); por defecto el vigente.
- * @param {boolean} [o.cerrarAlAcabarBien=false] Cerrar la terminal si el proceso sale con 0.
  * @returns {{terminal: object, terminado: Promise<{codigo: (number|undefined)}>, cerrar: () => void}}
  */
-function terminalDelMotor({ nombre, args, ejecutable, cerrarAlAcabarBien = false }) {
+function terminalDelMotor({ nombre, args, ejecutable }) {
   return abrirTerminal({
     nombre,
-    cerrarAlAcabarBien,
     orden: textoOrden(ejecutable || core.ejecutable, args),
     lanzar: (onSalida) => core.lanzarInteractivo(args, { onSalida, ejecutable }),
   });
-}
-
-// Gestiona el servicio del SO (install/restart/uninstall) SIEMPRE con confirmación modal
-// previa y ejecución EN LA TERMINAL INTEGRADA visible (`engram servicio <accion>`): cambia
-// estado del SO (registra/elimina una tarea programada · LaunchAgent · systemd-user por
-// USUARIO, sin admin, que arranca engramd al login), así que el usuario debe verlo — nunca
-// oculto. Tras lanzar, ofrece re-chequear el estado del servicio en el árbol.
-async function gestionarServicio(accion) {
-  if (!core || !core.ejecutable) { vscode.window.showErrorMessage('No hay una instalación de Engram para gestionar el servicio del SO.'); return; }
-
-  const textos = {
-    install: {
-      titulo: 'Instalar servicio del SO',
-      cuerpo: 'Registrará una tarea/agent POR USUARIO (Windows: tarea programada · macOS: '
-        + 'LaunchAgent · Linux: systemd-user; sin permisos de administrador) que arranca el '
-        + 'daemon engramd al iniciar sesión.\n\nEl servicio es opcional: sin él, el daemon lo '
-        + 'auto-arranca el primer cliente que lo necesita.',
-      boton: 'Instalar',
-    },
-    restart: {
-      titulo: 'Reiniciar servicio del SO',
-      cuerpo: 'Parará y volverá a arrancar el servicio del SO que supervisa a engramd.',
-      boton: 'Reiniciar',
-    },
-    uninstall: {
-      titulo: 'Desinstalar servicio del SO',
-      cuerpo: 'Parará el servicio y eliminará su registro del SO (la tarea/agent de arranque '
-        + 'al login). El daemon seguirá auto-arrancándose bajo demanda cuando un cliente lo use.',
-      boton: 'Desinstalar',
-    },
-  };
-  const t = textos[accion];
-  if (!t) { vscode.window.showErrorMessage(`Acción de servicio desconocida: ${accion}`); return; }
-
-  const ok = await vscode.window.showWarningMessage(t.cuerpo, { modal: true, detail: t.titulo }, t.boton);
-  if (ok !== t.boton) return;
-
-  terminalDelMotor({ nombre: `Engram: servicio (${accion})`, args: ['servicio', accion], cerrarAlAcabarBien: true });
-  const sel = await vscode.window.showInformationMessage(
-    `Ejecutando «${t.titulo.toLowerCase()}» en la terminal. Cuando termine, re-chequea el estado.`,
-    'Re-chequear estado',
-  );
-  if (sel === 'Re-chequear estado') await refrescarService();
 }
 
 // Escribe preferencias por la PUERTA HUMANA del demonio (admin.preferenciasAplicar, origen

@@ -234,7 +234,7 @@ test('doctor() y serviceStatus() salen de las órdenes del ejecutable', async ()
     assert.equal(typeof d.version, 'string');
     assert.equal(typeof d.plataforma, 'string');
     const svc = await core.serviceStatus();
-    assert.equal(typeof svc.instalado, 'boolean');
+    assert.deepEqual(Object.keys(svc), ['activo', 'daemon', 'log']);
     assert.equal(typeof svc.activo, 'boolean');
     // El hogar aislado hace que el estado del demonio en el servicio sea el del demonio de la prueba.
     if (svc.daemon) assert.equal(svc.daemon.db_path, db);

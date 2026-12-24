@@ -178,26 +178,6 @@ function hivePrivados({ priv } = {}) {
   ]);
 }
 
-// Servicio del SO: arranque por-usuario del demonio (sin admin/root). Recibe el estado ya
-// normalizado por el core (core/formas.js).
-function servicio(svc = {}) {
-  const log = svc.log || {};
-  return md([
-    '$(gear) **Servicio del SO**',
-    'Registro del demonio como servicio **por-usuario**: clave **Run de HKCU** en Windows '
-      + '(lo arranca al iniciar sesión), **LaunchAgent** en macOS y **systemd user** en '
-      + 'Linux. Solo macOS y Linux lo **relanzan** si muere; en Windows no hay '
-      + 'supervisión, lo vuelve a levantar el primer cliente que lo necesite.',
-    `Estado: ${svc.instalado ? 'instalado' : 'no instalado'} · ${svc.activo ? 'activo' : 'parado'}.`,
-    svc.detalle ? `Mecanismo: ${esc(svc.detalle)}` : '',
-    log.existe ? `Log del demonio: ${esc(fmtBytes(log.bytes))}${log.rotado ? ' (rotado)' : ''}.` : '',
-    'Es **opcional**: sin él, el daemon lo **auto-arranca** el primer cliente que lo '
-      + 'necesita (MCP/hook/extensión). Instalarlo solo adelanta el arranque al **login**.',
-    'Click derecho → **Instalar / Reiniciar / Desinstalar servicio del SO** (se ejecuta en '
-      + 'la terminal integrada, a la vista). Dato de `engram servicio status --json`.',
-  ]);
-}
-
 // Health checks (raíz): la checklist de la tool health del motor.
 // `edad` (ya formateada por fmtEdad) explicita que esto es una FOTO, no una medición en
 // vivo: el panel central re-mide al abrirlo y puede diferir de un árbol con la foto vieja
@@ -248,5 +228,5 @@ function entorno(d = {}) {
 
 module.exports = {
   instalacion, daemon, pid, uptime, embedder, http, sesiones,
-  hive, hiveCompartidos, hivePrivados, servicio, healthRoot, check, entorno,
+  hive, hiveCompartidos, hivePrivados, healthRoot, check, entorno,
 };

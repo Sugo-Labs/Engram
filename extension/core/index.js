@@ -252,7 +252,7 @@ export class EngramCore extends EventEmitter {
 
     /**
      * Ruta del ejecutable `engram` de la instalación (para las terminales que la extensión muestra
-     * al usuario: servicio, etc.). Es el único sitio que la calcula.
+     * al usuario: reparar, recuperar, etc.). Es el único sitio que la calcula.
      * @returns {?string} La ruta, o null antes de init.
      */
     get ejecutable() { return this.#ejecutable; }
@@ -521,7 +521,7 @@ export class EngramCore extends EventEmitter {
     }
 
     /**
-     * Estado del servicio del SO vía `engram servicio status --json`, normalizado.
+     * Estado del demonio y su registro vía `engram servicio status --json`, normalizado.
      * @returns {Promise<Object>} Estado (forma de `normalizarServicio`, en formas.js).
      * @throws {Error} Si la salida no es JSON (el ejecutable siempre lo imprime con `--json`).
      */
