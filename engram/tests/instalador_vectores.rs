@@ -37,6 +37,10 @@
 //! `PowerShell` (el gancho mira si la orden guardó un commit) y la frase de `SessionStart` ya no dice
 //! que cargue los pendientes, que se dicen con el primer mensaje. Los vectores se regeneraron con
 //! motivo escrito, comprobando que solo cambia eso y el sello de cada fichero.
+//!
+//! DIFERENCIA DELIBERADA CON NODE (la orden de limpia): el ejecutable lleva también `engram-limpia`,
+//! que se materializa y se enlaza como las demás. Los vectores se regeneraron con motivo escrito,
+//! comprobando que solo cambian esa carpeta, su enlace y la cuenta de skills.
 
 #[path = "../../motor/tests/comun/mod.rs"]
 mod comun;

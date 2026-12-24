@@ -89,6 +89,8 @@ Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale co
 
 El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x u otra instalación de Engram, o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
+También deja la orden `/engram-limpia`, que limpia a fondo la lista de pendientes: busca pruebas de cuáles están hechos, desfasados o repetidos, cierra los que las tienen, pone al día el resto y te cuenta el resultado. Si se lo pides, repasa tus preferencias, pero solo te propone cambios. Los clientes que admiten prompts MCP la tienen además como prompt `engram-limpia`.
+
 Con Claude Code también deja la orden `/engram-panel`, que abre el panel local en el navegador del sistema, con las carpetas del proyecto encendidas en el mapa y sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
 
 ### Requisitos

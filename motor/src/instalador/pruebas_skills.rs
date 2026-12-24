@@ -155,7 +155,7 @@ fn la_segunda_pasada_no_escribe_nada() {
     let texto = aplicar(&m, plan(&m));
     assert!(texto.contains("0 materializada(s)"), "{texto}");
     assert!(
-        texto.contains("0 creados · 0 re-enlazados · 2 ya OK"),
+        texto.contains("0 creados · 0 re-enlazados · 3 ya OK"),
         "{texto}"
     );
     assert_eq!(
@@ -345,6 +345,26 @@ fn instalar_deja_la_orden_engram_panel_con_la_ruta_del_ejecutable() {
         std::fs::metadata(&fichero).unwrap().modified().unwrap(),
         antes
     );
+}
+
+/// La limpia queda instalada como `/engram-limpia`, con el mismo texto que sirve el prompt MCP: no
+/// lleva la ruta del ejecutable, así que vale tal cual en cualquier programa.
+#[test]
+fn instalar_deja_la_orden_engram_limpia_tal_cual() {
+    let m = Maquina::nueva("orden-limpia", true);
+    aplicar(&m, plan(&m));
+    let (_, incrustada) = recursos::skills()
+        .iter()
+        .find(|(n, _)| *n == "engram-limpia")
+        .unwrap();
+    let enlace = enlace_orden(&m).with_file_name("engram-limpia");
+    assert!(es_enlace(&enlace));
+    assert_eq!(
+        &std::fs::read_to_string(enlace.join("SKILL.md")).unwrap(),
+        incrustada
+    );
+    assert!(incrustada.contains("name: engram-limpia"));
+    assert!(!incrustada.contains(recursos::MARCA_EJECUTABLE));
 }
 
 /// Criterio 20 (desinstalar): no queda la orden ni su copia, y lo ajeno de la misma carpeta

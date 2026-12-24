@@ -120,16 +120,39 @@ fn descubrir() -> Vec<Skill> {
     de_fuentes(recursos::skills())
 }
 
-/// Argumentos que anuncia cada prompt (hoy comunes a todos): `tema`, opcional.
-fn argumentos_anunciados() -> Valor {
+/// Lo que cada protocolo hace con `tema`, el argumento opcional común a todos los prompts.
+struct Tema {
+    /// Qué se escribe en él, para quien lo rellena.
+    descripcion: &'static str,
+    /// Cómo se presenta al final del texto.
+    rotulo: &'static str,
+    /// Por dónde se empieza cuando viene dado.
+    arranque: &'static str,
+}
+
+/// El `tema` del prompt `nombre`.
+fn tema_de(nombre: &str) -> Tema {
+    match nombre {
+        "engram-limpia" => Tema {
+            descripcion: "Qué limpiar: este proyecto, todos o preferencias (opcional: si falta, el protocolo lo pregunta en el Paso 1)",
+            rotulo: "ALCANCE PEDIDO",
+            arranque: "No vuelvas a preguntar el alcance: empieza por el Paso 1 con este.",
+        },
+        _ => Tema {
+            descripcion: "Tema o pregunta a investigar (opcional: si falta, el protocolo lo pide en el Paso 1)",
+            rotulo: "TEMA DE ESTA RONDA",
+            arranque: "Arranca por el Paso 0 (pre-vuelo recall) sobre este tema.",
+        },
+    }
+}
+
+/// Argumentos que anuncia el prompt `nombre`: `tema`, opcional.
+fn argumentos_anunciados(nombre: &str) -> Valor {
     Valor::Lista(vec![objeto([
         ("name", Valor::Texto("tema".to_string())),
         (
             "description",
-            Valor::Texto(
-                "Tema o pregunta a investigar (opcional: si falta, el protocolo lo pide en el Paso 1)"
-                    .to_string(),
-            ),
+            Valor::Texto(tema_de(nombre).descripcion.to_string()),
         ),
         ("required", Valor::Booleano(false)),
     ])])
@@ -140,10 +163,11 @@ pub fn listar() -> Valor {
     let prompts = descubrir()
         .into_iter()
         .map(|s| {
+            let argumentos = argumentos_anunciados(&s.nombre);
             objeto([
                 ("name", Valor::Texto(s.nombre)),
                 ("description", Valor::Texto(s.descripcion)),
-                ("arguments", argumentos_anunciados()),
+                ("arguments", argumentos),
             ])
         })
         .collect();
@@ -153,8 +177,8 @@ pub fn listar() -> Valor {
 /// Resultado de `prompts/get`. Error: el mensaje del caso «prompt desconocido» (el SDK lo
 /// devuelve como `-32603` con exactamente ese texto).
 ///
-/// `tema` (opcional y no vacío tras recortar) se añade al final para que el protocolo
-/// arranque por su paso 0 sobre ese tema.
+/// `tema` (opcional y no vacío tras recortar) se añade al final, con el rótulo y el arranque de cada
+/// protocolo.
 ///
 /// # Errors
 ///
@@ -165,9 +189,10 @@ pub fn obtener(nombre: &str, tema: Option<&str>) -> Result<Valor, String> {
     };
     let (_, mut texto) = analizar(&skill.crudo);
     if let Some(t) = tema.map(recortar_js).filter(|t| !t.is_empty()) {
-        texto.push_str("\n\n---\n\n**TEMA DE ESTA RONDA**: ");
-        texto.push_str(t);
-        texto.push_str("\nArranca por el Paso 0 (pre-vuelo recall) sobre este tema.");
+        let Tema {
+            rotulo, arranque, ..
+        } = tema_de(nombre);
+        texto.push_str(&format!("\n\n---\n\n**{rotulo}**: {t}\n{arranque}"));
     }
     Ok(objeto([
         ("description", Valor::Texto(skill.descripcion)),
@@ -266,11 +291,90 @@ mod pruebas {
             .iter()
             .filter_map(|p| p.campo("name").and_then(Valor::como_texto))
             .collect();
-        assert_eq!(nombres, vec!["SLE-minar"]);
+        assert_eq!(nombres, vec!["SLE-minar", "engram-limpia"]);
         let r = obtener("SLE-minar", None).unwrap();
         let texto = texto_del_mensaje(&r);
         assert!(!texto.starts_with("---"));
         assert!(texto.contains("## 2. Invariantes"));
         assert!(texto.contains("La cuadrilla"));
+    }
+
+    /// La limpia se sirve a cualquier cliente con su propio argumento: ni el rótulo ni el arranque
+    /// son los de minar, que mandarían a investigar en la web.
+    #[test]
+    fn la_limpia_se_sirve_con_su_alcance() {
+        let lista = crate::json::escribir(&listar()).unwrap();
+        assert!(lista.contains("Qué limpiar"), "{lista}");
+        let sin_tema = obtener("engram-limpia", None).unwrap();
+        let protocolo = texto_del_mensaje(&sin_tema);
+        assert!(protocolo.starts_with("# /engram-limpia"), "{protocolo}");
+        let con_tema = obtener("engram-limpia", Some(" todos ")).unwrap();
+        assert_eq!(
+            texto_del_mensaje(&con_tema),
+            format!("{protocolo}\n\n---\n\n**ALCANCE PEDIDO**: todos\nNo vuelvas a preguntar el alcance: empieza por el Paso 1 con este.")
+        );
+    }
+
+    /// La orden solo sirve si lo que manda hacer existe: cada operación y cada parámetro que cita de
+    /// `pending` está en la herramienta que anuncia el demonio.
+    #[test]
+    fn la_limpia_solo_cita_lo_que_pending_admite() {
+        let datos = recursos::datos(recursos::Fichero::Herramientas).unwrap();
+        let parametros = datos
+            .campo("herramientas")
+            .and_then(Valor::como_lista)
+            .unwrap()
+            .iter()
+            .find(|h| h.campo("name").and_then(Valor::como_texto) == Some("pending"))
+            .and_then(|h| h.campo("inputSchema"))
+            .and_then(|e| e.campo("properties"))
+            .unwrap();
+        let operaciones: Vec<&str> = parametros
+            .campo("op")
+            .and_then(|o| o.campo("enum"))
+            .and_then(Valor::como_lista)
+            .unwrap()
+            .iter()
+            .filter_map(Valor::como_texto)
+            .collect();
+        let limpia = obtener("engram-limpia", None).unwrap();
+        let texto = texto_del_mensaje(&limpia);
+        for op in ["list", "review", "done", "cancel", "edit", "reopen"] {
+            assert!(
+                texto.contains(&format!("`{op}`")) || texto.contains(&format!("`pending {op}`")),
+                "no cita {op}"
+            );
+            assert!(operaciones.contains(&op), "pending no tiene {op}");
+        }
+        for campo in [
+            "proof",
+            "after",
+            "when",
+            "waits_for",
+            "project_scope",
+            "all",
+        ] {
+            assert!(
+                texto.contains(&format!("`{campo}`")) || texto.contains(&format!("`{campo}: ")),
+                "no cita {campo}"
+            );
+            assert!(
+                parametros.campo(campo).is_some(),
+                "pending no tiene {campo}"
+            );
+        }
+        for (campo, tope) in [("action", 150), ("detail", 500), ("proof", 300)] {
+            let descripcion = parametros
+                .campo(campo)
+                .and_then(|c| c.campo("description"))
+                .and_then(Valor::como_texto)
+                .unwrap();
+            assert!(descripcion.contains(&format!("≤{tope} ")), "{descripcion}");
+            let cita = texto
+                .split(&format!("`{campo}`"))
+                .any(|antes| antes.ends_with(&format!("{tope} en ")))
+                || texto.contains(&format!("{tope} caracteres en `{campo}`"));
+            assert!(cita, "no dice que en {campo} caben {tope}");
+        }
     }
 }

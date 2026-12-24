@@ -128,15 +128,21 @@ pub fn instrucciones_de_repaso() -> &'static str {
 
 /// Skills de producto: pares (carpeta, contenido íntegro del `SKILL.md` con fin de línea LF),
 /// ordenados por carpeta como los descubría `mcp::prompts` en disco. Solo los de producto: los
-/// skills de desarrollo interno del repositorio no se incrustan (hoy `.claude/skills` solo trae
-/// `SLE-minar`, que es de producto).
+/// skills de desarrollo interno del repositorio no se incrustan (hoy todas las de `.claude/skills`
+/// son de producto).
 pub fn skills() -> &'static [(&'static str, String)] {
     static SKILLS: OnceLock<Vec<(&'static str, String)>> = OnceLock::new();
     SKILLS.get_or_init(|| {
-        vec![(
-            "SLE-minar",
-            en_lf(include_str!("../../.claude/skills/SLE-minar/SKILL.md")),
-        )]
+        vec![
+            (
+                "SLE-minar",
+                en_lf(include_str!("../../.claude/skills/SLE-minar/SKILL.md")),
+            ),
+            (
+                "engram-limpia",
+                en_lf(include_str!("../../.claude/skills/engram-limpia/SKILL.md")),
+            ),
+        ]
     })
 }
 
