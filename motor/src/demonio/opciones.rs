@@ -51,6 +51,8 @@ pub struct Limites {
     pub gracia_clientes: Duration,
     /// Máximo que el apagado espera a que terminen los hilos de las conexiones (2 s).
     pub espera_hilos: Duration,
+    /// Cada cuánto se mira si el grafo necesita retejerse (2 min): ver [`super::retejido`].
+    pub revision_del_grafo: Duration,
 }
 
 impl Default for Limites {
@@ -64,6 +66,7 @@ impl Default for Limites {
             espera_en_vuelo: Duration::from_secs(5),
             gracia_clientes: Duration::from_millis(250),
             espera_hilos: Duration::from_secs(2),
+            revision_del_grafo: Duration::from_secs(120),
         }
     }
 }

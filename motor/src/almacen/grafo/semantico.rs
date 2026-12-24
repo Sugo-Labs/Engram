@@ -23,8 +23,9 @@
 //!   candidatos del recall, las contradicciones y la reflexión. Los demás filtros (topic, sector,
 //!   fechas, etc.) siguen cayendo DESPUÉS del corte, como en Node.
 //!
-//! Puerta pública: [`reconstruir_aristas_semanticas`], [`ResumenAristas`],
-//! [`vecinos_semanticos`] y [`VecinoSemantico`].
+//! Puerta pública: [`reconstruir_aristas_semanticas`], [`calcular_aristas_semanticas`],
+//! [`escribir_aristas_semanticas`], [`AristasCalculadas`], [`ResumenAristas`],
+//! [`MAX_VECINOS_POR_NODO`], [`vecinos_semanticos`] y [`VecinoSemantico`].
 
 use std::collections::HashSet;
 
@@ -32,7 +33,8 @@ use crate::almacen::id::IdMemoria;
 use crate::almacen::modelo::{ids_json, CampoFila};
 use crate::almacen::sqlite::NumeroJs;
 use crate::almacen::transaccion::{Lectura, Transaccion};
-use crate::almacen::vivas::Vivas;
+use crate::almacen::vectores::Vecino;
+use crate::almacen::vivas::{CopiaDeVivas, Vivas};
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Valor as Json};
 
@@ -43,6 +45,9 @@ const BORRAR_ARISTAS: &str = "DELETE FROM memory_semantic_edges";
 const INSERTAR_ARISTA: &str = "INSERT OR IGNORE INTO memory_semantic_edges (memory_id_a, memory_id_b, similarity, last_computed) VALUES (?1, ?2, ?3, ?4)";
 /// `Graph.getSemanticNeighbors` (`Graph.js:436-446`). `?1` son las semillas.
 const VECINOS_SEMANTICOS: &str = "SELECT s.id AS id, MAX(s.sim) AS sim FROM (SELECT memory_id_b AS id, similarity AS sim FROM memory_semantic_edges WHERE memory_id_a IN (SELECT value FROM json_each(?1)) UNION ALL SELECT memory_id_a AS id, similarity AS sim FROM memory_semantic_edges WHERE memory_id_b IN (SELECT value FROM json_each(?1))) s JOIN memories m ON m.id = s.id WHERE m.superseded_by IS NULL GROUP BY s.id ORDER BY sim DESC";
+
+/// Vecinos máximos por nodo al retejer (`max_per_node` de Node).
+pub const MAX_VECINOS_POR_NODO: usize = 10;
 
 /// Tope por defecto de vecinos devueltos (`Graph.js:433`).
 const LIMITE_POR_DEFECTO: i64 = 3;
@@ -79,75 +84,140 @@ impl ResumenAristas {
 /// de entidad (entre dominios). Lote idempotente: borra y reescribe. `ahora` es el `last_computed`
 /// de las aristas.
 ///
+/// Calcula y escribe en la misma transacción. Quien no pueda retener el almacén mientras calcula usa
+/// [`calcular_aristas_semanticas`] y [`escribir_aristas_semanticas`].
+///
 /// `umbral` lo resuelve el llamador (en Node, el corte del backend sellado en `corpus_meta`, que es
 /// de CORRECCIÓN y no de preferencia: un 0,82 de e5 sobre vectores de qwen colapsa el grafo).
 ///
 /// # Errors
 /// [`ErrorAlmacen::Regla`] si `umbral` no es finito (antes de tocar nada); los fallos de SQLite o
-/// del índice, que deshacen el punto de guardado y conservan las aristas viejas.
+/// del índice, que conservan las aristas viejas.
 pub fn reconstruir_aristas_semanticas(
     t: &mut Transaccion<'_>,
     umbral: f64,
     max_por_nodo: usize,
     ahora: i64,
 ) -> Result<ResumenAristas, ErrorAlmacen> {
-    // CAUSA RAÍZ (auditoría 09/12, M4-13): con un umbral NaN `sim < umbral` es siempre falso y no
-    // filtraba nada: se escribía una arista por cada vecino. Se rechaza ANTES de vaciar.
+    // Nodos de `Graph.buildSemanticEdges` (`Graph.js:373-378`): las vivas (ver `vivas`), que son
+    // también las únicas vecinas admisibles, filtradas ANTES del corte (DA-8, cabecera).
+    let vivas = Vivas::de(&t.lectura())?;
+    let calculadas = {
+        let l = t.lectura();
+        let vecinos_de = |id, k| vivas.vecinos_de(&l, id, k);
+        calcular(vivas.ids(), vecinos_de, umbral, max_por_nodo, &|| true)?
+    };
+    escribir(t, &calculadas.unwrap_or_default(), &vivas, ahora)
+}
+
+/// Aristas ya calculadas y sin escribir.
+#[derive(Default)]
+pub struct AristasCalculadas {
+    /// Cada pareja `(menor, mayor)` con su similitud, en el orden en que se encontró; puede repetirse
+    /// si sale desde sus dos extremos.
+    parejas: Vec<(IdMemoria, IdMemoria, f64)>,
+    nodos: usize,
+}
+
+/// Dueño único de qué pareja es arista: las `max_por_nodo` vecinas de cada id que llegan a `umbral`.
+/// `None` si `seguir`, que se consulta en cada nodo, dice que no antes de acabar.
+fn calcular(
+    ids: &[IdMemoria],
+    vecinos_de: impl Fn(IdMemoria, usize) -> Result<Vec<Vecino>, ErrorAlmacen>,
+    umbral: f64,
+    max_por_nodo: usize,
+    seguir: &dyn Fn() -> bool,
+) -> Result<Option<AristasCalculadas>, ErrorAlmacen> {
+    // Con un umbral NaN ninguna pareja pasaría el corte y la escritura dejaría el grafo vacío.
     if !umbral.is_finite() {
         return Err(ErrorAlmacen::regla(format!(
             "aristas semánticas: el umbral {} no es un número finito",
             crate::json::numero_a_texto(umbral)
         )));
     }
+    let mut parejas = Vec::new();
+    for id in ids {
+        if !seguir() {
+            return Ok(None);
+        }
+        // `k = max_per_node + 1`: la búsqueda incluye al propio nodo (también es viva) y se
+        // descarta abajo; el `+ 1` es justo lo que le reserva su puesto.
+        // `saturating_add`: un `max_por_nodo` de `usize::MAX` es «todos», no un pánico.
+        for n in vecinos_de(*id, max_por_nodo.saturating_add(1))? {
+            // DA-2: `distance` de sqlite-vec es el f32 convertido a double; aquí el mismo f32.
+            let sim = 1.0 - f64::from(n.distancia);
+            if n.id != *id && sim >= umbral {
+                parejas.push((*id.min(&n.id), *id.max(&n.id), sim));
+            }
+        }
+    }
+    Ok(Some(AristasCalculadas {
+        parejas,
+        nodos: ids.len(),
+    }))
+}
+
+/// Calcula las aristas sobre una copia, sin tocar el almacén: es la parte larga y no debe retenerlo.
+/// `None` si `seguir`, que se consulta en cada nodo, dice que no antes de acabar.
+///
+/// # Errors
+/// [`ErrorAlmacen::Regla`] si `umbral` no es finito; el del índice si un vector no es válido.
+pub fn calcular_aristas_semanticas(
+    copia: &CopiaDeVivas,
+    umbral: f64,
+    max_por_nodo: usize,
+    seguir: &dyn Fn() -> bool,
+) -> Result<Option<AristasCalculadas>, ErrorAlmacen> {
+    let vecinos_de = |id, k| copia.vecinos_de(id, k);
+    calcular(copia.ids(), vecinos_de, umbral, max_por_nodo, seguir)
+}
+
+/// Sustituye las aristas guardadas por las calculadas. `ahora` es su `last_computed`.
+///
+/// Omite las parejas con un extremo que ya no esté vivo: entre el cálculo y la escritura una memoria
+/// puede borrarse (la clave ajena haría fallar el lote entero) o ser sustituida.
+///
+/// # Errors
+/// Los de SQLite, que deshacen el punto de guardado y conservan las aristas viejas.
+pub fn escribir_aristas_semanticas(
+    t: &mut Transaccion<'_>,
+    calculadas: &AristasCalculadas,
+    ahora: i64,
+) -> Result<ResumenAristas, ErrorAlmacen> {
+    let vivas = Vivas::de(&t.lectura())?;
+    escribir(t, calculadas, &vivas, ahora)
+}
+
+fn escribir(
+    t: &mut Transaccion<'_>,
+    calculadas: &AristasCalculadas,
+    vivas: &Vivas,
+    ahora: i64,
+) -> Result<ResumenAristas, ErrorAlmacen> {
     // Un solo punto de guardado para el vaciado Y la reconstrucción (DA-4, F-3).
     t.anidada(|t| {
         let c = t.conexion();
         c.preparar(BORRAR_ARISTAS)?.ejecutar(&[])?;
-        // Nodos de `Graph.buildSemanticEdges` (`Graph.js:373-378`): las vivas (ver `vivas`), que
-        // son también las únicas vecinas admisibles, filtradas ANTES del corte (DA-8, cabecera).
-        let l = t.lectura();
-        let vivas = Vivas::de(&l)?;
-        let nodos = vivas.ids();
-        if nodos.is_empty() {
-            return Ok(ResumenAristas {
-                aristas: 0,
-                nodos: 0,
-                rango: None,
-            });
-        }
         let mut aristas = 0;
         let mut rango: Option<(f64, f64)> = None;
-        for id in nodos {
-            // `k = max_per_node + 1`: la búsqueda incluye al propio nodo (también es viva) y se
-            // descarta abajo; el `+ 1` es justo lo que le reserva su puesto.
-            // `saturating_add` (M4-13): un `max_por_nodo` de `usize::MAX` es «todos», no un pánico.
-            let vecinos = vivas.vecinos_de(&l, *id, max_por_nodo.saturating_add(1))?;
-            for n in vecinos {
-                if n.id == *id {
-                    continue;
-                }
-                // DA-2: `distance` de sqlite-vec es el f32 convertido a double; aquí el mismo f32.
-                let sim = 1.0 - f64::from(n.distancia);
-                if sim < umbral {
-                    continue;
-                }
-                let (a, b) = (*id.min(&n.id), *id.max(&n.id));
-                let cambios = c.preparar(INSERTAR_ARISTA)?.ejecutar(&[
-                    &NumeroJs::from(a),
-                    &NumeroJs::from(b),
-                    &sim,
-                    &NumeroJs::from(ahora),
-                ])?;
-                if cambios > 0 {
-                    aristas += 1;
-                    rango =
-                        Some(rango.map_or((sim, sim), |(min, max)| (min.min(sim), max.max(sim))));
-                }
+        for &(a, b, sim) in &calculadas.parejas {
+            if !(vivas.contiene(a) && vivas.contiene(b)) {
+                continue;
+            }
+            let cambios = c.preparar(INSERTAR_ARISTA)?.ejecutar(&[
+                &NumeroJs::from(a),
+                &NumeroJs::from(b),
+                &sim,
+                &NumeroJs::from(ahora),
+            ])?;
+            if cambios > 0 {
+                aristas += 1;
+                rango = Some(rango.map_or((sim, sim), |(min, max)| (min.min(sim), max.max(sim))));
             }
         }
         Ok(ResumenAristas {
             aristas,
-            nodos: nodos.len(),
+            nodos: calculadas.nodos,
             rango,
         })
     })

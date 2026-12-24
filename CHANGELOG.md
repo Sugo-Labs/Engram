@@ -12,6 +12,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - `engram servicio status --json` ya no da las claves `installed`, `detail` ni `otra_instalacion`.
 
 ### Corregido
+- **Las memorias nuevas ya se relacionan con las demás a los pocos minutos de guardarlas.** Antes sus líneas de parecido y de entidad compartida no se calculaban hasta que el demonio se cerraba, que podía tardar días: en el mapa salían sueltas y la búsqueda no las traía como relacionadas. El cálculo va en un hilo aparte, así que puedes seguir buscando y guardando mientras tanto.
 - En macOS, `engram desinstalar` ya para el demonio aunque quedara un arranque automático. Antes el sistema lo relanzaba al cerrarse y la desinstalación se detenía.
 - `engram servicio start`, `stop` y `status` respetan la base que fija el `.env` de la instalación. Antes miraban la base por defecto y podían decir que no había demonio cuando sí lo había.
 - **Con más de 40.000 caracteres en una capa de preferencias, el asistente ya puede cambiarlas.** Antes la lectura se cortaba, no contaba como repaso y se rechazaba cualquier cambio, incluso para reducir la capa.

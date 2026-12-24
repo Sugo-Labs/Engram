@@ -115,6 +115,14 @@ impl<'a> Lectura<'a> {
         self.indice.vector(e, id, self.pendientes)
     }
 
+    /// Copia de los vectores de un espacio tal como se ven desde aquí, con los cambios pendientes.
+    pub(crate) fn copiar_espacio(&self, e: Espacio) -> IndiceVectorial {
+        let mut copia = self.indice.copiar_espacio(e);
+        let pendientes = self.pendientes.iter().filter(|c| c.espacio == e);
+        copia.aplicar(pendientes.cloned().collect());
+        copia
+    }
+
     /// Dimensión de los vectores del almacén. Las consultas de recuperación la comprueban ANTES de
     /// buscar para devolver el mensaje propio de cada consulta de Node («queryEmbedding debe tener
     /// N dimensiones»), no el error genérico de vector rechazado.

@@ -17,7 +17,6 @@ motor/src/almacen/experimentos.rs	2
 motor/src/almacen/fusion_topics.rs	1
 motor/src/almacen/grafo/entidades.rs	2
 motor/src/almacen/grafo/pmi.rs	1
-motor/src/almacen/grafo/semantico.rs	1
 motor/src/almacen/mantenimiento.rs	1
 motor/src/almacen/memorias.rs	3
 motor/src/almacen/mod.rs	3

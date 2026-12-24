@@ -167,6 +167,13 @@ impl IndiceVectorial {
         }
     }
 
+    /// Copia de un solo espacio (el otro queda vacío), para buscar en ella sin retener el almacén.
+    pub(crate) fn copiar_espacio(&self, e: Espacio) -> IndiceVectorial {
+        let mut copia = IndiceVectorial::vacio(self.dimension);
+        *copia.espacio_mut(e) = self.espacio(e).clone();
+        copia
+    }
+
     /// Vectores confirmados en un espacio.
     pub fn len(&self, e: Espacio) -> usize {
         self.espacio(e).len()

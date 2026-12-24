@@ -3,8 +3,8 @@
 //!
 //! Qué vive aquí (la sección 5 de la especificación del demonio): el registro, el testigo, el
 //! almacén, las conexiones, las sesiones, los oídos, los accesos del panel, el puente con la Colmena,
-//! el temporizador de descarga, el reloj de toques con su temporizador, la cola de las medidas de los
-//! turnos y los contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta
+//! el temporizador de descarga, el reloj de toques con su temporizador, el retejido del grafo con el
+//! suyo, la cola de las medidas de los turnos y los contadores de actividad. Cada pieza tiene su módulo y su cerrojo propio; esta
 //! estructura solo las reúne y guarda las banderas del ciclo de vida. No hay un cerrojo global: dos
 //! conexiones no se bloquean entre sí salvo en el instante de tocar el mismo mapa.
 //!
@@ -23,6 +23,7 @@ use super::oidos::RegistroOidos;
 use super::opciones::Opciones;
 use super::registro::Registro;
 use super::reloj_toques::Reloj;
+use super::retejido::Seguimiento;
 use super::sesiones::Sesiones;
 use super::temporizador::Temporizador;
 use super::testigo::Testigo;
@@ -59,6 +60,10 @@ pub struct Estado {
     pub(super) reloj: Reloj,
     /// Temporizador del reloj de toques, armado a la próxima hora de despertar.
     pub(super) temporizador_toques: Temporizador,
+    /// Qué se sabe del grafo entre revisiones: ver [`super::retejido`].
+    pub(super) grafo: Mutex<Seguimiento>,
+    /// Temporizador de las revisiones del grafo; en su hilo se hace también el retejido.
+    pub(super) temporizador_grafo: Temporizador,
     /// Las medidas de los turnos que quedan por hacer, con su hilo: ver [`super::medidas`].
     pub(super) medidas: ColaDeMedidas,
     pub(super) sin_clientes_desde: Mutex<Option<i64>>,
@@ -166,6 +171,22 @@ impl Estado {
         .map_err(|e| {
             ErrorDemonio::Arranque(format!("no se pudo crear el hilo del reloj de toques: {e}"))
         })?;
+        // El del retejido del grafo, con el mismo enlace débil: al vencer revisa y se rearma.
+        let para_grafo = Arc::clone(&enlace);
+        let temporizador_grafo = Temporizador::iniciar(
+            "engram-demonio-grafo",
+            move || {
+                if let Some(estado) = para_grafo.get().and_then(Weak::upgrade) {
+                    estado.vencer_retejido();
+                }
+            },
+            registrar_caida(&enlace, "retejido del grafo"),
+        )
+        .map_err(|e| {
+            ErrorDemonio::Arranque(format!(
+                "no se pudo crear el hilo del retejido del grafo: {e}"
+            ))
+        })?;
         // El de las medidas de los turnos, con el mismo enlace débil.
         let para_medir = Arc::clone(&enlace);
         let para_anotar = Arc::clone(&enlace);
@@ -200,6 +221,8 @@ impl Estado {
             temporizador,
             reloj: Reloj::new(),
             temporizador_toques,
+            grafo: Mutex::default(),
+            temporizador_grafo,
             medidas,
             sin_clientes_desde: Mutex::new(None),
             despachos_en_vuelo: Arc::new(AtomicUsize::new(0)),

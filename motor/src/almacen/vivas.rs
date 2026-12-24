@@ -11,20 +11,101 @@
 //! legítimas entrarán como parámetro y los demás filtros (topic,
 //! sector, fechas, `since`) siguen aplicándose DESPUÉS, sobre los `k`, como en Node.
 //!
-//! Puerta pública: [`Vivas`].
+//! También es dueño de saber si las vivas han cambiado ([`HuellaDeVivas`]) y de la copia con la que
+//! se buscan vecinas sin retener el almacén ([`CopiaDeVivas`]).
+//!
+//! Puerta pública: [`Vivas`], [`CopiaDeVivas`] y [`HuellaDeVivas`].
 
 use std::collections::HashSet;
 
 use super::id::IdMemoria;
 use super::modelo::CampoFila;
 use super::transaccion::Lectura;
-use super::vectores::Vecino;
+use super::vectores::{IndiceVectorial, Vecino};
 use super::Espacio;
 use crate::error::ErrorAlmacen;
 
-/// Activas con vector de trigger, por id (el orden en que Node recorre `memories_vec`: las sumas del
-/// blanqueo y el orden de inserción de las aristas dependen de él). Única definición de «viva».
-pub(crate) const ACTIVAS_CON_VECTOR: &str = "SELECT m.id FROM memories m JOIN memory_vectors_trigger v ON v.memory_id = m.id WHERE m.superseded_by IS NULL ORDER BY m.id";
+/// Única definición de «viva»: activa y con vector de trigger.
+macro_rules! de_las_vivas {
+    () => {
+        " FROM memories m JOIN memory_vectors_trigger v ON v.memory_id = m.id WHERE m.superseded_by IS NULL"
+    };
+}
+
+/// Los ids de las vivas, ascendentes (el orden en que Node recorre `memories_vec`: las sumas del
+/// blanqueo y el orden de inserción de las aristas dependen de él).
+pub(crate) const ACTIVAS_CON_VECTOR: &str =
+    concat!("SELECT m.id", de_las_vivas!(), " ORDER BY m.id");
+
+/// Cuántas vivas hay y su último cambio.
+const HUELLA: &str = concat!(
+    "SELECT COUNT(*), COALESCE(MAX(m.updated_at), 0)",
+    de_las_vivas!()
+);
+
+/// Resumen barato de las vivas para saber si han cambiado. Un alta, una corrección o deshacer una
+/// supersesión mueven la fecha; un borrado o una supersesión, la cuenta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HuellaDeVivas {
+    cuantas: i64,
+    ultimo_cambio: i64,
+}
+
+impl HuellaDeVivas {
+    /// Lee la huella actual.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorAlmacen`] si falla la lectura en SQLite.
+    pub fn de(l: &Lectura<'_>) -> Result<Self, ErrorAlmacen> {
+        let fila = l.conexion().preparar(HUELLA)?.una(&[], |f| {
+            Ok(Self {
+                cuantas: f.entero(0)?,
+                ultimo_cambio: f.entero(1)?,
+            })
+        })?;
+        Ok(fila.unwrap_or(Self {
+            cuantas: 0,
+            ultimo_cambio: 0,
+        }))
+    }
+}
+
+/// Las vivas con una copia de sus vectores de trigger: permite buscar vecinas durante un cálculo
+/// largo sin retener el almacén. Es una foto: quien escriba con ella comprueba antes qué sigue vivo.
+pub struct CopiaDeVivas {
+    vivas: Vivas,
+    indice: IndiceVectorial,
+}
+
+impl CopiaDeVivas {
+    /// Copia las vivas y sus vectores.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorAlmacen`] si falla la lectura en SQLite.
+    pub fn de(l: &Lectura<'_>) -> Result<Self, ErrorAlmacen> {
+        Ok(Self {
+            vivas: Vivas::de(l)?,
+            indice: l.copiar_espacio(Espacio::Trigger),
+        })
+    }
+
+    /// Los ids de las vivas, ascendentes.
+    pub fn ids(&self) -> &[IdMemoria] {
+        self.vivas.ids()
+    }
+
+    /// Como [`Vivas::vecinos_de`], sobre la copia.
+    ///
+    /// # Errors
+    ///
+    /// [`ErrorAlmacen`] si el vector de `id` no es válido como consulta.
+    pub fn vecinos_de(&self, id: IdMemoria, k: usize) -> Result<Vec<Vecino>, ErrorAlmacen> {
+        self.indice
+            .vecinos_de(Espacio::Trigger, id, k, Some(&self.vivas.miembros), &[])
+    }
+}
 
 /// El conjunto de memorias vivas en un instante de lectura.
 #[derive(Debug, Clone)]

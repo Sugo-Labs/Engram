@@ -17,6 +17,7 @@ use engram_motor::demonio::Demonio;
 use engram_motor::error::ErrorDemonio;
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 static EXCLUSION: Mutex<()> = Mutex::new(());
 
@@ -81,6 +82,44 @@ fn arrancar_abre_y_migra_el_fichero_y_lo_deja_en_el_registro() {
     assert_eq!(salud.version_esquema, 4);
     assert!(!salud.necesita_migracion);
     assert_eq!(salud.modo, ModoAlmacen::Demonio);
+}
+
+/// Espera a que el registro tenga `texto`. El tope solo evita colgar la batería si falla.
+fn esperar_en_el_registro(a: &Armado, texto: &str) {
+    let limite = Instant::now() + Duration::from_secs(30);
+    while !a.log().contains(texto) {
+        assert!(Instant::now() < limite, "falta `{texto}` en:\n{}", a.log());
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn en_marcha_reteje_el_grafo_cuando_llegan_memorias_y_no_repite_sin_cambios() {
+    let _x = serie();
+    let mut a = Armado::nuevo("da-retejido");
+    sembrar(&a.bd, 2);
+    a.arrancar_con(|o| o.limites.revision_del_grafo = Duration::from_millis(50));
+    esperar_en_el_registro(
+        &a,
+        "[engram grafo] retejido en marcha: 1 aristas semánticas sobre 2 nodos",
+    );
+    let nueva = NuevaMemoria {
+        trigger: "situación nueva".into(),
+        lesson: "lección nueva".into(),
+        vector: vector(0),
+        ..NuevaMemoria::default()
+    };
+    let base = &a.d().estado().base;
+    base.con(|alm| alm.escribir(|t| alta(t, &nueva))).unwrap();
+    esperar_en_el_registro(
+        &a,
+        "[engram grafo] retejido en marcha: 3 aristas semánticas sobre 3 nodos",
+    );
+    // Espera negativa: diez revisiones sin cambios no retejen ninguna vez más.
+    std::thread::sleep(Duration::from_millis(500));
+    let log = a.log();
+    assert_eq!(log.matches("retejido en marcha").count(), 2, "{log}");
+    assert!(!log.contains("no se pudo retejer"), "{log}");
 }
 
 #[test]
