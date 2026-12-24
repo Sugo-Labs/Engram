@@ -39,6 +39,7 @@ use crate::argumentos::Gramatica;
 use crate::colmena::colmena_activada;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
+use crate::instalador::orden_en_path::orden_de_este_ejecutable;
 use crate::rutas::Rutas;
 
 /// Declaración de `engram colmena`: de aquí salen la lectura de argumentos y la ayuda.
@@ -155,6 +156,7 @@ pub fn ejecutar_proceso(args: &[String]) -> i32 {
             .map(str::to_owned),
         demonio: &demonio,
         compartidas: &|| contar_compartidas(&ruta_bd, &config),
+        orden: &orden_de_este_ejecutable,
     };
     ejecutar(args, &mundo, &mut std::io::stdout(), &mut std::io::stderr())
 }

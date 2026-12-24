@@ -206,6 +206,8 @@ fn las_ordenes_de_colmena_dan_lo_de_node_o_su_diferencia_numerada() {
             demonio: if con_base { &real } else { &SinDemonio },
             // Solo lo pide el alta que sale bien, y aquí ninguna llega a la red.
             compartidas: &|| Err("sin contar".to_owned()),
+            // El nombre a secas: la tabla de divergencias compara los textos enteros.
+            orden: &|resto| format!("engram {resto}"),
         };
         // El reloj es un puntero a función: se fija por el único valor que usan todos los casos.
         let mundo = Mundo {

@@ -145,7 +145,8 @@ fn ids_texto(ids: &[crate::almacen::IdMemoria]) -> String {
 }
 
 /// Texto del dry-run: candidatos AGRUPADOS por destino, con el porqué corto de cada uno.
-fn texto_candidatos(candidatos: &[Candidato]) -> String {
+/// `cosechar` es cómo se teclea `engram almacen cosecha` en este equipo.
+fn texto_candidatos(candidatos: &[Candidato], cosechar: &str) -> String {
     let mut o: Vec<String> = vec![
         String::new(),
         "📋 SUGO Engram — cosecha de memoria mal guardada en el corpus".to_owned(),
@@ -266,13 +267,16 @@ fn texto_candidatos(candidatos: &[Candidato]) -> String {
         }
         o.push(String::new());
     }
+    o.extend([
+        "Cómo actuar".to_owned(),
+        "───────────".to_owned(),
+        format!("  · Firma el lote (mixto):    {cosechar} --aplicar <id>[,<id>…]"),
+        "    (por candidato: crea la pendiente/handoff o retira el rancio, + borra el Spark; atómico)."
+            .to_owned(),
+        format!("  · Descarta los que NO lo son: {cosechar} --descartar <id>[,<id>…]"),
+    ]);
     o.extend(
         [
-            "Cómo actuar",
-            "───────────",
-            "  · Firma el lote (mixto):    engram almacen cosecha --aplicar <id>[,<id>…]",
-            "    (por candidato: crea la pendiente/handoff o retira el rancio, + borra el Spark; atómico).",
-            "  · Descarta los que NO lo son: engram almacen cosecha --descartar <id>[,<id>…]",
             "    (no se volverán a proponer).",
             "  · Corrige la heurística:      --como-pendiente <id> / --como-handoff <id> (combínalo con --aplicar).",
             "  · El plazo (cue time) NO se parsea aquí: la pendiente nace event y, si hace falta hora,",
@@ -445,7 +449,8 @@ fn trabajar(
         )]);
         writeln!(out, "{}", linea_json_sangrada(&v))
     } else {
-        write!(out, "{}", texto_candidatos(&candidatos))
+        let cosechar = entorno.orden("almacen cosecha");
+        write!(out, "{}", texto_candidatos(&candidatos, &cosechar))
     };
     Ok(i32::from(!candidatos.is_empty()))
 }

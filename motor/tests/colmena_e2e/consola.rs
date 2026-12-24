@@ -101,6 +101,7 @@ fn orden_con(
         dispositivo: Some("equipo-e2e".to_owned()),
         demonio: &puerta,
         compartidas: &|| contar_compartidas(bd, config),
+        orden: &|resto| format!("<engram> {resto}"),
     };
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let (mut o, mut e) = (Vec::new(), Vec::new());
@@ -368,7 +369,9 @@ fn el_alta_dice_cuantos_se_ofrecen_y_como_ocultarlos() {
     assert_eq!(c, 0, "{o}\n{e}");
     for trozo in [
         "ofreces 1 de 2",
-        "engram colmena ocultar <id>",
+        "`<engram> colmena ocultar <id>…`",
+        "`<engram> buscar`",
+        "`<engram> colmena preguntar`",
         "los puede leer cualquiera de tu empresa",
         "no borra las copias",
     ] {

@@ -28,8 +28,7 @@
 //! red ni procesos. Solo se descarga si algún editor la necesita Y se puede lanzar su orden.
 //!
 //! Puerta pública: [`MundoEditores`], [`Resumen`], [`VsixDada`], [`planificar`], [`aplicar`],
-//! [`aplicar_paso`], [`avisos_de_salud`], [`planificar_retirada`], [`aplicar_retirada`],
-//! [`REMEDIO`].
+//! [`aplicar_paso`], [`avisos_de_salud`], [`planificar_retirada`], [`aplicar_retirada`].
 
 use super::accion::{Accion, Efecto, Tipo};
 use super::consola::Nivel;
@@ -41,6 +40,7 @@ use super::estado_extension::{
     esta_instalada, estado_de, situacion_en, Estado, Situacion, ID_EXTENSION, PRIMERA_COMPATIBLE,
 };
 use super::lector_vsix::version_de_vsix;
+use super::orden_en_path::{orden as como_se_teclea, orden_del_proceso};
 use super::version_claude::lanzar_programa;
 use crate::actualizador::extension::{bajar_del_proceso, DesenlaceExtension};
 use crate::actualizador::Version;
@@ -53,7 +53,14 @@ use std::time::Duration;
 const TOPE_ORDEN: Duration = Duration::from_secs(120);
 
 /// Remedio que acompaña a cada aviso, dicho igual en el instalador, el diagnóstico y la orden.
-pub const REMEDIO: &str = "`engram instalar-extension` (sin conexión, `engram instalar-extension --vsix <fichero>`) o «Extensiones → Instalar desde VSIX…» en el editor";
+/// `orden` es cómo se teclea `engram <resto>` en este equipo.
+fn remedio(orden: &dyn Fn(&str) -> String) -> String {
+    format!(
+        "`{}` (sin conexión, `{}`) o «Extensiones → Instalar desde VSIX…» en el editor",
+        orden("instalar-extension"),
+        orden("instalar-extension --vsix <fichero>")
+    )
+}
 
 /// Descarga de la VSIX verificada (versión, carpeta de descargas).
 pub type Descarga = Box<dyn Fn(Version, &Path) -> DesenlaceExtension>;
@@ -208,9 +215,11 @@ pub fn planificar(entorno: &Entorno) -> Option<Accion> {
     })
 }
 
-/// Aviso por editor, con el remedio general ([`REMEDIO`]).
+/// Aviso por editor, con el remedio general ([`remedio`]).
 fn avisar(cx: &mut Contexto, editor: &Editor, causa: &str) {
-    avisar_con(cx, editor, causa, REMEDIO);
+    let entorno = cx.entorno;
+    let general = remedio(&|resto| como_se_teclea(entorno, resto));
+    avisar_con(cx, editor, causa, &general);
 }
 
 /// Aviso por editor con el `remedio` dado.
@@ -228,15 +237,15 @@ fn avisar_con(cx: &mut Contexto, editor: &Editor, causa: &str, remedio: &str) {
 /// a fallar igual (no hay orden con la que instalar), así que solo se cuenta el camino manual del
 /// propio editor, con el fichero a la vista: el `--vsix` dado o, si no, la carpeta donde
 /// `engram actualizar --extension` deja la VSIX verificada. Dueño del texto para `aplicar` y para
-/// [`avisos_de_salud`].
-fn remedio_sin_orden(vsix: Option<&Path>, carpeta_de_descargas: &Path) -> String {
+/// [`avisos_de_salud`]; `actualizar` es cómo se teclea esa orden en este equipo.
+fn remedio_sin_orden(vsix: Option<&Path>, carpeta_de_descargas: &Path, actualizar: &str) -> String {
     match vsix {
         Some(f) => format!(
             "en ese editor, «Extensiones → Instalar desde VSIX…» con el fichero {}",
             f.display()
         ),
         None => format!(
-            "en ese editor, «Extensiones → Instalar desde VSIX…» con la VSIX de {} (la deja ahí `engram actualizar --extension`)",
+            "en ese editor, «Extensiones → Instalar desde VSIX…» con la VSIX de {} (la deja ahí `{actualizar}`)",
             carpeta_de_descargas.display()
         ),
     }
@@ -244,21 +253,27 @@ fn remedio_sin_orden(vsix: Option<&Path>, carpeta_de_descargas: &Path) -> String
 
 /// Mensaje de una extensión obsoleta que no se pudo quitar: qué editor y carpeta, el porqué en una
 /// línea y el remedio manual.
-fn mensaje_obsoleta_viva(editor: &Editor, version: Version, carpeta: Option<&Path>) -> String {
+fn mensaje_obsoleta_viva(
+    editor: &Editor,
+    version: Version,
+    carpeta: Option<&Path>,
+    instalar: &str,
+) -> String {
     let donde = carpeta.map_or_else(String::new, |c| format!(" en {}", c.display()));
     format!(
-        "Extensión en {}: la extensión {version} de la 4.x sigue instalada{donde} y puede volver a arrancar la 4.x y deshacer el traslado. Quítala a mano (en el editor: Extensiones → SUGO Engram → Desinstalar) y después ejecuta `engram instalar-extension`.",
+        "Extensión en {}: la extensión {version} de la 4.x sigue instalada{donde} y puede volver a arrancar la 4.x y deshacer el traslado. Quítala a mano (en el editor: Extensiones → SUGO Engram → Desinstalar) y después ejecuta `{instalar}`.",
         nombre(editor)
     )
 }
 
 /// Anota una extensión obsoleta que no se pudo tratar (sin orden de consola).
-fn anotar_si_sigue_obsoleta(resumen: &mut Resumen, r: &Revision) {
+fn anotar_si_sigue_obsoleta(resumen: &mut Resumen, r: &Revision, entorno: &Entorno) {
     if let Estado::Obsoleta(v) = r.situacion.estado {
         resumen.obsoletas_vivas.push(mensaje_obsoleta_viva(
             &r.editor,
             v,
             r.situacion.carpeta.as_deref(),
+            &como_se_teclea(entorno, "instalar-extension"),
         ));
     }
 }
@@ -311,10 +326,13 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
                 } else {
                     "no se encuentra su orden de consola"
                 };
-                let remedio =
-                    remedio_sin_orden(vsix.map(|d| d.ruta), &carpeta_de_descargas(&entorno.raiz));
+                let remedio = remedio_sin_orden(
+                    vsix.map(|d| d.ruta),
+                    &carpeta_de_descargas(&entorno.raiz),
+                    &como_se_teclea(entorno, "actualizar --extension"),
+                );
                 avisar_con(cx, &r.editor, causa, &remedio);
-                anotar_si_sigue_obsoleta(&mut resumen, &r);
+                anotar_si_sigue_obsoleta(&mut resumen, &r, entorno);
             }
         }
     }
@@ -327,13 +345,14 @@ pub fn aplicar(cx: &mut Contexto, vsix: Option<VsixDada<'_>>) -> Resumen {
         // Una VSIX del usuario rechazada no lanza ningún editor, ni para quitar una obsoleta: el
         // usuario pidió instalar ESA y no se hace nada que no haya pedido.
         Err(SinVsix::Rechazada(causa)) => {
+            let general = remedio(&|resto| como_se_teclea(entorno, resto));
             cx.consola.log(
                 Nivel::Aviso,
-                &format!("Extensión de VS Code: {causa}. Para ponerla: {REMEDIO}."),
+                &format!("Extensión de VS Code: {causa}. Para ponerla: {general}."),
             );
             for (r, _) in &con_orden {
                 resumen.fallidos += 1;
-                anotar_si_sigue_obsoleta(&mut resumen, r);
+                anotar_si_sigue_obsoleta(&mut resumen, r, entorno);
             }
             return resumen;
         }
@@ -391,6 +410,7 @@ fn desinstalar_obsoleta(
             editor,
             v,
             ahora.carpeta.as_deref(),
+            &como_se_teclea(cx.entorno, "instalar-extension"),
         )),
         _ => cx.consola.log(
             Nivel::Aviso,
@@ -542,6 +562,7 @@ pub fn aplicar_paso(cx: &mut Contexto) -> Result<(), ErrorInstalador> {
 /// la instalación (allí deja la VSIX `engram actualizar --extension`).
 pub fn avisos_de_salud(home: &str, raiz: &Path, propia: Version) -> Vec<(String, String, String)> {
     let descargas = carpeta_de_descargas(raiz);
+    let orden = |resto: &str| orden_del_proceso(raiz, resto);
     revisar(home, propia)
         .into_iter()
         .filter(|r| r.situacion.estado.necesita_instalar())
@@ -555,9 +576,9 @@ pub fn avisos_de_salud(home: &str, raiz: &Path, propia: Version) -> Vec<(String,
             // Un editor sin orden de consola recibe el mismo remedio que en `aplicar`: repetir
             // `engram instalar-extension` volvería a fallar igual (causa raíz del consejo circular).
             let remedio = if r.editor.orden.is_none() {
-                remedio_sin_orden(None, &descargas)
+                remedio_sin_orden(None, &descargas, &orden("actualizar --extension"))
             } else {
-                format!("con {REMEDIO}")
+                format!("con {}", remedio(&orden))
             };
             let detalle = match r.situacion.estado {
                 Estado::Obsoleta(v) => format!(
@@ -1020,7 +1041,7 @@ mod pruebas {
                 && m.contains("sugo-engram-0.9.1")
                 && m.contains("arrancar la 4.x")
                 && m.contains("Desinstalar")
-                && m.contains("engram instalar-extension"),
+                && m.contains(&como_se_teclea(&e, "instalar-extension")),
             "{m}"
         );
         let mut consola = Consola::en_memoria().0;
@@ -1079,7 +1100,8 @@ mod pruebas {
             .borrow()
             .iter()
             .all(|x| !x.contains("--uninstall-extension")));
-        assert!(texto.contains("engram instalar-extension"), "{texto}");
+        let instalar = como_se_teclea(&e, "instalar-extension");
+        assert!(texto.contains(&format!("`{instalar}`")), "{texto}");
     }
 
     #[test]
@@ -1195,11 +1217,11 @@ mod pruebas {
         let (_, texto) = correr(&e, Some(&vsix));
         assert!(texto.contains("Instalar desde VSIX…"), "{texto}");
         assert!(texto.contains(&*vsix.to_string_lossy()), "{texto}");
-        assert!(!texto.contains("engram instalar-extension"), "{texto}");
+        assert!(!texto.contains(" instalar-extension"), "{texto}");
         let (_, texto) = correr(&e, None);
         let carpeta = carpeta_de_descargas(&e.raiz);
         assert!(texto.contains(&*carpeta.to_string_lossy()), "{texto}");
-        assert!(!texto.contains("engram instalar-extension"), "{texto}");
+        assert!(!texto.contains(" instalar-extension"), "{texto}");
     }
 
     #[test]
@@ -1453,12 +1475,13 @@ mod pruebas {
         };
         let remoto = detalle("extension_.vscode-server");
         let carpeta = carpeta_de_descargas(&raiz);
-        assert!(!remoto.contains("engram instalar-extension"), "{remoto}");
+        assert!(!remoto.contains(" instalar-extension"), "{remoto}");
         assert!(
             remoto.contains("Instalar desde VSIX…") && remoto.contains(&*carpeta.to_string_lossy()),
             "{remoto}"
         );
-        assert!(detalle("extension_cursor").contains(REMEDIO), "{avisos:?}");
+        let general = remedio(&|resto| orden_del_proceso(&raiz, resto));
+        assert!(detalle("extension_cursor").contains(&general), "{avisos:?}");
     }
 
     /// Desinstalar solo llama donde la hay (cualquier versión) y avisa si no puede.

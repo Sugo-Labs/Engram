@@ -292,7 +292,10 @@ impl Servicio for ServicioLinux {
         if !sistema.existe(Path::new(&ruta)) {
             return Registro {
                 registrado: false,
-                detalle: format!("sin unit en {ruta} (instálala: engram servicio install)"),
+                detalle: format!(
+                    "sin unit en {ruta} (instálala: {})",
+                    self.def.orden_de_engram("servicio install")
+                ),
                 ajeno: None,
                 sin_comprobar: false,
             };

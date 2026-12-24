@@ -291,7 +291,10 @@ impl Servicio for ServicioMac {
         }
         Registro {
             registrado: false,
-            detalle: format!("sin plist en {ruta} (instálalo: engram servicio install)"),
+            detalle: format!(
+                "sin plist en {ruta} (instálalo: {})",
+                self.def.orden_de_engram("servicio install")
+            ),
             ajeno: None,
             sin_comprobar: false,
         }

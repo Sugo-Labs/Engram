@@ -30,7 +30,9 @@ fn avisar_de_lo_que_se_ofrece(mundo: &Mundo<'_>, out: &mut dyn Write) {
     let _ = writeln!(
         out,
         "[hive] tus Sparks nacen compartidos: {cuantos}; {QUIEN_PUEDE_LEERLOS}. Las preferencias y los Sparks sustituidos no se comparten nunca.
-[hive] para ocultar los que quieras: `engram colmena ocultar <id>…` (el id de cada uno sale en `engram buscar` y en el Panel). {OCULTAR_NO_BORRA_COPIAS}"
+[hive] para ocultar los que quieras: `{ocultar}` (el id de cada uno sale en `{buscar}` y en el Panel). {OCULTAR_NO_BORRA_COPIAS}",
+        ocultar = (mundo.orden)("colmena ocultar <id>…"),
+        buscar = (mundo.orden)("buscar")
     );
 }
 
@@ -56,8 +58,9 @@ pub(super) fn ejecutar(
         Ok(identidad) => {
             let _ = writeln!(
                 out,
-                "\n[hive] nodo dado de alta (node_id {}). Ya puedes usar `engram colmena preguntar`.",
-                identidad.node_id()
+                "\n[hive] nodo dado de alta (node_id {}). Ya puedes usar `{}`.",
+                identidad.node_id(),
+                (mundo.orden)("colmena preguntar")
             );
             // Antes de avisar al demonio: en cuanto conecte, esos Sparks se empiezan a servir.
             avisar_de_lo_que_se_ofrece(mundo, out);

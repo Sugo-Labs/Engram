@@ -31,7 +31,7 @@
 //!
 //! Puerta pública: [`MundoPath`], [`ValorPath`], [`planificar`], [`aplicar`],
 //! [`planificar_retirada`], [`aplicar_retirada`], [`orden`], [`nota_de_cierre`], [`orden_del_proceso`],
-//! [`orden_de_este_ejecutable`].
+//! [`orden_de_la_raiz`], [`orden_de_este_ejecutable`].
 
 use super::accion::{Accion, Cierre, Efecto, Tipo};
 use super::consola::Nivel;
@@ -716,13 +716,19 @@ pub fn orden_del_proceso(raiz: &Path, resto: &str) -> String {
     }
 }
 
-/// [`orden_del_proceso`] para la instalación de este ejecutable, para quien no tiene ni [`Entorno`]
-/// ni raíz a mano. Sin raíz localizable, el nombre a secas.
-pub fn orden_de_este_ejecutable(resto: &str) -> String {
-    match Rutas::detectar() {
-        Ok(rutas) => orden_del_proceso(rutas.raiz(), resto),
-        Err(_) => format!("engram {resto}"),
+/// [`orden_del_proceso`] cuando la raíz puede no haberse localizado: sin ella, el nombre a secas.
+pub fn orden_de_la_raiz(raiz: Option<&Path>, resto: &str) -> String {
+    match raiz {
+        Some(raiz) => orden_del_proceso(raiz, resto),
+        None => format!("engram {resto}"),
     }
+}
+
+/// [`orden_del_proceso`] para la instalación de este ejecutable, para quien no tiene ni [`Entorno`]
+/// ni raíz a mano.
+pub fn orden_de_este_ejecutable(resto: &str) -> String {
+    let rutas = Rutas::detectar().ok();
+    orden_de_la_raiz(rutas.as_ref().map(|r| r.raiz()), resto)
 }
 
 /// La nota del cierre de `instalar` sobre cómo llamar a `engram`; `None` si ya basta el nombre.

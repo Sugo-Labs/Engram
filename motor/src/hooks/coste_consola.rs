@@ -28,6 +28,7 @@ use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
 use crate::consola::instalacion::config_de_consola_del_proceso;
+use crate::instalador::orden_en_path::orden_de_la_raiz;
 use crate::json::escribir_sangrado;
 use crate::lectura_acotada::leer_texto_laxo;
 use crate::rutas::{directorio_personal, Rutas};
@@ -43,7 +44,7 @@ pub struct Entorno<'a> {
     pub zona: ZonaHoraria,
     /// Paleta de la salida del arranque.
     pub paleta: Paleta,
-    /// Raíz de instalación (genoma), solo para `--arranque`.
+    /// Raíz de instalación: genoma de `--arranque` y orden que se sugiere teclear.
     pub raiz: &'a dyn Fn() -> Result<PathBuf, String>,
     /// Base por defecto, solo para `--arranque` sin `--db`.
     pub ruta_bd: &'a dyn Fn() -> Result<PathBuf, String>,
@@ -150,8 +151,9 @@ fn objetivos(a: &Argumentos, entorno: &Entorno<'_>) -> Result<Vec<(PathBuf, i64)
     }
     let raiz = raiz_de_proyectos(&entorno.hogar);
     let Some(dir) = carpeta_por_slug(&raiz, &entorno.cwd) else {
+        let coste = orden_de_la_raiz((entorno.raiz)().ok().as_deref(), "coste <ruta.jsonl>");
         return Err(format!(
-            "No hay carpeta de transcripts para este proyecto bajo {}.\nPasa la ruta del .jsonl a mano: engram coste <ruta.jsonl>",
+            "No hay carpeta de transcripts para este proyecto bajo {}.\nPasa la ruta del .jsonl a mano: {coste}",
             raiz.display()
         ));
     };

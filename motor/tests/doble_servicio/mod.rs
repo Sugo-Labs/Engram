@@ -223,8 +223,15 @@ impl Sistema for SistemaDoble {
 }
 
 use engram_motor::colores::Paleta;
+use engram_motor::instalador::orden_en_path::orden_del_proceso;
 use engram_motor::servicio::informe::pintar_estado;
 use engram_motor::servicio::{Definicion, Mensaje, OrdenLanzada, Servicio};
+
+/// Cómo dicta el producto `engram <resto>` para la instalación `raiz`: se compara contra el mismo
+/// dueño, nunca contra el PATH de quien corre la prueba.
+pub fn orden_en_esta_maquina(raiz: &str, resto: &str) -> String {
+    orden_del_proceso(std::path::Path::new(raiz), resto)
+}
 
 /// Definición de prueba con rutas y orden dadas (home siempre presente).
 pub fn definicion(
@@ -266,6 +273,7 @@ pub fn correr(
                 servicio.plataforma(),
                 &estado,
                 servicio.recordatorio_estado(),
+                &orden_en_esta_maquina(&servicio.definicion().raiz, "servicio start"),
             );
             return (texto, None);
         }

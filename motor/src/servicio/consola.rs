@@ -150,6 +150,7 @@ fn mostrar_estado(
             servicio.plataforma(),
             &estado,
             servicio.recordatorio_estado(),
+            &servicio.definicion().orden_de_engram("servicio start"),
         );
         let _ = out.write_all(texto.as_bytes());
     }

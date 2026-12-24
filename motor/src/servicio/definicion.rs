@@ -9,6 +9,9 @@
 //!
 //! Puerta pública: [`OrdenLanzada`], [`Definicion`], [`unir`].
 
+use std::path::Path;
+
+use crate::instalador::orden_en_path::orden_del_proceso;
 use crate::rutas::demonio::SUBORDEN_DEMONIO;
 use crate::tuberia::{ContextoRutas, Plataforma};
 
@@ -64,6 +67,13 @@ impl Definicion {
     /// debe pelear con el append y la rotación internos del demonio.
     pub fn log_servicio(&self) -> String {
         unir(&self.raiz, &["data", "daemon-service.log"])
+    }
+
+    /// Cómo se teclea `engram <resto>` para esta instalación, para los mensajes que lo piden
+    /// (`instalador::orden_en_path`). No confundir con [`Definicion::orden`], la que lanza el
+    /// supervisor.
+    pub(crate) fn orden_de_engram(&self, resto: &str) -> String {
+        orden_del_proceso(Path::new(&self.raiz), resto)
     }
 
     /// La raíz de OTRA instalación si `citada` (la que dice una entrada de arranque ya registrada)

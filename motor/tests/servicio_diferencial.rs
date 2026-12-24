@@ -49,7 +49,9 @@ mod textos;
 
 use comun::congelado::{entrada_marcada, salida, Arg};
 use comun::{dir_temporal, Limpieza};
-use doble_servicio::{correr, definicion, Escenario, RespuestaPrograma, SistemaDoble};
+use doble_servicio::{
+    correr, definicion, orden_en_esta_maquina, Escenario, RespuestaPrograma, SistemaDoble,
+};
 use engram_motor::colores::Paleta;
 use engram_motor::formato::formatear_bytes;
 use engram_motor::json::{leer, objeto, Valor};
@@ -736,7 +738,22 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
             t.replace(&sin_entrada, no_se_pudo)
                 .replace(&sin_entrada.replace("\\", "\\\\"), no_se_pudo)
         };
-        let mut salida_node = d742(textos::a_texto_de_rust(texto(nodo, "salida")));
+        // Divergencia: las órdenes que se piden teclear salen como se teclean en este equipo
+        // (ruta completa sin `engram` en el PATH). `en_json` escapa la ruta para `status --json`.
+        let dictadas = |t: String, en_json: bool| -> String {
+            ["servicio start", "servicio install"]
+                .iter()
+                .fold(t, |t, resto| {
+                    let orden = orden_en_esta_maquina(e.raiz, resto);
+                    let orden = if en_json {
+                        orden.replace('\\', "\\\\").replace('"', "\\\"")
+                    } else {
+                        orden
+                    };
+                    t.replace(&format!("engram {resto}"), &orden)
+                })
+        };
+        let mut salida_node = dictadas(d742(textos::a_texto_de_rust(texto(nodo, "salida"))), false);
         let mut error_node = campo(nodo, "error")
             .como_texto()
             .map(textos::a_texto_de_rust);
@@ -762,7 +779,7 @@ fn las_secuencias_de_cada_orden_coinciden_con_las_de_node() {
             let json = estado_json(&servicio.estado(&doble2)).unwrap();
             assert_eq!(
                 json,
-                d742(textos::a_texto_de_rust(texto(nodo, "json"))),
+                dictadas(d742(textos::a_texto_de_rust(texto(nodo, "json"))), true),
                 "status --json ({contexto})"
             );
         }

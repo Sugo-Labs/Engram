@@ -97,7 +97,9 @@ pub(super) fn ejecutar(
         Err(FalloDelDemonio::SinDemonio) => {
             let _ = writeln!(
                 err,
-                "[hive] no hay demonio en marcha: la colmena la sirve el demonio (engram demonio, o engram servicio start)."
+                "[hive] no hay demonio en marcha: la colmena la sirve el demonio ({}, o {}).",
+                (mundo.orden)("demonio"),
+                (mundo.orden)("servicio start")
             );
             return 1;
         }
@@ -118,7 +120,8 @@ pub(super) fn ejecutar(
         EstadoDeLaConsulta::SinConexion => {
             let _ = writeln!(
                 err,
-                "[hive] sin conexión con la colmena: el demonio no está conectado al bróker (míralo con `engram colmena quien`)."
+                "[hive] sin conexión con la colmena: el demonio no está conectado al bróker (míralo con `{}`).",
+                (mundo.orden)("colmena quien")
             );
             return 1;
         }

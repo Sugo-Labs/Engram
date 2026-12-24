@@ -211,9 +211,10 @@ impl Servicio for ServicioWindows {
             "registrado en el arranque de sesión (HKCU\\…\\Run «{NOMBRE_VALOR}», sin admin)."
         )));
         emitir(Mensaje::detalle(format!("Lanzador oculto: {}", a.ruta_vbs)));
-        emitir(Mensaje::detalle(
-            "Arráncalo ahora sin reiniciar sesión: engram servicio start",
-        ));
+        emitir(Mensaje::detalle(format!(
+            "Arráncalo ahora sin reiniciar sesión: {}",
+            self.def.orden_de_engram("servicio start")
+        )));
         emitir(Mensaje::detalle(
             "Nota: la clave Run NO relanza el daemon si muere; en Windows lo revive",
         ));
@@ -287,8 +288,9 @@ impl Servicio for ServicioWindows {
         }
         Self::borrar_valor_confirmado(sistema)?;
         emitir(Mensaje::aviso(format!(
-            "se ha retirado la entrada de arranque «{NOMBRE_VALOR}», que estaba rota (apuntaba a {} y ese lanzador ya no existe). Para volver a registrarla: engram servicio install",
-            vbs
+            "se ha retirado la entrada de arranque «{NOMBRE_VALOR}», que estaba rota (apuntaba a {} y ese lanzador ya no existe). Para volver a registrarla: {}",
+            vbs,
+            self.def.orden_de_engram("servicio install")
         )));
         Ok(())
     }
@@ -446,7 +448,8 @@ impl ServicioWindows {
             LecturaRegistro::NoExiste => Registro {
                 registrado: false,
                 detalle: format!(
-                    "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: engram servicio install)"
+                    "sin entrada «{NOMBRE_VALOR}» en HKCU\\…\\Run (instálala: {})",
+                    self.def.orden_de_engram("servicio install")
                 ),
                 ajeno: None,
                 sin_comprobar: false,

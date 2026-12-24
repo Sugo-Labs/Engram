@@ -35,7 +35,8 @@ pub(super) fn ejecutar(mundo: &Mundo<'_>, out: &mut dyn Write, err: &mut dyn Wri
         Ok(None) => {
             let _ = writeln!(
                 out,
-                "[hive] este nodo no está dado de alta. Ejecuta `engram colmena unir <clave>`."
+                "[hive] este nodo no está dado de alta. Ejecuta `{}`.",
+                (mundo.orden)("colmena unir <clave>")
             );
             return 0;
         }

@@ -51,6 +51,7 @@ use crate::argumentos::Opcion;
 use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
+use crate::instalador::orden_en_path::orden_de_la_raiz;
 use crate::rutas::{directorio_personal, Rutas};
 
 /// Lo que las órdenes toman del mundo exterior; las pruebas lo sustituyen por dobles.
@@ -76,6 +77,13 @@ pub struct Entorno<'a> {
     pub reloj: fn() -> i64,
     /// Zona de las fechas y del «hoy» de `pulso`.
     pub zona: ZonaHoraria,
+}
+
+impl Entorno<'_> {
+    /// Cómo se teclea `engram <resto>` para la instalación de [`Entorno::dir_datos`].
+    pub(crate) fn orden(&self, resto: &str) -> String {
+        orden_de_la_raiz((self.dir_datos)().as_deref().and_then(Path::parent), resto)
+    }
 }
 
 /// `--log <ruta>`: el registro del hook. Lo declaran las cuatro órdenes que lo leen, con un solo texto.

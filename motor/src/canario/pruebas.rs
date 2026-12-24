@@ -22,6 +22,7 @@ use crate::almacen::{Almacen, ModoAlmacen, Opciones};
 use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
+use crate::instalador::orden_en_path::orden_del_proceso;
 use crate::transcripts::slug_de;
 
 /// Un caso montado en disco: sus ficheros y los dobles del entorno.
@@ -346,10 +347,11 @@ fn pulso_da_lo_mismo_que_pulse_js() {
             .split_inclusive('\n')
             .filter(|l| !l.trim_start().starts_with("Journal:"))
             .collect();
+        let esperado = esperado.replace("engram pulso", &orden_del_proceso(m.dir.ruta(), "pulso"));
         igual(
             &format!("{}: stdout", c.nombre),
             &m.marcadores.marcar(&obtenido),
-            &esperado,
+            &m.marcadores.marcar(&esperado),
         );
         // El diario: lo mismo que escribió Node (sin el campo retirado) o ninguno.
         let escrito = std::fs::read_to_string(&m.diario).ok();

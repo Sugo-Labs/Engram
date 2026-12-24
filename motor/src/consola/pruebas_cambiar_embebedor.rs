@@ -28,6 +28,7 @@ use crate::almacen::diferencial::estado::{diferencias, Estado};
 use crate::almacen::pruebas_comunes::Carpeta;
 use crate::escritor_env::valor_de_clave;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
+use crate::instalador::orden_en_path::orden_del_proceso;
 
 const VAR_BACKEND: &str = "ENGRAM_EMBEDDING_BACKEND";
 const VAR_MODELO: &str = "ENGRAM_QWEN_GGUF";
@@ -143,10 +144,14 @@ fn cambiar_embebedor_da_lo_mismo_que_use_embedder_js() {
         // Salida: la de Node con los nombres de Rust. En el fallo, Node muere con traza y Rust
         // cuenta el estado; en el backend desconocido el texto es de cada una.
         let out_rust = marcadores.marcar(&out);
+        let esperado = a_nombres_de_rust(&c.stdout).replace(
+            "engram medir-anclajes",
+            &orden_del_proceso(raiz.ruta(), "medir-anclajes"),
+        );
         igual(
             &format!("{}: stdout", c.nombre),
             &out_rust,
-            &a_nombres_de_rust(&c.stdout),
+            &marcadores.marcar(&esperado),
         );
         if c.nombre.ends_with("backend-desconocido") {
             assert!(err.contains("qwen-GGUF-only"), "{}: {err}", c.nombre);
@@ -333,6 +338,11 @@ fn cambiar_embebedor_el_fallo_a_mitad_dice_como_volver_y_la_copia_lo_permite() {
     assert!(
         err.contains("ENGRAM_EMBEDDING_BACKEND=otro y ENGRAM_QWEN_GGUF=/viejo/modelo.gguf"),
         "falta la vuelta atrás del .env: {err}"
+    );
+    let repetir = orden_del_proceso(raiz.ruta(), "cambiar-embebedor");
+    assert!(
+        err.contains(&format!("vuelve a ejecutar `{repetir}`")),
+        "{err}"
     );
     let copia = copias(&ruta);
     assert_eq!(copia.len(), 1);

@@ -13,7 +13,9 @@
 
 mod doble_servicio;
 
-use doble_servicio::{correr, definicion, Escenario, RespuestaPrograma, SistemaDoble};
+use doble_servicio::{
+    correr, definicion, orden_en_esta_maquina, Escenario, RespuestaPrograma, SistemaDoble,
+};
 use engram_motor::json::leer;
 use engram_motor::servicio::{
     crear, linux, macos, windows, Ejecucion, OrdenLanzada, PlataformaServicio, Servicio,
@@ -97,7 +99,10 @@ fn windows_instalar_escribe_el_lanzador_y_registra_la_clave() {
     assert!(salida.starts_with(
         "✓ registrado en el arranque de sesión (HKCU\\…\\Run «SUGO Engram Daemon», sin admin).\n  Lanzador oculto: "
     ));
-    assert!(salida.contains("  Arráncalo ahora sin reiniciar sesión: engram servicio start\n"));
+    let arrancar = orden_en_esta_maquina("/opt/engram", "servicio start");
+    assert!(salida.contains(&format!(
+        "  Arráncalo ahora sin reiniciar sesión: {arrancar}\n"
+    )));
 }
 
 #[test]
@@ -478,7 +483,8 @@ fn linux_estado_registrado_y_no_registrado() {
     let d = SistemaDoble::nuevo(escenario(PlataformaServicio::Linux));
     let r = s.esta_registrado(&d);
     assert!(!r.registrado);
-    assert!(r.detalle.ends_with("(instálala: engram servicio install)"));
+    let instalar = orden_en_esta_maquina("/opt/engram", "servicio install");
+    assert!(r.detalle.ends_with(&format!("(instálala: {instalar})")));
     assert_eq!(resumen(&d).len(), 1); // sin unidad no se pregunta a systemd
 
     let mut e = escenario(PlataformaServicio::Linux);
@@ -914,8 +920,9 @@ fn windows_sanear_solo_retira_la_entrada_propia_sin_lanzador() {
     assert_eq!(error, None);
     assert!(hay_delete(&d));
     assert_eq!(avisos.len(), 1);
+    let instalar = orden_en_esta_maquina("/opt/engram", "servicio install");
     assert!(
-        avisos[0].contains("entrada de arranque") && avisos[0].contains("engram servicio install"),
+        avisos[0].contains("entrada de arranque") && avisos[0].contains(&instalar),
         "{avisos:?}"
     );
 

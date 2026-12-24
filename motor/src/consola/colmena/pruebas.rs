@@ -93,6 +93,8 @@ fn correr(
                 private: 2,
             })
         },
+        // Marca propia: un mensaje que escriba `engram` a mano no la lleva.
+        orden: &|resto| format!("<engram> {resto}"),
     };
     let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
     let (mut o, mut e) = (Vec::new(), Vec::new());
@@ -146,7 +148,7 @@ fn quien_sin_alta_dice_como_darla_de_alta() {
     let (c, o, _) = correr(&["quien"], ACTIVA, r, &falso(vec![]));
     assert_eq!(c, 0);
     assert!(
-        o.contains("no está dado de alta") && o.contains("colmena unir"),
+        o.contains("no está dado de alta") && o.contains("`<engram> colmena unir <clave>`"),
         "{o}"
     );
 }
@@ -237,6 +239,7 @@ fn salir_sin_demonio_lo_dice_y_no_es_un_fallo() {
     let (c, o, _) = correr(&["salir"], ACTIVA, r, &falso(vec![]));
     assert_eq!(c, 0);
     assert!(o.contains("no hay demonio en marcha"), "{o}");
+    assert!(o.contains("(<engram> demonio)"), "{o}");
 }
 
 #[test]
@@ -364,7 +367,10 @@ fn preguntar_traduce_los_estados_de_fallo_y_la_falta_de_demonio() {
     let _d = Carpeta::nueva();
     let r = _d.fichero("i.json");
     for (cuerpo, trozo) in [
-        (r#"{"estado":"sin_conexion","results":[]}"#, "sin conexión"),
+        (
+            r#"{"estado":"sin_conexion","results":[]}"#,
+            "`<engram> colmena quien`",
+        ),
         (
             r#"{"estado":"timeout","results":[]}"#,
             "no contestó a tiempo",
@@ -382,6 +388,10 @@ fn preguntar_traduce_los_estados_de_fallo_y_la_falta_de_demonio() {
     let (c, _, e) = correr(&["preguntar", "x"], ACTIVA, r, &f);
     assert_eq!(c, 1);
     assert!(e.contains("no hay demonio"), "{e}");
+    assert!(
+        e.contains("(<engram> demonio, o <engram> servicio start)"),
+        "{e}"
+    );
     assert!(
         f.llamadas.borrow().iter().all(|(_, a)| !a),
         "preguntar no arranca demonios"

@@ -11,6 +11,7 @@ use crate::almacen::pruebas_comunes::Carpeta;
 use crate::colores::Paleta;
 use crate::compat_js::ZonaHoraria;
 use crate::config::Config;
+use crate::instalador::orden_en_path::orden_del_proceso;
 
 /// Escribe los ficheros del caso bajo `dir` (los de `proyecto/` en la carpeta de transcripts del
 /// proyecto `/trabajo.x`) con su hora de modificación.
@@ -80,6 +81,29 @@ fn coste_da_lo_mismo_que_context_cost_y_boot_cost() {
             &c.stdout,
         );
     }
+}
+
+/// La orden que se pide teclear viene de su dueño: con `engram` fuera del PATH, la ruta completa.
+#[test]
+fn coste_sin_transcripts_dicta_la_orden_tal_como_se_teclea_aqui() {
+    let hogar = Carpeta::nueva();
+    let raiz = Carpeta::nueva();
+    let r = || Ok::<PathBuf, String>(raiz.fichero(""));
+    let bd = || Err::<PathBuf, String>("sin base".to_owned());
+    let entorno = Entorno {
+        hogar: hogar.fichero(""),
+        cwd: "/trabajo.x".to_owned(),
+        zona: ZonaHoraria::Fija { minutos: 0 },
+        paleta: Paleta::SIN_COLOR,
+        raiz: &r,
+        ruta_bd: &bd,
+        config: &Config::default(),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    ejecutar_con(&[], &entorno, &mut out, &mut err);
+    let err = String::from_utf8(err).unwrap();
+    let coste = orden_del_proceso(&raiz.fichero(""), "coste <ruta.jsonl>");
+    assert!(err.contains(&coste), "{err}");
 }
 
 #[test]

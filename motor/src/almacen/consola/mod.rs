@@ -73,7 +73,7 @@ use crate::argumentos::{Gramatica, Leidos, Opcion};
 use crate::colores::Paleta;
 use crate::config::Config;
 use crate::error::{ErrorAlmacen, ErrorTuberia};
-use crate::instalador::orden_en_path::orden_del_proceso;
+use crate::instalador::orden_en_path::orden_de_la_raiz;
 use crate::modelos::Proveedores;
 use crate::rutas::Rutas;
 use crate::tuberia::{Cliente, Opciones as OpcionesTuberia, TipoCliente};
@@ -487,10 +487,7 @@ impl Entorno<'_> {
     /// Cómo se teclea `engram <resto>` para la instalación de [`Entorno::dir_datos`]
     /// (`instalador::orden_en_path`); sin raíz, el nombre a secas.
     pub fn orden(&self, resto: &str) -> String {
-        match (self.dir_datos)().as_deref().and_then(Path::parent) {
-            Some(raiz) => orden_del_proceso(raiz, resto),
-            None => format!("engram {resto}"),
-        }
+        orden_de_la_raiz((self.dir_datos)().as_deref().and_then(Path::parent), resto)
     }
 }
 

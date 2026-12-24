@@ -315,7 +315,7 @@ pub fn ejecutar(
         Err(e) => return fallo(err, "lectura de la base falló", &e.to_string()),
     };
     if p.simulacro {
-        simulacro(&filas, &eventos, out);
+        simulacro(&filas, &eventos, &entorno.orden("pulso"), out);
         return 0;
     }
     evaluar_y_medir(&p, entorno, &mut almacen, &filas, &eventos, out, err)
@@ -401,12 +401,12 @@ fn crear_experimento(
 /// `--dry-run`: el veredicto que daría la regla AHORA MISMO, sin escribir nada.
 ///
 /// El rótulo impreso conserva el nombre antiguo: la salida es contrato con la de Node.
-fn simulacro(filas: &[Experimento], eventos: &[Valor], out: &mut dyn Write) {
+fn simulacro(filas: &[Experimento], eventos: &[Valor], pulso: &str, out: &mut dyn Write) {
     let _ = writeln!(out, "── Pulso --simulacro (simulacro, NO escribe nada) ──");
     if filas.is_empty() {
         let _ = writeln!(
             out,
-            "  No hay experimentos. Crea el A/A: engram pulso --crear-aa"
+            "  No hay experimentos. Crea el A/A: {pulso} --crear-aa"
         );
     }
     for e in filas {
@@ -463,7 +463,7 @@ fn simulacro(filas: &[Experimento], eventos: &[Valor], out: &mut dyn Write) {
             d.n, num(a), num(b), a_fijo_js(d.p_b, 4)
         );
     }
-    let _ = writeln!(out, "  (para aplicarlo de verdad: engram pulso)");
+    let _ = writeln!(out, "  (para aplicarlo de verdad: {pulso})");
 }
 
 /// Una línea del resumen de experimentos (JSON del diario y del pulso).
@@ -651,7 +651,8 @@ fn evaluar_y_medir(
     if resumenes.is_empty() {
         let _ = writeln!(
             out,
-            "  Experimentos: ninguno. Crea el A/A: engram pulso --crear-aa"
+            "  Experimentos: ninguno. Crea el A/A: {}",
+            entorno.orden("pulso --crear-aa")
         );
     }
     for e in &resumenes {

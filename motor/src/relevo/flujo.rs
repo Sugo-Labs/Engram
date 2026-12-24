@@ -658,7 +658,9 @@ fn instalar_y_confirmar(
         ));
     }
     if sin_supervisor {
-        peros.push(SIN_ARRANQUE_AUTOMATICO.to_string());
+        peros.push(sin_arranque_automatico(&|resto| {
+            (cx.mundo.orden)(cx.destino, resto)
+        }));
     }
     // Sin poder listar procesos no se puede afirmar que la 4.x esté parada: callarlo daría por
     // buena una 4.x quizá viva (antes, un listado fallido se tomaba por «no queda ninguno»).
@@ -672,7 +674,12 @@ fn instalar_y_confirmar(
     // Una nueva sin corpus porque la 4.x no tenía base donde dice su `.env`: se repite al cerrar,
     // donde se lee, lo que ya avisó el plan.
     let sin_corpus = (cx.decision == Decision::Copiar && !base::tiene_contenido(&cx.nodo.base()))
-        .then(|| sin_corpus_en_la_4x(&cx.nodo.base()));
+        .then(|| {
+            sin_corpus_en_la_4x(
+                &cx.nodo.base(),
+                &(cx.mundo.orden)(cx.destino, "relevo --apply"),
+            )
+        });
     if !peros.is_empty() {
         for pero in &peros {
             consola.log(Nivel::Aviso, pero);
@@ -1259,7 +1266,13 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
             "El demonio de Node está en marcha y tiene el corpus abierto: se parará el Engram de Node (cierre limpio por su tubería, nunca matándolo) antes de copiar, para que la copia no sea en caliente. No se vuelve a arrancar.",
         );
     }
-    imprimir_corpus(consola, nodo, corpus, opciones.dejar_atras);
+    imprimir_corpus(
+        consola,
+        nodo,
+        corpus,
+        opciones.dejar_atras,
+        &orden(destino, "relevo --apply"),
+    );
     imprimir_modelos(consola, nodo, destino);
     consola.log(
         Nivel::Plan,
@@ -1294,7 +1307,10 @@ fn imprimir_plan(consola: &mut Consola, previo: &Previo<'_>, opciones: &Opciones
     } else {
         consola.log(
             Nivel::Plan,
-            "Node no tenía arranque automático: no se registra ninguno (si lo quieres: engram servicio install)",
+            &format!(
+                "Node no tenía arranque automático: no se registra ninguno (si lo quieres: {})",
+                orden(destino, "servicio install")
+            ),
         );
     }
     consola.log(Nivel::Plan, "Las skills no se reparten");
@@ -1424,9 +1440,9 @@ fn imprimir_ficheros_del_usuario(consola: &mut Consola, nodo: &InstalacionNode, 
 /// salía una línea informativa a mitad del relevo («nada que copiar») y el relevo terminaba con 0:
 /// quien tenía la base en otro sitio (en el `env` de un cliente, una ruta mal puesta) estrenaba una
 /// 5.0 vacía sin enterarse.
-fn sin_corpus_en_la_4x(origen: &Path) -> String {
+fn sin_corpus_en_la_4x(origen: &Path, repetir: &str) -> String {
     format!(
-        "La 4.x no tiene ninguna base con memorias en {} (donde la guarda según su .env): la 5.0 empezará con el corpus vacío. Si tu 4.x guardaba sus memorias en otro sitio, anota esa ruta en su .env (línea MCP_MEMORY_DB=<ruta de la base>) y repite `engram relevo --apply` antes de usar la 5.0.",
+        "La 4.x no tiene ninguna base con memorias en {} (donde la guarda según su .env): la 5.0 empezará con el corpus vacío. Si tu 4.x guardaba sus memorias en otro sitio, anota esa ruta en su .env (línea MCP_MEMORY_DB=<ruta de la base>) y repite `{repetir}` antes de usar la 5.0.",
         origen.display()
     )
 }
@@ -1437,6 +1453,7 @@ fn imprimir_corpus(
     nodo: &InstalacionNode,
     corpus: Option<&CorpusNuevo>,
     dejar_atras: bool,
+    repetir: &str,
 ) {
     let decision = corpus.map_or(Decision::Copiar, |c| c.decision(dejar_atras));
     let en_destino = corpus
@@ -1483,7 +1500,7 @@ fn imprimir_corpus(
     // qué fichero se copia: es el que el usuario tiene que reconocer como suyo.
     let origen = nodo.base();
     if !base::tiene_contenido(&origen) {
-        consola.log(Nivel::Aviso, &sin_corpus_en_la_4x(&origen));
+        consola.log(Nivel::Aviso, &sin_corpus_en_la_4x(&origen, repetir));
         return;
     }
     let cual = if origen == nodo.rutas().ruta_bd(None) {
@@ -1970,7 +1987,13 @@ enum Arranque {
 /// cualquiera, sin soltar la marca de Node ni decir qué estaba ya hecho, y el usuario no sabía si
 /// repetir el relevo o dar por perdido el traslado. Sale con el mismo código que el resto de los
 /// «hecho, con avisos» ([`instalar_y_confirmar`]).
-const SIN_ARRANQUE_AUTOMATICO: &str = "Relevo terminado, pero sin arranque automático: tus datos están copiados y verificados y tus clientes apuntan ya a la instalación nueva, pero este sistema no tiene un gestor de servicios de usuario que se pueda usar (systemd de usuario sin bus o sin systemd, habitual en contenedores y sesiones ssh mínimas), así que el demonio de la 5.0 no arranca solo. Arráncalo a mano con `engram demonio` cuando lo necesites, o activa systemd de usuario y ejecuta `engram servicio install`.";
+fn sin_arranque_automatico(orden: &dyn Fn(&str) -> String) -> String {
+    format!(
+        "Relevo terminado, pero sin arranque automático: tus datos están copiados y verificados y tus clientes apuntan ya a la instalación nueva, pero este sistema no tiene un gestor de servicios de usuario que se pueda usar (systemd de usuario sin bus o sin systemd, habitual en contenedores y sesiones ssh mínimas), así que el demonio de la 5.0 no arranca solo. Arráncalo a mano con `{}` cuando lo necesites, o activa systemd de usuario y ejecuta `{}`.",
+        orden("demonio"),
+        orden("servicio install")
+    )
+}
 
 /// Paso anunciado: sustituye la entrada de arranque de Node por la de la instalación nueva y
 /// arranca su demonio. Ver [`Arranque`] para lo que puede pasar.

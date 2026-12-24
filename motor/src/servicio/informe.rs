@@ -85,12 +85,14 @@ fn verdadero(v: Option<&Valor>, nombre: &str) -> bool {
 /// El informe de `status` tal como lo pintaba Node, con su línea final opcional (`recordatorio`).
 ///
 /// `plataforma` es el nombre legible del sistema (`windows`, `linux`, `macos`). Las órdenes
-/// que nombra el texto son las de Rust (`engram servicio ...`).
+/// que nombra el texto son las de Rust (`engram servicio ...`); `arrancar` es cómo se teclea
+/// `engram servicio start` en este equipo.
 pub fn pintar_estado(
     p: &Paleta,
     plataforma: &str,
     estado: &Estado,
     recordatorio: Option<&str>,
+    arrancar: &str,
 ) -> String {
     let ok = format!("{}✓{}", p.green, p.reset);
     let no = format!("{}✗{}", p.red, p.reset);
@@ -117,7 +119,7 @@ pub fn pintar_estado(
                 p.bold, p.reset
             ));
             s.push_str(&format!(
-                "  {}(arráncalo con: engram servicio start){}\n",
+                "  {}(arráncalo con: {arrancar}){}\n",
                 p.dim, p.reset
             ));
         }
@@ -304,10 +306,11 @@ mod pruebas {
             demonio: None,
             log: ficha(false),
         };
-        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, None);
+        let arrancar = "<engram> servicio start";
+        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, None, arrancar);
         assert!(t.starts_with("\nSUGO Engram — servicio (linux)\n"));
         assert!(t.contains("  Daemon:            ✗ no responde por IPC\n"));
-        assert!(t.contains("  (arráncalo con: engram servicio start)\n"));
+        assert!(t.contains("  (arráncalo con: <engram> servicio start)\n"));
         assert!(t.contains("     (aún no existe: el daemon no ha escrito nada todavía)\n"));
     }
 
@@ -319,7 +322,7 @@ mod pruebas {
             demonio: Some(st),
             log: ficha(true),
         };
-        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, Some("recuerda"));
+        let t = pintar_estado(&Paleta::SIN_COLOR, "linux", &e, Some("recuerda"), "");
         assert!(t.contains("  Daemon:            ✓ respondiendo\n"));
         assert!(t.contains("     versión   4.22.0\n"));
         assert!(t.contains("     uptime    2m 5s\n"));

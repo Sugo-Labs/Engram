@@ -1278,6 +1278,40 @@ fn los_cierres_que_mandan_repetir_el_relevo_dan_la_ruta_completa_si_engram_no_es
     assert!(!texto.contains("`engram relevo --apply`"), "{texto}");
 }
 
+/// El plan sin arranque automático, el cierre sin gestor de servicios y el aviso de una 4.x sin
+/// base piden igual sus órdenes al dueño.
+#[test]
+fn los_avisos_de_arranque_y_de_corpus_vacio_dan_la_ruta_completa_si_engram_no_esta_en_el_path() {
+    let completa = |b: &Banco| b.destino.join("bin").join("engram").display().to_string();
+    let b = Banco::nuevo();
+    b.orden_completa.set(true);
+    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(
+        texto.contains(&format!("{} servicio install", completa(&b))),
+        "{texto}"
+    );
+
+    let b = Banco::nuevo();
+    b.orden_completa.set(true);
+    b.linux_sin_bus.set(true);
+    let (_, texto) = b.correr(&b.opciones(true), None, false, 0);
+    for resto in ["demonio", "servicio install"] {
+        assert!(
+            texto.contains(&format!("`{} {resto}`", completa(&b))),
+            "{texto}"
+        );
+    }
+
+    let b = Banco::nuevo();
+    b.orden_completa.set(true);
+    std::fs::remove_file(b.nodo.join("data").join("memories.db")).unwrap();
+    let (_, texto) = b.correr(&b.opciones(false), None, false, 0);
+    assert!(
+        texto.contains(&format!("repite `{} relevo --apply`", completa(&b))),
+        "{texto}"
+    );
+}
+
 #[test]
 fn si_falla_la_instalacion_lo_copiado_queda_consistente_y_repetir_lo_completa() {
     let b = Banco::nuevo();

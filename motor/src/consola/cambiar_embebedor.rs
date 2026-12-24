@@ -90,7 +90,7 @@ struct Avance {
 
 impl Avance {
     /// Cuenta, paso a paso y en llano, el estado en que queda la instalación y qué hacer.
-    fn informar(&self, paso: &str, causa: &str, err: &mut dyn Write) {
+    fn informar(&self, paso: &str, causa: &str, entorno: &Entorno<'_>, err: &mut dyn Write) {
         let mut t = format!("\nERROR en {paso}: {causa}\n\nLo que ya está hecho:\n");
         match (&self.copia, &self.env_previo, self.reindexadas) {
             (None, ..) => t.push_str("  - nada: el corpus y el .env siguen como estaban.\n"),
@@ -107,9 +107,10 @@ impl Avance {
             }
         }
         if let Some(copia) = &self.copia {
-            t.push_str(
-                "\nPara terminar: vuelve a ejecutar `engram cambiar-embebedor` (es idempotente, pero conserva la copia de arriba: las nuevas serán del estado a medias).\n",
-            );
+            t.push_str(&format!(
+                "\nPara terminar: vuelve a ejecutar `{}` (es idempotente, pero conserva la copia de arriba: las nuevas serán del estado a medias).\n",
+                entorno.orden("cambiar-embebedor")
+            ));
             t.push_str(&format!(
                 "Para volver atrás: con el demonio parado, restaura la copia sobre la base\n  copia {} → {}\n",
                 copia.display(),
@@ -226,7 +227,7 @@ pub fn ejecutar(
     ) {
         Ok((modelo, _)) => modelo,
         Err(e) => {
-            avance.informar("el paso 1 (modelo)", &e.to_string(), err);
+            avance.informar("el paso 1 (modelo)", &e.to_string(), entorno, err);
             return 1;
         }
     };
@@ -239,7 +240,7 @@ pub fn ejecutar(
             avance.copia = Some(copia);
         }
         Err(e) => {
-            avance.informar("el paso 2 (copia del corpus)", &e, err);
+            avance.informar("el paso 2 (copia del corpus)", &e, entorno, err);
             return 1;
         }
     }
@@ -248,7 +249,7 @@ pub fn ejecutar(
     match fijar_env(&instalacion, &modelo, (entorno.reloj)()) {
         Ok(previos) => avance.env_previo = Some(previos),
         Err(e) => {
-            avance.informar("el paso 3 (.env)", &e, err);
+            avance.informar("el paso 3 (.env)", &e, entorno, err);
             return 1;
         }
     }
@@ -258,14 +259,14 @@ pub fn ejecutar(
     let (mut almacen, _) = match abrir_en(&ruta, ModoAlmacen::Mantenimiento, entorno) {
         Ok(x) => x,
         Err(e) => {
-            avance.informar("el paso 4 (abrir el corpus)", &e.to_string(), err);
+            avance.informar("el paso 4 (abrir el corpus)", &e.to_string(), entorno, err);
             return 1;
         }
     };
     let total = match almacen.leer(|l| estadisticas(l, false)) {
         Ok(s) => s.total,
         Err(e) => {
-            avance.informar("el paso 4 (leer el corpus)", &e.to_string(), err);
+            avance.informar("el paso 4 (leer el corpus)", &e.to_string(), entorno, err);
             return 1;
         }
     };
@@ -291,7 +292,7 @@ pub fn ejecutar(
             }
         }
         Err(e) => {
-            avance.informar("el paso 4 (reindexado)", &e, err);
+            avance.informar("el paso 4 (reindexado)", &e, entorno, err);
             return 1;
         }
     }
@@ -334,18 +335,19 @@ pub fn ejecutar(
             // Un corpus de solo pendientes pasa el filtro de `total` pero no tiene muestra.
             Ok(None) => {}
             Err(e) => {
-                avance.informar(
-                    "el paso 5 (anclajes; el corpus YA está reindexado, mídelos con `engram medir-anclajes`)",
-                    &e,
-                    err,
+                let paso = format!(
+                    "el paso 5 (anclajes; el corpus YA está reindexado, mídelos con `{}`)",
+                    entorno.orden("medir-anclajes")
                 );
+                avance.informar(&paso, &e, entorno, err);
                 return 1;
             }
         }
     } else {
         let _ = writeln!(
             out,
-            "5/5  (sin corpus → sin anclajes; se medirán con `engram medir-anclajes` al haber memorias)."
+            "5/5  (sin corpus → sin anclajes; se medirán con `{}` al haber memorias).",
+            entorno.orden("medir-anclajes")
         );
     }
     let _ = write!(

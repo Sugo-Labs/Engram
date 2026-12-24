@@ -63,6 +63,8 @@ pub struct Mundo<'a> {
     pub demonio: &'a dyn PuertaDelDemonio,
     /// Recuento de los Sparks que se sirven a la Colmena; `Err` es el motivo, ya en texto.
     pub compartidas: &'a dyn Fn() -> Result<Compartidas, String>,
+    /// Cómo se teclea `engram <resto>` en este equipo (`instalador::orden_en_path`).
+    pub orden: &'a dyn Fn(&str) -> String,
 }
 
 /// La puerta real: un cliente de la tubería por llamada. Por qué uno por llamada: son órdenes de
@@ -117,7 +119,8 @@ impl Mundo<'_> {
             Err(FalloDelDemonio::SinDemonio) => {
                 let _ = writeln!(
                     out,
-                    "[hive] no hay demonio en marcha: la colmena se conectará cuando arranque (engram demonio)."
+                    "[hive] no hay demonio en marcha: la colmena se conectará cuando arranque ({}).",
+                    (self.orden)("demonio")
                 );
             }
             Err(FalloDelDemonio::Otro(m)) => {

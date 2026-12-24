@@ -19,6 +19,7 @@ use crate::colores::Paleta;
 use crate::herramientas::diferencial::catalogada;
 use crate::herramientas::diferencial::dobles::EmbebedorSintetico;
 use crate::herramientas::{FuenteDeDocumento, SinEmbebedor};
+use crate::instalador::orden_en_path::orden_del_proceso;
 
 fn traducir(a: &str) -> String {
     match a {
@@ -41,16 +42,24 @@ fn correr_con(
     reloj: i64,
     documentos: &dyn FuenteDeDocumento,
 ) -> (i32, String, String) {
+    correr_en(args, reloj, documentos, &|| None)
+}
+
+fn correr_en(
+    args: &[String],
+    reloj: i64,
+    documentos: &dyn FuenteDeDocumento,
+    dir: &dyn Fn() -> Option<std::path::PathBuf>,
+) -> (i32, String, String) {
     fijar_reloj(reloj);
     let por_defecto = || Err::<std::path::PathBuf, String>("ruta por defecto".to_owned());
     let vivo = |_: &Path| false;
-    let dir = || None;
     let entorno = Entorno {
         config: &crate::config::Config::desde_pares::<[(&str, &str); 0], &str, &str>([]),
         paleta: Paleta::SIN_COLOR,
         ruta_por_defecto: &por_defecto,
         demonio_vivo: &vivo,
-        dir_datos: &dir,
+        dir_datos: dir,
         reloj: reloj_del_arnes,
         zona: crate::compat_js::ZonaHoraria::Fija { minutos: 120 },
         umbrales_organicos: &|| None,
@@ -129,6 +138,29 @@ fn cosecha_da_lo_mismo_que_pending_harvest_js() {
             .filter(|x| catalogada(x, &node, None).is_none())
             .collect();
         assert!(d.is_empty(), "{}: estado distinto: {d:?}", c.nombre);
+    }
+}
+
+/// Las órdenes del listado se piden al dueño: con `engram` fuera del PATH dan la ruta completa.
+#[test]
+fn cosecha_dicta_sus_ordenes_tal_como_se_teclean_en_este_equipo() {
+    let banco = Banco::cargar();
+    let (carpeta, ruta) = banco.montar_base("cosecha");
+    let datos = carpeta.fichero("data");
+    let args = [
+        "cosecha".to_owned(),
+        "--db".to_owned(),
+        ruta.to_str().unwrap().to_owned(),
+    ];
+    let (_, out, err) = correr_en(&args, 1_780_003_600_000, &SinEmbebedor, &|| {
+        Some(datos.clone())
+    });
+    let cosechar = orden_del_proceso(carpeta.ruta(), "almacen cosecha");
+    for resto in ["--aplicar", "--descartar"] {
+        assert!(
+            out.contains(&format!("{cosechar} {resto} <id>")),
+            "{out}{err}"
+        );
     }
 }
 
