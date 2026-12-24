@@ -1,9 +1,3 @@
-#![expect(
-    clippy::unwrap_used,
-    clippy::panic,
-    reason = "código de pruebas: un pánico es el fallo de la prueba"
-)]
-
 //! Prueba DIFERENCIAL del informe de `status` contra Node: `formatearBytes` y `formatearUptime`.
 //!
 //! Oráculo CONGELADO: `tests/datos/servicio_diferencial_node.json`. No lanza `node`; se mantiene como
@@ -11,6 +5,11 @@
 
 // Solo Windows: el oráculo lo grabó Node en Windows.
 #![cfg(windows)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "código de pruebas: un pánico es el fallo de la prueba"
+)]
 
 mod comun;
 
