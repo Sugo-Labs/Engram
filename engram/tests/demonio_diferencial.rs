@@ -225,10 +225,18 @@ struct Diferencial {
 }
 
 impl Diferencial {
+    /// Sin la variable del registro del canario: `admin.env` enseña el entorno y Node no la tuvo.
+    /// Ningún escenario escribe en ese registro.
     fn nuevo(nombre: &str) -> Self {
-        Self {
-            rust: Proceso::arrancar(&format!("{nombre}-rust")),
-        }
+        let dir = demonio_proceso::comun::dir_temporal(&format!("{nombre}-rust"));
+        let bd = dir.join("memorias.db");
+        let hijo = demonio_proceso::orden(&dir, &bd, &[])
+            .env_remove("ENGRAM_HOOK_LOG")
+            .spawn()
+            .unwrap();
+        let mut rust = Proceso::adoptar(Some(hijo), dir, bd);
+        rust.esperar_listo();
+        Self { rust }
     }
 
     fn correr(&self, escenario: &str, f: impl Fn(&Proceso) -> Vec<String>) {
