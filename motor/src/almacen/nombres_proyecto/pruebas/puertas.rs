@@ -7,6 +7,7 @@ use crate::almacen::pendientes::{
     fijar_limite, insertar_si_no_hay_parecida, listar_pendientes, FijarLimite, Parecido,
     ResultadoAlta,
 };
+use crate::almacen::recuperacion::{filas_que_pasan, FiltrosRecall};
 
 #[test]
 fn las_puertas_del_almacen_traducen_el_nombre_viejo() {
@@ -40,6 +41,15 @@ fn las_puertas_del_almacen_traducen_el_nombre_viejo() {
     })
     .unwrap();
     assert_eq!(ambito_de(&mut a, otra), "Motor");
+
+    let filtro = FiltrosRecall {
+        project_scope: Some("Motor Viejo"),
+        ..FiltrosRecall::default()
+    };
+    let pasan = a
+        .leer(|l| filas_que_pasan(l, &[memo, otra], &filtro))
+        .unwrap();
+    assert_eq!(pasan.len(), 2);
 
     let vivo = pendiente(&mut a, "pendiente nuevo", "motor viejo");
     assert_eq!(ambito_de(&mut a, vivo), "Motor");
