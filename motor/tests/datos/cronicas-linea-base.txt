@@ -97,9 +97,7 @@ motor/src/salud/clientes.rs	1
 motor/src/salud/corpus.rs	2
 motor/src/salud/motor.rs	1
 motor/src/saneado.rs	1
-motor/src/servicio/linux.rs	1
 motor/src/servicio/registro_windows.rs	1
-motor/src/servicio/windows.rs	2
 motor/src/tuberia/ambito.rs	1
 motor/src/tuberia/arranque.rs	2
 motor/src/tuberia/sesion.rs	2
