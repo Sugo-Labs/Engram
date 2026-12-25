@@ -60,6 +60,44 @@ fn el_bloque_entero_de_una_lista_corta() {
 }
 
 #[test]
+fn el_titular_nombra_el_proyecto_y_no_la_carpeta_que_agrupa() {
+    let dentro = |id, p: &str| {
+        con(id, |c| {
+            c.nivel = Nivel::Dentro;
+            c.fila.project_scope = Some(p.into());
+        })
+    };
+    let titulares = |cs: &[Candidato]| {
+        let e = elegir(cs, AHORA, None);
+        [
+            render_primer_mensaje(&e, Some("Programas"), AHORA),
+            render_tras_compactar(&e, Some("Programas"), AHORA),
+        ]
+        .map(|t| {
+            t.lines()
+                .find(|l| l.starts_with("Pendientes"))
+                .unwrap_or_else(|| panic!("sin titular: {t}"))
+                .to_string()
+        })
+    };
+    assert_eq!(
+        titulares(&[dentro(1, "Tienda"), dentro(2, "Tienda")]),
+        ["Pendientes de Tienda (2 de 2)", "Pendientes de Tienda (2)"]
+    );
+    assert_eq!(
+        titulares(&[dentro(1, "Tienda"), dentro(2, "Motor")]),
+        ["Pendientes (2 de 2)", "Pendientes (2)"]
+    );
+    assert_eq!(
+        titulares(&[con(1, |c| c.fila.project_scope = None)]),
+        [
+            "Pendientes de Programas (1 de 1)",
+            "Pendientes de Programas (1)"
+        ]
+    );
+}
+
+#[test]
 fn si_hoy_no_toca_ninguno_el_modelo_los_reconoce_igual() {
     assert_eq!(bloque(&[]), "");
     let pospuesto = con(1, |c| c.fila.pospuesta_hasta = Some(AHORA + 100 * HORA));
