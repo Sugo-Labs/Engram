@@ -148,14 +148,17 @@ impl NucleoNodo {
             self.cuentas.sumar(Cuenta::ProbesRepetidos);
             return;
         }
+        self.trafico.recibida(&mut self.cuentas);
         if self.preparados.len() >= MAX_PREPARADOS {
             self.cuentas.sumar(Cuenta::ProbesSinSitio);
+            self.trafico.sin_atender(&mut self.cuentas);
             self.contestar_match(&ask_id, false, 0, 0.0, fuera);
             return;
         }
         // Tras los topes baratos y antes de emparejar: es el KNN lo que se raciona, y un `probe` de
         // más se contesta «no tengo» sin llamar al anfitrión (el hilo del enlace no espera por él).
         if !self.cuentas.admitir_probe(ctx.momento.monotono_ms) {
+            self.trafico.sin_atender(&mut self.cuentas);
             self.contestar_match(&ask_id, false, 0, 0.0, fuera);
             return;
         }
@@ -191,6 +194,7 @@ impl NucleoNodo {
         let pendiente = self.preparados.pendientes.remove(puesto);
         match resultado {
             Ok(sparks) if !sparks.is_empty() => {
+                self.trafico.contestable(&mut self.cuentas);
                 let n = sparks.len();
                 let mejor = sparks.first().map_or(0.0, |s| s.sim);
                 self.preparados.listos.push(Preparado {
@@ -213,6 +217,7 @@ impl NucleoNodo {
             }
             Ok(_) => self.contestar_match(ask_id, false, 0, 0.0, fuera),
             Err(error) => {
+                self.trafico.sin_atender(&mut self.cuentas);
                 // Un fallo del almacén se contesta «no tengo nada» pero deja rastro: sin él, el
                 // nodo parecería sano y no aportaría nunca.
                 fuera.push(linea(

@@ -11,7 +11,7 @@ use crate::colmena::rele::suite::{NombreDeSuite, Suite};
 use crate::colmena::rele::trama::{AskId, SesionId};
 
 /// Un `relay` bróker a nodo de `desde` con ese cuerpo, para la sesión (`ask_id`, `sesion`).
-fn relay_del_par(desde: &Nodo, ask_id: &str, sesion: &str, cuerpo: CuerpoRele) -> Sobre {
+pub(super) fn relay_del_par(desde: &Nodo, ask_id: &str, sesion: &str, cuerpo: CuerpoRele) -> Sobre {
     relay_de(&TramaRele {
         par: desde.id(),
         ask_id: AskId::nuevo(ask_id).unwrap(),
@@ -22,7 +22,7 @@ fn relay_del_par(desde: &Nodo, ask_id: &str, sesion: &str, cuerpo: CuerpoRele) -
 }
 
 /// (destino, sesión, ask_id) del apretón más reciente que mandó el nodo `i`.
-fn ultimo_apreton(r: &Red, i: usize) -> (String, String, String) {
+pub(super) fn ultimo_apreton(r: &Red, i: usize) -> (String, String, String) {
     let (_, s) = r
         .enviadas
         .iter()
@@ -40,14 +40,14 @@ fn ultimo_apreton(r: &Red, i: usize) -> (String, String, String) {
 
 /// A (nodo 0) pregunta con la red reteniendo los `relay`: devuelve la sesión y el `ask_id` del
 /// primer apretón, que queda retenido para B.
-fn pregunta_retenida(r: &mut Red, respuesta: u64) -> (String, String) {
+pub(super) fn pregunta_retenida(r: &mut Red, respuesta: u64) -> (String, String) {
     r.preguntar(0, respuesta, 60_000, 90_000);
     let (_, sesion, ask_id) = ultimo_apreton(r, 0);
     (sesion, ask_id)
 }
 
 /// Lleva la sesión retenida de A hasta que A ha mandado el mensaje 3 (queda retenido).
-fn hasta_el_mensaje_3(r: &mut Red) {
+pub(super) fn hasta_el_mensaje_3(r: &mut Red) {
     assert!(r.soltar(), "mensaje 1");
     assert!(r.soltar(), "mensaje 2");
 }
@@ -61,7 +61,7 @@ fn nada_adoptado(r: &Red, i: usize) {
     );
 }
 
-fn con_modo(modo: Modo) -> Red {
+pub(super) fn con_modo(modo: Modo) -> Red {
     let mut r = Red::conectada(&[&A, &B], modo, &[1]);
     r.preguntar(0, 1, 2_000, 3_000);
     r.avanzar(3_000);
@@ -359,13 +359,19 @@ fn un_relay_error_de_una_sesion_ajena_o_ilegible_se_cuenta() {
 // ---------------------------------------------------------------------------------------------
 
 /// Una red A, B con la renovación preparada: lo que daría el panel al renovar el carnet de A.
-fn red_con_renovacion() -> Red {
+pub(super) fn red_con_renovacion() -> Red {
     let mut r = Red::conectada(&[&A, &B], Modo::Retiene, &[1]);
     r.bancos[0].carnet_renovado = Some(crate::colmena::rele::sesion::pruebas::carnet(&A));
     r
 }
 
-fn rechazo_de_carnet(r: &mut Red, desde: &Nodo, hacia: usize, sesion: &str, ask_id: &str) {
+pub(super) fn rechazo_de_carnet(
+    r: &mut Red,
+    desde: &Nodo,
+    hacia: usize,
+    sesion: &str,
+    ask_id: &str,
+) {
     let sobre = relay_del_par(desde, ask_id, sesion, aborto("carnet_caducado"));
     r.dar(hacia, del_broker(sobre));
 }

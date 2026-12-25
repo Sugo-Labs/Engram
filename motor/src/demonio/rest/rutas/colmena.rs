@@ -1,4 +1,5 @@
-//! Las rutas de la colmena: `POST /mcp/share`, `POST /mcp/unshare` y `GET /api/hive/status`.
+//! Las rutas de la colmena: `POST /mcp/share`, `POST /mcp/unshare`, `GET /api/hive/status` y
+//! `GET /api/hive/trafico`.
 //!
 //! Compartir llama al mismo núcleo que `admin.share` ([`cambiar_visibilidad`]): la validación
 //! fail-closed de ids y destino tiene un solo dueño. Diferencia con la tubería: aquí el resultado
@@ -9,8 +10,11 @@
 
 use super::{cuerpo_o_vacio, rechazo};
 use crate::almacen::estadisticas::conteo_de_compartidas;
+use crate::almacen::trafico::{resumen, Periodo};
 use crate::colmena::ficha::estado_del_panel;
+use crate::compat_js::ahora_ms;
 use crate::demonio::estado::Estado;
+use crate::demonio::eventos::zona::zona_del_usuario;
 use crate::demonio::metodos::panel::cambiar_visibilidad;
 use crate::json::{objeto, Valor};
 use crate::red::http::servidor::{PeticionHttp, RespuestaHttp};
@@ -50,6 +54,26 @@ pub(super) fn estado_de_la_colmena(estado: &Estado) -> RespuestaHttp {
                 &estado.colmena.identidad(),
             ),
         ),
+        Err(e) => rechazo(500, &e.mensaje_cliente()),
+    }
+}
+
+/// `GET /api/hive/trafico?dias=7|30|todo` (sin `dias`, 7): las cifras de la tarjeta «Tráfico».
+pub(super) fn trafico(estado: &Estado, p: &PeticionHttp) -> RespuestaHttp {
+    let periodo = match p.consulta.obtener("dias") {
+        None => Some(Periodo::SieteDias),
+        Some(dias) => Periodo::desde_texto(dias),
+    };
+    let Some(periodo) = periodo else {
+        return rechazo(400, "dias debe ser 7, 30 o todo");
+    };
+    let ahora = ahora_ms();
+    let zona = zona_del_usuario(&estado.opciones.config, ahora).zona;
+    match estado
+        .base
+        .con(|a| a.leer_coherente(|l| resumen(l, periodo, ahora, zona)))
+    {
+        Ok(r) => json(200, &r.a_json()),
         Err(e) => rechazo(500, &e.mensaje_cliente()),
     }
 }

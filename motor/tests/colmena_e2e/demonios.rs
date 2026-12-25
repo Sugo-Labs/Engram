@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use super::{alta, esperar_hasta, Broker, PLAZO};
 use crate::comun::armado::{vacio, Armado};
 use crate::comun::herramientas::{con_variables, herramienta, UnCubo};
+use engram_motor::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
 use engram_motor::demonio::{Consultas, Documentos};
 use engram_motor::json::Valor;
 
@@ -64,8 +65,8 @@ fn conectada(a: &Armado) -> bool {
 #[test]
 fn un_recall_en_a_trae_de_la_colmena_lo_que_comparte_b() {
     let broker = Broker::lanzar();
-    let mut a = demonio(&broker, "dem-colmena-a", "ana");
-    let mut b = demonio(&broker, "dem-colmena-b", "ana");
+    let mut a = demonio(&broker, "dem-colmena-a", "ana@e2e.test");
+    let mut b = demonio(&broker, "dem-colmena-b", "beto@e2e.test");
     assert!(
         esperar_hasta(PLAZO, || conectada(&a) && conectada(&b)),
         "los dos demonios deben saludar al bróker: {:?} / {:?}",
@@ -136,4 +137,33 @@ fn un_recall_en_a_trae_de_la_colmena_lo_que_comparte_b() {
         "el apagado tardó {:?}",
         inicio.elapsed()
     );
+
+    // Al apagarse, cada demonio volcó su tráfico en SU base, sin correos ni texto de la pregunta.
+    for (d, cuenta) in [(&a, "enviadas"), (&b, "recibidas")] {
+        let filas = trafico_de(d);
+        assert!(
+            filas.iter().any(|(c, _, n)| c == cuenta && *n == 1),
+            "falta {cuenta}: {filas:?}"
+        );
+        let todo = format!("{filas:?}");
+        for prohibido in ["ana@e2e.test", "beto@e2e.test", "riego por goteo"] {
+            assert!(!todo.contains(prohibido), "{prohibido} en {todo}");
+        }
+    }
+    assert!(trafico_de(&a)
+        .iter()
+        .any(|(c, par, n)| c == "memorias_recibidas" && par.len() == 16 && *n == 1));
+}
+
+/// Las filas de `colmena_trafico` de la base de `a` (con el demonio ya apagado).
+fn trafico_de(a: &Armado) -> Vec<(String, String, i64)> {
+    let c = Conexion::abrir(&a.bd, ModoApertura::SoloLectura, Sincronizacion::Completa).unwrap();
+    let filas = c
+        .preparar("SELECT cuenta, par, n FROM colmena_trafico")
+        .unwrap()
+        .filas(&[], |f| {
+            Ok((f.texto(0)?.to_owned(), f.texto(1)?.to_owned(), f.entero(2)?))
+        })
+        .unwrap();
+    filas
 }

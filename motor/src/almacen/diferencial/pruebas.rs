@@ -35,7 +35,7 @@ fn el_catalogo_tiene_las_once_da_del_9_2_y_lo_previsto_por_la_migracion() {
         ids,
         [
             "DA-1", "DA-2", "DA-3", "DA-4", "DA-5", "DA-6", "DA-7", "DA-8", "DA-8a", "DA-9",
-            "DA-10", "DA-11", "DA-12", "DA-13", "DA-14", "MIG-2", "MIG-3", "MIG-4"
+            "DA-10", "DA-11", "DA-12", "DA-13", "DA-14", "MIG-2", "MIG-3", "MIG-4", "MIG-5"
         ]
     );
     for d in Divergencia::TODAS {
@@ -698,11 +698,16 @@ fn el_esquema_acepta_solo_las_migraciones_2_a_4_y_ningun_otro_cambio() {
     );
 
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 4, &con_vectores, &mut inf);
+    comparar_esquema(1, &comun, 5, &con_vectores, &mut inf);
     assert!(inf.cuadra(), "{inf:?}");
     assert_eq!(
         divergencias(&inf),
-        BTreeSet::from([Divergencia::Mig2, Divergencia::Mig3, Divergencia::Mig4])
+        BTreeSet::from([
+            Divergencia::Mig2,
+            Divergencia::Mig3,
+            Divergencia::Mig4,
+            Divergencia::Mig5
+        ])
     );
 
     // Una versión inesperada.
@@ -717,22 +722,22 @@ fn el_esquema_acepta_solo_las_migraciones_2_a_4_y_ningun_otro_cambio() {
     ];
     let invertido: Vec<String> = dos.iter().rev().cloned().collect();
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &dos, 4, &invertido, &mut inf);
+    comparar_esquema(1, &dos, 5, &invertido, &mut inf);
     assert!(inf.cuadra(), "{inf:?}");
     assert_eq!(
         inf.amparos.len(),
-        4,
-        "user_version (MIG-2 a MIG-4) y orden: {inf:?}"
+        5,
+        "user_version (MIG-2 a MIG-5) y orden: {inf:?}"
     );
 
     // Un objeto de más o de menos o cambiado.
     let mut cambiada = comun.clone();
     cambiada[0] = "table|memories|memories|CREATE TABLE memories(id, otra)".to_owned();
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 4, &cambiada, &mut inf);
+    comparar_esquema(1, &comun, 5, &cambiada, &mut inf);
     assert!(!inf.cuadra());
     let mut inf = InformePaso::default();
-    comparar_esquema(1, &comun, 4, &[], &mut inf);
+    comparar_esquema(1, &comun, 5, &[], &mut inf);
     assert!(!inf.cuadra());
 }
 
@@ -790,7 +795,8 @@ fn el_guion_vacio_sobre_la_base_recien_migrada_cuadra_salvo_lo_catalogado() {
                 Divergencia::Da3,
                 Divergencia::Mig2,
                 Divergencia::Mig3,
-                Divergencia::Mig4
+                Divergencia::Mig4,
+                Divergencia::Mig5
             ]),
             "{nombre}: {:#?}",
             informe.inicial
@@ -1265,6 +1271,7 @@ fn amparos_de_base() -> BTreeSet<Divergencia> {
         Divergencia::Mig2,
         Divergencia::Mig3,
         Divergencia::Mig4,
+        Divergencia::Mig5,
         Divergencia::Da3,
     ])
 }

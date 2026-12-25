@@ -87,6 +87,8 @@ pub enum Cuenta {
     MensajesDeConexionInvalidos,
     /// `error` del bróker.
     ErroresDelBroker,
+    /// Apunte de tráfico que no cupo en el acumulado pendiente de volcar.
+    TraficoDescartado,
 }
 
 impl Cuenta {
@@ -128,6 +130,7 @@ impl Cuenta {
             Cuenta::TiposInesperados => "tipos_inesperados",
             Cuenta::MensajesDeConexionInvalidos => "mensajes_de_conexion_invalidos",
             Cuenta::ErroresDelBroker => "errores_del_broker",
+            Cuenta::TraficoDescartado => "trafico_descartado",
         }
     }
 }

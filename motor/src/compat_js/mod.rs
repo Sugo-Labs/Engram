@@ -37,8 +37,9 @@ pub use fecha::{
     ahora_ms, instante_js_valido, iso_desde_ms, iso_desde_numero_js, ms_de_instante, ms_desde_iso,
 };
 pub use hora_local::{
-    fecha_corta_local, fecha_hora_local, fecha_larga_es_local, fecha_media_hora_corta_local,
-    fecha_media_local, hora_local, ZonaHoraria,
+    dia_de_fecha, dia_local, fecha_corta_local, fecha_de_dia, fecha_hora_local,
+    fecha_larga_es_local, fecha_media_hora_corta_local, fecha_media_local, hora_local,
+    inicio_de_mes, medianoche_de_dia, medianoche_local, ZonaHoraria,
 };
 pub use locale::comparar_locale;
 pub use nfd::sin_marcas_nfd;

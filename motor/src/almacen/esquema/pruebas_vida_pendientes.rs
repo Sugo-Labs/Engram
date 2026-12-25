@@ -39,7 +39,8 @@ fn una_base_del_esquema_3_pasa_a_4_sin_tocar_ninguna_fila() {
     base_en_3(&c);
     let antes = huellas_de_tablas(&c).unwrap();
 
-    let informe = preparar(&c).unwrap();
+    // Hasta la 4: lo que añade la 5 lo cubren sus pruebas.
+    let informe = preparar_hasta(&c, &PERFIL_POR_DEFECTO, 4, true).unwrap();
 
     assert_eq!((informe.version_inicial, informe.version_final), (3, 4));
     assert_eq!(informe.migraciones.len(), 1);
@@ -70,11 +71,11 @@ fn repetir_la_migracion_4_no_cambia_nada() {
     let dir = Carpeta::nueva();
     let c = abrir(&dir.fichero("t.db"));
     base_en_3(&c);
-    preparar(&c).unwrap();
+    preparar_hasta(&c, &PERFIL_POR_DEFECTO, 4, true).unwrap();
     let huellas = huellas_de_tablas(&c).unwrap();
     let esquema = huella_esquema(&c).unwrap();
 
-    let segunda = preparar(&c).unwrap();
+    let segunda = preparar_hasta(&c, &PERFIL_POR_DEFECTO, 4, true).unwrap();
 
     assert_eq!((segunda.version_inicial, segunda.version_final), (4, 4));
     assert!(segunda.migraciones.is_empty() && segunda.copia_previa.is_none());
@@ -85,11 +86,14 @@ fn repetir_la_migracion_4_no_cambia_nada() {
 }
 
 #[test]
-fn una_base_nueva_queda_en_4_sin_copia_previa() {
+fn una_base_nueva_queda_en_la_ultima_version_sin_copia_previa() {
     let dir = Carpeta::nueva();
     let c = abrir(&dir.fichero("t.db"));
     let informe = preparar(&c).unwrap();
-    assert_eq!((informe.version_inicial, informe.version_final), (0, 4));
+    assert_eq!(
+        (informe.version_inicial, informe.version_final),
+        (0, VERSION_MAXIMA)
+    );
     assert!(informe.copia_previa.is_none());
     for tabla in vida_pendientes::TABLAS {
         assert!(existe_tabla(&c, tabla).unwrap(), "falta {tabla}");

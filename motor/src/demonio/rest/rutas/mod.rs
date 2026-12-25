@@ -2,7 +2,8 @@
 //! solo TRADUCE (cuerpo JSON ⇄ llamada al dueño ⇄ código HTTP); la lógica de datos es del dueño
 //! al que llama, el mismo que usa el método de la tubería equivalente.
 //!
-//! - [`colmena`]: `POST /mcp/share`, `/mcp/unshare` y `GET /api/hive/status`.
+//! - [`colmena`]: `POST /mcp/share`, `/mcp/unshare`, `GET /api/hive/status` y
+//!   `GET /api/hive/trafico`.
 //! - [`memoria`]: `GET /mcp/stats` y `/mcp/list_memories`.
 //! - [`preferencias`]: `GET /mcp/get_preferences` y los `POST` de preferencias (adaptadores de la
 //!   puerta humana, origen `panel`).
@@ -44,6 +45,7 @@ pub(super) fn despachar(
         (MetodoHttp::Post, "/mcp/share") => Some(colmena::cambiar(estado, p, "team")),
         (MetodoHttp::Post, "/mcp/unshare") => Some(colmena::cambiar(estado, p, "private")),
         (MetodoHttp::Get, "/api/hive/status") => Some(colmena::estado_de_la_colmena(estado)),
+        (MetodoHttp::Get, "/api/hive/trafico") => Some(colmena::trafico(estado, p)),
         (MetodoHttp::Get, "/mcp/stats") => Some(memoria::estadisticas(estado, p)),
         (MetodoHttp::Get, "/mcp/list_memories") => Some(memoria::memorias(estado, p)),
         (MetodoHttp::Get, "/mcp/get_preferences") => Some(preferencias::preferencias(estado)),

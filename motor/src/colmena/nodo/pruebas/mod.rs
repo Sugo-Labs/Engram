@@ -16,6 +16,7 @@ mod adversos;
 mod flujo;
 mod saludo;
 mod topes;
+mod trafico;
 
 use std::collections::{HashMap, HashSet, VecDeque};
 

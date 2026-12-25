@@ -259,6 +259,9 @@ impl NucleoNodo {
                         ));
                     }
                     FinDeSesion::Fallida(fallo) => {
+                        if !el_otro_reintenta(&fallo) {
+                            self.trafico.cortadas(1, &mut self.cuentas);
+                        }
                         self.curar_carnet(&fallo, ctx, fuera);
                         fuera.push(linea(
                             "sesion_fallida",
@@ -305,4 +308,15 @@ impl NucleoNodo {
             self.cuentas.sumar(Cuenta::RenovacionesNegadas);
         }
     }
+}
+
+/// ¿Es el rechazo tras el que el iniciador abre otra sesión? Entonces la entrega aún no se ha cortado.
+fn el_otro_reintenta(fallo: &FalloDeSesion) -> bool {
+    matches!(
+        fallo,
+        FalloDeSesion::AbortoDelPar {
+            codigo: CodigoDeAborto::CarnetCaducado | CodigoDeAborto::SuiteDesconocida,
+            ..
+        }
+    )
 }

@@ -10,6 +10,8 @@ use comun::herramientas::{con_variables, herramienta, UnCubo};
 use comun::rest::{
     abrir_sesion, con_rest, cuerpo, enviar, http_del_estado, pedir, pedir_sin_sesion, servir,
 };
+use engram_motor::almacen::trafico::{apuntar, Apunte, CuentaDeTrafico};
+use engram_motor::compat_js::{ahora_ms, dia_local, fecha_de_dia, ZonaHoraria};
 use engram_motor::demonio::accesos::{Canje, ClaveDeAcceso};
 use engram_motor::demonio::Documentos;
 use engram_motor::json::Valor;
@@ -738,6 +740,73 @@ fn estado_de_la_colmena_sin_inventar_la_identidad() {
     assert_eq!(v.campo("identity"), Some(&Valor::Nulo));
     assert!(v.campo("identity_pending").is_none());
     assert!(v.campo("identity_error").is_none());
+}
+
+/// Los nombres de campo de un JSON, en orden y con su ruta: la forma que el panel espera.
+fn forma(v: &Valor, ruta: &str, fuera: &mut Vec<String>) {
+    if let Some(o) = v.como_objeto() {
+        for (k, x) in o.iter() {
+            let aqui = format!("{ruta}.{k}");
+            fuera.push(aqui.clone());
+            forma(x, &aqui, fuera);
+        }
+    } else if let Some(primero) = v.como_lista().and_then(<[Valor]>::first) {
+        forma(primero, &format!("{ruta}[]"), fuera);
+    }
+}
+
+#[test]
+fn el_trafico_de_la_colmena_responde_como_el_contrato() {
+    let a = demonio("rest-trafico");
+    let hoy = fecha_de_dia(dia_local(ahora_ms(), ZonaHoraria::Sistema).unwrap());
+    let apunte = Apunte {
+        cuenta: CuentaDeTrafico::Enviadas,
+        par: None,
+        n: 4,
+    };
+    a.d()
+        .estado()
+        .base
+        .con(|al| al.escribir(|t| apuntar(t, &hoy, std::slice::from_ref(&apunte))))
+        .unwrap();
+    let s = servir(&a);
+    let contrato = json(include_str!("datos/trafico_para_interfaces.json"));
+    for (consulta, periodo) in [
+        ("", "7"),
+        ("?dias=7", "7"),
+        ("?dias=30", "30"),
+        ("?dias=todo", "todo"),
+    ] {
+        let r = pedir(&s, "GET", &format!("/api/hive/trafico{consulta}"), "", None);
+        assert_eq!(r.estado, 200, "{consulta}: {}", r.texto());
+        let v = cuerpo(&r);
+        let esperado = contrato.campo("lecturas").unwrap().campo(periodo).unwrap();
+        let (mut suya, mut del_contrato) = (Vec::new(), Vec::new());
+        forma(&v, "", &mut suya);
+        forma(esperado, "", &mut del_contrato);
+        assert_eq!(suya, del_contrato, "{consulta}");
+        assert_eq!(
+            v.campo("periodo").and_then(Valor::como_texto),
+            Some(periodo)
+        );
+        assert_eq!(
+            v.campo("primer_dia").and_then(Valor::como_texto),
+            Some(hoy.as_str())
+        );
+        let enviadas = v.campo("pides").unwrap().campo("enviadas").unwrap();
+        assert_eq!(enviadas.como_numero(), Some(4.0));
+    }
+    for malo in ["?dias=8", "?dias=", "?dias=siempre"] {
+        let r = pedir(&s, "GET", &format!("/api/hive/trafico{malo}"), "", None);
+        assert_eq!(r.estado, 400, "{malo}");
+        assert!(
+            r.texto().contains("dias debe ser 7, 30 o todo"),
+            "{}",
+            r.texto()
+        );
+    }
+    let sin = pedir_sin_sesion(&s, "GET", "/api/hive/trafico", "", None);
+    assert_eq!(sin.estado, 401, "{}", sin.texto());
 }
 
 #[test]

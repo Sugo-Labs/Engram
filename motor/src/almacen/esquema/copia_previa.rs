@@ -171,10 +171,11 @@ pub(crate) fn carpeta_previa(base: &Path, version: Version) -> PathBuf {
 /// fuente del nombre de la carpeta `pre-<versión>/` de la copia que hace la propia migración (la
 /// 1 no la exige: Node ya la dejaba migrada en cada apertura). Una entrada nueva por cada
 /// migración posterior a la 2.
-const RELEASES_DE_ESQUEMA: [(u32, Version); 3] = [
+const RELEASES_DE_ESQUEMA: [(u32, Version); 4] = [
     (2, VERSION_DE_LA_MIGRACION_2),
     (3, Version::nueva(5, 1, 0)),
     (4, Version::nueva(5, 2, 0)),
+    (5, Version::nueva(5, 3, 0)),
 ];
 
 /// Copia previa verificada (paso 1 de §2.4) de un fichero que está en el esquema `inicial` y va a

@@ -76,6 +76,8 @@ pub mod sqlite;
 #[forbid(unsafe_code)]
 pub mod telemetria;
 #[forbid(unsafe_code)]
+pub mod trafico;
+#[forbid(unsafe_code)]
 pub mod transaccion;
 #[forbid(unsafe_code)]
 pub mod uso;

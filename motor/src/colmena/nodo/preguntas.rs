@@ -188,6 +188,7 @@ impl NucleoNodo {
         let vector = vector.as_slice();
         if !self.conexion.esta_conectada() {
             self.cuentas.sumar(Cuenta::PreguntasSinConexion);
+            self.trafico.sin_conexion(&mut self.cuentas);
             fuera.push(sin_resultado(respuesta, None));
             return;
         }
@@ -216,6 +217,7 @@ impl NucleoNodo {
             &self.cfg.embedder_id,
             &etiqueta,
         )));
+        self.trafico.enviada(&mut self.cuentas);
         let ahora = ctx.momento.monotono_ms;
         let presupuesto_ms = milisegundos(presupuesto);
         // La ventana no puede pasar del presupuesto: tras él ya no queda tiempo para las entregas.
@@ -324,7 +326,7 @@ impl NucleoNodo {
     }
 
     /// Abre (o reabre) la sesión iniciadora de una oferta con `suite`. El plazo de la oferta es lo
-    /// que queda del presupuesto, con un mínimo, como `askVector`.
+    /// que queda del presupuesto, con un mínimo, como `askVector`. `false` si no llegó a abrirse.
     fn abrir_oferta(
         &mut self,
         ask_id: &str,
@@ -333,10 +335,10 @@ impl NucleoNodo {
         suite: Suite,
         ctx: &mut ContextoDelNodo<'_>,
         fuera: &mut Vec<Salida>,
-    ) {
+    ) -> bool {
         let ahora = ctx.momento.monotono_ms;
         let Some(p) = self.preguntas.buscar(ask_id) else {
-            return;
+            return false;
         };
         let transcurrido = ahora.saturating_sub(p.inicio_ms);
         let resto = p
@@ -357,14 +359,14 @@ impl NucleoNodo {
                 ],
             ));
             self.fallar_ranura(ask_id, ranura);
-            return;
+            return false;
         }
         let aleatorios = sesion_nueva(&mut *ctx.azar).zip(claves_de_sesion(&mut *ctx.azar));
         let Some((sesion, claves)) = aleatorios else {
             self.cuentas.sumar(Cuenta::SesionesNoAbiertas);
             fuera.push(linea("oferta_sin_azar", Vec::new()));
             self.fallar_ranura(ask_id, ranura);
-            return;
+            return false;
         };
         let par = oferta.par.clone();
         let datos = DatosDelIniciador {
@@ -387,6 +389,7 @@ impl NucleoNodo {
             },
         });
         self.aplicar(par.como_texto(), sesion, salidas, ctx, fuera);
+        true
     }
 
     /// Qué hacer con el fallo de una sesión iniciadora (2.7 y 2.8).
@@ -449,6 +452,8 @@ impl NucleoNodo {
                     self.cuentas.sumar(Cuenta::TratosExpulsados);
                 }
                 self.cuentas.sumar(Cuenta::EntregasRecibidas);
+                self.trafico
+                    .memorias_recibidas(&entrega.dueno, n, &mut self.cuentas);
                 fuera.push(linea(
                     "entrega_recibida",
                     vec![
@@ -480,7 +485,10 @@ impl NucleoNodo {
                             reintento_de_suite: true,
                             ..oferta
                         };
-                        self.abrir_oferta(ask_id, ranura, oferta, suite, ctx, fuera);
+                        // Si el reintento ni se abre, la entrega se queda sin acabar.
+                        if !self.abrir_oferta(ask_id, ranura, oferta, suite, ctx, fuera) {
+                            self.trafico.cortadas(1, &mut self.cuentas);
+                        }
                         return;
                     }
                     Reintento::Carnet => {
@@ -489,6 +497,7 @@ impl NucleoNodo {
                     }
                     Reintento::Ninguno => {}
                 }
+                self.trafico.cortadas(1, &mut self.cuentas);
                 if matches!(
                     &fallo,
                     FalloDeSesion::AbortoDelPar {
@@ -541,7 +550,9 @@ impl NucleoNodo {
             reintento_de_carnet: true,
             ..oferta
         };
-        self.abrir_oferta(ask_id, ranura, oferta, Suite::ColmenaRele1, ctx, fuera);
+        if !self.abrir_oferta(ask_id, ranura, oferta, Suite::ColmenaRele1, ctx, fuera) {
+            self.trafico.cortadas(1, &mut self.cuentas);
+        }
     }
 
     /// Cierra ventanas que tocan y responde las preguntas terminadas. Se llama tras CADA entrada:
@@ -563,6 +574,9 @@ impl NucleoNodo {
         for p in terminadas {
             let resultado = p.resultado(ahora);
             let (entregas, sparks) = resumen(&resultado);
+            if sparks > 0 {
+                self.trafico.con_respuesta(&mut self.cuentas);
+            }
             fuera.push(linea(
                 "ask",
                 vec![

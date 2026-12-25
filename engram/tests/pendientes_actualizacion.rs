@@ -14,6 +14,7 @@ use demonio_proceso::comun::cajon::Cajon;
 use demonio_proceso::comun::entorno::hogar_de;
 use demonio_proceso::comun::proceso::{nombre_exe, texto_de};
 use demonio_proceso::{entorno_aislado, Proceso};
+use engram_motor::almacen::esquema::VERSION_MAXIMA;
 use engram_motor::almacen::pendientes::{insertar_pendiente, NuevaPendiente};
 use engram_motor::almacen::sqlite::{Conexion, ModoApertura, Sincronizacion};
 use engram_motor::almacen::{Almacen, Opciones};
@@ -109,7 +110,7 @@ impl Instalacion {
             };
             a.escribir(|t| insertar_pendiente(t, &n)).unwrap();
         }
-        // El esquema 4 solo añade sus dos tablas: sin ellas y con su número, la base es una del 3.
+        // Los esquemas 4 y 5 solo añaden tablas: sin ellas y con su número, la base es una del 3.
         Conexion::abrir(
             &self.bd(),
             ModoApertura::LecturaEscritura,
@@ -117,7 +118,7 @@ impl Instalacion {
         )
         .unwrap()
         .ejecutar(
-            "DROP TABLE pendientes_cerradas; DROP TABLE pendientes_estado; PRAGMA user_version = 3",
+            "DROP TABLE pendientes_cerradas; DROP TABLE pendientes_estado; DROP TABLE colmena_trafico; PRAGMA user_version = 3",
         )
         .unwrap();
         std::fs::write(
@@ -187,7 +188,7 @@ fn actualizar_desde_la_anterior_hace_aflorar_los_pendientes_que_ya_habia() {
 
     i.al_dia();
     let (dicho, esquema) = i.primer_mensaje();
-    assert_eq!(esquema, 4);
+    assert_eq!(esquema, i64::from(VERSION_MAXIMA));
     assert!(dicho.contains(PENDIENTE), "{dicho}");
 }
 

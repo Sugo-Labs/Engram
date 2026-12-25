@@ -17,16 +17,19 @@ pub mod cruce_node;
 pub mod demonios;
 pub mod flujo;
 pub mod medida;
+pub mod trafico;
 pub mod vida;
 
 pub use broker::{Ajustes, Broker, ConPanel, Modo, Orden, PanelFalso};
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::comun::{dir_temporal, Limpieza};
+use engram_motor::almacen::trafico::Apunte;
 use engram_motor::almacen::IdMemoria;
 use engram_motor::cifra::{base64url_codificar, base64url_decodificar, ClavePrivadaEd25519};
 use engram_motor::colmena::ajeno::SparkAjeno;
@@ -137,6 +140,11 @@ pub struct Diario {
     pub emparejados: usize,
     /// Si es cierto, emparejar entra en pánico (el pánico del hilo de la Colmena).
     pub panico: bool,
+    /// El «almacén» del tráfico: cuánto suma cada cuenta y compañero, y cuántos volcados entraron.
+    pub trafico: BTreeMap<(&'static str, String), u64>,
+    pub volcados: usize,
+    /// Si es cierto, el almacén del tráfico falla.
+    pub trafico_roto: bool,
 }
 
 struct Anfitrion(Arc<Mutex<Diario>>);
@@ -154,6 +162,22 @@ impl AnfitrionDelEnlace for Anfitrion {
 
     fn registrar_entregas(&mut self, orden: &OrdenDeRegistro) -> Result<(), String> {
         bloquear(&self.0).servidas.push(orden.clone());
+        Ok(())
+    }
+
+    fn apuntar_trafico(&mut self, apuntes: &[Apunte]) -> Result<(), String> {
+        let mut d = bloquear(&self.0);
+        if d.trafico_roto {
+            return Err("almacén roto a propósito".to_owned());
+        }
+        d.volcados += 1;
+        for a in apuntes {
+            let par = a
+                .par
+                .as_ref()
+                .map_or_else(String::new, |p| p.como_texto().to_owned());
+            *d.trafico.entry((a.cuenta.como_texto(), par)).or_insert(0) += a.n;
+        }
         Ok(())
     }
 
@@ -202,6 +226,7 @@ pub fn config(url: &str) -> ConfigDelEnlace {
     };
     c.websocket.plazo_apreton = Duration::from_secs(2);
     c.plazo_de_cierre = Duration::from_millis(500);
+    c.intervalo_de_trafico = Duration::from_millis(100);
     c
 }
 
@@ -251,6 +276,16 @@ impl Nodo {
 
     pub fn diario(&self) -> MutexGuard<'_, Diario> {
         bloquear(&self.diario)
+    }
+
+    /// Lo apuntado en una cuenta, sumando todos los compañeros.
+    pub fn trafico(&self, cuenta: &str) -> u64 {
+        self.diario()
+            .trafico
+            .iter()
+            .filter(|((c, _), _)| *c == cuenta)
+            .map(|(_, n)| n)
+            .sum()
     }
 
     /// Arranca el enlace con `cfg` y las piezas reales (renovador y JWKS del panel).

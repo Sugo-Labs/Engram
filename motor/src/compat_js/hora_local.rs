@@ -14,7 +14,8 @@
 //! entorno normal de un usuario (`TZ` sin definir) ambos dan la misma hora.
 //!
 //! Puerta pública: [`ZonaHoraria`], [`fecha_corta_local`], [`fecha_hora_local`],
-//! [`fecha_media_local`], [`hora_local`],
+//! [`fecha_media_local`], [`hora_local`], [`dia_local`], [`fecha_de_dia`], [`dia_de_fecha`],
+//! [`inicio_de_mes`], [`medianoche_de_dia`], [`medianoche_local`],
 //! [`fallos_de_zona`].
 
 #![expect(
@@ -44,6 +45,17 @@ pub enum ZonaHoraria {
     },
     /// La zona del sistema, con su horario de verano.
     Sistema,
+    /// Una zona que cambia de desfase en un instante: las pruebas del cambio de hora, sin depender
+    /// de la zona de la máquina.
+    #[cfg(test)]
+    ConCambio {
+        /// Minutos de desfase antes del cambio.
+        antes: i32,
+        /// Minutos de desfase desde el cambio.
+        despues: i32,
+        /// Instante UTC del cambio, en ms.
+        desde_utc_ms: i64,
+    },
 }
 
 impl ZonaHoraria {
@@ -51,6 +63,18 @@ impl ZonaHoraria {
     pub fn desfase_ms(self, utc_ms: i64) -> i64 {
         match self {
             ZonaHoraria::Fija { minutos } => i64::from(minutos) * 60_000,
+            #[cfg(test)]
+            ZonaHoraria::ConCambio {
+                antes,
+                despues,
+                desde_utc_ms,
+            } => {
+                i64::from(if utc_ms < desde_utc_ms {
+                    antes
+                } else {
+                    despues
+                }) * 60_000
+            }
             ZonaHoraria::Sistema => desfase_del_sistema(utc_ms).unwrap_or_else(|| {
                 FALLOS.fetch_add(1, Ordering::Relaxed);
                 0
@@ -169,6 +193,47 @@ pub fn fecha_larga_es_local(ms: i64, zona: ZonaHoraria) -> Option<String> {
 /// `horaLocal(ms)`: `HH:MM` en hora local. `None` donde Node lanza `RangeError`.
 pub fn hora_local(ms: i64, zona: ZonaHoraria) -> Option<String> {
     campos(ms, zona).map(|(_, _, _, h, mi, _)| format!("{h:02}:{mi:02}"))
+}
+
+/// Días desde el 1-1-1970 del día local de un instante, o `None` fuera del rango de fechas de JS.
+pub fn dia_local(ms: i64, zona: ZonaHoraria) -> Option<i64> {
+    local_ms(ms, zona).map(|l| l.div_euclid(MS_POR_DIA))
+}
+
+/// `YYYY-MM-DD` de un día contado desde el 1-1-1970.
+pub fn fecha_de_dia(dia: i64) -> String {
+    let (a, m, d) = fecha_civil(dia);
+    format!("{a:04}-{m:02}-{d:02}")
+}
+
+/// El día desde el 1-1-1970 de una fecha `YYYY-MM-DD`, o `None` si no tiene esa forma.
+pub fn dia_de_fecha(texto: &str) -> Option<i64> {
+    let mut partes = texto.splitn(3, '-').map(|p| p.parse::<i64>().ok());
+    let (a, m, d) = (partes.next()??, partes.next()??, partes.next()??);
+    let dia = ((0..=9999).contains(&a) && (1..=12).contains(&m) && (1..=31).contains(&d))
+        .then(|| dias_civiles(a, m, d))?;
+    (fecha_de_dia(dia) == texto).then_some(dia)
+}
+
+/// El día 1 del mes de `dia` (ambos contados desde el 1-1-1970).
+pub fn inicio_de_mes(dia: i64) -> i64 {
+    let (a, m, _) = fecha_civil(dia);
+    dias_civiles(a, m, 1)
+}
+
+/// Instante UTC (ms) en que empieza, en la hora local de `zona`, el día `dia`. El desfase se corrige
+/// una vez con el de la propia medianoche: un cambio de hora cercano movería la estimación.
+pub fn medianoche_de_dia(dia: i64, zona: ZonaHoraria) -> i64 {
+    let inicio_local = dia * MS_POR_DIA;
+    let estimada = inicio_local - zona.desfase_ms(inicio_local);
+    inicio_local - zona.desfase_ms(estimada)
+}
+
+/// Medianoche local de `ahora` (ms UTC) y su fecha `YYYY-MM-DD`. `None` fuera del rango de fechas de
+/// JS.
+pub fn medianoche_local(ahora: i64, zona: ZonaHoraria) -> Option<(i64, String)> {
+    let dia = dia_local(ahora, zona)?;
+    Some((medianoche_de_dia(dia, zona), fecha_de_dia(dia)))
 }
 
 /// Milisegundos desde la época de unos campos de calendario y hora.

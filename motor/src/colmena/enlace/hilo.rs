@@ -87,6 +87,10 @@ struct Hilo {
     ultima_respuesta: u64,
     /// Instante de la última comprobación de la renovación proactiva.
     ultima_renovacion_ms: u64,
+    /// Instante del último intento de volcar el tráfico.
+    ultimo_volcado_ms: u64,
+    /// El último volcado del tráfico falló: la racha ya tiene su línea en el registro.
+    trafico_sin_apuntar: bool,
     /// Un envío falló o el núcleo pidió cerrar: se atiende al acabar el paso en curso (cerrar a
     /// mitad de una tanda de salidas dejaría la tanda a medias contra otro socket).
     cierre_pendiente: Option<CierrePendiente>,
@@ -178,6 +182,8 @@ impl Hilo {
             avales: HashMap::new(),
             ultima_respuesta: 0,
             ultima_renovacion_ms: 0,
+            ultimo_volcado_ms: 0,
+            trafico_sin_apuntar: false,
             cierre_pendiente: None,
             contadores: ContadoresDelEnlace::default(),
             cambios: true,
@@ -691,6 +697,39 @@ impl Hilo {
             self.entrada(Entrada::Vencimientos);
         }
         self.renovacion_proactiva(ahora);
+        if ahora.saturating_sub(self.ultimo_volcado_ms)
+            >= milisegundos(self.cfg.intervalo_de_trafico)
+        {
+            self.ultimo_volcado_ms = ahora;
+            self.volcar_trafico();
+        }
+    }
+
+    /// Lleva al almacén lo que el núcleo tiene contado. Si falla, vuelve entero al núcleo: ni se
+    /// pierde ni se suma dos veces.
+    fn volcar_trafico(&mut self) {
+        let apuntes = self.nucleo.tomar_trafico();
+        if apuntes.is_empty() {
+            return;
+        }
+        match self.anfitrion.apuntar_trafico(&apuntes) {
+            Ok(()) => self.trafico_sin_apuntar = false,
+            Err(error) => {
+                self.nucleo.devolver_trafico(apuntes);
+                self.cambios = true;
+                self.contadores.volcados_de_trafico_fallidos = self
+                    .contadores
+                    .volcados_de_trafico_fallidos
+                    .saturating_add(1);
+                // Una línea por racha: un almacén roto no llena el registro cada intervalo.
+                if !std::mem::replace(&mut self.trafico_sin_apuntar, true) {
+                    self.registrar(&linea_de_registro(
+                        "trafico_sin_apuntar",
+                        vec![("error", Valor::Texto(error))],
+                    ));
+                }
+            }
+        }
     }
 
     /// Con saludo y SIN sesiones ni preguntas en vuelo, pide el carnet con
@@ -778,6 +817,8 @@ impl Hilo {
         if let Some(id) = self.socket.as_ref().map(|s| s.id) {
             self.cerrar_socket(id);
         }
+        // Después de cerrar: lo que se corta al apagar también se cuenta.
+        self.volcar_trafico();
         self.preguntas.clear();
         self.avales.clear();
     }

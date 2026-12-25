@@ -1,0 +1,159 @@
+{
+ "nota": "Contrato de GET /api/hive/trafico entre el motor y el panel: las dos partes se prueban contra este fichero. Cifras inventadas.",
+ "ahora_ms": 1798210800000,
+ "desfase_minutos": 60,
+ "apuntes": [
+  ["2026-09-10", "enviadas", "", 0],
+  ["2026-09-10", "recibidas", "", 5],
+  ["2026-11-30", "enviadas", "", 4],
+  ["2026-11-30", "con_respuesta", "", 1],
+  ["2026-11-30", "memorias_recibidas", "dddddddddddddddd", 2],
+  ["2026-11-30", "sin_atender", "", 3],
+  ["2026-12-19", "enviadas", "", 9],
+  ["2026-12-19", "recibidas", "", 3],
+  ["2026-12-20", "enviadas", "", 14],
+  ["2026-12-20", "recibidas", "", 5],
+  ["2026-12-21", "enviadas", "", 6],
+  ["2026-12-21", "recibidas", "", 1],
+  ["2026-12-23", "enviadas", "", 11],
+  ["2026-12-23", "recibidas", "", 11],
+  ["2026-12-24", "enviadas", "", 17],
+  ["2026-12-24", "recibidas", "", 4],
+  ["2026-12-25", "enviadas", "", 8],
+  ["2026-12-25", "recibidas", "", 2],
+  ["2026-12-20", "con_respuesta", "", 12],
+  ["2026-12-24", "con_respuesta", "", 9],
+  ["2026-12-20", "memorias_recibidas", "aaaaaaaaaaaaaaaa", 20],
+  ["2026-12-24", "memorias_recibidas", "aaaaaaaaaaaaaaaa", 8],
+  ["2026-12-24", "memorias_recibidas", "bbbbbbbbbbbbbbbb", 7],
+  ["2026-12-25", "memorias_recibidas", "cccccccccccccccc", 3],
+  ["2026-12-20", "contestables", "", 5],
+  ["2026-12-23", "contestables", "", 9],
+  ["2026-12-21", "sin_conexion", "", 2],
+  ["2026-12-24", "cortadas", "", 1]
+ ],
+ "entregas": [
+  [1797634800000, "uno@ejemplo.es", 10],
+  [1797894000000, "dos@ejemplo.es", 19],
+  [1797634799999, "tres@ejemplo.es", 4],
+  [1785578400000, "cuatro@ejemplo.es", 6]
+ ],
+ "lecturas": {
+  "7": {
+   "periodo": "7",
+   "hoy": "2026-12-25",
+   "primer_dia": "2026-09-10",
+   "pides": {
+    "enviadas": 65,
+    "con_respuesta": 21,
+    "memorias": 38,
+    "companeros": 3
+   },
+   "das": {
+    "recibidas": 26,
+    "contestables": 14,
+    "memorias": 29,
+    "companeros": 2
+   },
+   "perdidas": {
+    "sin_conexion": 2,
+    "cortadas": 1,
+    "sin_atender": 0
+   },
+   "tramo": "dia",
+   "serie": [
+    { "desde": "2026-12-19", "enviadas": 9, "recibidas": 3 },
+    { "desde": "2026-12-20", "enviadas": 14, "recibidas": 5 },
+    { "desde": "2026-12-21", "enviadas": 6, "recibidas": 1 },
+    { "desde": "2026-12-22", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-23", "enviadas": 11, "recibidas": 11 },
+    { "desde": "2026-12-24", "enviadas": 17, "recibidas": 4 },
+    { "desde": "2026-12-25", "enviadas": 8, "recibidas": 2 }
+   ]
+  },
+  "30": {
+   "periodo": "30",
+   "hoy": "2026-12-25",
+   "primer_dia": "2026-09-10",
+   "pides": {
+    "enviadas": 69,
+    "con_respuesta": 22,
+    "memorias": 40,
+    "companeros": 4
+   },
+   "das": {
+    "recibidas": 26,
+    "contestables": 14,
+    "memorias": 33,
+    "companeros": 3
+   },
+   "perdidas": {
+    "sin_conexion": 2,
+    "cortadas": 1,
+    "sin_atender": 3
+   },
+   "tramo": "dia",
+   "serie": [
+    { "desde": "2026-11-26", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-11-27", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-11-28", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-11-29", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-11-30", "enviadas": 4, "recibidas": 0 },
+    { "desde": "2026-12-01", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-02", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-03", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-04", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-05", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-06", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-07", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-08", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-09", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-10", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-11", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-12", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-13", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-14", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-15", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-16", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-17", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-18", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-19", "enviadas": 9, "recibidas": 3 },
+    { "desde": "2026-12-20", "enviadas": 14, "recibidas": 5 },
+    { "desde": "2026-12-21", "enviadas": 6, "recibidas": 1 },
+    { "desde": "2026-12-22", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-12-23", "enviadas": 11, "recibidas": 11 },
+    { "desde": "2026-12-24", "enviadas": 17, "recibidas": 4 },
+    { "desde": "2026-12-25", "enviadas": 8, "recibidas": 2 }
+   ]
+  },
+  "todo": {
+   "periodo": "todo",
+   "hoy": "2026-12-25",
+   "primer_dia": "2026-09-10",
+   "pides": {
+    "enviadas": 69,
+    "con_respuesta": 22,
+    "memorias": 40,
+    "companeros": 4
+   },
+   "das": {
+    "recibidas": 31,
+    "contestables": 14,
+    "memorias": 39,
+    "companeros": 4
+   },
+   "perdidas": {
+    "sin_conexion": 2,
+    "cortadas": 1,
+    "sin_atender": 3
+   },
+   "tramo": "mes",
+   "serie": [
+    { "desde": "2026-09-01", "enviadas": 0, "recibidas": 5 },
+    { "desde": "2026-10-01", "enviadas": 0, "recibidas": 0 },
+    { "desde": "2026-11-01", "enviadas": 4, "recibidas": 0 },
+    { "desde": "2026-12-01", "enviadas": 65, "recibidas": 26 }
+   ]
+  }
+ }
+}

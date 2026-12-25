@@ -10,7 +10,7 @@ use crate::colmena::rele::trama::{AskId, IdDePar, SesionId};
 use super::super::tratos::Tratos;
 
 /// El `probe` de la pregunta `ask_id` con el vector y la etiqueta de las pruebas.
-fn probe(ask_id: &str) -> Entrada {
+pub(super) fn probe(ask_id: &str) -> Entrada {
     let q = Valor::Lista(
         VECTOR
             .iter()

@@ -28,7 +28,7 @@ use crate::almacen::experimentos::{
 use crate::almacen::telemetria::nuevas_desde;
 use crate::almacen::ModoAlmacen;
 use crate::argumentos::{Gramatica, Leidos, Opcion};
-use crate::compat_js::{a_fijo_js, analizar_flotante_js, es_verdadero_js, fecha_hora_local};
+use crate::compat_js::{a_fijo_js, analizar_flotante_js, es_verdadero_js, medianoche_local};
 use crate::hooks::canario::{CAMPO_FUENTE, FUENTE_MARCA_UTIL, FUENTE_RECALL_MANUAL};
 use crate::hooks::demanda::{agregar, analizar_demanda};
 use crate::json::{escribir, escribir_sangrado, leer, numero_a_texto, Objeto, Valor};
@@ -40,8 +40,6 @@ use crate::recall::juez::{
 use crate::transcripts::{
     carpetas_de_workspace, raiz_de_proyectos, transcripts_en, TOPE_TRANSCRIPT,
 };
-
-const MS_POR_DIA: i64 = 86_400_000;
 
 /// Declaración de la orden: de aquí salen la lectura de argumentos y la ayuda. Sin opciones evalúa,
 /// mide y escribe el diario; `--dry-run` es la lectura pura.
@@ -193,17 +191,6 @@ fn conteos_de_hoy(eventos: &[Valor], desde_ms: f64) -> (usize, usize, usize) {
         }
     }
     (hook, manuales, marcas)
-}
-
-/// Medianoche local de `ahora` (en ms UTC) y su fecha `YYYY-MM-DD`. El desfase se corrige una vez
-/// con el de la propia medianoche: un cambio de hora ese mismo día movería la estimación.
-fn medianoche_local(ahora: i64, entorno: &Entorno<'_>) -> Option<(i64, String)> {
-    let local = ahora + entorno.zona.desfase_ms(ahora);
-    let inicio_local = local.div_euclid(MS_POR_DIA) * MS_POR_DIA;
-    let estimada = inicio_local - entorno.zona.desfase_ms(ahora);
-    let medianoche = inicio_local - entorno.zona.desfase_ms(estimada);
-    let fecha = fecha_hora_local(medianoche, entorno.zona)?;
-    Some((medianoche, fecha.chars().take(fecha.find(' ')?).collect()))
 }
 
 /// Añade (o reemplaza) la línea de HOY en el diario: una línea, un día. Las líneas ilegibles se
@@ -507,7 +494,7 @@ fn evaluar_y_medir(
     err: &mut dyn Write,
 ) -> i32 {
     let ahora = (entorno.reloj)();
-    let Some((medianoche, hoy)) = medianoche_local(ahora, entorno) else {
+    let Some((medianoche, hoy)) = medianoche_local(ahora, entorno.zona) else {
         return fallo(err, "fecha local fuera de rango", "Invalid time value");
     };
     let desde = medianoche as f64;

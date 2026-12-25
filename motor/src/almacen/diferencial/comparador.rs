@@ -65,7 +65,7 @@ use super::resultados::{
     vecinos_sin_huerfanos, Comparacion,
 };
 use crate::almacen::ciclo::MENSAJE_SIN_VECTOR;
-use crate::almacen::esquema::{capas, vida_pendientes, Espacio};
+use crate::almacen::esquema::{capas, trafico_colmena, vida_pendientes, Espacio};
 use crate::json::Valor as Json;
 
 /// Una diferencia amparada por una divergencia del catálogo.
@@ -490,6 +490,12 @@ pub(super) fn comparar_esquema(
             .nth(2)
             .is_some_and(|t| vida_pendientes::TABLAS.contains(&t))
     };
+    let es_de_trafico = |l: &String| {
+        l.split('|')
+            .nth(2)
+            .is_some_and(|t| trafico_colmena::TABLAS.contains(&t))
+    };
+    let nuevos_trafico = rust_esquema.iter().filter(|l| es_de_trafico(l)).count();
     let nuevos_pendientes = rust_esquema.iter().filter(|l| es_de_pendientes(l)).count();
     let nuevos = rust_esquema.iter().filter(|l| es_de_vectores(l)).count();
     let nuevos_capas = rust_esquema.iter().filter(|l| es_de_capas(l)).count();
@@ -505,16 +511,18 @@ pub(super) fn comparar_esquema(
     };
     let rust_propio: Vec<String> = rust_esquema
         .iter()
-        .filter(|l| !es_de_vectores(l) && !es_de_capas(l) && !es_de_pendientes(l))
+        .filter(|l| {
+            !es_de_vectores(l) && !es_de_capas(l) && !es_de_pendientes(l) && !es_de_trafico(l)
+        })
         .map(sin_la_3)
         .collect();
     let rust_comparable: Vec<&String> = rust_propio.iter().collect();
 
-    if (node_version, rust_version) == (1, 4) {
+    if (node_version, rust_version) == (1, 5) {
         inf.amparo(
             Divergencia::Mig2,
             "esquema",
-            format!("user_version 1 -> 4 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
+            format!("user_version 1 -> 5 y {nuevos} objetos de esquema nuevos de las tablas de vectores"),
         );
         inf.amparo(
             Divergencia::Mig3,
@@ -526,10 +534,15 @@ pub(super) fn comparar_esquema(
             "esquema",
             format!("{nuevos_pendientes} objetos de esquema nuevos de la vida de los pendientes"),
         );
+        inf.amparo(
+            Divergencia::Mig5,
+            "esquema",
+            format!("{nuevos_trafico} objetos de esquema nuevos del tráfico de la Colmena"),
+        );
     } else {
         inf.fallo(
             "esquema",
-            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 4)"),
+            format!("user_version: Node {node_version}, Rust {rust_version} (se esperaba 1 -> 5)"),
         );
     }
     let node_refs: Vec<&String> = node_esquema.iter().collect();

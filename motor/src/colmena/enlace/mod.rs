@@ -5,7 +5,7 @@
 //! Es dueño del SOCKET, del HILO y de los relojes reales, y de nada más: no decide nada del
 //! protocolo (eso es del núcleo), no calcula plazos (se los pide al núcleo con
 //! `proximo_vencimiento`), ni el backoff (es de [`Reconexion`]), ni cuándo renovar el carnet (es de
-//! `CarnetVigente`). Traduce tramas a entradas del núcleo, ejecuta sus salidas en orden y entrega al
+//! `CarnetVigente`); sí decide cada cuánto se vuelca el tráfico contado. Traduce tramas a entradas del núcleo, ejecuta sus salidas en orden y entrega al
 //! anfitrión (quien lo aloja: el demonio) lo que es del almacén como DATOS, por
 //! [`AnfitrionDelEnlace`]: el enlace no abre la base.
 //!
@@ -58,6 +58,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use self::credencial::tenant_del_carnet;
+use crate::almacen::trafico::Apunte;
 use crate::colmena::carnet::{EstadoDelCarnet, RenovadorDeCarnet};
 use crate::colmena::emparejar::SparkCompartido;
 use crate::colmena::identidad::Identidad;
@@ -91,6 +92,13 @@ pub trait AnfitrionDelEnlace: Send {
     /// El fallo del almacén, en texto (el enlace deja la línea `serves_record_failed`).
     fn registrar_entregas(&mut self, orden: &OrdenDeRegistro) -> Result<(), String>;
 
+    /// Suma al almacén el tráfico contado desde el volcado anterior. Todo o nada: si falla, el
+    /// enlace devuelve el lote entero al núcleo y lo reintenta.
+    ///
+    /// # Errors
+    /// El fallo del almacén, en texto.
+    fn apuntar_trafico(&mut self, apuntes: &[Apunte]) -> Result<(), String>;
+
     /// Una línea para el registro del anfitrión (JSON con `event` del núcleo y del enlace, o el
     /// texto `[hive-daemon] ...` de la reconexión y `[hive-carnet] ...` del carnet).
     fn registrar(&mut self, linea: &str);
@@ -114,6 +122,8 @@ pub struct ConfigDelEnlace {
     pub tick: Duration,
     /// Cada cuánto se mira, sin sesiones en vuelo, si toca renovar el carnet de forma proactiva.
     pub intervalo_de_renovacion: Duration,
+    /// Cada cuánto se vuelca al almacén el tráfico contado (además de al apagarse).
+    pub intervalo_de_trafico: Duration,
 }
 
 /// Plazo de la renovación proactiva: con menos de esto por delante, el carnet se renueva cuando
@@ -123,8 +133,8 @@ pub const RENOVACION_PROACTIVA: Duration = Duration::from_secs(5 * 60);
 impl ConfigDelEnlace {
     /// La configuración de producción para `url_del_broker` y el nodo `nodo`: 5 s para conectar
     /// y para el apretón, 2 s de escritura (un socket que no avanza en 2 s está roto, y así el
-    /// apagado queda acotado), 1 s de cierre, `TICK` de 20 ms y renovación proactiva mirada cada
-    /// minuto.
+    /// apagado queda acotado), 1 s de cierre, `TICK` de 20 ms, renovación proactiva mirada cada
+    /// minuto y tráfico volcado cada 30 s.
     pub fn nueva(url_del_broker: &str, nodo: ConfigDelNodo) -> ConfigDelEnlace {
         ConfigDelEnlace {
             url_del_broker: url_del_broker.to_owned(),
@@ -143,6 +153,7 @@ impl ConfigDelEnlace {
             plazo_de_cierre: Duration::from_secs(1),
             tick: Duration::from_millis(20),
             intervalo_de_renovacion: Duration::from_secs(60),
+            intervalo_de_trafico: Duration::from_secs(30),
         }
     }
 }
@@ -284,6 +295,8 @@ pub struct ContadoresDelEnlace {
     pub envios_sin_socket: u64,
     /// Fallos al anotar una entrega servida en el almacén.
     pub registros_fallidos: u64,
+    /// Volcados del tráfico que fallaron (lo que llevaban se reintenta).
+    pub volcados_de_trafico_fallidos: u64,
     /// Líneas de la renovación del carnet que no cupieron en su búfer.
     pub lineas_perdidas: u64,
     /// Re-autenticaciones aceptadas por el bróker.
@@ -308,6 +321,10 @@ impl ContadoresDelEnlace {
             ("envios_fallidos", n(self.envios_fallidos)),
             ("envios_sin_socket", n(self.envios_sin_socket)),
             ("registros_fallidos", n(self.registros_fallidos)),
+            (
+                "volcados_de_trafico_fallidos",
+                n(self.volcados_de_trafico_fallidos),
+            ),
             ("lineas_perdidas", n(self.lineas_perdidas)),
             ("reautenticaciones", n(self.reautenticaciones)),
             ("entradas_descartadas", n(self.entradas_descartadas)),

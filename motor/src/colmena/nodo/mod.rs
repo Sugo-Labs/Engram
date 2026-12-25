@@ -18,6 +18,7 @@
 //! - `tabla`: las sesiones vivas y sus topes. `tratos`: la memoria de avales.
 //! - `cable`: la forma de los mensajes de control. `azar`: de dónde sale el azar.
 //! - `contadores` y `diario`: lo que se cuenta y lo que se registra.
+//! - `trafico`: el acumulado de tráfico que quien aloja vuelca al almacén.
 //!
 //! Fail-closed: nada se adopta ni se registra como servido hasta que la sesión lo autoriza. La
 //! palabra del bróker (`offers`, `from`, `welcome`) solo sirve para enrutar, nunca como identidad.
@@ -39,6 +40,7 @@ mod enrutado;
 mod preguntas;
 mod respondedor;
 mod tabla;
+mod trafico;
 mod tratos;
 
 #[cfg(test)]
@@ -55,9 +57,11 @@ pub(crate) use self::diario::linea_de_registro;
 use self::preguntas::Preguntas;
 use self::respondedor::Preparados;
 use self::tabla::TablaDeSesiones;
+use self::trafico::TraficoPendiente;
 pub use self::tratos::ResultadoDelAval;
 use self::tratos::Tratos;
 use crate::almacen::id::IdMemoria;
+use crate::almacen::trafico::Apunte;
 use crate::colmena::emparejar::SparkCompartido;
 use crate::colmena::pares::VerificadorDePares;
 use crate::colmena::protocolo::{Sobre, TipoMensaje};
@@ -293,6 +297,8 @@ pub struct NucleoNodo {
     tratos: Tratos,
     sesiones: TablaDeSesiones,
     cuentas: Contadores,
+    /// Lo contado del tráfico que aún no está en el almacén.
+    trafico: TraficoPendiente,
     /// Instante (monotónico) de la última renovación forzada por rechazo de un par como
     /// respondedor: acota la auto-cura a una por minuto.
     ultima_renovacion_forzada_ms: Option<u64>,
@@ -309,6 +315,7 @@ impl NucleoNodo {
             tratos: Tratos::default(),
             sesiones: TablaDeSesiones::default(),
             cuentas: Contadores::default(),
+            trafico: TraficoPendiente::nuevo(),
             ultima_renovacion_forzada_ms: None,
         }
     }
@@ -375,11 +382,22 @@ impl NucleoNodo {
         &self.cuentas
     }
 
+    /// Se lleva el tráfico contado desde el volcado anterior.
+    pub fn tomar_trafico(&mut self) -> Vec<Apunte> {
+        self.trafico.tomar()
+    }
+
+    /// Devuelve el tráfico que no se pudo volcar, para el siguiente intento.
+    pub fn devolver_trafico(&mut self, apuntes: Vec<Apunte>) {
+        self.trafico.devolver(apuntes, &mut self.cuentas);
+    }
+
     /// La conexión se perdió: se abandona lo que vivía. Los tratos de aval se conservan (el aval
     /// del usuario llega minutos después y la ventana ya los acota).
     fn al_desconectar(&mut self, ahora_ms: u64, fuera: &mut Vec<Salida>) {
         self.abandonar_preguntas(ahora_ms, fuera);
         let perdidas = self.sesiones.vaciar().len();
+        self.trafico.cortadas(perdidas as u64, &mut self.cuentas);
         if perdidas > 0 {
             fuera.push(linea(
                 "sesiones_abandonadas",

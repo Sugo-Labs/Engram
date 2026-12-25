@@ -58,6 +58,9 @@ pub(super) enum Divergencia {
     /// No es una DA del §9.2: las dos tablas que añade la migración 4 (vida de los pendientes,
     /// 5.2.0) y que Node no tiene. Se apartan igual que las de la 3.
     Mig4,
+    /// No es una DA del §9.2: la tabla que añade la migración 5 (tráfico de la Colmena, 5.3.0) y que
+    /// Node no tiene. Se aparta igual que las de la 4.
+    Mig5,
 }
 
 /// Si el arnés puede ver una divergencia.
@@ -73,7 +76,7 @@ pub(super) enum Observable {
 
 impl Divergencia {
     /// Todas, en orden del catálogo.
-    pub(super) const TODAS: [Divergencia; 18] = [
+    pub(super) const TODAS: [Divergencia; 19] = [
         Divergencia::Da1,
         Divergencia::Da2,
         Divergencia::Da3,
@@ -92,6 +95,7 @@ impl Divergencia {
         Divergencia::Mig2,
         Divergencia::Mig3,
         Divergencia::Mig4,
+        Divergencia::Mig5,
     ];
 
     /// Identificador del §9.2.
@@ -115,6 +119,7 @@ impl Divergencia {
             Divergencia::Mig2 => "MIG-2",
             Divergencia::Mig3 => "MIG-3",
             Divergencia::Mig4 => "MIG-4",
+            Divergencia::Mig5 => "MIG-5",
         }
     }
 
@@ -139,6 +144,7 @@ impl Divergencia {
             Divergencia::Mig2 => "migración 2: user_version 2 y tablas de vectores propias en lugar de las vec0",
             Divergencia::Mig3 => "migración 3: tablas de capas y marcas de hook, y las columnas capa y orden de memories, que Node no tiene",
             Divergencia::Mig4 => "migración 4: tablas del estado de los pendientes y de los cerrados, que Node no tiene",
+            Divergencia::Mig5 => "migración 5: tabla del tráfico de la Colmena, que Node no tiene",
         }
     }
 
@@ -155,7 +161,8 @@ impl Divergencia {
             | Divergencia::Da12
             | Divergencia::Mig2
             | Divergencia::Mig3
-            | Divergencia::Mig4 => Observable::Reconocible,
+            | Divergencia::Mig4
+            | Divergencia::Mig5 => Observable::Reconocible,
             Divergencia::Da7 => Observable::NoComparable(
                 "sin efecto visible: solo cambia el momento en que se toma el cerrojo de escritura",
             ),
