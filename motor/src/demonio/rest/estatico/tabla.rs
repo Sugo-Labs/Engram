@@ -85,6 +85,7 @@ pub(super) const FICHEROS: &[Fichero] = &[
     panel!("paginacion.js", JS),
     panel!("panel-capas.js", JS),
     panel!("panel-pendientes.js", JS),
+    panel!("panel-trafico.js", JS),
     panel!("panel-mapa.js", JS),
     panel!("panel-bloqueo.js", JS),
     panel!("panel-sesion.js", JS),

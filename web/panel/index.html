@@ -220,8 +220,21 @@
             </article>
         </div>
 
-        <!-- ── Sub-pestaña COLMENA (/api/hive/status: estado + identidad + contadores) ── -->
+        <!-- ── Sub-pestaña COLMENA (/api/hive/status: estado + identidad + contadores; y el tráfico) ── -->
         <div id="subtab-colmena" class="subtab" hidden>
+            <!-- Tráfico (/api/hive/trafico): lo pinta panel-trafico.js, que además la oculta si la
+                 colmena está desactivada y no hay cifras. -->
+            <article id="trafico-tarjeta" class="tarjeta-estado" aria-label="Tráfico de la colmena" hidden>
+                <div class="trafico-cabecera">
+                    <h2 class="tarjeta-titulo">📈 Tráfico</h2>
+                    <div class="subpestanas" role="group" aria-label="Periodo">
+                        <button type="button" class="subpestana trafico-periodo activa" id="trafico-periodo-7" aria-pressed="true">7 días</button>
+                        <button type="button" class="subpestana trafico-periodo" id="trafico-periodo-30" aria-pressed="false">30 días</button>
+                        <button type="button" class="subpestana trafico-periodo" id="trafico-periodo-todo" aria-pressed="false">Todo</button>
+                    </div>
+                </div>
+                <div id="trafico-cuerpo"></div>
+            </article>
             <article class="tarjeta-estado" aria-label="Colmena">
                 <h2 class="tarjeta-titulo">🐝 Colmena</h2>
                 <div id="colmena-cuerpo" class="estado-cuerpo">Cargando…</div>
@@ -254,6 +267,8 @@
     <script src="/panel/panel-capas.js"></script>
     <!-- panel-pendientes.js (la pestaña Pendientes) también ANTES que panel.js. -->
     <script src="/panel/panel-pendientes.js"></script>
+    <!-- panel-trafico.js (la tarjeta de tráfico de la Colmena) también ANTES que panel.js. -->
+    <script src="/panel/panel-trafico.js"></script>
     <!-- panel-sesion.js (la sesión con el demonio) también ANTES que panel.js, que la abre. -->
     <script src="/panel/panel-sesion.js"></script>
     <!-- panel-bloqueo.js (bloqueo por inactividad) también ANTES que panel.js, que lo arma. -->

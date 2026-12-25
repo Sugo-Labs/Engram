@@ -25,7 +25,8 @@
  *                   en el servidor, aquí solo se pinta.
  *   #estado/<sub> → SUB-PESTAÑAS con hash compuesto (salud/daemon/colmena/entorno):
  *                   Salud (/mcp/health?verbose), Daemon (/api/daemon/status), Colmena
- *                   (/api/hive/status), Entorno (/api/doctor + /mcp/stats). Carga perezosa
+ *                   (/api/hive/status y la tarjeta de tráfico, panel-trafico.js), Entorno
+ *                   (/api/doctor + /mcp/stats). Carga perezosa
  *                   por sub-pestaña al entrar + botón Refrescar (recarga solo la activa).
  */
 
@@ -1724,7 +1725,9 @@ function cargarCorpus() {
 function cargarColmena() {
     var cont = $('colmena-cuerpo');
     cont.textContent = 'Cargando…';
-    return fetchJSON('/api/hive/status').then(function (st) {
+    var estado = fetchJSON('/api/hive/status');
+    EngramPanelTrafico.abrir(estado);
+    return estado.then(function (st) {
         cont.textContent = '';
         var ESTADOS = { desactivada: 'Desactivada', sin_alta: 'Activada · nodo sin alta', alta: 'Conectada · nodo dado de alta' };
         cont.appendChild(datoEstado('Estado', ESTADOS[st.estado] || st.estado || '(desconocido)'));

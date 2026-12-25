@@ -13,7 +13,7 @@ const vm = require('node:vm');
 const RAIZ_PANEL = path.join(__dirname, '..');
 
 /** Los scripts del panel, en el orden en que los enlaza index.html (lo cruza una prueba). */
-const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-capas.js', 'panel-pendientes.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
+const SCRIPTS_PANEL = ['paginacion.js', 'panel-mapa.js', 'panel-capas.js', 'panel-pendientes.js', 'panel-trafico.js', 'panel-sesion.js', 'panel-bloqueo.js', 'panel.js'];
 
 /** Hora (ms) con la que arranca el reloj controlado: las pruebas fabrican con ella marcas pasadas o futuras. */
 const RELOJ_INICIAL = 1700000000000;
@@ -160,6 +160,14 @@ function cargarPanel(opciones) {
   const documento = {
     getElementById: elemento,
     createElement: (etiqueta) => { const e = new Elemento('', etiqueta); creados.push(e); return e; },
+    // Como el navegador: un nodo SVG conserva las minúsculas de su etiqueta.
+    createElementNS: (ns, etiqueta) => {
+      const e = new Elemento('', etiqueta);
+      e.tagName = etiqueta;
+      e.namespaceURI = ns;
+      creados.push(e);
+      return e;
+    },
     querySelector: () => null,
     querySelectorAll: () => [],
     body: cuerpoDoc,

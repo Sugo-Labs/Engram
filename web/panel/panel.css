@@ -523,6 +523,29 @@ body {
 
 .pie-version { color: var(--texto-tenue); }
 
+/* ── Tráfico de la Colmena ── */
+.trafico-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.trafico-cabecera .tarjeta-titulo { margin: 0; }
+.trafico-periodo { background: transparent; font-family: inherit; }
+.trafico-nota { margin: 0 0 14px; font-size: 12.5px; color: var(--texto-tenue); }
+.trafico-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 0 28px; }
+.trafico-grupo { margin: 0 0 18px; min-width: 0; display: flex; flex-direction: column; }
+.trafico-grupo h3 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+.trafico-grupo .metricas { margin: 0 0 12px; }
+.trafico-grupo .metrica { background: var(--fondo); padding: 12px 14px; flex-basis: 150px; }
+.trafico-grupo .metrica-valor { font-size: 24px; }
+.trafico-detalle { font-size: 12px; color: var(--texto-tenue); }
+.trafico-figura { margin: 0; }
+.trafico-figura figcaption { font-size: 12px; color: var(--texto-tenue); margin-bottom: 2px; }
+.trafico-figura svg { display: block; width: 100%; max-width: 460px; }
+.trafico-zona { fill: transparent; }
+.trafico-barra { fill: var(--acento); }
+.trafico-eje { stroke: var(--tarjeta-borde); }
+.trafico-valor, .trafico-dia { font-size: 12px; text-anchor: middle; }
+.trafico-valor { fill: var(--texto); }
+.trafico-dia { fill: var(--texto-tenue); }
+.trafico-perdido { margin-top: 8px; }
+
 /* ── Responsive: colapsa columnas de metadato en pantallas estrechas ── */
 @media (max-width: 720px) {
     body { padding: 0 14px 30px; }
