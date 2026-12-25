@@ -191,13 +191,13 @@ fn un_cambio_de_hora_dentro_del_periodo_no_corre_el_corte() {
     let utc = |fecha: &str, horas: i64, minutos: i64| {
         dia_de_fecha(fecha).unwrap() * DIA_MS + horas * HORA_MS + minutos * 60_000
     };
-    // Primavera: de UTC+1 a UTC+2. El primer día (24/03) empieza a las 23:00 UTC del 23.
+    // Primavera: de UTC+1 a UTC+2. El primer día empieza a las 23:00 UTC de la víspera.
     let primavera = ZonaHoraria::ConCambio {
         antes: 60,
         despues: 120,
         desde_utc_ms: utc("2027-03-28", 1, 0),
     };
-    // Otoño: de UTC+2 a UTC+1. El primer día (27/10) empieza a las 22:00 UTC del 26.
+    // Otoño: de UTC+2 a UTC+1. El primer día empieza a las 22:00 UTC de la víspera.
     let otono = ZonaHoraria::ConCambio {
         antes: 120,
         despues: 60,

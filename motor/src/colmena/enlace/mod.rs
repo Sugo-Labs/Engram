@@ -5,9 +5,9 @@
 //! Es dueño del SOCKET, del HILO y de los relojes reales, y de nada más: no decide nada del
 //! protocolo (eso es del núcleo), no calcula plazos (se los pide al núcleo con
 //! `proximo_vencimiento`), ni el backoff (es de [`Reconexion`]), ni cuándo renovar el carnet (es de
-//! `CarnetVigente`); sí decide cada cuánto se vuelca el tráfico contado. Traduce tramas a entradas del núcleo, ejecuta sus salidas en orden y entrega al
-//! anfitrión (quien lo aloja: el demonio) lo que es del almacén como DATOS, por
-//! [`AnfitrionDelEnlace`]: el enlace no abre la base.
+//! `CarnetVigente`); sí decide cada cuánto se vuelca el tráfico contado. Traduce tramas a entradas
+//! del núcleo, ejecuta sus salidas en orden y entrega al anfitrión (quien lo aloja: el demonio) lo
+//! que es del almacén como DATOS, por [`AnfitrionDelEnlace`]: el enlace no abre la base.
 //!
 //! # Hilos y cómo se despierta
 //!
