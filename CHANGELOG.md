@@ -22,6 +22,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - `engram servicio status --json` ya no da las claves `installed`, `detail` ni `otra_instalacion`.
 
 ### Corregido
+- Colmena: tu nodo ya no acepta a otro nodo cuya clave pública sea tan débil que cualquiera podría firmar por él. Las claves que genera Engram nunca lo son.
 - En macOS, `engram desinstalar` ya para el demonio aunque quedara un arranque automático. Antes el sistema lo relanzaba al cerrarse y la desinstalación se detenía.
 - `engram servicio start`, `stop` y `status` respetan la base que fija el `.env` de la instalación. Antes miraban la base por defecto y podían decir que no había demonio cuando sí lo había.
 - **Con más de 40.000 caracteres en una capa de preferencias, el asistente ya puede cambiarlas.** Antes la lectura se cortaba, no contaba como repaso y se rechazaba cualquier cambio, incluso para reducir la capa.

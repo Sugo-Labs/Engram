@@ -13,8 +13,8 @@
 //! (tenant, nodo, dueño y clave pública `cnf.pem`).
 //!
 //! Dónde se separa de Node, a propósito (todas más estrictas):
-//! `exp` obligatorio, `owner` obligatorio, `grupos` solo de enteros, PEM canónico y `kid`
-//! obligatorio (este último es de `cifra::jwt`).
+//! `exp` obligatorio, `owner` obligatorio, `grupos` solo de enteros, PEM canónico, clave del par
+//! que no sea débil y `kid` obligatorio (este último es de `cifra::jwt`).
 //!
 //! La entrada es hostil (el carnet lo manda otro nodo a través de un bróker no fiable): ningún
 //! camino entra en pánico y todo fallo es un [`RechazoDePar`].
@@ -343,6 +343,13 @@ fn extraer_par(r: &Objeto, caduca_en_ms: i64) -> Result<ParVerificado, RechazoDe
             ))
         }
     };
+    // Con una clave débil la firma del apretón no prueba nada: cualquiera puede hacerla. Juzgada
+    // aquí la clave, la firma puede seguir verificándose con la aceptación de OpenSSL.
+    if let Err(e) = clave.comprobar_estricta() {
+        return otro(format!(
+            "la clave pública del par (cnf.pem) no identifica a nadie ({e})"
+        ));
+    }
     Ok(ParVerificado {
         node_id: node_id.to_string(),
         owner: owner.to_string(),

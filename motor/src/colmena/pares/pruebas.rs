@@ -158,6 +158,64 @@ fn el_pem_ha_de_ser_canonico() {
     ));
 }
 
+#[test]
+fn una_clave_de_par_debil_se_rechaza() {
+    let honesta = *ClavePrivadaEd25519::desde_semilla([16; 32])
+        .publica()
+        .bytes();
+    let mut neutra = [0u8; 32];
+    neutra[0] = 1;
+    // p - 1 = -1: el punto (0, -1), de orden 2.
+    let mut orden_2 = [0xff_u8; 32];
+    orden_2[0] = 0xec;
+    orden_2[31] = 0x7f;
+    let mut neutra_con_signo = neutra;
+    neutra_con_signo[31] = 0x80;
+    let mut fuera_de_la_curva = [0u8; 32];
+    fuera_de_la_curva[0] = 2;
+    for (nombre, bytes) in [
+        ("neutra", neutra),
+        ("de orden 2", orden_2),
+        ("neutra con signo", neutra_con_signo),
+        ("con torsión", mas_el_punto_de_orden_2(honesta)),
+        ("fuera de la curva", fuera_de_la_curva),
+    ] {
+        let pem = ClavePublicaEd25519::desde_bytes(bytes).a_pem();
+        let c = carnet(&[(
+            "cnf",
+            &format!(r#"{{"pem":{}}}"#, escribir(&Valor::Texto(pem)).unwrap()),
+        )]);
+        match verificador().verificar(&c, &mut reloj(T_MS)) {
+            Err(RechazoDePar::Otro(motivo)) => {
+                assert!(
+                    motivo.contains("no identifica a nadie"),
+                    "{nombre}: {motivo}"
+                );
+            }
+            otro => panic!("{nombre}: {otro:?}"),
+        }
+    }
+}
+
+/// (x, y) + (0, -1) = (-x, -y): una clave honesta con un componente de torsión añadido.
+fn mas_el_punto_de_orden_2(clave: [u8; 32]) -> [u8; 32] {
+    let signo = clave[31] & 0x80;
+    let mut y = clave;
+    y[31] &= 0x7f;
+    let mut p = [0xff_u8; 32];
+    p[0] = 0xed;
+    p[31] = 0x7f;
+    let mut resta = [0u8; 32];
+    let mut prestado = 0i16;
+    for i in 0..32 {
+        let d = i16::from(p[i]) - i16::from(y[i]) - prestado;
+        prestado = i16::from(d < 0);
+        resta[i] = u8::try_from(d.rem_euclid(256)).unwrap();
+    }
+    resta[31] |= signo ^ 0x80;
+    resta
+}
+
 /// Un origen que cuenta las veces que se le llama y devuelve siempre lo mismo.
 struct OrigenFijo {
     llamadas: Rc<Cell<u32>>,
