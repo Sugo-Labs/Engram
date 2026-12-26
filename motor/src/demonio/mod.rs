@@ -34,6 +34,7 @@
 //! - [`reloj_toques`] y [`toques`]: el reloj de toques (qué vence y su temporizador).
 //! - [`base_datos`]: el almacén abierto, única instancia en escritura y su ciclo de vida.
 //! - [`cierre`]: el mantenimiento del almacén al apagar (porte de `cierre-motor.js`).
+//! - `retejido`: el recálculo de las aristas del grafo, al cerrar y en marcha (su hilo y cuándo toca).
 //! - [`colmena`]: el puente con la Colmena (crea el enlace, lo para y le habla).
 //! - [`ciclo`]: arranque y apagado ordenado.
 //! - [`proceso`] y [`senales`]: la ejecución como proceso (`engram demonio`).
@@ -65,6 +66,7 @@ pub mod reloj_toques;
 pub mod reparto;
 pub mod rest;
 pub mod resumen_log;
+mod retejido;
 pub mod senales;
 pub mod sesiones;
 pub mod temporizador;

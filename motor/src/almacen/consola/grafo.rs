@@ -19,6 +19,7 @@ use std::path::PathBuf;
 use super::{abrir_en, resolver_ruta, Entorno};
 use crate::almacen::grafo::{
     podar_corecall, reconstruir_aristas_semanticas, refrescar_pmi, ResumenAristas, ResumenPmi,
+    MAX_VECINOS_POR_NODO,
 };
 use crate::almacen::{meta, ModoAlmacen};
 use crate::argumentos::{Gramatica, Leidos, Opcion};
@@ -30,8 +31,6 @@ use crate::recall::anclajes::umbrales_del_backend;
 const DIAS_GRACIA_CORECALL: f64 = 30.0;
 /// Umbral de respaldo si el backend sellado no tiene anclajes (e5 clásico).
 const UMBRAL_RESPALDO: f64 = 0.82;
-/// Tope de vecinos por nodo por defecto.
-const MAX_POR_NODO: usize = 10;
 
 /// Qué parte del grafo se reconstruye.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -86,7 +85,7 @@ fn argumentos(l: &Leidos) -> Result<Argumentos, String> {
         ),
     };
     let max_por_nodo = match l.valor("max-por-nodo") {
-        None => MAX_POR_NODO,
+        None => MAX_VECINOS_POR_NODO,
         Some(v) => v
             .parse::<usize>()
             .ok()

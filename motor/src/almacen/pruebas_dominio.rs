@@ -7,7 +7,10 @@ use super::ciclo::{
     borrar_arbol, buscar_contradicciones, reflexionar, superseder, OpcionesContradicciones,
     OpcionesReflexion,
 };
-use super::grafo::{podar_corecall, poner_entidades, reconstruir_aristas_semanticas};
+use super::grafo::{
+    calcular_aristas_semanticas, escribir_aristas_semanticas, podar_corecall, poner_entidades,
+    reconstruir_aristas_semanticas,
+};
 use super::memorias::{alta, borrar, cambiar, listar_por_tipo, CamposEditables, NuevaMemoria};
 use super::pendientes::handoff::{barrer_handoffs, guardar_handoff};
 use super::pendientes::{
@@ -17,19 +20,24 @@ use super::pendientes::{
 use super::preferencias::guardar_preferencia;
 use super::pruebas_comunes::{vector_de_semilla, Carpeta};
 use super::sesiones;
+use super::vivas::{CopiaDeVivas, HuellaDeVivas};
 use super::{Almacen, Espacio, ModoAlmacen, Opciones, Sincronizacion, PERFIL_POR_DEFECTO};
 use crate::almacen::id::{idm, IdMemoria};
 
 pub(super) const T0: i64 = 1_780_000_000_000;
 
 pub(super) fn abrir(c: &Carpeta) -> Almacen {
+    abrir_a_las(c, || T0)
+}
+
+fn abrir_a_las(c: &Carpeta, reloj: fn() -> i64) -> Almacen {
     Almacen::abrir(Opciones {
         ruta: c.fichero("d.db"),
         perfil: PERFIL_POR_DEFECTO,
         estricto: false,
         sincronizacion: Sincronizacion::Normal,
         modo: ModoAlmacen::Demonio,
-        reloj: || T0,
+        reloj,
     })
     .unwrap()
     .0
@@ -683,6 +691,94 @@ fn reconstruir_aristas_semanticas_conserva_las_viejas_si_la_nueva_falla() {
         filas(&mut a, "SELECT COUNT(*) FROM memory_semantic_edges"),
         1
     );
+}
+
+/// Las aristas guardadas, con los bits de su similitud.
+fn aristas(a: &mut Almacen) -> Vec<(i64, i64, u64)> {
+    a.leer(|l| {
+        Ok(l.conexion()
+            .preparar("SELECT memory_id_a, memory_id_b, similarity FROM memory_semantic_edges ORDER BY 1, 2")?
+            .filas(&[], |f| {
+                Ok((f.entero(0)?, f.entero(1)?, f.numero(2)?.to_bits()))
+            })?)
+    })
+    .unwrap()
+}
+
+/// Calcular sobre una copia y escribir después da el mismo grafo que reconstruir de una vez, y lo
+/// que deja de estar vivo entre medias no se escribe ni hace fallar el lote.
+#[test]
+fn calcular_aparte_da_el_mismo_grafo_y_omite_lo_que_ya_no_vive() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let ids: Vec<IdMemoria> = (0..5)
+        .map(|i| {
+            let mut m = memoria(&format!("cercana {i}"), 5);
+            m.vector[0] += 0.01 * i as f32;
+            a.escribir(|t| alta(t, &m)).unwrap().id
+        })
+        .collect();
+    a.escribir(|t| reconstruir_aristas_semanticas(t, 0.9, 10, T0))
+        .unwrap();
+    let de_una_vez = aristas(&mut a);
+    assert_eq!(de_una_vez.len(), 10);
+
+    let copia = a.leer(CopiaDeVivas::de).unwrap();
+    let calculadas = calcular_aristas_semanticas(&copia, 0.9, 10, &|| true)
+        .unwrap()
+        .unwrap();
+    a.escribir(|t| escribir_aristas_semanticas(t, &calculadas, T0))
+        .unwrap();
+    assert_eq!(aristas(&mut a), de_una_vez);
+
+    // Con el cálculo hecho, una se borra y otra se sustituye: quedan tres vivas y sus tres parejas.
+    a.escribir(|t| borrar(t, ids[0])).unwrap();
+    let (vieja, nueva) = (ids[1].valor() as f64, ids[2].valor() as f64);
+    a.escribir(|t| superseder(t, vieja, nueva, None, "manual"))
+        .unwrap();
+    let r = a
+        .escribir(|t| escribir_aristas_semanticas(t, &calculadas, T0))
+        .unwrap();
+    assert_eq!(r.aristas, 3);
+    let muertas = [ids[0].valor(), ids[1].valor()];
+    assert!(aristas(&mut a)
+        .iter()
+        .all(|(x, y, _)| !muertas.contains(x) && !muertas.contains(y)));
+}
+
+/// La huella se mueve con todo lo que puede cambiar el grafo.
+#[test]
+fn la_huella_de_las_vivas_cambia_con_altas_bajas_y_correcciones() {
+    let c = Carpeta::nueva();
+    let mut a = abrir(&c);
+    let huella = |a: &mut Almacen| a.leer(HuellaDeVivas::de).unwrap();
+    let vacia = huella(&mut a);
+    let una = a.escribir(|t| alta(t, &memoria("una", 1))).unwrap().id;
+    let con_una = huella(&mut a);
+    assert_ne!(con_una, vacia);
+    let dos = a.escribir(|t| alta(t, &memoria("dos", 2))).unwrap().id;
+    let con_dos = huella(&mut a);
+    assert_ne!(con_dos, con_una);
+    assert_eq!(huella(&mut a), con_dos);
+    let tres = a.escribir(|t| alta(t, &memoria("tres", 3))).unwrap().id;
+    let con_tres = huella(&mut a);
+    a.escribir(|t| borrar(t, tres)).unwrap();
+    assert_ne!(huella(&mut a), con_tres);
+    let (vieja, nueva) = (una.valor() as f64, dos.valor() as f64);
+    // Una corrección en el sitio no cambia cuántas hay: la delata su fecha.
+    drop(a);
+    let mut a = abrir_a_las(&c, || T0 + 1);
+    let campos = CamposEditables {
+        trigger: Some(Some("dos corregida".into())),
+        ..CamposEditables::default()
+    };
+    a.escribir(|t| cambiar(t, dos, &campos, Some(&v(4)), None))
+        .unwrap();
+    let corregida = huella(&mut a);
+    assert_ne!(corregida, con_dos);
+    a.escribir(|t| superseder(t, vieja, nueva, None, "manual"))
+        .unwrap();
+    assert_ne!(huella(&mut a), corregida);
 }
 
 /// DA-8 (decisión del dueño, 5.1.0): las supersedidas se descartan ANTES del corte de los `k`

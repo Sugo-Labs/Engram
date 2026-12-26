@@ -18,16 +18,13 @@
 
 use super::super::{Base, Contexto, FuenteDeDocumento, Respuesta};
 use crate::almacen::estadisticas::{contar_aristas, estadisticas, memorias_a_reembeber};
-use crate::almacen::grafo::{reconstruir_aristas_semanticas, refrescar_pmi};
+use crate::almacen::grafo::{reconstruir_aristas_semanticas, refrescar_pmi, MAX_VECINOS_POR_NODO};
 use crate::almacen::memorias::{migrar_hashes_legacy, poner_vector_faltante};
 use crate::almacen::{meta, sesiones, IdMemoria};
 use crate::error::ErrorAlmacen;
 use crate::json::{objeto, Objeto, Valor};
 use crate::recall::anclajes::umbral_de_aristas_sellado;
 use std::path::Path;
-
-/// Vecinos máximos por nodo al retejer las aristas semánticas (`max_per_node: 10` de `repair.js`).
-const MAX_VECINOS_POR_NODO: usize = 10;
 
 /// Por qué se corta la reparación (`repair: <mensaje>`).
 pub(crate) enum Corte {

@@ -15,7 +15,7 @@ use crate::almacen::pendientes::cierre::Cierre;
 use crate::almacen::pendientes::estado::Espera;
 use crate::compat_js::longitud_utf16;
 use crate::pendientes::cercania::Nivel;
-use crate::pendientes::eleccion::{Candidato, Dicho, Eleccion};
+use crate::pendientes::eleccion::{Candidato, Dicho, Eleccion, Titular};
 
 /// Lo que ocupa el bloque como mucho, en unidades UTF-16.
 pub const TOPE_DEL_BLOQUE: usize = 6_000;
@@ -46,11 +46,16 @@ fn anadir(texto: &mut String, linea: &str) {
     texto.push_str(linea);
 }
 
-/// «Pendientes de Web».
-fn titular(carpeta: Option<&str>) -> String {
-    carpeta.map_or_else(
+/// «Pendientes de Web». Con varios proyectos no lleva nombre: cada línea dice el suyo.
+fn titular(de: Titular<'_>, carpeta: Option<&str>) -> String {
+    let nombre = match de {
+        Titular::Proyecto(p) => Some(p),
+        Titular::Carpeta => carpeta,
+        Titular::Varios => None,
+    };
+    nombre.map_or_else(
         || "Pendientes".to_string(),
-        |c| format!("Pendientes de {c}"),
+        |n| format!("Pendientes de {n}"),
     )
 }
 
@@ -202,7 +207,8 @@ pub fn render_primer_mensaje(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64
         if de_aqui == 0 {
             texto.push_str(TITULAR_DE_OTROS_PROYECTOS);
         } else {
-            texto.push_str(&format!("{} ({de_aqui} de {})", titular(carpeta), e.total));
+            let titular = titular(e.titular, carpeta);
+            texto.push_str(&format!("{titular} ({de_aqui} de {})", e.total));
         }
         for d in &e.dichos {
             anadir(&mut texto, &linea_dicha(d, ahora));
@@ -279,7 +285,7 @@ pub fn render_tras_compactar(e: &Eleccion<'_>, carpeta: Option<&str>, ahora: i64
     let mut texto = CABECERA_TRAS_COMPACTAR.to_string();
     if !lista.is_empty() {
         texto.push_str("\n\n");
-        texto.push_str(&format!("{} ({})", titular(carpeta), e.total));
+        texto.push_str(&format!("{} ({})", titular(e.titular, carpeta), e.total));
         let reserva = longitud_utf16(&para_ti) + longitud_utf16(MIRA_SI_ES_ALGUNO) + 2;
         anadir_las_que_quepan(&mut texto, &lista, ahora, reserva);
     }

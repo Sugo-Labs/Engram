@@ -10,7 +10,7 @@
 //! ([`Exigencia`]): lo que no es de aquí tiene que parecerse mucho más para salir.
 //!
 //! Puerta pública: [`Candidato`], [`reunir`], [`Exigencia`], [`anotar_parecidos`],
-//! [`conviene_medir_parecido`], [`elegir`], [`Eleccion`], [`Dicho`], [`mas_parecidos`],
+//! [`conviene_medir_parecido`], [`elegir`], [`Eleccion`], [`Titular`], [`Dicho`], [`mas_parecidos`],
 //! [`anotar_sin_decir`], [`se_puede_repasar`] y [`es_atrasado`].
 
 use std::cmp::Ordering;
@@ -21,6 +21,7 @@ use crate::almacen::modelo::{Pendiente, Situacion};
 use crate::almacen::pendientes::cadena::Relevo;
 use crate::almacen::pendientes::estado::Espera;
 use crate::almacen::IdMemoria;
+use crate::vocabulario::clave_de_ambito;
 
 const HORA_MS: i64 = 60 * 60 * 1000;
 const DIA_MS: i64 = 24 * HORA_MS;
@@ -217,9 +218,23 @@ pub struct Dicho<'a> {
     pub preguntar: bool,
 }
 
+/// De quién es la lista de una carpeta: con qué nombre se titula.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Titular<'a> {
+    /// De la carpeta de la sesión: lo suyo no nombra ningún proyecto.
+    #[default]
+    Carpeta,
+    /// De este proyecto.
+    Proyecto(&'a str),
+    /// De varios. La carpeta solo los agrupa: su nombre no es el de ninguno.
+    Varios,
+}
+
 /// Lo elegido para el primer mensaje.
 #[derive(Debug, Clone, Default)]
 pub struct Eleccion<'a> {
+    /// De quién son los de esta carpeta.
+    pub titular: Titular<'a>,
     /// Los que se le dicen al usuario.
     pub dichos: Vec<Dicho<'a>>,
     /// Las notas con condición que comprueba el modelo.
@@ -263,11 +278,36 @@ pub fn elegir(
     let mut resto: Vec<&Candidato> = cercanos().filter(|c| !elegidos.contains(&c.id())).collect();
     resto.sort_by(|a, b| por_prioridad(a, b, ahora));
     Eleccion {
+        titular: titular_de(cercanos),
         dichos,
         para_ti,
         resto,
         total: cercanos().count(),
         repaso,
+    }
+}
+
+/// Manda el proyecto de la propia carpeta. Si no tiene nada suyo, el de lo que hay a su alrededor,
+/// siempre que sea uno solo.
+fn titular_de<'a, I: Iterator<Item = &'a Candidato>>(cercanos: impl Fn() -> I) -> Titular<'a> {
+    let proyecto = |c: &'a Candidato| {
+        let nombre = c.fila.project_scope.as_deref()?;
+        Some((clave_de_ambito(Some(nombre))?, nombre))
+    };
+    let propios = || cercanos().filter(|c| c.nivel == Nivel::Propio);
+    if propios().next().is_some() {
+        return propios()
+            .find_map(proyecto)
+            .map_or(Titular::Carpeta, |(_, nombre)| Titular::Proyecto(nombre));
+    }
+    let mut de_alrededor = cercanos().filter_map(proyecto);
+    let Some((clave, nombre)) = de_alrededor.next() else {
+        return Titular::Carpeta;
+    };
+    if de_alrededor.all(|(otra, _)| otra == clave) {
+        Titular::Proyecto(nombre)
+    } else {
+        Titular::Varios
     }
 }
 

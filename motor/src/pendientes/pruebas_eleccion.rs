@@ -46,6 +46,38 @@ fn se_dicen_cinco_y_los_demas_van_al_resto() {
 }
 
 #[test]
+fn el_titular_es_el_proyecto_y_no_la_carpeta_que_lo_agrupa() {
+    let de = |id, nivel, proyecto: Option<&str>| {
+        con(id, |c| {
+            c.nivel = nivel;
+            c.fila.project_scope = proyecto.map(str::to_owned);
+        })
+    };
+    let titular = |cs: &[Candidato]| format!("{:?}", elegir(cs, AHORA, None).titular);
+    let dentro = |id, p| de(id, Nivel::Dentro, Some(p));
+
+    // Una carpeta que solo agrupa: el único proyecto que hay en ella, se escriba como se escriba.
+    let uno = [dentro(1, "Tienda Web"), dentro(2, "tienda  web")];
+    assert_eq!(titular(&uno), r#"Proyecto("Tienda Web")"#);
+    assert_eq!(
+        titular(&[dentro(1, "Tienda"), dentro(2, "Motor")]),
+        "Varios"
+    );
+    // Lo de otra parte no cuenta, aunque salga por parecerse.
+    let ajeno = de(3, Nivel::Lejano, Some("Motor"));
+    assert_eq!(
+        titular(&[dentro(1, "Tienda"), ajeno]),
+        r#"Proyecto("Tienda")"#
+    );
+    // Con algo suyo, manda el proyecto de la carpeta sobre los de dentro.
+    let suyo = de(2, Nivel::Propio, Some("web"));
+    assert_eq!(titular(&[dentro(1, "Motor"), suyo]), r#"Proyecto("web")"#);
+    let sin_proyecto = de(2, Nivel::Propio, None);
+    assert_eq!(titular(&[dentro(1, "Motor"), sin_proyecto]), "Carpeta");
+    assert_eq!(titular(&[]), "Carpeta");
+}
+
+#[test]
 fn lo_que_no_tiene_prioridad_rota() {
     // Los nunca dichos primero (el más reciente delante) y luego los que hace más que no se dicen.
     let cs = [

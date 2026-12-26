@@ -53,8 +53,9 @@
 //! 8. Se cierra el almacén, DESPUÉS de retirar testigo y socket (como Node): un cliente nuevo ya no
 //!    nos encuentra cuando la conexión se cierra.
 //!
-//! No todos los pasos tienen tope: la unión de los hilos de aceptación, del temporizador y del reloj
-//! de toques y el mantenimiento del paso 6 esperan sin plazo, así que el cierre no está acotado de
+//! No todos los pasos tienen tope: la unión de los hilos de aceptación, del temporizador, del reloj de
+//! toques y del retejido del grafo (que deja su cálculo a medias en cuanto ve el apagado) y el
+//! mantenimiento del paso 6 esperan sin plazo, así que el cierre no está acotado de
 //! extremo a extremo. Las esperas de los pasos 3 y 5 (con el vaciado de las medidas) y la parada de
 //! la Colmena sí lo tienen. Un
 //! cliente que no lee no retiene el cierre indefinidamente (sus escrituras tienen tope y el cierre
@@ -271,6 +272,7 @@ impl Demonio {
         estado.armar_descarga(None);
         // Lo que venció con el demonio parado se intenta ya; después, a la próxima hora.
         estado.despertar_toques();
+        estado.armar_retejido();
         estado.log(&format!(
             "[engramd] listo · endpoint {} · v{version} · BD {}",
             instancia.extremo,
@@ -361,6 +363,7 @@ impl Demonio {
         e.cancelar_descarga();
         e.temporizador.detener();
         e.detener_toques();
+        e.detener_retejido();
         // 2. Dejar de aceptar: despertar y unir el hilo de aceptación y soltar el extremo YA (en
         // Windows cierra la instancia en espera; en Unix borra el socket y cierra la escucha), así
         // los clientes nuevos dejan de encontrarlo mientras se despide a los que ya están. El

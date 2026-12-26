@@ -60,6 +60,7 @@ pub fn distancia_plana(guardado: &[f32], consulta: &[f32]) -> f32 {
 }
 
 /// Los vectores de un espacio (trigger o lesson) en bloques de [`CARRILES`], con su id y su norma.
+#[derive(Clone)]
 pub(crate) struct EspacioVec {
     dimension: usize,
     /// Posición → id de la memoria.

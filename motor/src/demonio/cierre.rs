@@ -2,7 +2,8 @@
 //!
 //! Dueño ÚNICO de la secuencia: poda del co-recall, refresco del PMI, retejido de las aristas
 //! semánticas, purga de sesiones (y de las marcas de los hooks) y barrido de handoffs caducados. Aquí vive la POLÍTICA (cuántos
-//! días, qué umbral, en qué orden); el SQL es del almacén. El orden importa: la poda va ANTES del
+//! días, en qué orden); cómo se reteje es de [`super::retejido`], que también lo hace en marcha, y el
+//! SQL es del almacén. El orden importa: la poda va ANTES del
 //! refresco para que el PMI se recalcule ya sin los tags provisionales no capturados, y las aristas
 //! semánticas van tras el PMI para que la tabla llegue fresca a la siguiente sesión.
 //!
@@ -19,18 +20,16 @@
 use super::base_datos::BaseDelDemonio;
 use super::opciones::Opciones;
 use super::registro::Registro;
-use crate::almacen::grafo::{podar_corecall, reconstruir_aristas_semanticas, refrescar_pmi};
+use super::retejido;
+use crate::almacen::grafo::podar_corecall;
 use crate::almacen::pendientes::handoff::barrer_handoffs;
 use crate::almacen::transaccion::Transaccion;
-use crate::almacen::{marcas, meta, sesiones};
+use crate::almacen::{marcas, sesiones};
 use crate::error::ErrorAlmacen;
 use crate::panico;
-use crate::recall::anclajes::umbral_de_aristas_sellado;
 
 /// Días sin reforzarse tras los que un tag de co-recall no capturado se poda (`graceDays` de Node).
 const DIAS_GRACIA_COORRECALL: f64 = 30.0;
-/// Vecinos máximos por nodo al retejer las aristas semánticas (`max_per_node` de Node).
-const MAX_VECINOS_POR_NODO: usize = 10;
 /// Plazo del handoff en ms, del dueño de la regla
 /// ([`crate::herramientas::entorno::ttl_handoff_ms`]). La conversión de `f64` a entero satura: un
 /// plazo absurdo no desborda, solo no caduca nada.
@@ -77,12 +76,7 @@ pub(super) fn ejecutar(base: &BaseDelDemonio, opciones: &Opciones, registro: &Re
     });
 
     paso(registro, "[engram pmi] error en shutdown", || {
-        let r = base.con(|a| {
-            a.escribir(|t| {
-                let ahora = t.lectura().ahora();
-                refrescar_pmi(t, ahora)
-            })
-        })?;
+        let r = retejido::entidades(base)?;
         Ok(Some(format!(
             "[engram pmi] refresh al shutdown: {} creados, {} actualizados",
             r.creadas, r.actualizadas
@@ -90,20 +84,13 @@ pub(super) fn ejecutar(base: &BaseDelDemonio, opciones: &Opciones, registro: &Re
     });
 
     paso(registro, "[engram semantic] error en shutdown", || {
-        let anclajes = crate::rutas::datos_de(&opciones.raiz);
-        let r = base.con(|a| {
-            // El corte es el del backend SELLADO en el corpus (su dueño explica por qué).
-            let sellado = a.leer(|l| meta::leer(l, "embed_backend"))?;
-            let umbral = umbral_de_aristas_sellado(sellado.as_deref(), Some(&anclajes));
-            a.escribir(|t| {
-                let ahora = t.lectura().ahora();
-                reconstruir_aristas_semanticas(t, umbral, MAX_VECINOS_POR_NODO, ahora)
-            })
-        })?;
-        Ok(Some(format!(
-            "[engram semantic] aristas semánticas reconstruidas al shutdown: {} sobre {} nodos",
-            r.aristas, r.nodos
-        )))
+        let r = retejido::parecido(base, opciones, &|| true)?;
+        Ok(r.map(|r| {
+            format!(
+                "[engram semantic] aristas semánticas reconstruidas al shutdown: {} sobre {} nodos",
+                r.aristas, r.nodos
+            )
+        }))
     });
 
     paso(registro, "[engram sessions] error purga sesiones", || {

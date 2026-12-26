@@ -47,5 +47,6 @@ pub use posiciones::{
     NodoDeHuella, ParDeHuella, Posicion, PosicionesGuardadas, CLAVE as CLAVE_DE_POSICIONES,
 };
 pub use semantico::{
-    reconstruir_aristas_semanticas, vecinos_semanticos, ResumenAristas, VecinoSemantico,
+    calcular_aristas_semanticas, escribir_aristas_semanticas, reconstruir_aristas_semanticas,
+    vecinos_semanticos, AristasCalculadas, ResumenAristas, VecinoSemantico, MAX_VECINOS_POR_NODO,
 };
