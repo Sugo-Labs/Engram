@@ -233,7 +233,7 @@ fn sin_reordenador_el_reparto_es_por_posicion_como_siempre() {
     assert_eq!(con_false, t);
 }
 
-/// `ENGRAM_RERANK_WORDS` por la herramienta: la memoria que solo casa por una palabra de su lección
+/// Los candidatos por palabras, encendidos de serie, por la herramienta: la memoria que solo casa por una palabra de su lección
 /// entra si el reordenador la da por pertinente; las demás añadidas no salen.
 #[test]
 fn los_candidatos_por_palabras_entran_solo_si_convencen() {
@@ -243,8 +243,8 @@ fn los_candidatos_por_palabras_entran_solo_si_convencen() {
         let args = r#"{"query":"riego huerto alfa leccion-epsilon","threshold":0.1,"top_k":2,"rerank":true,"full_limit":0,"expand_semantic":false,"no_dedup":true}"#;
         recall_con(&base, env, args, puntua)
     };
-    let apagado = [("ENGRAM_RERANK_POOL", "2")];
-    let encendido = [("ENGRAM_RERANK_POOL", "2"), ("ENGRAM_RERANK_WORDS", "5")];
+    let apagado = [("ENGRAM_RERANK_POOL", "2"), ("ENGRAM_RERANK_WORDS", "0")];
+    let encendido = [("ENGRAM_RERANK_POOL", "2")];
     assert_eq!(enteros(&pide(&apagado, true)), ["alfa", "beta"]);
     assert_eq!(enteros(&pide(&encendido, true)), ["alfa", "epsilon"]);
     // Sin reordenador no hay quien las avale: la respuesta es la de siempre.

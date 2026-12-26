@@ -107,7 +107,7 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva("evaluar", "banco de calidad 
         ),
         Opcion::bandera("rerank", "Reordena con el reranker."),
         Opcion::valor("rerank-pool", "N", "Con --rerank: tamaño del conjunto a reordenar."),
-        Opcion::valor("rerank-words", "N", "Con --rerank: candidatos por palabras que se añaden al conjunto."),
+        Opcion::valor("rerank-words", "N", "Con --rerank: candidatos por palabras que se añaden al conjunto (0, ninguno)."),
         Opcion::valor("rerank-trunc", "N", "Con --rerank: recorte de cada documento."),
         Opcion::valor("rerank-mode", "rrf|replace", "Con --rerank: cómo combina las dos puntuaciones."),
         Opcion::valor_opcional(
@@ -246,7 +246,12 @@ pub fn analizar(l: &Leidos, config: &Config) -> Result<Opciones, String> {
         };
         Some(Reordenado {
             pool: positivo(pool, "rerank-pool")?,
-            palabras: positivo(palabras, "rerank-words")?,
+            palabras: match palabras {
+                None => None,
+                Some(n) => {
+                    Some(como_usize(n, 0.0).ok_or("--rerank-words debe ser un entero >= 0\n")?)
+                }
+            },
             recorte: positivo(recorte, "rerank-trunc")?,
             modo,
         })

@@ -1500,12 +1500,12 @@
       "edicion": "motor",
       "group": "reranker",
       "type": "int",
-      "default": 0,
+      "default": 10,
       "min": 0,
       "max": 50,
       "label": "Candidatas por palabras",
       "descripcion": "Cuántas memorias que comparten palabras con la pregunta se añaden a las que lee el reranker. Solo salen si las da por pertinentes. Con 0, ninguna.",
-      "recomendacion": "Ponla en 10 si preguntas por nombres de fichero, números o productos y no los encuentra. Sin tarjeta gráfica apenas actúa.",
+      "recomendacion": "Déjala en 10. Ponla en 0 si prefieres buscar solo por significado o quieres ganar unas milésimas por búsqueda. Sin tarjeta gráfica apenas actúa.",
       "requiereReinicio": "daemon"
     },
     {

@@ -9,7 +9,7 @@
 //! Variables (todas opcionales; el valor seguro, sin ellas, es APAGADO):
 //! - `ENGRAM_RERANKER`: `1` o `true` activa (el instalador la siembra a `1`).
 //! - `ENGRAM_RERANK_POOL`: tamaño del tramo de precisión (30 por defecto).
-//! - `ENGRAM_RERANK_WORDS`: candidatos por palabras que se añaden al tramo (0 por defecto, ninguno).
+//! - `ENGRAM_RERANK_WORDS`: candidatos por palabras que se añaden al tramo (10 por defecto; 0, ninguno).
 //! - `ENGRAM_RERANK_TRUNC`: caracteres de lesson que se puntúan (900 por defecto).
 //! - `ENGRAM_RERANK_MODE`: `replace` (por defecto) o `rrf`.
 //! - `ENGRAM_RERANK_CPU_MS`: presupuesto en milisegundos del reranker en el procesador (600
@@ -34,6 +34,9 @@ pub const VAR_CPU_MS: &str = "ENGRAM_RERANK_CPU_MS";
 
 /// Tramo de precisión por defecto: la configuración ganadora de la medición de Node.
 pub const POOL_POR_DEFECTO: usize = 30;
+/// Candidatos por palabras por defecto: cubren lo que el significado no trae (un fichero, un número, un
+/// producto) sin que el reranker lea mucho más.
+pub const PALABRAS_POR_DEFECTO: usize = 10;
 /// Lesson puntuada por defecto: 900 es el tope duro del corpus, o sea la lesson COMPLETA
 /// (el reranker rinde justo leyendo el texto que el denso no embebe).
 pub const TRUNC_POR_DEFECTO: usize = 900;
@@ -75,7 +78,7 @@ impl Default for Ajustes {
     fn default() -> Self {
         Ajustes {
             pool: POOL_POR_DEFECTO,
-            palabras: 0,
+            palabras: PALABRAS_POR_DEFECTO,
             trunc: TRUNC_POR_DEFECTO,
             modo: Modo::Replace,
             rrf_k: RRF_K_POR_DEFECTO,
@@ -108,7 +111,7 @@ impl Ajustes {
             |clave: &str, defecto: usize| config.numero(clave).map_or(defecto, |n| n as usize);
         Ajustes {
             pool: entero(VAR_POOL, POOL_POR_DEFECTO),
-            palabras: entero(VAR_PALABRAS, 0),
+            palabras: entero(VAR_PALABRAS, PALABRAS_POR_DEFECTO),
             trunc: entero(VAR_TRUNC, TRUNC_POR_DEFECTO),
             modo: match config.texto(VAR_MODO) {
                 Some("rrf") => Modo::Rrf,
@@ -170,6 +173,18 @@ mod pruebas {
         assert_eq!(Ajustes::desde_valores(None, None, None), Ajustes::default());
         assert_eq!(Ajustes::default().pool, 30);
         assert_eq!(Ajustes::default().trunc, 900);
+        assert_eq!(Ajustes::default().palabras, 10);
+    }
+
+    #[test]
+    fn las_palabras_se_apagan_con_cero() {
+        let palabras =
+            |v: &str| Ajustes::desde_config(&Config::desde_pares([(VAR_PALABRAS, v)])).palabras;
+        assert_eq!(palabras("0"), 0);
+        assert_eq!(palabras("5"), 5);
+        for malo in ["-1", "", "x", "51"] {
+            assert_eq!(palabras(malo), PALABRAS_POR_DEFECTO, "{malo:?}");
+        }
     }
 
     #[test]
