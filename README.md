@@ -54,15 +54,15 @@ La extensión también abre un **mapa del corpus** en una pestaña del editor: t
 
 ### Con el ejecutable suelto
 
-Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.2.0):
+Descarga de la página de **Releases** el ejecutable de tu plataforma (la versión va en el nombre; aquí, la 5.3.0):
 
 | Plataforma | Fichero |
 |---|---|
-| Windows x64 | `engram-5.2.0-x86_64-pc-windows-msvc.exe` |
-| Linux x64 | `engram-5.2.0-x86_64-unknown-linux-gnu` |
-| Linux ARM64 | `engram-5.2.0-aarch64-unknown-linux-gnu` |
-| macOS Apple Silicon | `engram-5.2.0-aarch64-apple-darwin` |
-| macOS Intel | `engram-5.2.0-x86_64-apple-darwin` |
+| Windows x64 | `engram-5.3.0-x86_64-pc-windows-msvc.exe` |
+| Linux x64 | `engram-5.3.0-x86_64-unknown-linux-gnu` |
+| Linux ARM64 | `engram-5.3.0-aarch64-unknown-linux-gnu` |
+| macOS Apple Silicon | `engram-5.3.0-aarch64-apple-darwin` |
+| macOS Intel | `engram-5.3.0-x86_64-apple-darwin` |
 
 Antes de ejecutarlo:
 
@@ -70,7 +70,7 @@ Antes de ejecutarlo:
 - **macOS:** el sistema marca lo descargado en cuarentena; quítala con `xattr -d com.apple.quarantine <fichero>`.
 - **Windows:** el ejecutable no está firmado, así que SmartScreen puede avisar al abrirlo. Pulsa «Más información» y «Ejecutar de todas formas». Con «Smart App Control» activado, Windows 11 puede bloquearlo sin ofrecer «Ejecutar de todas formas»: desactiva Smart App Control o espera a una versión firmada.
 
-En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.2.0-x86_64-unknown-linux-gnu`). Desde una terminal:
+En las órdenes de esta sección, `engram` es el fichero que acabas de descargar: ejecútalo con su ruta (por ejemplo `./engram-5.3.0-x86_64-unknown-linux-gnu`). Desde una terminal:
 
 ```bash
 engram instalar --ruta-por-defecto           # imprime la carpeta que sugiere para tu sistema
@@ -89,7 +89,7 @@ Para comprobar el resultado: `engram verificar` (veredicto verde o rojo; sale co
 
 El instalador también deja disponible la skill de minado de experiencia (`SLE-minar`), que va dentro del ejecutable: la enlaza en `~/.claude/skills` (reapunta el enlace que dejó la 4.x u otra instalación de Engram, o uno roto, sin tocar nada tuyo) y `engram desinstalar` la retira.
 
-También deja la orden `/engram-limpia`, que limpia a fondo la lista de pendientes: busca pruebas de cuáles están hechos, desfasados o repetidos, cierra los que las tienen, pone al día el resto y te cuenta el resultado. Si se lo pides, repasa tus preferencias, pero solo te propone cambios. Los clientes que admiten prompts MCP la tienen además como prompt `engram-limpia`.
+También deja la orden `/engram-limpia`, que limpia a fondo la lista de pendientes: busca pruebas de cuáles están hechos, desfasados o repetidos, cierra los que las tienen, pone al día el resto y te cuenta el resultado. Si un mismo programa aparece con varios nombres de proyecto, te propone unirlos. Si se lo pides, repasa tus preferencias, pero solo te propone cambios. Los clientes que admiten prompts MCP la tienen además como prompt `engram-limpia`.
 
 Con Claude Code también deja la orden `/engram-panel`, que abre el panel local en el navegador del sistema, con las carpetas del proyecto encendidas en el mapa y sin que quede en la conversación nada que dé acceso: es otra carpeta con `SKILL.md` en `~/.claude/skills`, que llama a `engram panel`, y `engram desinstalar` la retira igual. Si el panel está apagado, te dice cómo encenderlo. A mano, `engram panel --no-open` te da una dirección para abrirlo tú: vale para una sola apertura y caduca a los 2 minutos.
 
@@ -221,6 +221,7 @@ Pídele al asistente que apunte algo para luego y no tendrás que acordarte tú.
 La lista es de todos: tuya y de cada modelo que uses. Un asistente puede apuntarse «cuando esté publicada la versión, actualiza la guía», y será otro, días después, quien lo vea, compruebe si ya toca y lo cierre.
 
 - **Al empezar** salen cinco como mucho, los de la carpeta en la que trabajas. Para verlos todos, pide «todos los pendientes» o abre la pestaña **Pendientes** del panel o la vista de VS Code.
+- **Si un proyecto aparece con varios nombres**, `engram almacen proyectos` los enseña y los une, y se puede deshacer.
 - **Al terminar algo**, el asistente cierra el pendiente diciendo qué lo demuestra. Si se equivoca, se reabre: lo cerrado se guarda 180 días.
 - **Si uno no toca ahora**, se pospone hasta una fecha, se deja para después de otro o se descarta.
 
@@ -258,7 +259,7 @@ Vive en variables de entorno (o en el `.env` de la instalación). El catálogo, 
 
 ### Panel local
 
-`engram panel` abre en el navegador la vista local de tu corpus: el mapa, los Sparks con búsqueda y filtros, los pendientes por proyecto, las preferencias agrupadas por capas, la configuración del motor y el estado. En el mapa salen encendidos los proyectos de la carpeta actual, o de las que indiques con `--carpeta <ruta>` (repetible). Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. El panel se bloquea solo a los 30 minutos sin actividad y borra lo que enseñaba; la sesión se cierra al bloquearse, tras 35 minutos sin usarla, a las 12 horas y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
+`engram panel` abre en el navegador la vista local de tu corpus: el mapa, los Sparks con búsqueda y filtros, los pendientes por proyecto, las preferencias agrupadas por capas, la configuración del motor, el estado y, si estás en una Colmena, su tráfico (preguntas y memorias de 7 días, 30 días o todo). En el mapa salen encendidos los proyectos de la carpeta actual, o de las que indiques con `--carpeta <ruta>` (repetible). Lo sirve el propio demonio con `ENGRAM_HTTP=1` y escucha solo en `127.0.0.1` (puerto `ENGRAM_HTTP_PORT`, 3001 por defecto). Cada vez que abres el panel, `engram panel` pide al demonio un vale de un solo uso, que caduca a los 2 minutos; la página lo canjea por una sesión, y sin sesión no hay datos. El panel se bloquea solo a los 30 minutos sin actividad y borra lo que enseñaba; la sesión se cierra al bloquearse, tras 35 minutos sin usarla, a las 12 horas y al reiniciar el demonio: vuelve a abrirlo con `engram panel`. La API es solo del panel y no admite `daemon.token`; desde tus scripts, usa las órdenes de consola (`engram --help`). La extensión de VS Code lo embebe en una pestaña del editor.
 
 ### Actualizar
 
@@ -278,6 +279,7 @@ Cada paso queda anotado en un diario, de modo que un corte a mitad se recupera s
 - **Un demonio por usuario.** Engram no abre la base ni carga los modelos una vez por cliente: un proceso persistente es el único dueño de la base y de los modelos. El servidor MCP de cada cliente (`engram mcp`) y los hooks son clientes finos que le hablan por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux; nunca TCP). Si no está vivo, se arranca solo: lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code. No hay arranque al iniciar sesión, así que un nodo de la Colmena solo contesta con el demonio en marcha. Detalle: [docs/DAEMON.md](docs/DAEMON.md) y [docs/daemon-ipc.md](docs/daemon-ipc.md).
 - **SQLite como almacén único**, con la búsqueda de vecinos por similitud coseno dentro del propio ejecutable.
 - **Modelos locales**: embebedor Qwen3-Embedding-0.6B (cuantización Q8_0) y reranker bge-reranker-v2-m3 (Q8_0), ambos GGUF y calculados por el motor, sin llamar a ningún servicio externo.
+- **Significado y palabras.** Los recuerdos se buscan por parecido de significado y el reranker los ordena. Además lee los 10 que más palabras comparten con la pregunta, y así aparece el que nombra un fichero, un número o un producto; solo sale si lo da por pertinente. Sin gráfica NVIDIA apenas se nota. `ENGRAM_RERANK_WORDS=0` lo apaga.
 - **Grafo de memoria** que emerge del uso: lo que se recuerda junto queda enlazado, y puede traer memorias vecinas por entidad compartida o por cercanía semántica.
 - **Cero LLM en el camino caliente.** Recordar es embedding, ranking y reordenado locales; no se llama a ningún modelo de lenguaje.
 - **Seguridad local**: el demonio y sus clientes se reconocen con un saludo mutuo en el que el token nunca viaja, y en la carpeta de Engram solo entráis tú y los administradores del equipo.

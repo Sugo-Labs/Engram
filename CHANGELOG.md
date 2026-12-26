@@ -2,7 +2,7 @@
 
 Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/) + [SemVer](https://semver.org/lang/es/). Una línea por cambio, cara a quien lee.
 
-## [Sin publicar]
+## [5.3.0] — 2026-12-27
 
 ### Añadido
 - **Orden `/engram-limpia`: limpia a fondo la lista de pendientes.** Busca pruebas de cuáles están hechos, desfasados o repetidos, cierra solo los que las tienen, pone al día el resto y te cuenta el resultado. Antes pregunta si quieres limpiar un proyecto o todos.
@@ -15,6 +15,8 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 
 ### Cambiado
 - El mapa del corpus ocupa todo el ancho, en el panel y en VS Code. La lista de proyectos flota en una esquina y empieza resumida: los encendidos y los más grandes. **Ver los N** la despliega entera.
+- La base sube sola al esquema 5 al actualizar y deja antes una copia verificada en `pre-5.3.0/`. Una 5.2.0 ya no puede abrirla: `engram actualizar --volver` recupera esa copia y se pierde lo guardado desde entonces.
+- Cierra y vuelve a abrir las sesiones que tuvieras abiertas al actualizar: siguen con las instrucciones anteriores.
 
 ### Retirado
 - **Engram ya no arranca al iniciar sesión, en Windows, macOS ni Linux.** Lo arranca cualquier cliente MCP o gancho al usarlo, y la extensión al abrir VS Code. Las órdenes `engram servicio install` y `uninstall` ya no existen.
@@ -1219,6 +1221,7 @@ Cosine of the query embeddings vs CPU (minimum over 5 queries): iGPU 0.99945, NV
 ## 0.2.0 — baseline (Fase 8)
 Punto de partida del changelog versionado: retrieval **RRF** (BM25 léxico + coseno), grafo Hebbiano (co-ocurrencia PMI) + aristas semánticas, refresh de dos niveles (`recall_count` automático + `mark_useful`), supersede no destructivo (cadenas A→B→C), decay power-law, **ADN v1.1** (reflejos de meta-cognición inyectados por el hook), hook `UserPromptSubmit`. 100% offline (multilingual-e5-large en CPU).
 
+[5.3.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.3.0
 [5.2.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.2.0
 [5.1.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.1.0
 [5.0.0]: https://github.com/Sugo-Labs/Engram/releases/tag/v5.0.0

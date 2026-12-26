@@ -105,7 +105,7 @@ Un mapa de tu memoria entera, en una pestaña del editor: cada Spark es un punto
 Se abre solo la primera vez, en cada ventana, que pulsas el icono de Engram en la barra lateral. Cuando quieras verlo de nuevo, usa la orden **«Engram: Abrir mapa del corpus»** o el botón del grafo en la cabecera de la vista de estado; si ya está abierto, te lo trae al frente.
 
 - **Leyenda**: cada clase de relación tiene su color y su número de líneas; púlsala para mostrarla u ocultarla. Tu elección se recuerda al volver a abrir VS Code.
-- **Proyectos**: la lista enseña cuántos Sparks tiene cada uno; púlsalos para encenderlos o apagarlos y ver cómo cambia la luz del mapa.
+- **Proyectos**: la lista flota en una esquina y empieza resumida, con los encendidos y los más grandes (**Ver los N** la despliega entera). Enseña cuántos Sparks tiene cada uno; púlsalos para encenderlos o apagarlos y ver cómo cambia la luz del mapa.
 - **Moverte**: arrastra para girar el mapa y usa la rueda para acercar o alejar; para desplazarlo, arrastra con el botón derecho, con la rueda pulsada o con Mayús pulsada. Con doble clic el mapa vuelve a encajarse entero (también con el botón **Encajar**). Tras unos segundos con el ratón quieto el mapa gira despacio solo, y se para en cuanto lo tocas.
 - **Señalar**: al pasar el ratón por un punto verás su número, su disparador, su tema, su proyecto, su importancia y cuántas relaciones tiene de cada clase; sus vecinos y sus líneas se resaltan.
 - **Detalle**: pulsa un punto para abrir el detalle de ese Spark.
