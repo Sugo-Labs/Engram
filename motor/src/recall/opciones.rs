@@ -33,6 +33,7 @@ use super::reordenado::ANCHO_DE_BANDA_PREDETERMINADO;
 use super::rrf::K_RRF_PREDETERMINADA;
 use super::umbral::UMBRAL_PREDETERMINADO;
 use super::umbrales_organicos::Umbrales;
+use crate::almacen::recuperacion::FiltrosRecall;
 use crate::config::Config;
 use crate::json::Valor;
 use std::num::NonZeroUsize;
@@ -125,6 +126,20 @@ pub struct OpcionesRecall {
     pub expansion: OpcionesExpansion,
     /// `auto_depth*`.
     pub profundidad: OpcionesProfundidad,
+}
+
+impl OpcionesRecall {
+    /// Los filtros duros de la llamada.
+    pub fn filtros(&self) -> FiltrosRecall<'_> {
+        FiltrosRecall {
+            sector: self.sector.as_deref(),
+            topic: self.topic.as_deref(),
+            project_scope: self.project_scope.as_deref(),
+            incluir_supersedidas: self.incluir_supersedidas,
+            creada_desde: self.creada_desde,
+            creada_hasta: self.creada_hasta,
+        }
+    }
 }
 
 /// Pesos que fija el entorno (`ENGRAM_{ALPHA,BETA,GAMMA,DELTA}`), con `parseFloat`.

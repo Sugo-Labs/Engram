@@ -122,14 +122,7 @@ impl<'o> Llamada<'o> {
             bandas,
             blanqueo: blanqueo.is_some(),
         };
-        let filtros = FiltrosRecall {
-            sector: o.sector.as_deref(),
-            topic: o.topic.as_deref(),
-            project_scope: o.project_scope.as_deref(),
-            incluir_supersedidas: o.incluir_supersedidas,
-            creada_desde: o.creada_desde,
-            creada_hasta: o.creada_hasta,
-        };
+        let filtros = o.filtros();
         let top_k = o.top_k.unwrap_or(e.top_k());
         let profundidad = resolver_config_profundidad(&o.profundidad, e.config(), persistido);
         let vecinos = vecinos_a_pedir(&PeticionDeVecinos {

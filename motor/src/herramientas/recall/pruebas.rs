@@ -232,3 +232,54 @@ fn sin_reordenador_el_reparto_es_por_posicion_como_siempre() {
     );
     assert_eq!(con_false, t);
 }
+
+/// `ENGRAM_RERANK_WORDS` por la herramienta: la memoria que solo casa por una palabra de su lección
+/// entra si el reordenador la da por pertinente; las demás añadidas no salen.
+#[test]
+fn los_candidatos_por_palabras_entran_solo_si_convencen() {
+    let c = Carpeta::nueva();
+    let base = corpus(&c);
+    let pide = |env: &[(&str, &str)], puntua: bool| {
+        let args = r#"{"query":"riego huerto alfa leccion-epsilon","threshold":0.1,"top_k":2,"rerank":true,"full_limit":0,"expand_semantic":false,"no_dedup":true}"#;
+        recall_con(&base, env, args, puntua)
+    };
+    let apagado = [("ENGRAM_RERANK_POOL", "2")];
+    let encendido = [("ENGRAM_RERANK_POOL", "2"), ("ENGRAM_RERANK_WORDS", "5")];
+    assert_eq!(enteros(&pide(&apagado, true)), ["alfa", "beta"]);
+    assert_eq!(enteros(&pide(&encendido, true)), ["alfa", "epsilon"]);
+    // Sin reordenador no hay quien las avale: la respuesta es la de siempre.
+    assert_eq!(pide(&encendido, false), pide(&apagado, false));
+}
+
+/// Una memoria que llega por palabras y también es vecina en el grafo de la primera sale una sola vez.
+#[test]
+fn la_que_llega_por_palabras_y_por_el_grafo_sale_una_vez() {
+    let c = Carpeta::nueva();
+    let base = corpus(&c);
+    let entorno = EntornoHerramientas::nuevo(
+        &Config::desde_pares::<[(&str, &str); 0], &str, &str>([]),
+        None,
+        None,
+    );
+    let mut cx = contexto(&base, &entorno, &SinReranker);
+    for id in [1, 5] {
+        let r = ejecutar(
+            Herramienta::Correct,
+            &mut cx,
+            Some(&json(&format!(r#"{{"id":{id},"entities":["Acequia"]}}"#))),
+        );
+        assert!(!r.es_error(), "{r:?}");
+    }
+    drop(cx);
+    let veces = |palabras: &str| {
+        let env = [
+            ("ENGRAM_RERANK_POOL", "2"),
+            ("ENGRAM_RERANK_WORDS", palabras),
+        ];
+        let args = r#"{"query":"riego huerto alfa leccion-epsilon","threshold":0.1,"top_k":2,"rerank":true,"expand_entities":true,"expand_semantic":false,"no_dedup":true}"#;
+        let texto = recall_con(&base, &env, args, true);
+        texto.matches("T: riego huerto epsilon").count()
+    };
+    assert_eq!(veces("0"), 1, "es vecina de la primera");
+    assert_eq!(veces("5"), 1);
+}

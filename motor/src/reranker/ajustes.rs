@@ -9,6 +9,7 @@
 //! Variables (todas opcionales; el valor seguro, sin ellas, es APAGADO):
 //! - `ENGRAM_RERANKER`: `1` o `true` activa (el instalador la siembra a `1`).
 //! - `ENGRAM_RERANK_POOL`: tamaño del tramo de precisión (30 por defecto).
+//! - `ENGRAM_RERANK_WORDS`: candidatos por palabras que se añaden al tramo (0 por defecto, ninguno).
 //! - `ENGRAM_RERANK_TRUNC`: caracteres de lesson que se puntúan (900 por defecto).
 //! - `ENGRAM_RERANK_MODE`: `replace` (por defecto) o `rrf`.
 //! - `ENGRAM_RERANK_CPU_MS`: presupuesto en milisegundos del reranker en el procesador (600
@@ -22,6 +23,8 @@ use crate::inferencia::dispositivo::PresupuestoProcesador;
 pub const VAR_ACTIVO: &str = "ENGRAM_RERANKER";
 /// Variable del tamaño del tramo de precisión.
 pub const VAR_POOL: &str = "ENGRAM_RERANK_POOL";
+/// Variable de los candidatos por palabras que se añaden al tramo.
+pub const VAR_PALABRAS: &str = "ENGRAM_RERANK_WORDS";
 /// Variable del recorte de la lesson.
 pub const VAR_TRUNC: &str = "ENGRAM_RERANK_TRUNC";
 /// Variable del modo de reordenación.
@@ -55,6 +58,8 @@ pub enum Modo {
 pub struct Ajustes {
     /// Candidatos del principio de la lista que se reordenan; el resto (la cola) no se toca.
     pub pool: usize,
+    /// Candidatos por palabras que se añaden al tramo (`recall::palabras`); 0, ninguno.
+    pub palabras: usize,
     /// Caracteres (unidades UTF-16, como `String.length`) de lesson que se puntúan.
     pub trunc: usize,
     /// Modo de reordenación.
@@ -70,6 +75,7 @@ impl Default for Ajustes {
     fn default() -> Self {
         Ajustes {
             pool: POOL_POR_DEFECTO,
+            palabras: 0,
             trunc: TRUNC_POR_DEFECTO,
             modo: Modo::Replace,
             rrf_k: RRF_K_POR_DEFECTO,
@@ -102,6 +108,7 @@ impl Ajustes {
             |clave: &str, defecto: usize| config.numero(clave).map_or(defecto, |n| n as usize);
         Ajustes {
             pool: entero(VAR_POOL, POOL_POR_DEFECTO),
+            palabras: entero(VAR_PALABRAS, 0),
             trunc: entero(VAR_TRUNC, TRUNC_POR_DEFECTO),
             modo: match config.texto(VAR_MODO) {
                 Some("rrf") => Modo::Rrf,

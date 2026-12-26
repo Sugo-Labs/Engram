@@ -1496,6 +1496,19 @@
       "requiereReinicio": "daemon"
     },
     {
+      "key": "ENGRAM_RERANK_WORDS",
+      "edicion": "motor",
+      "group": "reranker",
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 50,
+      "label": "Candidatas por palabras",
+      "descripcion": "Cuántas memorias que comparten palabras con la pregunta se añaden a las que lee el reranker. Solo salen si las da por pertinentes. Con 0, ninguna.",
+      "recomendacion": "Ponla en 10 si preguntas por nombres de fichero, números o productos y no los encuentra. Sin tarjeta gráfica apenas actúa.",
+      "requiereReinicio": "daemon"
+    },
+    {
       "key": "ENGRAM_RERANK_FULL_MIN",
       "edicion": "avanzada",
       "group": "reranker",

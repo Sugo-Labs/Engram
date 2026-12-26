@@ -107,6 +107,7 @@ pub static GRAMATICA: Gramatica = Gramatica::nueva("evaluar", "banco de calidad 
         ),
         Opcion::bandera("rerank", "Reordena con el reranker."),
         Opcion::valor("rerank-pool", "N", "Con --rerank: tamaño del conjunto a reordenar."),
+        Opcion::valor("rerank-words", "N", "Con --rerank: candidatos por palabras que se añaden al conjunto."),
         Opcion::valor("rerank-trunc", "N", "Con --rerank: recorte de cada documento."),
         Opcion::valor("rerank-mode", "rrf|replace", "Con --rerank: cómo combina las dos puntuaciones."),
         Opcion::valor_opcional(
@@ -179,6 +180,7 @@ pub fn analizar(l: &Leidos, config: &Config) -> Result<Opciones, String> {
     // `None` = la opción no se dio; `Some(NaN)` = se dio con un valor ilegible (error, como en
     // Node, donde `undefined` y `NaN` son cosas distintas).
     let pool = l.valor("rerank-pool").map(|v| entero(Some(v)));
+    let palabras = l.valor("rerank-words").map(|v| entero(Some(v)));
     let recorte = l.valor("rerank-trunc").map(|v| entero(Some(v)));
     let modo_rerank = l.valor("rerank-mode").map(str::to_owned);
 
@@ -244,6 +246,7 @@ pub fn analizar(l: &Leidos, config: &Config) -> Result<Opciones, String> {
         };
         Some(Reordenado {
             pool: positivo(pool, "rerank-pool")?,
+            palabras: positivo(palabras, "rerank-words")?,
             recorte: positivo(recorte, "rerank-trunc")?,
             modo,
         })

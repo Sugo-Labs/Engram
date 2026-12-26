@@ -12,7 +12,7 @@ use std::collections::HashSet;
 
 use super::argumentos::{Barrido, Opciones};
 use super::banco::Caso;
-use super::ejecucion::Medicion;
+use super::ejecucion::{opciones_del_caso, Medicion};
 use super::informe::linea_corpus;
 use super::metricas::{media, r3, rango_reciproco, recall_en_k};
 use super::modos::{opciones_de_recall, ConfigHook};
@@ -127,7 +127,7 @@ pub fn barrer(
                 adaptativo.insertar("target_n", Valor::Numero(barrido.objetivo as f64));
                 opciones.insertar("adaptive", Valor::Objeto(adaptativo));
             }
-            let filas = m.recuperar(caso, &vector, opciones)?;
+            let filas = m.recuperar(caso, &vector, &opciones_del_caso(caso, opciones))?;
             let ordenados: Vec<i64> = filas.iter().map(|f| f.memoria.id.valor()).collect();
             let negativa = relevantes.is_empty();
             let rr = rango_reciproco(&ordenados, &relevantes);

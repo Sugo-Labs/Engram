@@ -19,7 +19,9 @@ use crate::almacen::Almacen;
 use crate::consola::recuperar::recuperar_con_opciones;
 use crate::inferencia::dispositivo::PresupuestoProcesador;
 use crate::json::{Objeto, Valor};
-use crate::recall::{EntornoRecall, FilaRecall, FuenteDeConsulta};
+use crate::recall::{
+    ConsultaPorPalabras, EntornoRecall, FilaRecall, FuenteDeConsulta, OpcionesRecall, PorPalabras,
+};
 use crate::reranker::ajustes::{Ajustes, Modo as ModoRerank};
 use crate::reranker::proveedor::{rerank_o_pasar, Puntuador};
 
@@ -28,6 +30,8 @@ use crate::reranker::proveedor::{rerank_o_pasar, Puntuador};
 pub struct Reordenado {
     /// `--rerank-pool`.
     pub pool: Option<usize>,
+    /// `--rerank-words`.
+    pub palabras: Option<usize>,
     /// `--rerank-trunc`.
     pub recorte: Option<usize>,
     /// `--rerank-mode`.
@@ -402,23 +406,48 @@ impl Medicion<'_> {
         &mut self,
         caso: &Caso,
         vector: &[f32],
-        mut opciones: Objeto,
+        opciones: &Objeto,
     ) -> Result<Vec<FilaRecall>, String> {
-        if let Some(t) = caso.creada_hasta {
-            opciones.insertar("created_before", Valor::Numero(t));
-        }
-        if caso.incluir_supersedidas {
-            opciones.insertar("include_superseded", Valor::Booleano(true));
-        }
         recuperar_con_opciones(
             self.almacen,
             vector,
             &caso.consulta,
-            &opciones,
+            opciones,
             self.entorno,
             self.ahora,
         )
     }
+
+    /// Añade a `filas` los candidatos por palabras que pide `ajustes`, con los filtros del caso.
+    fn anadir_por_palabras(
+        &mut self,
+        caso: &Caso,
+        vector: &[f32],
+        opciones: &Objeto,
+        filas: &mut Vec<FilaRecall>,
+        ajustes: &Ajustes,
+    ) -> Result<PorPalabras, String> {
+        let opciones = OpcionesRecall::desde_js(opciones);
+        let consulta = ConsultaPorPalabras {
+            texto: &caso.consulta,
+            vector,
+            filtros: opciones.filtros(),
+        };
+        self.almacen
+            .leer(|l| PorPalabras::anadir(l, &consulta, filas, ajustes))
+            .map_err(|e| e.mensaje_cliente())
+    }
+}
+
+/// Las opciones del modo con lo que fija el caso (fecha límite y supersedidas).
+pub(super) fn opciones_del_caso(caso: &Caso, mut opciones: Objeto) -> Objeto {
+    if let Some(t) = caso.creada_hasta {
+        opciones.insertar("created_before", Valor::Numero(t));
+    }
+    if caso.incluir_supersedidas {
+        opciones.insertar("include_superseded", Valor::Booleano(true));
+    }
+    opciones
 }
 
 /// Mide `casos` con el modo de `p`. `topics` son los topics del corpus (solo los usa el modo
@@ -446,10 +475,12 @@ pub fn evaluar(
             p.candidatos,
             p.peso_leccion,
         );
-        let mut filas = m.recuperar(caso, &vector, opciones)?;
+        let opciones = opciones_del_caso(caso, opciones);
+        let mut filas = m.recuperar(caso, &vector, &opciones)?;
         if let Some(r) = p.reordenado {
             let ajustes = Ajustes {
                 pool: r.pool.unwrap_or(p.ajustes_rerank.pool),
+                palabras: r.palabras.unwrap_or(p.ajustes_rerank.palabras),
                 trunc: r.recorte.unwrap_or(p.ajustes_rerank.trunc),
                 modo: r.modo.unwrap_or(p.ajustes_rerank.modo),
                 // Un banco mide la calidad del reranker entero: el presupuesto de tiempo del
@@ -458,11 +489,17 @@ pub fn evaluar(
                 presupuesto_cpu: PresupuestoProcesador::SinLimite,
                 ..p.ajustes_rerank
             };
-            let resultado = rerank_o_pasar(reranker, &caso.consulta, filas, &ajustes);
+            let anadidas = m.anadir_por_palabras(caso, &vector, &opciones, &mut filas, &ajustes)?;
+            let resultado =
+                rerank_o_pasar(reranker, &caso.consulta, filas, &anadidas.ajustes(&ajustes));
             if let Some(aviso) = resultado.aviso {
                 return Err(aviso);
             }
-            filas = resultado.lista.into_iter().map(|c| c.elemento).collect();
+            filas = anadidas
+                .recortar(resultado.lista)
+                .into_iter()
+                .map(|c| c.elemento)
+                .collect();
         }
         let inyectables = if p.modo == Modo::Hook {
             superan_filtro_dinamico(&filas, p.hook)

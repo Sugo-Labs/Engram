@@ -11,7 +11,7 @@ use crate::almacen::experimentos;
 use crate::herramientas::{Base, Contexto};
 use crate::json::{Objeto, Valor};
 use crate::recall::respuesta::FilaRecall;
-use crate::recall::OpcionesRecall;
+use crate::recall::{ConsultaPorPalabras, OpcionesRecall, PorPalabras};
 use crate::reranker::proveedor::rerank_o_pasar;
 use crate::reranker::resolver_compuerta;
 use std::num::NonZeroUsize;
@@ -67,16 +67,17 @@ pub(super) fn buscar<B: Base>(
         top_k: Some(pool),
         ..p.opciones.clone()
     };
-    let (primario, expansiones): (Vec<FilaRecall>, Vec<FilaRecall>) =
+    let (mut primario, mut expansiones): (Vec<FilaRecall>, Vec<FilaRecall>) =
         una(cx, p, vector, &opciones)?
             .into_iter()
             .partition(FilaRecall::es_primaria);
+    let anadidas = anadir_por_palabras(cx, p, vector, &opciones, &mut primario);
     let n = primario.len();
     let r = rerank_o_pasar(
         cx.reranker,
         &p.consulta,
         primario,
-        &cx.entorno.recall.ajustes_rerank,
+        &anadidas.ajustes(&cx.entorno.recall.ajustes_rerank),
     );
     if let Some(aviso) = r.aviso {
         cx.efectos.registro.push(aviso);
@@ -89,10 +90,12 @@ pub(super) fn buscar<B: Base>(
     // render cae al reparto por posición.
     let mut notas = Vec::new();
     let mut filas = Vec::new();
-    for c in r.lista.into_iter().take(top_k.get()) {
+    for c in anadidas.recortar(r.lista).into_iter().take(top_k.get()) {
         notas.push(c.rerank_score);
         filas.push(c.elemento);
     }
+    // Una añadida por palabras puede ser también vecina en el grafo: sale una vez, en el primario.
+    expansiones.retain(|e| filas.iter().all(|f| f.memoria.id != e.memoria.id));
     filas.extend(expansiones);
     if r.aplicado {
         notas.resize(filas.len(), None);
@@ -104,6 +107,35 @@ pub(super) fn buscar<B: Base>(
         notas,
         rerank: Some(meta),
         experimento: None,
+    })
+}
+
+/// Añade al primario los candidatos por palabras, si están encendidos. Es un extra: si falla, el
+/// recall sigue sin ellos y queda en el registro.
+fn anadir_por_palabras<B: Base>(
+    cx: &mut Contexto<'_, B>,
+    p: &Peticion,
+    vector: &[f32],
+    opciones: &OpcionesRecall,
+    primario: &mut Vec<FilaRecall>,
+) -> PorPalabras {
+    let ajustes = &cx.entorno.recall.ajustes_rerank;
+    if ajustes.palabras == 0 {
+        return PorPalabras::default();
+    }
+    let consulta = ConsultaPorPalabras {
+        texto: &p.consulta,
+        vector,
+        filtros: opciones.filtros(),
+    };
+    let hecho = cx
+        .base
+        .con(|a| a.leer(|l| PorPalabras::anadir(l, &consulta, primario, ajustes)));
+    hecho.unwrap_or_else(|e| {
+        cx.efectos
+            .registro
+            .push(format!("[engram] recall sin candidatos por palabras: {e}"));
+        PorPalabras::default()
     })
 }
 

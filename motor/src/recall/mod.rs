@@ -36,6 +36,7 @@
 //!   el motor), [`expansion`] (por entidad y semántica,
 //!   con su configuración) y [`cadenas`] (`stageSupersedeChain`); las consultas son del almacén.
 //!   Se verifican en `motor/tests/recall_expansiones_diferencial.rs`.
+//! - Antes del reranker: [`palabras`], las mejores por palabras que se le añaden para leer.
 //!
 //! Puerta pública: re-exportada aquí abajo; cada submódulo documenta sus tipos.
 
@@ -52,6 +53,7 @@ pub mod llamada;
 pub mod medir_anclajes;
 pub mod opciones;
 pub mod orquestador;
+pub mod palabras;
 pub mod pata_negra;
 pub mod piso_adaptativo;
 pub mod pool;
@@ -98,6 +100,7 @@ pub use opciones::{
     PeticionRefuerzo,
 };
 pub use orquestador::{recuperar, FuenteDeConsulta, VectorFijo};
+pub use palabras::{ConsultaPorPalabras, PorPalabras};
 pub use pata_negra::{
     etapa_profundidad, profundidad_elegible, AjustesDeProfundidad, CanalesProfundos,
     EtapaProfundidad, MetaProfundidad, ModoProfundidad, SalidaDeProfundidad,

@@ -11,6 +11,7 @@ Evolución de **SUGO Engram** (antes Miura Recall). Formato basado en [Keep a Ch
 - **Une los nombres de proyecto que son el mismo** con `engram almacen proyectos`: sus memorias y pendientes pasan a uno solo, y lo que se apunte o se busque con el nombre viejo va al nuevo.
 - Simula antes de cambiar nada (se hace con `--aplicar`) y se puede deshacer; los traspasos conservan su nombre.
 - El panel enseña el tráfico de la Colmena (preguntas y memorias de 7 días, 30 días o todo); las cifras empiezan al instalar esta versión.
+- `ENGRAM_RERANK_WORDS`: la búsqueda del asistente puede leer también memorias que comparten palabras con la pregunta (un fichero, un número, un producto) aunque no se parezcan en significado. Solo salen si el reranker las da por pertinentes. Viene apagado; 10 es un buen valor.
 
 ### Cambiado
 - El mapa del corpus ocupa todo el ancho, en el panel y en VS Code. La lista de proyectos flota en una esquina y empieza resumida: los encendidos y los más grandes. **Ver los N** la despliega entera.
