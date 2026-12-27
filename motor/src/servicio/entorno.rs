@@ -121,7 +121,9 @@ mod pruebas {
             format!("MCP_MEMORY_DB={}\n", base.display()),
         )
         .unwrap();
-        let config = Config::desde_pares(Vec::<(String, String)>::new());
+        // Fuera de Windows la entrada de arranque vive en la carpeta personal: sin ella no se construye.
+        let personal = raiz.to_string_lossy();
+        let config = Config::desde_pares([("HOME", personal.as_ref())]);
         let (entrada, _) = construir_para(&raiz, config).unwrap();
         let ctx = ContextoRutas::del_proceso();
         let esperado = ruta_registro(&ctx, &base.to_string_lossy());

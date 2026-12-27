@@ -42,7 +42,7 @@ use engram_motor::cifra::{hex_codificar, ClavePrivadaEd25519, Huella};
 use engram_motor::config::Config;
 use engram_motor::json::{leer, Valor};
 use engram_motor::servicio::mando::version_declarada;
-use engram_motor::servicio::{Mando, Sistema, SistemaReal};
+use engram_motor::servicio::{Sistema, SistemaReal};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -334,6 +334,16 @@ impl Banco {
         self.lanzar(&suelto, &todos, &[])
     }
 
+    /// Arranca el demonio de la instalación `raiz` con su propia orden y devuelve su proceso. Lanzado
+    /// desde el proceso de la prueba heredaría el entorno de la máquina y no el aislado: fuera de
+    /// Windows escucharía en una carpeta distinta de la que se consulta.
+    fn arrancar_demonio(&self, raiz: &Path) -> u32 {
+        let exe = raiz.join("bin").join(comun::proceso::nombre_exe());
+        let o = self.lanzar(&exe, &["servicio", "start"], &[]);
+        assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
+        self.pid_del_demonio().unwrap()
+    }
+
     /// Apaga el demonio que haya arrancado el flujo y espera a que su proceso termine.
     fn apagar_demonio(&self) {
         let sistema = self.sistema();
@@ -584,13 +594,8 @@ fn release_emitida_actualiza_el_motor_y_baja_la_vsix_identica() {
 fn instalar_encima_reinicia_el_demonio_anterior() {
     let b = Banco::nuevo("instalar-reinicia");
     let (nueva, bytes) = b.nueva();
-    let config = Config::desde_pares(b.entorno(&[]));
-    assert_eq!(
-        Mando::nuevo(&b.raiz, &b.base, &config).arrancar().unwrap(),
-        b.actual
-    );
-    let anterior = b.pid_del_demonio();
-    assert!(anterior.is_some());
+    let anterior = Some(b.arrancar_demonio(&b.raiz));
+    assert_eq!(b.version_del_demonio().as_deref(), Some(b.actual.as_str()));
 
     let o = b.instalar_encima(&bytes, &[]);
     assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
@@ -628,10 +633,7 @@ fn instalar_no_toca_el_demonio_de_otra_instalacion() {
     let (_, bytes) = b.nueva();
     let otra = b.cajon.join("otra");
     comun::cajon::instalar_en(&otra, EXE);
-    let config = Config::desde_pares(b.entorno(&[]));
-    Mando::nuevo(&otra, &b.base, &config).arrancar().unwrap();
-    let ajeno = b.pid_del_demonio();
-    assert!(ajeno.is_some());
+    let ajeno = Some(b.arrancar_demonio(&otra));
 
     let o = b.instalar_encima(&bytes, &["--apply"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
