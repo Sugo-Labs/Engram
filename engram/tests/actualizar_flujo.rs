@@ -613,8 +613,7 @@ fn instalar_encima_reinicia_el_demonio_anterior() {
     assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
     assert_eq!(b.pid_del_demonio(), reiniciado, "{}", texto(&o));
 
-    let recompilado = [bytes.as_slice(), b"\0"].concat();
-    let o = b.instalar_encima(&recompilado, &["--apply"]);
+    let o = b.instalar_encima(&comun::version::recompilado(&bytes), &["--apply"]);
     assert_eq!(o.status.code(), Some(0), "{}", texto(&o));
     assert_eq!(b.version_del_demonio().as_deref(), Some(nueva.as_str()));
     assert_ne!(b.pid_del_demonio(), reiniciado, "{}", texto(&o));

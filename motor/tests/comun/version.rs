@@ -24,18 +24,7 @@ pub fn con_version(ejecutable: &Path, vieja: &str, nueva: &str) -> Vec<u8> {
         "el parcheo exige versiones de la misma longitud"
     );
     let mut bytes = std::fs::read(ejecutable).unwrap();
-    let patron = vieja.as_bytes();
-    let mut cambios = 0;
-    let mut i = 0;
-    while i + patron.len() <= bytes.len() {
-        if &bytes[i..i + patron.len()] == patron {
-            bytes[i..i + patron.len()].copy_from_slice(nueva.as_bytes());
-            cambios += 1;
-            i += patron.len();
-        } else {
-            i += 1;
-        }
-    }
+    let cambios = cambiar_texto(&mut bytes, vieja, nueva);
     assert!(cambios > 0, "el ejecutable no contiene su versión en texto");
     let aparece = |texto: &str| bytes.windows(texto.len()).any(|w| w == texto.as_bytes());
     assert!(
@@ -49,6 +38,42 @@ pub fn con_version(ejecutable: &Path, vieja: &str, nueva: &str) -> Vec<u8> {
         ejecutable.display()
     );
     bytes
+}
+
+/// El ejecutable de `bytes` como si se hubiera recompilado: misma versión y mismo tamaño, otra huella.
+/// Cambia una letra de un texto de ayuda.
+///
+/// No vale añadir bytes al final: en macOS la firma tiene que ser lo último del fichero y el sistema
+/// mata al ejecutable que no lo cumple.
+///
+/// # Panics
+/// Si el ejecutable no contiene ese texto (la prueba no estaría cambiando nada).
+pub fn recompilado(bytes: &[u8]) -> Vec<u8> {
+    let mut otro = bytes.to_vec();
+    let cambios = cambiar_texto(
+        &mut otro,
+        "Con --rerank: recorte de cada documento.",
+        "Con --rerank: recorte de cada Documento.",
+    );
+    assert!(cambios > 0, "el ejecutable no contiene el texto de ayuda");
+    otro
+}
+
+/// Cambia en `bytes` cada aparición de `viejo` por `nuevo`, que mide lo mismo, y dice cuántas eran.
+fn cambiar_texto(bytes: &mut [u8], viejo: &str, nuevo: &str) -> usize {
+    let (patron, largo) = (viejo.as_bytes(), viejo.len());
+    let mut cambios = 0;
+    let mut i = 0;
+    while i + largo <= bytes.len() {
+        if &bytes[i..i + largo] == patron {
+            bytes[i..i + largo].copy_from_slice(nuevo.as_bytes());
+            cambios += 1;
+            i += largo;
+        } else {
+            i += 1;
+        }
+    }
+    cambios
 }
 
 /// Una versión de la misma longitud que `v` y ESTRICTAMENTE MAYOR que ella, que acaba en 9.
